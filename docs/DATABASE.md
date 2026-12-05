@@ -92,13 +92,15 @@ Rust repositories validate first to return readable errors. The DDL is in
 | `control_request` | Requests from `memora-cli` to the running server for state that lives in server memory (`limiter_reset`, `reload_all`), with an acknowledgement (`done_at`, `result`). |
 | `ui_layout` | One JSON document per web UI layout name (canvas positions, pinned graph positions), at most 512 KiB each. |
 | `pin` | The owner's pinned notes and folders in sidebar order (`position`): kind `note` or `folder`, vault-relative path. At most 200. Renames, moves and deletes done by Memora rewrite or drop them in the same transaction. |
+| `vault_known` | The notes Memora knows, per vault folder: path, size, modified time and a content hash. Comparing them with the vault folder lists the changes made outside Memora (notes or folders that appeared, were deleted, moved or renamed by hand or by another app) in the sidebar until they are marked as seen; the hash recognises a moved or renamed note. Notes Memora writes, moves or deletes are updated after the call that did it. Only a marker: nothing is moved or hidden because of it. |
+| `vault_known_base` | The vault folders whose existing notes were all taken as known once (first start after the upgrade, or when the vault is chosen), so an existing vault starts with an empty list. |
 | `revision` | One counter per cache domain (`auth`, `keys`, `tools`, `access`, `settings`, `arm`), bumped by triggers. |
 
 Revision triggers (one per insert, update, and delete) map tables to domains:
 `owner` to `auth`; `api_key`, `api_key_scope`, `api_key_tool` to `keys`;
 `tool_disabled` to `tools`; `access_policy`, `access_rule` to `access`;
 `settings`, `server_config` to `settings`; `arm_state` to `arm`. Sessions,
-usage, events, activity, OAuth, privacy rules, pins, and UI layouts have no revision
+usage, events, activity, OAuth, privacy rules, pins, known notes, and UI layouts have no revision
 and are read from the database when needed.
 
 ## Concurrency and change detection
@@ -161,6 +163,7 @@ restore the backup taken before upgrading.
 | 6 | `0006_privacy.sql` | `privacy_rule`, `privacy_rule_key`, `privacy_trail` |
 | 7 | `0007_pins.sql` | `pin` |
 | 8 | `0008_windows_vault_path.sql` | `settings.vault_path` accepts Windows absolute paths (table rebuilt) |
+| 9 | `0009_vault_known.sql` | `vault_known`, `vault_known_base` |
 
 ### JSON state import
 

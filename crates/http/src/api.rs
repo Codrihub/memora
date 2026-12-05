@@ -1875,6 +1875,32 @@ async fn h_api_key_restore(
     Json(json!({"ok": true, "id": id, "persisted": true})).into_response()
 }
 
+/// `POST /api/keys/purge` `{id}` -> `{ok:true}`: deletes a trashed key for good, now, instead of
+/// waiting for retention. `404` for a live or unknown id.
+async fn h_api_key_purge(
+    State(st): State<AppState>,
+    key: Option<Extension<ApiKeyCaller>>,
+    headers: HeaderMap,
+    Json(b): Json<Value>,
+) -> Response {
+    if !csrf_ok(&headers) {
+        return csrf_fail();
+    }
+    let Some(id) = body_str(&b, "id") else {
+        return bad("id is required");
+    };
+    let user = actor_name(&st, &headers, &key);
+    let res = st.db.write(|tx| {
+        memora_state::keys::purge_trashed(tx, &id)?;
+        act_tx(tx, &headers, "key_purged", user.as_deref(), &id)
+    });
+    if let Err(e) = res {
+        return db_err(e, "no deleted key with that id");
+    }
+    cache::reload(&st, Domain::Keys);
+    Json(json!({"ok": true, "id": id, "persisted": true})).into_response()
+}
+
 fn parse_kind(s: &str) -> Option<RuleKind> {
     match s.trim().to_lowercase().as_str() {
         "ip" => Some(RuleKind::Ip),
@@ -3064,6 +3090,7 @@ pub fn api_router() -> Router<AppState> {
         .route("/api/keys/update", post(h_api_key_update))
         .route("/api/keys/delete", post(h_api_key_delete))
         .route("/api/keys/restore", post(h_api_key_restore))
+        .route("/api/keys/purge", post(h_api_key_purge))
         // MCP tool switches
         .route("/api/tools", get(h_api_tools).post(h_api_tools_set))
         // Access rules

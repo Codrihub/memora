@@ -30,6 +30,7 @@ pub mod cache;
 pub mod guard;
 pub mod images;
 pub mod oauth;
+pub mod outside;
 pub mod pins;
 pub mod privacy;
 pub mod release;
@@ -532,7 +533,7 @@ async fn mw_auth(
 }
 
 /// Whether a path needs a configured vault (notes, graph, logs, MCP).
-fn needs_vault(path: &str) -> bool {
+pub(crate) fn needs_vault(path: &str) -> bool {
     if path == "/mcp" || path.starts_with("/mcp/") {
         return true;
     }
@@ -1676,12 +1677,17 @@ pub fn build_router(st: AppState) -> Router {
         .merge(api::api_router())
         .merge(privacy::router())
         .merge(pins::router())
+        .merge(outside::router())
         .merge(images::router())
         .merge(storage::router())
         .merge(assistant::router())
         .merge(shutdown::router())
         .merge(oauth::router())
         .fallback(h_notfound)
+        .layer(middleware::from_fn_with_state(
+            st.clone(),
+            outside::mw_track,
+        ))
         .layer(middleware::from_fn_with_state(st.clone(), mw_vault))
         .layer(middleware::from_fn_with_state(st.clone(), mw_auth))
         .layer(middleware::from_fn_with_state(st.clone(), mw_access))

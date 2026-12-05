@@ -453,7 +453,7 @@ const CSS = `
 .vc-tab.on :is(.tic:not(.tx),.dot,em){display:none}
 .vc-dh{padding:14px 16px 4px}
 .vc-sub{font-size:12.5px;color:var(--muted,#8b98ad)}
-.vc-ag{min-height:40px;padding:4px 10px 4px 8px;gap:10px}
+.vc-ag{min-height:46px;padding:5px 10px 5px 8px;gap:10px}
 .vc-ag+.vc-ag{margin-top:0}
 .vc-ag:hover{background:var(--vc-tint)}
 .vc-ag.on{background:none}
@@ -486,6 +486,22 @@ const CSS = `
 .vc-bar .vc-tr{position:static;display:flex;flex-direction:row;height:100%;padding:0;gap:2px;background:none;border:0}
 .vc-bar .vc-tr .vc-b{width:40px;height:100%}
 .vc-bar .vc-panel{position:absolute;top:calc(100% + 8px);right:0;left:auto;width:300px;max-height:calc(100vh - 220px);transform-origin:top right}
+/* The bar fits the space it is given (a preview card or a drawer beside it narrows it): the view
+   buttons drop their labels first, then the search shrinks; nothing slides under what is next to it. */
+.vc-bar{container:vcbar/inline-size}
+@container vcbar (max-width:640px){
+  .vc-bar .vc-modes button{width:44px;min-width:0;padding:0}
+  .vc-bar .vc-modes button span{display:none}
+  .vc-bar .vc-search{min-width:0;flex-basis:220px}
+  .vc-bar .vc-search kbd{display:none}
+}
+@container vcbar (max-width:400px){
+  .vc-bar .vc-modes button{width:36px}
+  .vc-bar .vc-sep{margin:0 2px}
+  .vc-bar .vc-tr .vc-b{width:36px}
+  .vc-bar .vc-search{min-width:36px;padding:0 10px}
+}
+@container vcbar (max-width:300px){.vc-bar .vc-sep{display:none}}
 .vc-dock{right:var(--vc-gap);bottom:var(--vc-gap);display:flex;flex-direction:column;align-items:stretch;gap:0;padding:8px;border-radius:16px;
   background:var(--vc-ctl);border:1px solid var(--vc-ctl-line);pointer-events:auto}
 .vc-nav-top{display:flex;align-items:center;gap:8px;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--vc-ctl-line)}
@@ -519,7 +535,7 @@ const CSS = `
   .vc-barin{width:100%;height:48px}
   .vc-bar .vc-modes,.vc-bar .vc-tr{flex-direction:row;width:auto;height:100%}
   .vc-bar .vc-modes button{width:44px;padding:0;justify-content:center}
-  .vc-bar .vc-search{flex:1 1 auto;width:auto;min-width:0;max-width:220px;height:38px;align-self:center;padding:0 14px;gap:8px;justify-content:flex-start;margin:0 4px;
+  .vc-bar .vc-search{flex:1 1 auto;width:auto;min-width:0;max-width:none;height:38px;align-self:center;padding:0 14px;gap:8px;justify-content:flex-start;margin:0 4px;
     background:color-mix(in srgb,var(--fg,#e6e9ef) 6%,transparent)}
   .vc-bar .vc-search kbd{display:none!important}
   .vc-bar .vc-search:not(.open) .vc-sq{display:block;font-size:13.5px;color:var(--muted,#8b98ad);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1183,7 +1199,7 @@ export class ViewChrome {
           .map((a) => {
             const on = busy(a);
             const what = a.lastLabel || a.lastAction || (a.kind === 'user' ? t('in the app') : t('connected'));
-            return `<div class="vc-ag${on ? ' on' : ''}" style="--ag:var(--accent)">${avatarHTML(a.actor, 24, on ? 'live' : '', a.id)}<div class="m"><b>${esc(a.actor)}</b><small>${esc(
+            return `<div class="vc-ag${on ? ' on' : ''}" style="--ag:var(--accent)">${avatarHTML(a.actor, 28, on ? 'live' : '', a.id)}<div class="m"><b>${esc(a.actor)}</b><small>${esc(
               what,
             )}</small></div><time>${on ? t('now') : esc(ago(Math.floor(a.lastAt / 1000)))}</time></div>`;
           })

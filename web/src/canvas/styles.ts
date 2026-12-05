@@ -135,7 +135,7 @@ html[data-theme=light] .cv{
 /* Tablets: centre the bottom bars left of the zoom dock so they never touch. */
 @media (min-width:761px) and (max-width:1100px){.cv-tools,.cv-selbar{left:calc((100% - 196px) / 2)}}
 @media (min-width:761px){
-  .cv.panel-open .cv-tools,.cv.panel-open .cv-selbar{left:calc((100% - min(380px,100% - 28px) - 14px) / 2)}
+  .cv.panel-open:not(.nc-narrow) .cv-tools,.cv.panel-open:not(.nc-narrow) .cv-selbar{left:calc((100% - min(var(--nc-w,380px),100% - 28px) - 14px) / 2)}
   .cv.panel-open .vc-dock,.cv.panel-open .vc>.vc-mini{opacity:0;pointer-events:none}
 }
 .cv-tools,.cv-selbar{transition:opacity .2s,transform .25s}

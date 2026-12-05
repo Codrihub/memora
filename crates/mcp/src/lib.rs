@@ -11,12 +11,18 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, RwLock};
 
 pub mod activity;
+pub mod outside;
 pub mod pins;
 pub mod privacy;
 pub mod tools;
 
 pub const SERVER_NAME: &str = "memora";
 pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Sent with `initialize` (MCP `instructions`): a short orientation for agents.
+const INSTRUCTIONS: &str = "Memora is the owner's vault of Markdown notes. Search or list before you write, and \
+use the note and folder tools rather than guessing paths. Notes and folders can also change in the vault folder \
+outside Memora (by hand, a sync app or a script): list_outside shows those changes until they are marked as seen; \
+when asked to sort them out, file, tag or link them with the other tools, then call mark_seen for what you handled.";
 
 /// Full catalog: the base tools plus the additional ones defined in `tools`.
 pub fn catalog() -> Vec<ToolSpec> {
@@ -1225,7 +1231,8 @@ impl McpServer {
                     json!({
                         "protocolVersion": negotiate_version(&req.params),
                         "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                        "capabilities": {"tools": {"listChanged": true}, "resources": {"listChanged": false}}
+                        "capabilities": {"tools": {"listChanged": true}, "resources": {"listChanged": false}},
+                        "instructions": INSTRUCTIONS
                     }),
                 )
             }
@@ -1379,6 +1386,16 @@ impl McpServer {
     }
 
     fn call_tool_inner(&self, name: &str, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
+        // What a write tool changes in the vault is Memora's own change, not one made outside.
+        if !activity::is_read_only(name) {
+            return outside::tracked(&self.db, &self.store, || {
+                self.call_tool_traced(name, args, caller)
+            });
+        }
+        self.call_tool_traced(name, args, caller)
+    }
+
+    fn call_tool_traced(&self, name: &str, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
         activity::traced(caller, name, args, activity_label(name, args), || {
             if name == "set_my_color" {
                 return self.set_my_color(caller, args);
@@ -1389,8 +1406,38 @@ impl McpServer {
             if matches!(name, "list_pins" | "pin" | "unpin") {
                 return self.call_pins(caller, name, args);
             }
+            if matches!(name, "list_outside" | "mark_seen") {
+                return self.call_outside(caller, name, args);
+            }
             self.exec_tool(name, args, caller)
         })
+    }
+
+    /// `list_outside`, `mark_seen`: changes made in the vault folder outside Memora, under
+    /// the caller's privacy view (a change that names a hidden path is neither listed nor
+    /// marked).
+    fn call_outside(&self, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<Value> {
+        let view = self.view_for(caller);
+        let visible = |p: &str| view.as_ref().is_none_or(|v| v.visible(p));
+        if name == "list_outside" {
+            return outside::list_json(&self.db, &self.store, visible)
+                .ok_or_else(|| anyhow::anyhow!(outside::BUSY));
+        }
+        let all = args.get("all").and_then(Value::as_bool).unwrap_or(false);
+        let wanted: Vec<String> = match args.get("paths") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(a)) => a
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| anyhow::anyhow!("paths must be strings"))
+                })
+                .collect::<anyhow::Result<_>>()?,
+            Some(_) => anyhow::bail!("paths must be a list of note or folder paths"),
+        };
+        outside::mark_json(&self.db, &self.store, &wanted, all, view.is_none(), visible)
+            .map_err(|e| anyhow::anyhow!(e))
     }
 
     /// `list_pins`, `pin`, `unpin`: the owner's pinned notes and folders, under the

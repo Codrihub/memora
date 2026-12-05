@@ -573,6 +573,23 @@ pub fn extra_specs() -> Vec<ToolSpec> {
             json!({"path":{"type":"string"},"kind":{"type":"string","enum":["note","folder"]}}),
             &["path"],
         ),
+        // ---- changes made outside Memora (handled in `McpServer::call_outside`) ----
+        spec(
+            "list_outside",
+            "ux",
+            "Changes made in the vault folder outside Memora (by hand or by another app such as a sync tool), until they are marked as seen: notes or folders that appeared (kind added), were deleted (removed) or were moved or renamed (moved, with from). A folder that is new, gone or moved as a whole is one item (what: folder, notes = how many notes); other notes are listed alone (what: note). Edits to notes Memora already knows are not listed. paths lists every note path behind an item (for mark_seen). Check it when the owner asks what is new or to sort out notes that came in from elsewhere; after filing, tagging or linking them with the other tools, mark_seen what you handled.",
+            "When the owner asks what changed in the vault outside Memora, or to sort notes that were copied in from another app.",
+            json!({}),
+            &[],
+        ),
+        spec(
+            "mark_seen",
+            "ux",
+            "Mark changes from list_outside as seen, so they leave the list: give paths (an item's path, from, or any of its paths; a folder path takes the whole folder item) or all: true. Nothing in the vault is moved or changed. Moving, renaming or editing a listed note through Memora also takes it off the list.",
+            "After sorting notes that came from outside, or when the owner says the listed changes are fine.",
+            json!({"paths":{"type":"array","items":{"type":"string"},"description":"Item paths from list_outside"},"all":{"type":"boolean","default":false,"description":"true: every listed change"}}),
+            &[],
+        ),
         spec(
             "rename_folder",
             "ops",
@@ -904,6 +921,8 @@ pub fn call_extra(
             "set_my_color" => anyhow::bail!("set_my_color needs an API key caller"),
             // Need the state database: handled in `McpServer::call_pins`.
             "list_pins" | "pin" | "unpin" => anyhow::bail!("{name} is handled by the server"),
+            // Need the state database: handled in `McpServer::call_outside`.
+            "list_outside" | "mark_seen" => anyhow::bail!("{name} is handled by the server"),
             "list_actors" => {
                 let r = store.list_actors_impl();
                 let aliases = r.get("aliases").cloned().unwrap_or(json!({}));

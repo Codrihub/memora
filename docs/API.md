@@ -253,6 +253,7 @@ realtime event.
 | POST | `/api/keys/update` | Session or key (`admin`, +CSRF) | Body: `{id, name?, enabled?, tools?, scopes?, color?}`. `color` as `""` or `null` clears it. Returns `{ok, id, name, enabled, color, tools, scopes, persisted}`. `400` for an unknown tool or scope, `404` for an unknown id. |
 | POST | `/api/keys/delete` | Session or key (`admin`, +CSRF) | `{ok, id, persisted}`. Moves the key to the trash. Body: `{id}`. |
 | POST | `/api/keys/restore` | Session or key (`admin`, +CSRF) | `{ok, id, persisted}`. Restores a deleted key. Body: `{id}`. `404` when no deleted key has that id. |
+| POST | `/api/keys/purge` | Session or key (`admin`, +CSRF) | `{ok, id, persisted}`. Deletes a deleted (trashed) key for good, now, instead of at the retention cut-off. Body: `{id}`. `404` for a live or unknown id. |
 | GET | `/api/tools` | Session or key (`admin`) | `{tools:[{name, category, description, enabled}]}`: the MCP tool catalog with the global on/off switch of each tool. |
 | POST | `/api/tools` | Session or key (`admin`, +CSRF) | Switches a tool on or off for every caller. Body: `{name, enabled}`. Returns `{ok, name, enabled}`. `400` for an unknown tool. |
 | GET | `/api/access` | Session or key (`admin`) | `{default_allow, rules, count}`. |
@@ -296,8 +297,8 @@ is revoked by deleting or disabling that key. URLs in the metadata use
 | GET | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp` | None | Protected resource metadata (RFC 9728): `{resource, authorization_servers, bearer_methods_supported, scopes_supported, resource_name}`. |
 | GET | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-authorization-server/mcp`, `/.well-known/openid-configuration` | None | Authorization server metadata (RFC 8414): `issuer`, the authorization, token, and registration endpoints, supported response types (`code`), grant types (`authorization_code`, `refresh_token`), PKCE methods (`S256`), token endpoint auth methods, `scopes_supported` (`mcp`), and `client_id_metadata_document_supported: true`. |
 | POST | `/oauth/register` | None | Dynamic client registration (RFC 7591). Body: `{redirect_uris, client_name?}`. `redirect_uris` holds 1 to 10 URIs, each HTTPS or plain HTTP on `localhost`, `127.0.0.1`, or `[::1]`, without a fragment. Returns `201 {client_id, client_name, redirect_uris, client_id_issued_at, token_endpoint_auth_method, grant_types, response_types}`. `400 {error, error_description}` for invalid metadata or when 500 clients are registered. `429` past 10 registrations from one IP (then one per minute). A client that has not completed an authorization within an hour is removed; it can register again. |
-| GET | `/oauth/authorize` | None | `302` to `/login?oauth=1&<query>`, where the sign-in page shows a consent card (after sign-in when needed). |
-| POST | `/oauth/token` | None | Form-encoded or JSON body. `grant_type=authorization_code` with `code`, `code_verifier`, `client_id` (or HTTP Basic), and optional `redirect_uri`; or `grant_type=refresh_token` with `refresh_token` and optional `client_id`. Returns `{access_token, token_type:"Bearer", refresh_token, scope:"mcp"}`. Codes are single use and expire after 10 minutes. A refresh gives the same key a new secret and a new refresh token. Errors are `400 {error, error_description}` (`invalid_request`, `invalid_grant`, `unsupported_grant_type`). |
+| GET | `/oauth/authorize` | None | `302` to `/login?oauth=1&<query>`, where the sign-in page shows a consent card (after sign-in when needed). `redirect_uri` must match a registered URI exactly, except that a native app's loopback IP redirect (`http://127.0.0.1` or `http://[::1]`) may use any port (RFC 8252 section 7.3); scheme, host, path and query still have to match, and `localhost` or `https` redirects stay exact. |
+| POST | `/oauth/token` | None | Form-encoded or JSON body. `grant_type=authorization_code` with `code`, `code_verifier`, `client_id` (or HTTP Basic), and `redirect_uri` (optional, but required and exact, port included, when the code was issued for a loopback IP redirect); or `grant_type=refresh_token` with `refresh_token` and optional `client_id`. Returns `{access_token, token_type:"Bearer", refresh_token, scope:"mcp"}`. Codes are single use and expire after 10 minutes. A refresh gives the same key a new secret and a new refresh token. Errors are `400 {error, error_description}` (`invalid_request`, `invalid_grant`, `unsupported_grant_type`). |
 | GET | `/api/oauth/request` | None | What the consent card shows for an authorization request. Query: the `/oauth/authorize` query. Returns `{ok:true, client:{id, name, kind}, redirect_host, signed_in, user}` or `{ok:false, error, error_description, redirect}`. |
 | POST | `/api/oauth/approve` | Session only (+CSRF) | Body: `{query, allow}` where `query` is the authorization request query. Returns `{ok:true, redirect}`: the client's redirect URI with a `code` when `allow` is `true`, else with `error=access_denied`. An invalid request returns `{ok:false, error, error_description, redirect}`. `401` without a session. |
 | GET | `/api/oauth/clients` | Session or key (`admin`) | `{clients:[{client_id, name, redirect_uris, kind, created_at, fetched_at}], connections:[{key_id, client_id}]}`. `kind` is `dcr` (registered), `cimd` (metadata document), or `manual` (added by the owner). |
@@ -414,6 +415,23 @@ moving an item to the trash or deleting it removes its pin, and deleting a folde
 removes every pin under it. Every change publishes a `pins_changed` realtime event with
 no other data; open browsers reload the list. Pins are stored in the `pin` table of
 `memora.db`.
+
+## New changes from outside Memora
+
+Notes and folders that appeared, were deleted, moved or renamed in the vault folder without
+going through Memora (by hand, or by a sync or automation app), shown in the sidebar until
+they are marked as seen.
+
+| Method | Path | Auth | Returns |
+|---|---|---|---|
+| GET | `/api/outside` | Session only | `{count, items:[{kind, what, path, from?, notes, paths}]}`. `kind`: `added`, `removed` or `moved`; `what`: `note` or `folder`. A folder that appeared, went away or moved as a whole is one item (`notes` = its note count, `paths` = its notes, at most 200 listed). |
+| POST | `/api/outside/seen` | Session only (+CSRF) | `{ok, marked, left}`. Body: `{paths?:[..]}` (an item's `path`, `from` or one of its `paths`) or `{all:true}`; `400` when neither is given. Publishes an `outside_changed` realtime event. |
+
+API keys get `403` (agents use the MCP tools `list_outside` and `mark_seen`). Writes made
+through Memora (the web UI, MCP and Mnemo) are never listed. Edits made outside to a note
+Memora already knows are not listed. The list starts empty the first time Memora sees a
+vault, and `503` means the vault is busy for a moment. Only the `vault_known` and
+`vault_known_base` tables of `memora.db` change; nothing in the vault is moved or written.
 
 ## Mnemo (built-in agent)
 

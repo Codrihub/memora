@@ -72,6 +72,8 @@ const KIND_OF: Record<string, Kind> = {
   lock_node: 'other',
   release_lock: 'other',
   snapshot: 'other',
+  list_outside: 'read',
+  mark_seen: 'other',
 };
 
 /** Tools that only look: everything else an agent calls changes something. */
@@ -276,6 +278,7 @@ function done(it: ActivityItem): string {
       if (a === 'lock_node') return p ? t('reserved {note} while it works on it', { note: n }) : t('reserved a note');
       if (a === 'release_lock') return p ? t('let go of {note}', { note: n }) : t('let go of a note');
       if (a === 'snapshot') return t('saved a snapshot of all your notes');
+      if (a === 'mark_seen') return t('marked changes made outside Memora as seen');
       if (a.startsWith('privacy_')) return t('changed who can see what');
       if (a.startsWith('admin_')) return t('changed a server setting');
       if (it.source === 'vault' && !it.action.startsWith('node_')) return systemLine(it);
@@ -304,6 +307,7 @@ function readLine(it: ActivityItem, n: string, lbl: string): string {
   if (a === 'get_logs' || a === 'get_events') return t('looked at recent activity');
   if (a === 'list_trash') return t('looked in Trash');
   if (a === 'list_pins') return t('looked at your pinned notes');
+  if (a === 'list_outside') return t('looked at changes made outside Memora');
   if (/^(get_locks|get_assignments|presence|list_actors)$/.test(a)) return t('checked who is working on what');
   if (/^(get_todos|follow_ups|stale_detection)$/.test(a)) return t('looked for notes that need attention');
   if (a === 'admin_list_tools' || a === 'privacy_list') return t('looked at the server settings');
@@ -364,6 +368,7 @@ const SYSTEM_WORDS: Record<string, string> = {
   key_created: t('made a new AI key'),
   key_deleted: t('removed an AI key'),
   key_restored: t('brought back an AI key'),
+  key_purged: t('deleted an AI key for good'),
   key_rolled: t('made a new secret for an AI key'),
   key_updated: t('changed an AI key'),
   key_permissions: t('changed what an AI may do'),

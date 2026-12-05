@@ -268,9 +268,10 @@ export async function copyText(text: string, what = t('Copied')): Promise<void> 
 }
 
 /** A code block with a copy button. */
-export function codeHTML(code: string, label = t('Copy')): string {
+/** A code block with a copy button; `copy` is what the button copies when it differs from what is shown. */
+export function codeHTML(code: string, label = t('Copy'), copy = code): string {
   return `<div class="cc-code-wrap"><pre class="cc-code">${esc(code)}</pre><button type="button" class="cc-ibtn cc-copy" data-copy="${esc(
-    code,
+    copy,
   )}" aria-label="${esc(label)}" title="${esc(label)}">${ICO.copy}</button></div>`;
 }
 

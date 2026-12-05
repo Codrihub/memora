@@ -1195,6 +1195,7 @@ fn describe(event: &str) -> &str {
         "key_updated" => "API key updated",
         "key_deleted" => "API key deleted",
         "key_restored" => "API key restored",
+        "key_purged" => "API key deleted for good",
         "key_enabled" => "API key turned on",
         "key_disabled" => "API key turned off",
         "key_permissions" => "API key permissions changed",

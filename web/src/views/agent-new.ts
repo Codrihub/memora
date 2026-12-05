@@ -44,7 +44,8 @@ const CSS = `
   font-size:13px;line-height:1.55;color:var(--text-2)}
 .an-tip .cc-i{color:var(--muted);margin-top:2px}
 .an-tip b{display:block;color:var(--fg);font-size:13.5px;font-weight:600;margin-bottom:2px}
-.an-strip{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:-8px 0 14px;font-size:12.5px;color:var(--muted)}
+.an-strip{display:flex;align-items:center;gap:6px 0;flex-wrap:wrap;margin:-8px 0 14px;font-size:12.5px;color:var(--muted)}
+.an-strip span+span::before{content:"";width:3px;height:3px;border-radius:50%;background:var(--text-3);margin:0 10px;flex:none}
 .an-strip:empty{display:none}
 .an-strip span{display:inline-flex;align-items:center;gap:7px;min-width:0}
 .an-strip b{color:var(--fg);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
@@ -190,8 +191,8 @@ function paintSummary(page: HTMLElement, i: WizardInfo): void {
     open.onclick = () => id && navAgents(id);
   }
   strip.innerHTML = c
-    ? `<span>${appIconHTML(c.label, 22)}<b>${esc(c.label)}</b></span>${named && i.name ? `<span>·<b title="${attr(i.name)}">${esc(i.name)}</b></span>` : ''}${
-        named && i.access ? `<span>·<b>${esc(i.access)}</b></span>` : ''
+    ? `<span>${appIconHTML(c.label, 20)}<b>${esc(c.label)}</b></span>${named && i.name ? `<span><b title="${attr(i.name)}">${esc(i.name)}</b></span>` : ''}${
+        named && i.access ? `<span><b>${esc(i.access)}</b></span>` : ''
       }`
     : '';
 }

@@ -171,6 +171,38 @@ fn valid_redirect(u: &str) -> bool {
     matches!(name, "localhost" | "127.0.0.1" | "[::1]")
 }
 
+/// A native app's loopback IP redirect (RFC 8252 section 7.3): `http` to `127.0.0.1` or
+/// `[::1]`, with or without a port. Returns the host and everything after the port
+/// (path and query), the parts that must match; `None` for any other URI.
+fn loopback_ip_redirect(u: &str) -> Option<(&str, &str)> {
+    let rest = u.strip_prefix("http://")?;
+    let (auth, tail) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+    let (host, port) = match auth.strip_prefix('[') {
+        Some(v6) => {
+            let (h, after) = v6.split_once(']')?;
+            (&auth[..h.len() + 2], after)
+        }
+        None => auth.split_at(auth.find(':').unwrap_or(auth.len())),
+    };
+    // Empty, or `:` and a port number (never `:`, `:x` or userinfo).
+    let port_ok = port.is_empty()
+        || port
+            .strip_prefix(':')
+            .is_some_and(|p| !p.is_empty() && p.len() <= 5 && p.parse::<u16>().is_ok());
+    (port_ok && matches!(host, "127.0.0.1" | "[::1]")).then_some((host, tail))
+}
+
+/// Whether a client that registered `registered` may ask for `asked`: an exact match,
+/// or the same loopback IP redirect on any port, which native apps pick when they run
+/// (RFC 8252 sections 7.3 and 8.4). Scheme, host, path and query must still match, and
+/// every other redirect (`https://`, `localhost`) must match exactly, port included.
+fn redirect_allowed(registered: &[String], asked: &str) -> bool {
+    let loop_asked = loopback_ip_redirect(asked);
+    registered
+        .iter()
+        .any(|r| r == asked || (loop_asked.is_some() && loopback_ip_redirect(r) == loop_asked))
+}
+
 async fn h_protected_resource(headers: HeaderMap) -> Response {
     let base = base_url(&headers);
     Json(json!({
@@ -525,7 +557,7 @@ async fn check_request(
     } else {
         redirect_uri
     };
-    if !client.redirect_uris.contains(&redirect_uri) {
+    if !redirect_allowed(&client.redirect_uris, &redirect_uri) {
         return Err(fail(
             "invalid_request",
             "redirect_uri is not registered for this client",
@@ -806,7 +838,11 @@ async fn h_token(State(st): State<AppState>, headers: HeaderMap, body: String) -
                 if c.client_id != client_id {
                     return Err(grant_error("code was issued to another client"));
                 }
-                if !redirect.is_empty() && redirect != c.redirect_uri {
+                // The code is bound to the exact URI asked for, port included; a loopback
+                // redirect (whose port was chosen at run time) must be sent again.
+                if (redirect.is_empty() && loopback_ip_redirect(&c.redirect_uri).is_some())
+                    || (!redirect.is_empty() && redirect != c.redirect_uri)
+                {
                     return Err(grant_error("redirect_uri does not match"));
                 }
                 if !memora_gateway::pkce_s256_matches(verifier, &c.challenge) {
@@ -1037,6 +1073,61 @@ mod tests {
         assert!(!valid_redirect("http://localhost:1@evil.example/cb"));
         assert!(!valid_redirect("https://claude.ai@evil.example/cb"));
         assert!(valid_redirect("http://[::1]:8080/cb"));
+    }
+
+    /// Issue #57: a native app (Codex) registers `http://127.0.0.1/callback` and asks
+    /// for the port it opened at run time; only that port may differ.
+    #[test]
+    fn loopback_ip_redirects_accept_any_port_and_nothing_else() {
+        let codex = vec![
+            "http://127.0.0.1/callback".to_string(),
+            "http://localhost/callback".to_string(),
+            "http://[::1]/callback?x=1".to_string(),
+        ];
+        let ok = |u: &str| redirect_allowed(&codex, u);
+        for u in [
+            "http://127.0.0.1/callback",
+            "http://127.0.0.1:54306/callback",
+            "http://127.0.0.1:1/callback",
+            "http://127.0.0.1:65535/callback",
+            "http://[::1]:54306/callback?x=1",
+            "http://[::1]/callback?x=1",
+        ] {
+            assert!(ok(u), "{u}");
+        }
+        for u in [
+            // Other scheme, host, path or query.
+            "https://127.0.0.1:54306/callback",
+            "http://127.0.0.2:54306/callback",
+            "http://127.0.0.1:54306/callback/",
+            "http://127.0.0.1:54306/other",
+            "http://127.0.0.1:54306/callback?x=1",
+            "http://[::1]:54306/callback",
+            "http://[::1]:54306/callback?x=2",
+            // Not a port, or a port with userinfo or junk.
+            "http://127.0.0.1:/callback",
+            "http://127.0.0.1:65536/callback",
+            "http://127.0.0.1:12ab/callback",
+            "http://127.0.0.1:80@evil.example/callback",
+            "http://127.0.0.1.evil.example:80/callback",
+            // `localhost` is a name, not a loopback IP: exact only.
+            "http://localhost:54306/callback",
+        ] {
+            assert!(!ok(u), "{u}");
+        }
+        assert!(ok("http://localhost/callback"));
+        // A redirect registered with a port still lets the port change at run time.
+        let fixed = vec!["http://127.0.0.1:8080/cb".to_string()];
+        assert!(redirect_allowed(&fixed, "http://127.0.0.1:9090/cb"));
+        // Non-loopback redirects stay exact, port included.
+        let web = vec!["https://chatgpt.com/connector_platform_oauth_redirect".to_string()];
+        assert!(redirect_allowed(&web, &web[0]));
+        assert!(!redirect_allowed(
+            &web,
+            "https://chatgpt.com:8443/connector_platform_oauth_redirect"
+        ));
+        let dev = vec!["http://localhost:3000/cb".to_string()];
+        assert!(!redirect_allowed(&dev, "http://localhost:3001/cb"));
     }
 
     /// Unknown and private hosts answer alike, so the public metadata fetch

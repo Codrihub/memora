@@ -38,7 +38,7 @@ single port, with all server state in one embedded SQLite database.
 |---|---|
 | ![Brain](docs/screenshots/brain.jpg) **Brain**: every folder is a region, every note a node | ![Node card](docs/screenshots/brain-node.jpg) **Node card**: links, backlinks and a preview |
 | ![Graph](docs/screenshots/graph.jpg) **Graph**: force, radial or cluster layouts | ![Canvas](docs/screenshots/canvas.jpg) **Canvas**: one frame per folder |
-| ![Reader](docs/screenshots/reader.jpg) **Reader** with contents and reading settings | ![Activity](docs/screenshots/activity.jpg) **Activity**: every agent call, live |
+| ![Reader](docs/screenshots/reader.jpg) **Reader**: checklists, tables and links, with contents and reading settings | ![Activity](docs/screenshots/activity.jpg) **Activity**: every agent call, live |
 | ![Agents](docs/screenshots/agents.jpg) **Agents & API keys**: one key per agent, scoped | ![Mnemo](docs/screenshots/mnemo.jpg) **Mnemo**: the notes agent, with its steps and the notes it used |
 
 Screenshots use a demo vault.
@@ -48,10 +48,16 @@ Screenshots use a demo vault.
 - **Markdown you own.** Every note is a `.md` file with optional frontmatter and
   `[[wikilinks]]` (the graph keeps same-named notes in different folders apart).
   Edit it with any tool; nothing is locked in a database.
+- **Changes from outside, listed.** Notes and folders added, deleted, moved or
+  renamed in the vault folder by hand or by another app (a sync tool, a script,
+  git) show under **New changes from outside Memora** until you mark them as
+  seen; Mnemo and agents see the same list (`list_outside`, `mark_seen`) and can
+  file, tag and link what came in.
 - **Git history.** Changes are committed, so any revision can be listed, diffed
   and restored (`get_history`, `diff`, `restore_memory`).
-- **MCP for agents.** 87 tools for notes, folders, search, tags, graph traversal,
-  history, locks, activity, pins, Kanban boards and import/export, plus admin
+- **MCP for agents.** 89 tools for notes, folders, search, tags, graph traversal,
+  history, locks, activity, pins, Kanban boards, changes made outside Memora and
+  import/export, plus admin
   tools, over the streamable HTTP transport.
 - **Kanban boards.** A note in the Obsidian Kanban format opens as a board,
   across the whole page like a kanban app (or compact, per device):

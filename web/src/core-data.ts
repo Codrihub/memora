@@ -2,6 +2,7 @@ import { apiGet } from './api';
 import { hooks } from './hooks';
 import { state } from './state';
 import type { FolderMetaMap, Health, Stats, Tree } from './types';
+import { loadOutside } from './vault/outside';
 
 export async function loadCore(): Promise<void> {
   const [tree, folders, stats, meta, health] = await Promise.all([
@@ -18,6 +19,7 @@ export async function loadCore(): Promise<void> {
   state.folderMeta = meta || {};
   state.health = health || {};
   hooks.renderTree();
+  void loadOutside();
 }
 
 /** Top-level folders as the Notes tree lists them (the server's stat also counts "Root"). */

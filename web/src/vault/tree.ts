@@ -49,6 +49,7 @@ import {
 } from './store';
 import { coinsHTML } from './coins';
 import { inlineEdit, undoToast } from './ui';
+import { onOutsideChange, outsideSection } from './outside';
 
 export interface TreeOptions {
   /** List notes under their folder (sidebar). */
@@ -326,6 +327,7 @@ export function refreshTrees(): void {
     else t.render();
   }
 }
+onOutsideChange(refreshTrees);
 
 export class TreeView {
   host: HTMLElement;
@@ -356,6 +358,10 @@ export class TreeView {
     const before = this.drawn ? snapshot(this.host) : null;
     this.host.innerHTML = '';
     if (this.opts.showPins) this.host.appendChild(this.pinSection());
+    if (this.opts.showPins) {
+      const out = outsideSection();
+      if (out) this.host.appendChild(out);
+    }
     this.host.appendChild(this.folderSection());
     this.host.scrollTop = scroll;
     if (box) box.scrollTop = boxScroll;

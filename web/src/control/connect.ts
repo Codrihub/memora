@@ -42,6 +42,7 @@ import {
   type Method,
 } from './connect-model';
 import { radioCardHTML, useFormStyles, wireRadios } from '../ui/forms';
+import { appLogo } from './app-logos';
 import type { KeyRow, KeysResult, LogsResult } from '../types';
 
 const KEY_PLACEHOLDER = '<YOUR_MEMORA_KEY>';
@@ -225,8 +226,8 @@ export function snippets(secret?: string | null): ClientSnippet[] {
       method: 'copy',
       steps: [
         t('Copy your Memora address. {action}'),
-        t('Copy the key from the box below. The app takes it where it asks for a key, token or password.'),
-        t('Paste both into the app and save.'),
+        t('Copy the key. The app takes it where it asks for a key, token or password. {key}'),
+        t('Paste both into the app and save. Does it take a JSON setup instead? The ready-made one is under <b>Technical details</b>.'),
       ],
       tech: t('Memora speaks MCP over streamable HTTP. Apps send the key in the header <code>Authorization: Bearer &lt;key&gt;</code>.'),
       rules: t("The app's system prompt or project instructions."),
@@ -245,27 +246,59 @@ function appAgentName(s: ClientSnippet): string {
   return s.label.replace(/\s*\(.*?\)\s*/g, ' ').split(' / ')[0].trim();
 }
 
-/** "Claude Code" -> "CC"; one word keeps two letters so Claude, ChatGPT and Cursor differ: "Cl", "Ch", "Cu". */
-const initials = (label: string): string => {
-  const words = label.split(/[\s/()-]+/).filter(Boolean);
-  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
-  const w = words[0] || '?';
-  return w[0].toUpperCase() + (w[1] || '').toLowerCase();
+/** Each app wears its own logo; "Other app" (any custom harness) gets a plug. */
+const PLUG = '<path d="M9 3v4.5M15 3v4.5M6.5 7.5h11v3.5a5.5 5.5 0 0 1-11 0Z"/><path d="M12 16.5V21"/>';
+const APP_LOOK: Record<string, { logo?: string; c?: string }> = {
+  'claude-ai': { logo: 'claude' },
+  chatgpt: { logo: 'openai' },
+  'claude-code': { logo: 'claudecode' },
+  cursor: { logo: 'cursor' },
+  vscode: { logo: 'copilot' },
+  codex: { logo: 'codex' },
+  gemini: { logo: 'geminicli' },
+  windsurf: { logo: 'windsurf' },
+  'claude-desktop': { logo: 'claude' },
+  http: { c: 'var(--text-2)' },
 };
+
+/** The app id for an id or a (translated) label. */
+function lookOf(idOrLabel: string): { logo?: string; c?: string } | undefined {
+  if (APP_LOOK[idOrLabel]) return APP_LOOK[idOrLabel];
+  const s = snippets().find((x) => x.label === idOrLabel);
+  return s ? APP_LOOK[s.id] : undefined;
+}
 
 const APP_CSS = `
 .cn-app{display:inline-grid;place-items:center;flex:none;width:var(--s,32px);height:var(--s,32px);border-radius:calc(var(--s,32px) * .28);
-  font-size:calc(var(--s,32px) * .36);font-weight:760;letter-spacing:.01em;color:var(--text-2);background:var(--surface-2);
-  border:1px solid var(--line-strong)}
-.cn-app.none{color:var(--text-3);border-style:dashed;background:transparent}
+  font-size:calc(var(--s,32px) * .36);font-weight:760;letter-spacing:.01em;color:var(--ac,var(--text-2));
+  background:color-mix(in srgb,var(--ac,var(--text-2)) 12%,var(--surface-1));border:1px solid color-mix(in srgb,var(--ac,var(--text-2)) 26%,transparent)}
+.cn-app svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cn-app.logo,.cn-app.plug{color:var(--fg);background:var(--surface-1);border-color:var(--line-strong)}
+.cn-app.plug{color:var(--text-2)}
+:root[data-theme=light] :is(.cn-app.logo,.cn-app.plug){background:#fff}
+.cn-app.logo svg{width:62%;height:62%;stroke:none;fill:currentColor}
+.cn-app.none{color:var(--text-3);border:1px dashed var(--line-strong);background:transparent}
+/* An agent's coin with its app as a small badge (monitoring views; the sidebar keeps the plain coin). */
+.ag-wa{position:relative;display:inline-flex;flex:none;line-height:0}
+.ag-wa>.cn-app{position:absolute;right:-3px;bottom:-3px;box-shadow:0 0 0 2px var(--panel,var(--surface-1))}
+
 `;
 
-/** A rounded-square monogram for an app (agents get round avatars; apps get squares). */
-export function appIconHTML(label: string | null | undefined, size = 32): string {
+/** A rounded-square icon for an app, by id or label (agents get round coins; apps get squares). */
+export function appIconHTML(app: string | null | undefined, size = 32): string {
   useStyles('cn-app-css', APP_CSS);
-  return label
-    ? `<span class="cn-app" aria-hidden="true" style="--s:${size}px">${esc(initials(label))}</span>`
+  const l = app ? lookOf(app) : undefined;
+  const logo = l?.logo ? appLogo(l.logo) : undefined;
+  if (logo) return `<span class="cn-app logo" aria-hidden="true" style="--s:${size}px"><svg viewBox="0 0 24 24">${logo.svg}</svg></span>`;
+  return l
+    ? `<span class="cn-app plug" aria-hidden="true" style="--s:${size}px"><svg viewBox="0 0 24 24">${PLUG}</svg></span>`
     : `<span class="cn-app none" aria-hidden="true" style="--s:${size}px">?</span>`;
+}
+
+/** An agent's coin with its app's icon as a badge, when the app is known. */
+export function withAppBadge(coin: string, app: string | null | undefined, size: number): string {
+  if (!app || !lookOf(app)) return coin;
+  return `<span class="ag-wa">${coin}${appIconHTML(app, Math.max(14, Math.round(size * 0.46)))}</span>`;
 }
 
 const CSS = `
@@ -306,6 +339,7 @@ const CSS = `
 .cn-link:focus-visible{border-radius:4px}
 .cn-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:6px 0 18px;font-size:13px;color:var(--muted)}
 .cn-meta .sep{width:3px;height:3px;border-radius:50%;background:var(--text-3)}
+.cn-sub.cn-kind{margin:4px 0 18px}
 
 .cn-search{position:relative;display:block;margin:0 0 20px}
 .cn-search svg{position:absolute;left:13px;top:50%;width:16px;height:16px;margin-top:-8px;color:var(--muted);pointer-events:none}
@@ -371,6 +405,14 @@ const CSS = `
   border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:720;color:var(--text-2);background:var(--surface-2);
   border:1px solid var(--line-strong)}
 .cn-steps li.code{padding-left:34px}
+.cn-steps li{padding-bottom:6px}
+.cn-steps li:not(:last-child)::after{content:"";position:absolute;left:11px;top:29px;bottom:-6px;width:1.5px;border-radius:2px;background:var(--line)}
+.cn-steps .cn-key{margin:10px 0 0}
+.cn-later{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:9px 12px;border-radius:var(--r-sm);border:1px dashed var(--line-strong);font-size:12.5px;color:var(--muted)}
+.cn-later .cc-i,.cn-later svg{width:14px;height:14px;flex:none}
+.cn-wz .cn-tech .cc-copy{display:grid;place-items:center}
+.cn-wz .cn-tech .cc-code{border-radius:var(--r-sm);padding-right:46px}
+.cn-tech .cn-tk{margin:12px 0 0;font-size:12px;color:var(--muted)}
 .cn-wz .cc-code-wrap{min-width:0;max-width:100%}
 .cn-wz .cc-code{max-width:100%;border-radius:8px 8px 0 0;max-height:300px;padding-right:14px}
 .cn-wz .cc-copy{display:none}
@@ -1171,6 +1213,9 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
       <button type="button" class="btn sm" id="cnKeyCopy">${ICO.copy}${t('Copy key')}</button></span></div>`;
   };
 
+  /** In a step that needs the key while it is still locked or not made. */
+  const keyLaterHTML = (): string => `<p class="cn-later">${ICON.lock}<span>${t('The key appears here once it is unlocked or made above.')}</span></p>`;
+
   /** The button (and what it copies, with dots for the key) inside a step. */
   const actionHTML = (c: ClientSnippet): string => {
     if (c.method === 'signin' || c.id === 'http')
@@ -1189,30 +1234,51 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
 
   const techHTML = (c: ClientSnippet): string => {
     const url = mcpUrl();
+    // The key itself goes in when it is at hand (just made or unlocked), so each block copies as is.
+    const s = c.oauth ? '' : secret();
+    const key = s || KEY_PLACEHOLDER;
     const away =
       publicOrigin() !== location.origin
         ? `<p>${t('Apps use this address (set with {env}), even though this page is open at {host}.', { env: '<code>MEMORA_BASE_URL</code>', host: esc(location.host) })}</p>`
         : '';
-    const conf =
-      c.method === 'deeplink' || (c.method === 'copy' && c.id !== 'http')
-        ? `<h5>${t('Setup')}${c.file ? ` · <code>${esc(c.file)}</code>` : ''}</h5><pre>${esc(setupText(c.id, url, KEY_DOTS))}</pre>`
-        : c.file
-          ? `<h5>${t('File')}</h5><p><code>${esc(c.file)}</code></p>`
+    // The key shows in full only after Show; until then dots stand in, and Copy still puts the real key in.
+    const masked = s && !shown ? maskKey(s) : key;
+    const block = (title: string, text: string, label: string): string =>
+      `<h5>${title}</h5>${codeHTML(s && !shown ? text.split(s).join(masked) : text, label, text)}`;
+    const conf = c.oauth
+      ? ''
+      : c.method === 'deeplink' || c.method === 'copy'
+        ? block(
+            `${c.id === 'http' ? t('Setup (JSON)') : t('Setup')}${c.file ? ` · <code>${esc(c.file)}</code>` : ''}`,
+            setupText(c.id, url, key),
+            t('Copy the setup'),
+          )
+        : c.method === 'command'
+          ? block(t('Command'), setupText(c.id, url, key), t('Copy the command'))
           : '';
+    const header = c.oauth ? '' : block(t('Header'), `Authorization: Bearer ${key}`, t('Copy the header'));
     const test =
       c.id === 'http'
-        ? `<h5>${t('Test it')}</h5><pre>${esc(testCommand(url, KEY_DOTS))}</pre><p>${t('A list of tools in the answer means the key works.')}</p>`
+        ? `${block(t('Test it'), testCommand(url, key), t('Copy the test command'))}<p>${t('A list of tools in the answer means the key works.')}</p>`
         : '';
+    const keyNote = c.oauth
+      ? ''
+      : s
+        ? `<p class="cn-tk">${shown ? t('These hold the real key: keep them private.') : t('Copy puts the real key in; dots stand for it here.')} <button type="button" class="cn-link" data-keyeye aria-pressed="${shown}">${shown ? t('Hide key') : t('Show key')}</button></p>`
+        : `<p class="cn-tk">${t('{key} stands for the key until it is unlocked or made above.', { key: `<code>${esc(KEY_PLACEHOLDER)}</code>` })}</p>`;
     return `<details class="cn-tech"${techOpen ? ' open' : ''}><summary>${ICON.right}${t('Technical details')}</summary><div>
-      <h5>${t('Memora address (MCP endpoint)')}</h5><pre>${esc(url)}</pre>${away}${conf}${test}${c.tech ? `<p>${c.tech}</p>` : ''}</div></details>`;
+      ${keyNote}${block(t('Memora address (MCP endpoint)'), url, t('Copy the address'))}${away}${conf}${header}${test}${c.tech ? `<p>${c.tech}</p>` : ''}</div></details>`;
   };
 
   const stepSetup = (): string => {
     const c = cur()!;
-    const steps = c.steps.map((st) => `<li>${st.includes('{action}') ? st.replace('{action}', '') + actionHTML(c) : st}</li>`).join('');
+    const inStep = c.steps.some((st) => st.includes('{key}'));
+    const steps = c.steps
+      .map((st) => `<li>${st.includes('{action}') ? st.replace('{action}', '') + actionHTML(c) : st.includes('{key}') ? st.replace('{key}', '') + (keyBoxHTML(c) || keyLaterHTML()) : st}</li>`)
+      .join('');
     return `<h3 class="cn-h" tabindex="-1" data-autofocus>${t('Connect {app}', { app: esc(c.label) })}</h3>
-      <div class="cn-meta">${appIconHTML(c.label, 22)}<span>${esc(c.kind)} · ${esc(t(c.how))}</span></div>${agent ? '' : sameAppNote()}${keyFirstHTML(c)}
-      <ol class="cn-steps">${steps}</ol>${keyBoxHTML(c)}
+      <p class="cn-sub cn-kind">${esc(c.kind)}</p>${agent ? '' : sameAppNote()}${keyFirstHTML(c)}
+      <ol class="cn-steps">${steps}</ol>${inStep ? '' : keyBoxHTML(c)}
       <section class="cn-test" aria-label="${t('Connection check')}"><p class="sr-only" role="status" aria-live="polite" data-say></p><div data-live="full"></div></section>
       ${techHTML(c)}`;
   };
@@ -1473,13 +1539,14 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
       showCustom();
     }
     wireActions(host.querySelector<HTMLElement>('.cn-step')!);
-    const eye = host.querySelector<HTMLButtonElement>('#cnKeyEye');
-    if (eye)
+    host.querySelectorAll<HTMLButtonElement>('#cnKeyEye,[data-keyeye]').forEach((eye) => {
+      const sel = eye.id ? '#cnKeyEye' : '[data-keyeye]';
       eye.onclick = () => {
         shown = !shown;
         paint();
-        host.querySelector<HTMLElement>('#cnKeyEye')?.focus();
+        host.querySelector<HTMLElement>(sel)?.focus();
       };
+    });
     const copy = host.querySelector<HTMLButtonElement>('#cnKeyCopy');
     if (copy) copy.onclick = () => void copyText(secret(), t('Key copied'));
     const a = agent;

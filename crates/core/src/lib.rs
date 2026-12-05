@@ -285,6 +285,18 @@ impl MemoryStore {
         out
     }
 
+    /// (relative path -> (modified time, size)) for every note, hidden or not: what tells
+    /// notes Memora wrote from notes added outside it (see `memora_mcp::outside`).
+    pub fn note_stats(&self) -> HashMap<String, (Option<std::time::SystemTime>, u64)> {
+        let mut m = HashMap::new();
+        for (rel, _n, fp) in self.walk_all() {
+            if let Ok(md) = fs::metadata(&fp) {
+                m.insert(rel, (md.modified().ok(), md.len()));
+            }
+        }
+        m
+    }
+
     /// (relative path -> mtime in epoch seconds) for every note.
     pub fn mtimes(&self) -> BTreeMap<String, f64> {
         let mut m = BTreeMap::new();

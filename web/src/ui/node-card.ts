@@ -52,96 +52,119 @@ const ICON = {
   only: '<svg viewBox="0 0 24 24"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>',
+  board: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M9.5 4v16M15 4v10"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
 };
 
 const CSS = `
 /* Brings the map chrome tokens itself, for pages without a map. */
-.nc{--vc-ctl-line:var(--line-strong);--vc-tint:var(--hover);--vc-track:var(--seg-track);--vc-thumb:var(--seg-thumb);--vc-line:var(--line)}
-.nc{position:absolute;z-index:35;right:12px;top:12px;bottom:12px;width:min(380px,calc(100% - 24px));display:flex;flex-direction:column;
-  background:var(--ovl-bg);-webkit-backdrop-filter:var(--ovl-filter);backdrop-filter:var(--ovl-filter);
-  color:var(--fg,#e6e9ef);border:1px solid var(--vc-ctl-line,var(--line-strong,#232a38));border-radius:12px;box-shadow:none;overflow:hidden;
+.nc{--vc-ctl-line:var(--line-strong);--vc-tint:var(--hover);--vc-line:var(--line)}
+:root{--nc-w:392px}
+@media (max-width:1100px){:root{--nc-w:340px}}
+/* A solid side panel: header, title, the note itself, its connections, and one action bar. */
+.nc{position:absolute;z-index:35;right:12px;top:12px;bottom:12px;width:min(var(--nc-w),calc(100% - 24px));display:flex;flex-direction:column;
+  background:var(--surface-1,#10141c);color:var(--fg,#e6e9ef);border:1px solid var(--line-strong,#232a38);border-radius:16px;overflow:hidden;
+  box-shadow:0 18px 40px -24px rgba(0,0,0,.45);
   transform:translateX(calc(100% + 40px));visibility:hidden;transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility 0s .26s}
+:root[data-theme=light] .nc{background:#fff;box-shadow:0 18px 40px -26px rgba(15,23,42,.28)}
 .nc.open{transform:none;visibility:visible;transition:transform .26s cubic-bezier(.2,.8,.2,1)}
 .nc svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .nc-grab{display:none}
 .nc-ib.nc-fold-b{display:none}
-.nc-fold{display:grid;grid-template-rows:1fr;flex:1;min-height:0;transition:grid-template-rows .3s cubic-bezier(.2,.8,.2,1)}
-.nc-fold-in{min-height:0;overflow:hidden;display:flex;flex-direction:column}
-.nc-fold-in>.nc-body{flex:1;min-height:0}
-.nc-more{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:36px;margin-top:12px;
-  border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;color:var(--accent,#5eead4);background:var(--vc-tint,rgba(148,163,184,.08))}
-.nc-more:hover,.nc-more:focus-visible{background:var(--accent-soft,rgba(94,234,212,.11))}
-.nc-head{display:flex;align-items:center;gap:2px;padding:10px 8px 0 16px}
-.nc-crumb{display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:12.5px;color:var(--muted,#8b98ad);margin-right:6px}
+.nc-head{display:flex;align-items:center;gap:2px;min-height:48px;padding:6px 8px 0 20px;flex:none}
+.nc-crumb{display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:12.5px;font-weight:550;color:var(--muted,#8b98ad);margin-right:6px}
 .nc-crumb i{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
 .nc-crumb i.sq{border-radius:2px}
 .nc-crumb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nc-ib{all:unset;box-sizing:border-box;display:grid;place-items:center;width:32px;height:32px;border-radius:8px;cursor:pointer;color:var(--text-2,#a3afc2);flex:none}
+.nc-ib{all:unset;box-sizing:border-box;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;cursor:pointer;color:var(--text-2,#a3afc2);flex:none}
 .nc-ib:hover,.nc-ib:focus-visible{background:var(--vc-tint,rgba(148,163,184,.08));color:var(--fg,#e6e9ef)}
 .nc-ib:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:-2px}
 .nc-ib.on{color:var(--accent,#5eead4)}
-.nc-title{margin:4px 16px 0;font-size:18px;line-height:1.3;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
-.nc-props{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;margin:10px 16px 0;padding-bottom:12px;border-bottom:1px solid var(--vc-line,var(--line,#232a38));font-size:13px}
-.nc-props dt{color:var(--muted,#8b98ad);min-height:28px;display:flex;align-items:center}
-.nc-props dd{margin:0;min-width:0;min-height:28px;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;text-align:right;color:var(--fg,#e6e9ef)}
-.nc-props dd:empty::before{content:"–";color:var(--muted,#8b98ad)}
-.nc-props .nc-tagrow{padding:4px 0}
-.nc-tag{all:unset;cursor:pointer;height:24px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:600;color:var(--accent,#5eead4);background:var(--accent-soft,rgba(94,234,212,.11))}
+.nc-hero{padding:2px 20px 16px;flex:none;border-bottom:1px solid var(--line,#232a38)}
+.nc-title{margin:0;font-size:20px;line-height:1.28;font-weight:680;letter-spacing:-.015em;overflow-wrap:anywhere}
+.nc-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 0;margin:8px 0 0;font-size:12.5px;color:var(--muted,#8b98ad);font-variant-numeric:tabular-nums}
+.nc-meta:empty{display:none}
+.nc-meta>span+span::before{content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.6;margin:0 9px;vertical-align:middle}
+.nc-tagrow{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+.nc-tagrow:empty{display:none}
+.nc-tag{all:unset;cursor:pointer;height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:600;line-height:24px;color:var(--accent,#5eead4);background:var(--accent-soft,rgba(94,234,212,.11))}
 .nc-tag:hover{text-decoration:underline}
 .nc-tag:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:1px}
-.nc-acts{display:flex;align-items:center;gap:4px;margin:12px 16px 0}
-.nc-act{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 10px;border-radius:8px;cursor:pointer;
-  font-size:13px;font-weight:600;white-space:nowrap;color:var(--text-2,#a3afc2);transition:background .15s,color .15s}
-.nc-act:hover,.nc-act:focus-visible{background:var(--vc-tint,rgba(148,163,184,.08));color:var(--fg,#e6e9ef)}
-.nc-act:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:1px}
-.nc-act.pri{flex:1;padding:0 14px;background:var(--primary,#08c6d4);color:var(--on-primary,#03252a);margin-right:4px}
-.nc-act.pri:hover{background:var(--primary-hover,var(--primary,#08c6d4));color:var(--on-primary,#03252a)}
-.nc-tabs{display:flex;gap:2px;margin:14px 16px 0;padding:3px;border-radius:10px;background:var(--vc-track,var(--surface-2,#151a24))}
-.nc-tabs button{all:unset;box-sizing:border-box;flex:1;text-align:center;height:30px;line-height:28px;border-radius:7px;cursor:pointer;font-size:12.5px;font-weight:550;
-  color:var(--muted,#8b98ad);white-space:nowrap;border:1px solid transparent}
-.nc-tabs button:hover{color:var(--fg,#e6e9ef)}
-.nc-tabs button[aria-selected=true]{background:var(--vc-thumb,var(--panel,#12161f));color:var(--fg,#e6e9ef);border-color:var(--vc-ctl-line,var(--line,#232a38))}
-.nc-tabs button:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:1px}
-.nc-tabs button span{color:var(--muted,#8b98ad);margin-left:5px;font-variant-numeric:tabular-nums}
-.nc-body{flex:1;min-height:0;overflow:auto;padding:12px 16px 16px;margin-top:2px;overscroll-behavior:contain;scrollbar-width:thin}
-.nc-prev{font-size:13.5px;line-height:1.6;color:var(--text-2,#c6cfdb);overflow-wrap:anywhere}
-.nc-prev h1,.nc-prev h2,.nc-prev h3{font-size:14.5px;margin:12px 0 6px;color:var(--fg,#e6e9ef)}
-.nc-prev p{margin:0 0 8px}
-.nc-prev img{max-width:100%}
+.nc-fold{display:grid;grid-template-rows:1fr;flex:1;min-height:0;transition:grid-template-rows .3s cubic-bezier(.2,.8,.2,1)}
+.nc-fold-in{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.nc-body{flex:1;min-height:0;overflow:auto;padding:16px 20px 20px;overscroll-behavior:contain;scrollbar-width:thin}
+.nc-prev{font-size:14px;line-height:1.65;color:var(--text-2,#c6cfdb);overflow-wrap:anywhere}
+.nc-prev>:first-child{margin-top:0}
+.nc-prev h1,.nc-prev h2,.nc-prev h3{font-size:15px;line-height:1.35;margin:16px 0 6px;color:var(--fg,#e6e9ef);border:0;padding:0}
+.nc-prev p{margin:0 0 10px}
+.nc-prev ul,.nc-prev ol{margin:0 0 10px;padding-left:20px}
+.nc-prev img{max-width:100%;border-radius:8px}
+.nc-prev pre{white-space:pre-wrap;font-size:12.5px}
+.nc-more{all:unset;display:inline-flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer;font-size:13px;font-weight:600;color:var(--accent,#5eead4)}
+.nc-more:hover,.nc-more:focus-visible{text-decoration:underline}
+.nc-sec{margin-top:18px;border-top:1px solid var(--line,#232a38)}
+.nc-acc{border-bottom:1px solid var(--line,#232a38)}
+.nc-acc>summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none;font-size:13px;font-weight:620;color:var(--fg,#e6e9ef)}
+.nc-acc>summary::-webkit-details-marker{display:none}
+.nc-acc>summary em{font-style:normal;font-weight:600;font-size:12px;color:var(--muted,#8b98ad);font-variant-numeric:tabular-nums}
+.nc-acc>summary svg{margin-left:auto;color:var(--muted,#8b98ad);transition:transform .2s}
+.nc-acc[open]>summary svg{transform:rotate(180deg)}
+.nc-acc>summary:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:2px;border-radius:6px}
+.nc-acc .nc-list{padding:0 0 10px}
 .nc-list{display:flex;flex-direction:column;gap:2px}
-.nc-row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:36px;padding:0 10px;border-radius:8px;cursor:pointer;font-size:13px}
+.nc-row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:36px;padding:0 10px;margin:0 -10px;border-radius:8px;cursor:pointer;font-size:13px}
 .nc-row:hover,.nc-row:focus-visible{background:var(--vc-tint,rgba(148,163,184,.08))}
 .nc-row:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:-2px}
 .nc-row i{width:8px;height:8px;border-radius:50%;background:var(--c)}
 .nc-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nc-row em{font-style:normal;font-size:12px;color:var(--muted,#8b98ad);font-variant-numeric:tabular-nums}
-.nc-empty{padding:12px 2px;font-size:13px;color:var(--muted,#8b98ad)}
-@media (pointer:coarse){.nc-ib{width:40px;height:40px}.nc-act{height:40px}.nc-row{min-height:44px}.nc-tabs button{height:36px;line-height:34px}}
-.nc.sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-height:88%;height:auto;border-radius:12px 12px 0 0;border-bottom:0;
-  transform:translateY(105%);padding-bottom:env(safe-area-inset-bottom)}
+.nc-empty{padding:4px 0 12px;font-size:13px;color:var(--muted,#8b98ad)}
+.nc-body>.nc-list{margin-top:-4px}
+/* The action bar: the main action and a capsule of icons. */
+.nc-bar{display:flex;align-items:center;gap:8px;flex:none;padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#232a38);background:inherit}
+.nc-pri{all:unset;box-sizing:border-box;flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 14px;border-radius:12px;cursor:pointer;
+  font-size:13.5px;font-weight:650;white-space:nowrap;background:var(--primary,#08c6d4);color:var(--on-primary,#03252a)}
+.nc-pri:hover{background:var(--primary-hover,var(--primary,#08c6d4))}
+.nc-pri:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:2px}
+.nc-pri span{overflow:hidden;text-overflow:ellipsis}
+.nc-cap{display:flex;align-items:center;gap:2px;padding:3px;border-radius:13px;background:var(--surface-2,#151a24);border:1px solid var(--line,#232a38);flex:none}
+.nc-cap .nc-ib{width:34px;height:34px;border-radius:10px}
+@media (pointer:coarse){.nc-ib{width:40px;height:40px}.nc-cap .nc-ib{width:38px;height:38px}.nc-pri{height:44px}.nc-row{min-height:44px}.nc-acc>summary{min-height:48px}}
+.nc.sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-height:88%;height:auto;border-radius:16px 16px 0 0;border-bottom:0;transform:translateY(105%)}
 .nc.sheet.open{transform:translateY(var(--nc-drag,0px))}
 .nc.sheet.dragging{transition:none}
 .nc.sheet .nc-grab{display:block;flex:none;width:36px;height:4px;border-radius:99px;margin:8px auto 0;background:var(--line-strong,#2b3446);touch-action:none}
-.nc.sheet .nc-head{padding-top:6px;touch-action:none}
-.nc.sheet .nc-body{min-height:120px;max-height:calc(88vh - 340px)}
+.nc.sheet .nc-head{min-height:44px;padding-top:2px;touch-action:none}
+.nc.sheet .nc-body{min-height:120px;max-height:calc(88vh - 300px)}
 .nc.sheet .nc-fold{flex:none}
 .nc.sheet.peek .nc-fold{grid-template-rows:0fr}
+.nc.sheet.peek :is(.nc-meta,.nc-tagrow){display:none}
+.nc.sheet.peek .nc-hero{padding-bottom:12px}
 .nc.sheet .nc-ib.nc-fold-b{display:grid}
 .nc.sheet .nc-fold-b svg{transform:rotate(180deg);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 .nc.sheet.peek .nc-fold-b svg{transform:none}
-.nc.sheet.peek .nc-title{margin-bottom:14px;font-size:16px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nc.sheet.peek .nc-title{font-size:17px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nc.sheet.peek .nc-head{cursor:pointer}
-@media (prefers-reduced-motion:reduce){.nc,.nc.open,.nc-fold,.nc.sheet .nc-fold-b svg{transition:none}}
+/* The same in brain, graph and canvas: while the card is open beside the map, the top bar centres
+   in the space left of it and the right-hand controls (activity tab, zoom dock, minimap) step aside. */
+.nc-on:not(.nc-narrow) .vc-bar{left:var(--vc-gap);right:calc(min(var(--nc-w),100% - 24px) + 36px)}
+.nc-on:not(.nc-narrow) :is(.vc-dock,.vc>.vc-mini,.vc-drawer-r){opacity:0;pointer-events:none}
+.nc-on:not(.nc-narrow) .brain-foot{left:calc((100% - min(var(--nc-w),100% - 24px) - 12px) / 2)}
+.nc-on .vc-tab-r{opacity:0;pointer-events:none}
+/* A sheet over a map that is not a phone: the zoom dock and minimap would peek above it. */
+.nc-on.nc-narrow.nc-wide :is(.vc-dock,.vc>.vc-mini,.vc-drawer-r){opacity:0;pointer-events:none}
+/* The Mnemo button steps aside while a card is open on the page in view (it sat on the action bar). */
+:root:has([id^="view-"]:not(.hidden) .nc.open) .mnf-dock{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.nc,.nc.open,.nc-fold,.nc.sheet .nc-fold-b svg,.nc-acc>summary svg{transition:none}}
 `;
-
-type Tab = 'preview' | 'out' | 'in' | 'items';
 
 export class NodeCard {
   readonly el: HTMLElement;
   /** Note path, or folder name with a trailing slash. */
   path: string | null = null;
   private seq = 0;
-  private tab: Tab = 'preview';
+  /** Whether the Links to / Linked from sections are open (kept while the card is reused). */
+  private accOpen = { out: true, in: true };
   private mapTap = -1e9;
   private off = new AbortController();
   private doc: { path: string; preview: string; meta: string; tags: string[] } | null = null;
@@ -149,17 +172,32 @@ export class NodeCard {
   private drawn = '';
   private loading: string | null = null;
   private sheetMq: MediaQueryList;
+  /** True while the card is a bottom sheet: on phones, or when the map itself is narrow. */
+  private asSheet = false;
 
   constructor(private host: CardHost) {
     useStyles('node-card-css', CSS);
     this.el = document.createElement('section');
     this.el.className = 'nc';
     this.sheetMq = window.matchMedia(host.sheetQuery || PHONE);
+    // A side card needs room for the map beside it; below NARROW px of map it becomes a sheet.
     const sheet = (): void => {
-      this.el.classList.toggle('sheet', this.sheetMq.matches);
+      const w = host.root.clientWidth;
+      const was = this.asSheet;
+      this.asSheet = this.sheetMq.matches || (w > 0 && w < NARROW);
+      this.el.classList.toggle('sheet', this.asSheet);
+      host.root.classList.toggle('nc-narrow', this.asSheet);
+      host.root.classList.toggle('nc-wide', this.asSheet && !this.sheetMq.matches);
+      if (was && !this.asSheet) {
+        this.el.classList.remove('peek');
+        this.el.style.removeProperty('--nc-drag');
+      }
     };
     sheet();
     this.sheetMq.addEventListener('change', sheet, { signal: this.off.signal });
+    const ro = new ResizeObserver(sheet);
+    ro.observe(host.root);
+    this.off.signal.addEventListener('abort', () => ro.disconnect());
     this.el.setAttribute('role', 'dialog');
     this.el.setAttribute('aria-label', t('Note details'));
     host.root.appendChild(this.el);
@@ -199,7 +237,7 @@ export class NodeCard {
   }
 
   get sheet(): boolean {
-    return this.sheetMq.matches;
+    return this.asSheet;
   }
 
   /** On phones a map tap only folds the card to its name. */
@@ -212,6 +250,7 @@ export class NodeCard {
     this.seq++;
     this.path = null;
     this.el.classList.remove('open', 'peek');
+    this.host.root.classList.remove('nc-on');
     this.el.style.removeProperty('--nc-drag');
     if (byUser) {
       this.host.closed();
@@ -230,6 +269,7 @@ export class NodeCard {
   destroy(): void {
     this.seq++;
     this.off.abort();
+    this.host.root.classList.remove('nc-on', 'nc-narrow', 'nc-wide');
     this.el.remove();
   }
 
@@ -245,56 +285,39 @@ export class NodeCard {
     this.drawn = drawn;
     const seq = ++this.seq;
     this.path = path;
-    if (!reopen) this.tab = 'preview';
     if (!reopen) this.expand();
     this.el.setAttribute('aria-label', t('Note {name}', { name }));
     this.el.innerHTML = `<div class="nc-grab" aria-hidden="true"></div>
       <div class="nc-head"><div class="nc-crumb"><i style="--c:${attr(color)}"></i><span title="${attr(path)}">${esc(this.crumb(folder))}</span></div>
         ${extras.map((x) => `<button type="button" class="nc-ib${x.on ? ' on' : ''}" data-x="${attr(x.id)}" title="${attr(x.label)}" aria-label="${attr(x.label)}">${x.icon}</button>`).join('')}
-        <button type="button" class="nc-ib" data-a="menu" title="${t('More: rename, move, pin, delete')}" aria-label="${t('More actions')}">${ICON.more}</button>
         <button type="button" class="nc-ib nc-fold-b" data-a="fold" title="${t('Fold or open the details')}" aria-label="${t('Fold or open the details')}">${ICON.up}</button>
         <button type="button" class="nc-ib" data-a="close" title="${t('Close (Esc)')}" aria-label="${t('Close')}">${ICON.close}</button></div>
-      <h2 class="nc-title">${esc(name)}</h2>
-      <div class="nc-fold"><div class="nc-fold-in">
-      <dl class="nc-props">
-        <dt>${t('Links')}</dt><dd>${t('{out} out · {in} in', { out: out.length, in: inc.length })}</dd>
-        <dt>${t('Edited')}</dt><dd data-meta></dd>
-        <dt>${t('Tags')}</dt><dd class="nc-tags nc-tagrow">${this.tagChips(cached?.tags.length ? cached.tags : tags)}</dd>
-      </dl>
-      <div class="nc-acts">
-        <button type="button" class="nc-act pri" data-a="open">${ICON.open}${t('Open note')}</button>
-        ${this.host.focusNode ? `<button type="button" class="nc-act" data-a="node" title="${t('Center the map on this note')}">${ICON.target}${t('Focus')}</button>` : ''}
-        <button type="button" class="nc-act" data-a="folder" title="${t('Show its whole folder')}">${ICON.folder}${t('Folder')}</button>
-      </div>
-      <div class="nc-tabs" role="tablist">
-        <button type="button" role="tab" data-tab="preview">${t('Preview')}</button>
-        <button type="button" role="tab" data-tab="out">${t('Links out')}<span>${out.length}</span></button>
-        <button type="button" role="tab" data-tab="in">${t('Backlinks')}<span>${inc.length}</span></button>
-      </div>
-      <div class="nc-body" role="tabpanel"></div>
-      </div></div>`;
+      <div class="nc-hero"><h2 class="nc-title">${esc(name)}</h2>
+        <div class="nc-meta" data-meta></div>
+        <div class="nc-tags nc-tagrow">${this.tagChips(cached?.tags.length ? cached.tags : tags)}</div></div>
+      <div class="nc-fold"><div class="nc-fold-in"><div class="nc-body"></div></div></div>
+      <div class="nc-bar">
+        <button type="button" class="nc-pri" data-a="open">${ICON.open}<span>${t('Open note')}</span></button>
+        <div class="nc-cap">
+          ${this.host.focusNode ? `<button type="button" class="nc-ib" data-a="node" title="${t('Center the map on this note')}" aria-label="${t('Focus')}">${ICON.target}</button>` : ''}
+          <button type="button" class="nc-ib" data-a="folder" title="${t('Show its whole folder')}" aria-label="${t('Folder')}">${ICON.folder}</button>
+          <button type="button" class="nc-ib" data-a="menu" title="${t('More: rename, move, pin, delete')}" aria-label="${t('More actions')}">${ICON.more}</button>
+        </div></div>`;
     const body = this.el.querySelector<HTMLElement>('.nc-body')!;
     let preview = cached ? cached.preview : previewSkeleton();
     if (cached) {
       const meta = this.el.querySelector<HTMLElement>('[data-meta]');
-      if (meta) meta.textContent = cached.meta;
+      if (meta) meta.innerHTML = cached.meta;
     }
+    const acc = (k: 'out' | 'in', title: string, list: CardLink[], empty: string): string =>
+      `<details class="nc-acc" data-acc="${k}"${this.accOpen[k] ? ' open' : ''}><summary>${title} <em>${list.length}</em>${ICON.down}</summary>${this.rows(list, empty)}</details>`;
     const paint = (): void => {
-      this.el.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === this.tab)));
-      body.innerHTML =
-        this.tab === 'preview'
-          ? `<div class="nc-prev note-body">${preview}</div>`
-          : this.rows(this.tab === 'out' ? out : inc, this.tab === 'out' ? t('This note links to nothing yet.') : t('Nothing links here yet.'));
+      body.innerHTML = `<div class="nc-prev note-body">${preview}</div>
+        <div class="nc-sec">${acc('out', t('Links to'), out, t('This note links to nothing yet.'))}${acc('in', t('Linked from'), inc, t('Nothing links here yet.'))}</div>`;
       this.wireRows(body);
+      body.querySelectorAll<HTMLDetailsElement>('[data-acc]').forEach((d) => d.addEventListener('toggle', () => (this.accOpen[d.dataset.acc as 'out' | 'in'] = d.open)));
       body.querySelector<HTMLElement>('[data-a=more]')?.addEventListener('click', () => hooks.openNote(path));
     };
-    this.el.querySelectorAll<HTMLElement>('[data-tab]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          this.tab = b.dataset.tab as Tab;
-          paint();
-        }),
-    );
     paint();
     this.wireCommon(extras);
     this.on('open', () => hooks.openNote(path));
@@ -308,6 +331,7 @@ export class NodeCard {
     });
     this.on('menu', (b) => noteMenu([path], b));
     this.el.classList.add('open');
+    this.host.root.classList.add('nc-on');
 
     if (cached && !this.stale) return;
     this.stale = false;
@@ -317,27 +341,30 @@ export class NodeCard {
       .then((d) => {
         if (seq !== this.seq) return;
         this.loading = null;
-        const metaText = [d.mtime ? relTs(d.mtime) : '', d.size ? `${Math.max(1, Math.round(d.size / 1024))} KB` : ''].filter(Boolean).join(' · ');
+        const metaText = [d.mtime ? t('Edited {when}', { when: relTs(d.mtime) }) : '', d.size ? `${Math.max(1, Math.round(d.size / 1024))} KB` : '']
+          .filter(Boolean)
+          .map((x) => `<span>${esc(x)}</span>`)
+          .join('');
         const meta = this.el.querySelector<HTMLElement>('[data-meta]');
-        if (meta) meta.textContent = metaText;
+        if (meta) meta.innerHTML = metaText;
         if (d.tags && d.tags.length) {
           const host = this.el.querySelector<HTMLElement>('.nc-tags')!;
           host.innerHTML = this.tagChips(d.tags);
           this.wireTags(host);
         }
         const text = d.html || (d.content ? `<pre>${esc(d.content)}</pre>` : '');
-        const fresh = text ? clipPreview(text) : `<div class="nc-empty">${t('This note is empty.')}</div>`;
+        const fresh = text ? clipPreview(dropTitle(text, name)) : `<div class="nc-empty">${t('This note is empty.')}</div>`;
         this.doc = { path, preview: fresh, meta: metaText, tags: d.tags || [] };
         if (fresh === preview) return;
         preview = fresh;
-        if (this.tab === 'preview') paint();
+        paint();
       })
       .catch((e: Error) => {
         if (seq !== this.seq) return;
         this.loading = null;
         if (cached) return;
         preview = `<div class="nc-empty">${t('Could not load the preview: {error}', { error: esc(e.message) })}</div>`;
-        if (this.tab === 'preview') paint();
+        paint();
       });
   }
 
@@ -353,7 +380,6 @@ export class NodeCard {
     ++this.seq;
     const again = this.path === folder + '/';
     this.path = folder + '/';
-    this.tab = 'items';
     const items = this.host.folderItems(folder);
     const n = count ?? items.length;
     const root = !folder || folder === 'Root';
@@ -363,24 +389,22 @@ export class NodeCard {
     this.el.setAttribute('aria-label', t('Folder {name}', { name }));
     this.el.innerHTML = `<div class="nc-grab" aria-hidden="true"></div>
       <div class="nc-head"><div class="nc-crumb"><i class="sq" style="--c:${attr(color)}"></i><span>${esc(parent ? this.crumb(parent) : t('Vault'))}</span></div>
-        ${root ? '' : `<button type="button" class="nc-ib" data-a="menu" title="${t('More: rename, move, colour, delete')}" aria-label="${t('More actions')}">${ICON.more}</button>`}
         <button type="button" class="nc-ib nc-fold-b" data-a="fold" title="${t('Fold or open the details')}" aria-label="${t('Fold or open the details')}">${ICON.up}</button>
         <button type="button" class="nc-ib" data-a="close" title="${t('Close (Esc)')}" aria-label="${t('Close')}">${ICON.close}</button></div>
-      <h2 class="nc-title">${esc(name)}</h2>
-      <div class="nc-fold"><div class="nc-fold-in">
-      <dl class="nc-props"><dt>${t('Kind')}</dt><dd>${t('Folder')}</dd><dt>${t('Notes')}</dt><dd>${n}</dd></dl>
-      <div class="nc-acts">
-        <button type="button" class="nc-act pri" data-a="open">${ICON.open}${t('Open folder')}</button>
-        <button type="button" class="nc-act" data-a="folder" title="${t('Show the whole folder')}">${ICON.target}${t('Focus')}</button>
-        ${
-          this.host.onlyFolder
-            ? `<button type="button" class="nc-act" data-a="only" title="${t('Hide every other folder')}">${ICON.only}${t('Only this')}</button>`
-            : `<button type="button" class="nc-act" data-a="new" title="${t('New note in this folder')}">${ICON.plus}${t('New note')}</button><button type="button" class="nc-act" data-a="newboard" title="${t('New board in this folder')}">${ICON.plus}${t('New board')}</button>`
-        }
-      </div>
-      <div class="nc-tabs" role="tablist"><button type="button" role="tab" aria-selected="true">${t('Notes')}<span>${n}</span></button></div>
-      <div class="nc-body" role="tabpanel">${this.rows(items, t('No notes directly in this folder.'))}</div>
-      </div></div>`;
+      <div class="nc-hero"><h2 class="nc-title">${esc(name)}</h2>
+        <div class="nc-meta"><span>${t('Folder')}</span><span>${t(n === 1 ? '{n} note' : '{n} notes', { n })}</span></div></div>
+      <div class="nc-fold"><div class="nc-fold-in"><div class="nc-body">${this.rows(items, t('No notes directly in this folder.'))}</div></div></div>
+      <div class="nc-bar">
+        <button type="button" class="nc-pri" data-a="open">${ICON.open}<span>${t('Open folder')}</span></button>
+        <div class="nc-cap">
+          <button type="button" class="nc-ib" data-a="folder" title="${t('Show the whole folder')}" aria-label="${t('Focus')}">${ICON.target}</button>
+          ${
+            this.host.onlyFolder
+              ? `<button type="button" class="nc-ib" data-a="only" title="${t('Hide every other folder')}" aria-label="${t('Only this')}">${ICON.only}</button>`
+              : `<button type="button" class="nc-ib" data-a="new" title="${t('New note in this folder')}" aria-label="${t('New note')}">${ICON.plus}</button><button type="button" class="nc-ib" data-a="newboard" title="${t('New board in this folder')}" aria-label="${t('New board')}">${ICON.board}</button>`
+          }
+          ${root ? '' : `<button type="button" class="nc-ib" data-a="menu" title="${t('More: rename, move, colour, delete')}" aria-label="${t('More actions')}">${ICON.more}</button>`}
+        </div></div>`;
     this.wireRows(this.el.querySelector('.nc-body')!);
     this.wireCommon([]);
     this.on('open', () => {
@@ -399,6 +423,7 @@ export class NodeCard {
     this.on('newboard', () => nav.newBoard(root ? '' : folder));
     this.on('menu', (b) => folderMenu(folder, b));
     this.el.classList.add('open');
+    this.host.root.classList.add('nc-on');
   }
 
   private crumb(folder: string): string {
@@ -479,8 +504,23 @@ export class NodeCard {
 }
 
 const PHONE = '(max-width:760px)';
+/** Map width (px) under which the card opens as a bottom sheet instead of beside the map. */
+const NARROW = 780;
 
 const PREVIEW_CHARS = 700;
+
+/** The card shows the title already: a first heading that repeats it is left out of the preview. */
+function dropTitle(html: string, name: string): string {
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  const first = box.firstElementChild;
+  const norm = (x: string): string => x.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (first && /^H[12]$/.test(first.tagName) && norm(first.textContent || '') === norm(name)) {
+    first.remove();
+    return box.innerHTML;
+  }
+  return html;
+}
 
 function clipPreview(html: string): string {
   const box = document.createElement('div');

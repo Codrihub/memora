@@ -28,6 +28,30 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.4.0',
+    title: t('Changes from outside, seen'),
+    lead: t('See what changed in your vault outside Memora, a calmer map preview, real app logos in agent setup, and Codex sign-in that works.'),
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { icon: 'alert', title: t('New changes from outside Memora'), text: t('Notes and folders added, deleted, moved or renamed in the vault folder by hand or by a sync app are listed in the sidebar until you mark them as seen.') },
+          { icon: 'mnemo', title: t('Mnemo and agents can sort them'), text: t('Mnemo and agents connected over MCP see the same list. Ask Mnemo to sort these out opens a chat with the request ready to send.') },
+          { icon: 'trash', title: t('Delete agents for good'), text: t('Recently deleted on the Agents page has Delete now, which removes a deleted agent key at once.') },
+        ],
+      },
+      {
+        kind: 'better',
+        items: [
+          { icon: 'brain', title: t('A calmer map preview'), text: t('Brain, Graph and Canvas open the same card: the note itself, its links, and one action bar. On narrow maps it opens from the bottom.') },
+          { icon: 'search', title: t('A map bar that fits'), text: t('The map top bar fits beside the preview card, and on phones the search fills the bar.') },
+          { icon: 'agents', title: t('Real app logos in agent setup'), text: t('Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.') },
+          { icon: 'key', title: t('Codex sign-in works'), text: t('Native apps such as Codex can sign in with OAuth on whatever local port they open.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.3.0',
     title: t('Boards in full and chats that branch'),
     lead: t('A full board view, clearer board cards, chat versions when you edit or regenerate, and a link graph that keeps same-named notes apart.'),

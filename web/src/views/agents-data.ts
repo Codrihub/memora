@@ -9,7 +9,7 @@ import { state } from '../state';
 import { toast } from '../toast';
 import { agentKey, avatarHTML, setAgentColors } from '../control/agents';
 import { appOf, loadAgentApps } from '../control/agent-apps';
-import { appById, type ConnectKey } from '../control/connect';
+import { appById, withAppBadge, type ConnectKey } from '../control/connect';
 import { loadFeed } from '../control/feed';
 import { cachedCatalog, loadCatalog, scopesOf, toolsOf, type Permissions } from '../control/perms';
 import { ago, codeHTML, copyText, ICO, openSheet, wireCopy, type Sheet } from '../control/ui';
@@ -22,6 +22,7 @@ export const KEY_PATHS = {
   update: '/api/keys/update',
   del: '/api/keys/delete',
   restore: '/api/keys/restore',
+  purge: '/api/keys/purge',
   reveal: '/api/keys/reveal',
 };
 
@@ -78,6 +79,13 @@ export function appFor(k: KeyRow): AppInfo {
   const a = appOf(k, data.oauth.get(k.id));
   const s = a.id ? appById(a.id) : undefined;
   return { id: s ? a.id : '', label: s?.label || '', guessed: a.guessed };
+}
+
+/** The agent's coin with its app as a small badge, for the monitoring views (sidebars keep the plain coin). */
+export function agentCoin(name: string, size: number, cls = '', id?: string | null): string {
+  const coin = avatarHTML(name, size, cls, id);
+  const k = id && id !== 'mnemo' ? keyById(id) : undefined;
+  return k ? withAppBadge(coin, appFor(k).id, size) : coin;
 }
 
 export function statusOf(k: KeyRowFull, now = Date.now() / 1000): { st: Status; label: string; seen: string } {
@@ -357,6 +365,26 @@ export async function restoreKey(id: string): Promise<void> {
   } catch (e) {
     toast(t('Could not restore: {error}', { error: (e as Error).message }), 'err');
   }
+}
+
+/** Delete a trashed agent for good, now, after a confirm (Recently deleted). */
+export function purgeKey(id: string, name: string): void {
+  Modal.confirm(
+    t('Delete for good'),
+    t('{name} is removed for good now, with its usage and history. It cannot be restored.', { name }),
+    t('Delete now'),
+    async () => {
+      try {
+        await apiPost(KEY_PATHS.purge, { id });
+        state.keysDeleted = state.keysDeleted.filter((k) => k.id !== id);
+        Modal.close();
+        toast(t('{name} deleted for good', { name }), 'ok');
+        void loadAgents(true);
+      } catch (e) {
+        toast(t('Failed: {error}', { error: (e as Error).message }), 'err');
+      }
+    },
+  );
 }
 
 const svg = (d: string): string => `<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;

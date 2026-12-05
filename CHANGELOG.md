@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-05
+
+See what changed in your vault outside Memora, a calmer map preview, real app
+logos in agent setup, and Codex sign-in that works.
+
+### Added
+
+- **New changes from outside Memora:** notes and folders that appear, are
+  deleted, moved or renamed in the vault folder by hand or by another app (a
+  sync tool such as iCloud or Dropbox, a script, git) are listed in the
+  sidebar, a whole folder as one row, until you mark them as seen. Mnemo and
+  agents see the same list with the new MCP tools `list_outside` and
+  `mark_seen` (89 tools in all) and are told about it when they connect (MCP
+  `instructions`); a new Mnemo chat mentions how many changes wait, and **Ask
+  Mnemo to sort these out** opens a chat with the request typed in. What
+  Memora itself writes is never listed, the list starts empty for an existing
+  vault, and nothing in the vault is moved or changed by it
+  (`GET /api/outside`, `POST /api/outside/seen`, migration 9).
+- **Delete agents for good:** Recently deleted on the Agents page has
+  **Delete now**, which removes a deleted key at once instead of waiting for
+  retention (`POST /api/keys/purge`; live keys are refused).
+
+### Changed
+
+- **Map preview card** (Brain, Graph, Canvas): one card, opened the same way in
+  all three (a plain click in Canvas too), with a large title, a short meta
+  line and tags, the note itself as the main content, Links to and Linked from
+  as calm sections, and one action bar (Open, Focus, Folder, More). A first
+  heading that repeats the title is left out.
+- **Map top bar beside the card:** the bar fits next to an open preview card
+  (labels drop and the search shrinks before filter and settings would slide
+  under it), and on phones the search fills the bar. When the map is narrower
+  than 780px (a tablet in portrait, a small window) the card opens as the
+  bottom sheet used on phones.
+- **Agent setup:** app tiles and agent badges use each app's own logo (Lobe
+  Icons, MIT; see NOTICE), any other app keeps a plug. For Other app the key
+  sits in the step that uses it, steps get a rail, and Technical details give
+  copy-ready address, JSON, header, command and test; the key shows as dots
+  until **Show** (Copy still copies the real key).
+- **Kanban lane pager:** at the far end, back and forward step through the
+  lanes already in view instead of doing nothing.
+
+### Fixed
+
+- OAuth sign-in from native apps such as Codex failed with "redirect_uri is not
+  registered for this client": they register `http://127.0.0.1/callback` and
+  ask for the port they open at run time. Loopback IP redirects
+  (`127.0.0.1`, `[::1]`) now accept any port, as RFC 8252 requires; scheme,
+  host, path and query must still match, other redirects stay exact, and the
+  code is bound to the exact URI asked for, which the token exchange must send
+  again with the PKCE verifier (#57).
+
 ## [3.3.0] - 2026-11-27
 
 A full board view, clearer board cards, chat versions when you edit or

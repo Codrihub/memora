@@ -853,6 +853,149 @@ async fn oauth_token_checks_run_before_the_code_is_used_up() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
 }
 
+/// Percent-encode a query value (unreserved characters kept).
+fn qenc(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The value of `key` in the query of `url`, percent-decoded.
+fn query_value(url: &str, key: &str) -> String {
+    let q = url.split_once('?').map_or("", |x| x.1);
+    let raw = q
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(&format!("{key}=")))
+        .unwrap_or("");
+    let b = raw.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            out.push(u8::from_str_radix(&raw[i + 1..i + 3], 16).unwrap());
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap()
+}
+
+/// Issue #57: a native app (like Codex) registers `http://127.0.0.1/callback` and
+/// asks for the port it opened at run time. Any port reaches consent; the code is
+/// bound to that exact URI, and the token exchange needs it again with PKCE.
+#[tokio::test]
+async fn native_app_loopback_redirects_use_any_port_but_stay_bound_to_it() {
+    use memora_state::oauth as store;
+    let mut e = env("oauth-loopback");
+    let sid = signed_in(&mut e).await;
+    let now = memora_state::now();
+    e.st.db
+        .write(|tx| {
+            store::put_client(
+                tx,
+                &store::Client {
+                    client_id: "native-app".into(),
+                    name: "Native app".into(),
+                    redirect_uris: vec![
+                        "http://127.0.0.1/callback".into(),
+                        "http://[::1]/callback".into(),
+                        "http://localhost/callback".into(),
+                    ],
+                    kind: "manual".into(),
+                    created_at: now,
+                    fetched_at: None,
+                },
+            )
+        })
+        .unwrap();
+    let verifier = "n".repeat(64);
+    let challenge = pkce_challenge(&verifier);
+    let query = |redirect: &str| {
+        format!(
+            "response_type=code&client_id=native-app&redirect_uri={}&code_challenge={challenge}&code_challenge_method=S256&state=st",
+            qenc(redirect)
+        )
+    };
+    // Consent: any port on a loopback IP; anything else must match exactly.
+    for (redirect, ok) in [
+        ("http://127.0.0.1:54306/callback", true),
+        ("http://127.0.0.1:61002/callback", true),
+        ("http://[::1]:54306/callback", true),
+        ("http://127.0.0.1/callback", true),
+        ("http://localhost/callback", true),
+        ("http://localhost:54306/callback", false),
+        ("https://127.0.0.1:54306/callback", false),
+        ("http://127.0.0.1:54306/other", false),
+        ("http://127.0.0.1:54306/callback?x=1", false),
+        ("http://127.0.0.2:54306/callback", false),
+    ] {
+        let url = format!("/api/oauth/request?{}", query(redirect));
+        let r = call(&mut e, Method::GET, &url, None, Opts::default()).await;
+        assert_eq!(r.body["ok"], ok, "{redirect}: {}", r.body);
+    }
+    // Approve with port 54306; the code goes back to that exact URI.
+    let asked = "http://127.0.0.1:54306/callback";
+    let o = Opts {
+        cookie: Some(&sid),
+        same_origin: true,
+        ..Default::default()
+    };
+    let body = json!({"query": query(asked), "allow": true});
+    let r = call(&mut e, Method::POST, "/api/oauth/approve", Some(body), o).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let to = r.body["redirect"].as_str().unwrap().to_string();
+    assert!(to.starts_with("http://127.0.0.1:54306/callback?"), "{to}");
+    let code = query_value(&to, "code");
+    assert!(!code.is_empty(), "{to}");
+    let token = |redirect: Option<&str>, v: &str| {
+        let mut b = json!({"grant_type": "authorization_code", "code": code,
+                           "client_id": "native-app", "code_verifier": v});
+        if let Some(r) = redirect {
+            b["redirect_uri"] = json!(r);
+        }
+        b
+    };
+    // Another port, no redirect_uri, a wrong or missing verifier: refused, and the
+    // code still works afterwards.
+    for body in [
+        token(Some("http://127.0.0.1:54307/callback"), &verifier),
+        token(Some("http://127.0.0.1/callback"), &verifier),
+        token(None, &verifier),
+        token(Some(asked), &"m".repeat(64)),
+        token(Some(asked), ""),
+    ] {
+        let r = call(
+            &mut e,
+            Method::POST,
+            "/oauth/token",
+            Some(body.clone()),
+            Opts::default(),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{body}: {}", r.body);
+        assert_eq!(r.body["error"], "invalid_grant", "{}", r.body);
+    }
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/oauth/token",
+        Some(token(Some(asked), &verifier)),
+        Opts::default(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body["access_token"]
+        .as_str()
+        .is_some_and(|t| !t.is_empty()));
+}
+
 #[tokio::test]
 async fn access_rules_and_key_scopes_refuse_ambiguous_input() {
     let mut e = env("rules");

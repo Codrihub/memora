@@ -108,6 +108,8 @@ const TOOLS: &[&str] = &[
     "template_create",
     "pin",
     "unpin",
+    "list_outside",
+    "mark_seen",
 ];
 
 /// Defaults when the owner chose nothing.
@@ -2589,8 +2591,8 @@ fn tool_defs(st: &AppState) -> Vec<ToolDef> {
 /// What Mnemo can tell the owner about itself (its features change with Memora). Chats
 /// keep the prompt they began with; one from before this text gets it added once, at the
 /// end, so it stays the same for the rest of that chat.
-const FEATURES_MARK: &str = "[Mnemo features 13]";
-const FEATURES: &str = "[Mnemo features 13] What you can do in Memora (explain it when the owner asks):\n\
+const FEATURES_MARK: &str = "[Mnemo features 14]";
+const FEATURES: &str = "[Mnemo features 14] What you can do in Memora (explain it when the owner asks):\n\
 - @mnemo in notes: a line `@mnemo: <request>` anywhere in a note (also in a list item or a quote) asks you. \
 A few seconds after the note is saved you run the request in that note's chat, titled \"@mnemo · <note>\" (one chat \
 per note: later requests in the same note join it); writing `@mnemo: <request>` into a note yourself (from a chat) asks \
@@ -2635,6 +2637,11 @@ the owner are left out.\n\
 plus the note). A picture on the web (an http address) cannot be opened, as you have no browser: say so, and ask the \
 owner to download it and send it in the chat or put it in the note.\n\
 - show_items puts notes, folders, images or the vault in your reply as cards that open on a tap.\n\
+- New changes from outside Memora: notes and folders that appear, are deleted, moved or renamed in the vault \
+folder by hand or by another app (a sync tool such as iCloud or Dropbox, a script, git) are listed in the sidebar \
+until marked as seen. list_outside shows them to you; when the owner asks you to sort them out, file, rename, tag or \
+link the new notes with your tools, then mark_seen what you handled (mark_seen only clears the list; it never \
+changes a note). What Memora itself writes, you included, is never listed.\n\
 - ask_owner asks the owner a question with options to tap (and Other); there are two permission modes, \
 Ask first (changes wait for an approving answer) and Auto (changes go ahead, long jobs keep going).\n\
 - current_time tells the date, time, weekday and the owner's time zone; search_docs and read_docs read \
@@ -2703,10 +2710,28 @@ and read_docs, and link the page you used as [its title](its link). The vault ha
     } else if let Some(folder) = scope.strip_prefix("folder:") {
         p.push_str(&format!("\n\nThe owner opened this chat from the folder \"{folder}\"; start there when they say \"here\"."));
     }
+    if let Some(n) = outside_count(st).filter(|n| *n > 0) {
+        p.push_str(&format!(
+            "\n\nWhen this chat began, {n} change{} from outside Memora (made in the vault folder by hand or by \
+another app) {} not marked as seen yet; list_outside shows them. Bring them up when it helps, for example when the \
+owner asks what is new or to tidy up.",
+            if n == 1 { "" } else { "s" },
+            if n == 1 { "was" } else { "were" }
+        ));
+    }
     if let Some(x) = extra.filter(|x| !x.trim().is_empty()) {
         p.push_str(&format!("\n\nThe owner's own instructions:\n{}", x.trim()));
     }
     p
+}
+
+/// How many changes from outside Memora Mnemo can see (its privacy rules apply).
+fn outside_count(st: &AppState) -> Option<u64> {
+    let view = memora_mcp::privacy::view_for_key(&st.db, ACTOR_ID);
+    let v = memora_mcp::outside::list_json(&st.db, &st.store, |p| {
+        view.as_ref().is_none_or(|v| v.visible(p))
+    })?;
+    v["count"].as_u64()
 }
 
 fn chrono_today() -> String {
@@ -5519,6 +5544,18 @@ fn fallback_chain(store: &Store, provider: &str, model: &str) -> Vec<(String, St
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn mnemo_can_see_and_clear_changes_from_outside() {
+        for t in ["list_outside", "mark_seen"] {
+            assert!(super::TOOLS.contains(&t), "{t} missing from Mnemo's tools");
+            assert!(
+                super::FEATURES.contains(t),
+                "{t} missing from Mnemo's features"
+            );
+        }
+        assert!(super::FEATURES.starts_with(super::FEATURES_MARK));
+    }
 
     #[test]
     fn a_cut_tool_call_gets_an_answer_and_stray_results_are_dropped() {

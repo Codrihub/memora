@@ -14,6 +14,7 @@ pub mod assistant;
 pub mod config;
 pub mod control;
 pub mod keys;
+pub mod known;
 pub mod legacy;
 pub mod oauth;
 pub mod owner;

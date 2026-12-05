@@ -501,6 +501,19 @@ pub fn restore(tx: &Transaction<'_>, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Hard delete a key that is in the trash, now ("Delete now" in Recently deleted).
+/// `Error::NotFound` when the id is live or unknown, so a live key is never removed this way.
+pub fn purge_trashed(tx: &Transaction<'_>, id: &str) -> Result<()> {
+    let n = tx.execute(
+        "DELETE FROM api_key WHERE id = ?1 AND deleted_at IS NOT NULL",
+        [id],
+    )?;
+    if n == 0 {
+        return Err(Error::NotFound(format!("deleted key {id}")));
+    }
+    Ok(())
+}
+
 /// Hard delete, live or trashed (cascades scopes, tools, usage, events). Used by retention
 /// (trash older than the retention period) and the CLI. Returns whether a row existed.
 pub fn purge(tx: &Transaction<'_>, id: &str) -> Result<bool> {

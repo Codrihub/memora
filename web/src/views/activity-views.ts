@@ -5,6 +5,7 @@ import { dayLabel, debounce, noteName } from '../format';
 import { actRowHTML, canUndo } from '../control/activity';
 import { actionLabel, groupBursts, plainText, predicate, problemOf } from '../control/sentence';
 import { agentColor, avatarHTML } from '../control/agents';
+import { agentCoin } from './agents-data';
 import type { ActivityItem } from '../control/feed';
 import { ago, download, ICO } from '../control/ui';
 import { rowsSkeleton, skBlock } from '../ui/skeleton';
@@ -876,7 +877,7 @@ export function agentRowsHTML(agents: AgentInfo[], rowsOf: (a: AgentInfo) => Act
     html += `${tag} style="--ag:${agentColor(a.name, a.id)}" aria-label="${attr(
       `${a.name}, ${st.word}: ${tn(rows.length, '{n} action', '{n} actions')}. ${open ? t('Open its activity') : t('Show only its activity below')}`,
     )}">
-      <span class="sm-ag-av">${avatarHTML(a.name, 36, a.cls === 'active' ? 'live' : '', a.id)}</span>
+      <span class="sm-ag-av">${agentCoin(a.name, 36, a.cls === 'active' ? 'live' : '', a.id)}</span>
       <span class="sm-ag-id"><b>${esc(a.name)}</b><span class="sm-st ${st.cls}">${esc(st.word)}${a.fails ? `<em>${tn(a.fails, '{n} problem', '{n} problems')}</em>` : ''}</span></span>
       <span class="sm-ag-last"><span class="t">${esc(lastLine(a))}</span><small>${esc(when)}</small></span>
       <span class="sm-ag-n r${rows.length ? '' : ' z'}">${rows.length}</span>

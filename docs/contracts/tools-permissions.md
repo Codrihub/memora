@@ -17,7 +17,7 @@ switches and per-key tool lists from older installs (`state/tools.json` and the
 ## Tool catalog
 
 The switchable catalog is `memora_mcp::catalog()`: every tool with its `name`,
-`category`, `description`, when to use it, and input schema (87 tools; see
+`category`, `description`, when to use it, and input schema (89 tools; see
 [../MCP.md](../MCP.md#tools)). The Kanban tools come in four categories with
 one switch group each: `kanban` (read boards: `kanban_list_boards`,
 `kanban_due`, `kanban_get_board`), `kanban_cards` (`kanban_add_card`, `kanban_move_card`,

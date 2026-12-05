@@ -1097,6 +1097,7 @@ export class Board {
     if (!c || this.hiddenFrames.has(c.folder)) return false;
     this.select([path]);
     this.reveal(c, true);
+    if (this.panel.path !== path) void this.openPanel(c);
     return true;
   }
 
@@ -1440,16 +1441,16 @@ export class Board {
       case 'card-pending': {
         clearTimeout(g.timer);
         const c = g.card;
-        if (g.touch) {
-          this.select([c.path]);
-          void this.openPanel(c);
-          return;
-        }
-        if (g.shift) {
+        // A plain click or tap selects the note and opens its card, as in the brain and the graph;
+        // shift-click builds a selection without moving the card.
+        if (g.shift && !g.touch) {
           if (this.sel.has(c.path)) this.sel.delete(c.path);
           else this.sel.add(c.path);
           this.paintSelection();
-        } else this.select([c.path]);
+          return;
+        }
+        this.select([c.path]);
+        void this.openPanel(c);
         return;
       }
       case 'card-drag':

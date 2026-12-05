@@ -162,6 +162,12 @@ learned in a fleeting chat.
 - **Private from Mnemo.** Mnemo is listed with the agents in every note's, folder's and
   picture's privacy panel. Hide anything from it there: its searches, reads and picture
   tools then never see it, and neither do its sub-agents.
+- **New changes from outside Memora.** Mnemo sees the same list as the sidebar
+  (`list_outside`): notes and folders that appeared, were deleted, moved or renamed in
+  the vault folder by hand or by another app. A new chat mentions how many are waiting,
+  and **Ask Mnemo to sort these out** under the sidebar list opens a chat with the request
+  typed in: Mnemo says its plan first, files, tags and links the notes, then marks what it
+  handled as seen (`mark_seen` only clears the list). Hidden paths stay hidden from it.
 
 ## Storage and pictures
 

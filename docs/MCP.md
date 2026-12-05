@@ -12,7 +12,7 @@ catalog.
 | Auth | API key in `Authorization: Bearer <key>` or `X-API-Key: <key>`, or an OAuth 2.1 access token |
 | Discovery card | `GET /.well-known/mcp.json` (public) |
 | Readable catalog | `GET /tools` (HTML page, public) |
-| Catalog size | 87 tools, plus 5 admin tools for keys with the `admin` scope |
+| Catalog size | 89 tools, plus 5 admin tools for keys with the `admin` scope |
 
 `initialize` answers with the protocol version the client asks for when it is
 one of the three above, and with `2025-06-18` otherwise.
@@ -183,7 +183,7 @@ The card is the same for every caller. To see what a given key may call, use
 
 | Method | Purpose |
 |---|---|
-| `initialize` | Handshake. Returns `protocolVersion`, `serverInfo` (`{name, version}`) and `capabilities` (`tools` with `listChanged: true`, `resources` with `listChanged: false`). |
+| `initialize` | Handshake. Returns `protocolVersion`, `serverInfo` (`{name, version}`), `capabilities` (`tools` with `listChanged: true`, `resources` with `listChanged: false`) and `instructions`, a short orientation for the agent (search before writing; `list_outside` and `mark_seen` for changes made outside Memora). |
 | `notifications/initialized` | Client notification. Without an `id` it gets `202 Accepted`. |
 | `tools/list` | The tools the caller may use, each with `name`, `description` (what it does and when to use it), `inputSchema`, and `_meta.category`. |
 | `tools/call` | Runs one tool. Params are `{name, arguments}`. |
@@ -421,7 +421,7 @@ The exchange folder is `exchange` in the state directory (`<MEMORA_STATE>/exchan
 one per Memora instance, created with mode 0700.
 Tools never read or write anywhere else on the server's disk.
 
-### Checks, to-dos and pins (`ux`)
+### Checks, to-dos, pins and outside changes (`ux`)
 
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
@@ -431,12 +431,26 @@ Tools never read or write anywhere else on the server's disk.
 | `list_pins` | R | none | The owner's pinned notes and folders in sidebar order: `{count, pins:[{kind, path, position, missing}]}`. `missing` is true when the path no longer exists (renamed or deleted outside Memora). |
 | `pin` | W | `path` (string, required), `kind` (`note` or `folder`; default: what the path is on disk), `position` (integer from 0; default: the end) | Pins an existing note or folder, or moves its pin. A note path may leave out `.md`. At most 200 pins. Returns the list. |
 | `unpin` | W | `path` (string, required), `kind` | Removes a pin; the note or folder is not touched. Returns the list with `removed`. |
+| `list_outside` | R | none | Changes made in the vault folder outside Memora (by hand or by another app) since they were last seen: `{count, items:[{kind, what, path, from?, notes, paths}]}`. `kind` is `added`, `removed` or `moved` (a rename is a move within the same folder), `what` is `note` or `folder`; a folder that appeared, went away or moved as a whole is one item, with `notes` its note count and `paths` its notes (at most 200 listed). |
+| `mark_seen` | W | `paths` (array of strings), `all` (boolean) | Marks changes from `list_outside` as seen so they leave the list: each entry may be an item's `path`, its `from`, or one of its `paths`. `all: true` marks every change the key can see. Nothing in the vault is moved or changed. Returns `{ok, marked, left}`. |
 
 Pins are shared by every browser of the owner (`/api/pins`). They follow their note or
 folder through renames and moves done by Memora (over MCP or HTTP, including notes inside
 a moved folder) and are removed when the item is deleted or moved to the trash; deleting a
 folder removes every pin under it. A key whose privacy rules hide a path neither lists
 nor changes its pin, and `position` counts only the pins the key can see.
+
+What Memora itself writes (any HTTP or MCP call, Mnemo included) is never listed by
+`list_outside`, even while other changes wait in the list; only notes and folders that appear, go away, move or are renamed in the vault
+folder by other means are. Edits made outside to a note Memora already knows are not
+listed (the note simply shows its new content). Moves are matched by content, so a note
+moved and edited at the same time shows as one deleted and one new note. Memora starts the
+list empty the first time it sees a vault. A key whose privacy rules hide a path does not
+see it in the list and cannot mark it as seen; the owner still does. The same list is shown in the
+sidebar (`/api/outside`). Hidden files and folders (such as iCloud `.icloud` placeholders or
+`.stfolder`), files that are not notes and folders linked into the vault (symlinks) are not
+read, so they are never listed; a note whose content is moved and edited in one go, or an
+empty note that moves, shows as one note removed and one added.
 
 ### Kanban boards (`kanban`, `kanban_cards`, `kanban_boards`, `kanban_embed`)
 

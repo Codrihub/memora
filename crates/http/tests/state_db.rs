@@ -433,6 +433,60 @@ async fn setup_login_keys_mcp_and_cli_signout() {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 
+    // Delete now: a live key is refused; a trashed one is gone for good and cannot come back.
+    let purge = |id: &str| json!({ "id": id });
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys/purge",
+        Some(purge(&id)),
+        o(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "a live key is not purged");
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys/delete",
+        Some(purge(&id)),
+        o(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys/purge",
+        Some(purge(&id)),
+        o(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys/restore",
+        Some(purge(&id)),
+        o(),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::NOT_FOUND,
+        "purged keys cannot be restored"
+    );
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys/purge",
+        Some(purge(&id)),
+        o(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&mut e, Method::POST, "/mcp", Some(json!({})), k()).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+
     // Activity went to the database.
     let r = call(
         &mut e,
@@ -459,6 +513,7 @@ async fn setup_login_keys_mcp_and_cli_signout() {
         "login_ok",
         "key_deleted",
         "key_restored",
+        "key_purged",
     ] {
         assert!(events.iter().any(|x| x == ev), "{ev} missing in {events:?}");
     }

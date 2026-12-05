@@ -4,6 +4,7 @@
 import { $ } from './dom';
 import { emit, type AgentActivity } from './bus';
 import { loadCore } from './core-data';
+import { loadOutside } from './vault/outside';
 import { hooks } from './hooks';
 import { state } from './state';
 import { trunc } from './format';
@@ -320,6 +321,10 @@ export const RT = {
     }
     if (t === 'folder_changed') {
       if (!state.editing) void loadCore().then(() => hooks.refreshPage());
+      return;
+    }
+    if (t === 'outside_changed') {
+      void loadOutside();
       return;
     }
     if (t === 'privacy_changed') {

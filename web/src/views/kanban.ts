@@ -282,6 +282,11 @@ export class KanbanView {
   private fadeRaf = 0;
   /** Index (among the shown lanes) of the lane in view, kept by syncScroll. */
   private curLane = 0;
+  /** First lane fully in view while the lanes sit at the far end, else -1. */
+  private endFirst = -1;
+  private atStart = true;
+  /** The lane last asked for by back/forward/jump, until the user scrolls by hand. */
+  private wantLane = -1;
 
   constructor(
     readonly path: string,
@@ -635,6 +640,8 @@ export class KanbanView {
         },
         { passive: false },
       );
+      // Scrolling by hand lets the lane in view decide which lane is current again.
+      for (const ev of ['wheel', 'pointerdown', 'touchstart'] as const) lanesEl.addEventListener(ev, () => (this.wantLane = -1), { passive: true });
       // No scrollbars on a board: the edges fade while there is more that way.
       fadeScroll(lanesEl, 'x');
     }
@@ -678,16 +685,54 @@ export class KanbanView {
           const seen = rtl ? r.right - lr.right : lr.left - r.left;
           if (seen < lr.width / 2) cur = i;
         });
+      // At the far end several lanes sit fully in view and none can scroll to the start edge:
+      // back/forward step through them without scrolling (see toLane).
+      this.endFirst = left <= 4 ? all.findIndex((l) => (rtl ? r.right - l.getBoundingClientRect().right : l.getBoundingClientRect().left - r.left) >= -4) : -1;
+      // A lane asked for by back/forward/jump that ended up in view at the far end stays current.
+      if (this.endFirst >= 0 && this.wantLane >= this.endFirst && this.wantLane < all.length) cur = this.wantLane;
       this.curLane = cur;
-      const title = all[cur]?.getAttribute('aria-label') || '';
-      jump.querySelector('.kb-jump-n')!.textContent = `${cur + 1}/${all.length}`;
-      jump.title = title;
-      jump.setAttribute('aria-label', t('Lane {n} of {total}: {lane}. Go to a lane', { n: cur + 1, total: all.length, lane: title }));
-      const prev = this.el.querySelector<HTMLButtonElement>('[data-act=lane-prev]');
-      const next = this.el.querySelector<HTMLButtonElement>('[data-act=lane-next]');
-      if (prev) prev.disabled = from <= 4;
-      if (next) next.disabled = left <= 4;
+      this.atStart = from <= 4;
+      this.showLane(all);
     });
+  }
+
+  /** Paint the lane counter and the back/forward state for `this.curLane`. */
+  private showLane(all = this.shownLanes()): void {
+    const jump = this.el.querySelector<HTMLElement>('.kb-jump');
+    if (!jump) return;
+    const cur = this.curLane;
+    const title = all[cur]?.getAttribute('aria-label') || '';
+    jump.querySelector('.kb-jump-n')!.textContent = `${cur + 1}/${all.length}`;
+    jump.title = title;
+    jump.setAttribute('aria-label', t('Lane {n} of {total}: {lane}. Go to a lane', { n: cur + 1, total: all.length, lane: title }));
+    const prev = this.el.querySelector<HTMLButtonElement>('[data-act=lane-prev]');
+    const next = this.el.querySelector<HTMLButtonElement>('[data-act=lane-next]');
+    if (prev) prev.disabled = this.atStart && cur <= 0;
+    if (next) next.disabled = cur >= all.length - 1;
+  }
+
+  /** Back (-1) or forward (+1) one lane. Lanes already in view at the far end are stepped through
+   *  in place with a short highlight; any other lane scrolls to the start edge. */
+  private stepLane(d: -1 | 1): void {
+    this.toLane(this.curLane + d);
+  }
+
+  private toLane(i: number): void {
+    const all = this.shownLanes();
+    const to = Math.max(0, Math.min(all.length - 1, i));
+    if (to === this.curLane) return;
+    this.wantLane = to;
+    if (this.endFirst >= 0 && to >= this.endFirst) {
+      this.curLane = to;
+      this.showLane(all);
+      const l = all[to];
+      l.classList.remove('kb-flash');
+      void l.offsetWidth;
+      l.classList.add('kb-flash');
+      l.addEventListener('animationend', () => l.classList.remove('kb-flash'), { once: true });
+      return;
+    }
+    this.goLane(to);
   }
 
   /** The lanes on screen (the board look can hide empty ones). */
@@ -1054,10 +1099,10 @@ export class KanbanView {
         this.host.openNote(btn.dataset.open || '');
         break;
       case 'lane-prev':
-        this.goLane(this.curLane - 1);
+        this.stepLane(-1);
         break;
       case 'lane-next':
-        this.goLane(this.curLane + 1);
+        this.stepLane(1);
         break;
       case 'lane-jump': {
         const all = this.shownLanes();
@@ -1065,7 +1110,7 @@ export class KanbanView {
           all.map((l, i) => ({
             label: `${l.getAttribute('aria-label') || ''}  ·  ${l.querySelectorAll('.kb-card').length}`,
             icon: i === this.curLane ? I.check : IC.lane,
-            run: () => this.goLane(i),
+            run: () => this.toLane(i),
           })),
           btn,
         );

@@ -13,6 +13,7 @@ import { ICO, openMenu, sparkSVG, systemHeader, useControlStyles, whileVisible, 
 import { useFormStyles } from '../ui/forms';
 import {
   agentsHref,
+  agentCoin,
   appFor,
   bumpSeen,
   data,
@@ -27,6 +28,7 @@ import {
   navAgents,
   onAgentsData,
   permsOf,
+  purgeKey,
   restoreKey,
   SHEET_CSS,
   statusOf,
@@ -123,6 +125,9 @@ const KEYS_CSS = `
 .kd b{display:block;font-size:14px;font-weight:500;color:var(--text-2)}
 .kd small{display:block;font:500 12px/1.3 var(--mono);color:var(--text-3)}
 .kd .btn{height:34px;border-radius:8px}
+.kd-acts{display:flex;align-items:center;gap:6px;flex:none}
+.kd .kd-purge{color:var(--danger)}
+.kd .kd-purge:hover{color:var(--danger);background:var(--danger-soft)}
 
 .ky-empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:56px 24px 48px;background:var(--surface-1);
   border:1px solid var(--line);border-radius:var(--r14)}
@@ -159,6 +164,8 @@ const KEYS_CSS = `
   .kr-act .cc-ibtn{width:44px;height:44px;margin:-6px -8px -6px 0}
   .ky-add{min-height:120px}
   .kd{padding:10px 12px 10px 16px}
+  .kd .kd-purge{width:34px;padding:0;justify-content:center}
+  .kd .kd-purge span{display:none}
   .ky-empty{padding:40px 18px 34px}
 }
 @media (prefers-reduced-motion:reduce){.kr-act .cc-ibtn{transition:none}}
@@ -336,7 +343,7 @@ function rowHTML(k: KeyRowFull, now: number): string {
   const dot = s.st === 'active' ? 'ok' : s.st === 'off' ? 'danger' : s.st;
   return `<li class="kc${s.st === 'off' ? ' off' : ''}" style="--ag:${agentColor(name, k.id)}">
     <a class="kr-hit" href="${attr(agentsHref(k.id))}" data-nav="${attr(k.id)}" aria-label="${attr(`${name}: ${s.label}, ${app.label || t('app not set')}, ${p.level}`)}"></a>
-    <div class="kc-h">${avatarHTML(name, 40, '', k.id)}<span class="t"><b title="${attr(k.id)}">${esc(name)}</b>
+    <div class="kc-h">${agentCoin(name, 40, '', k.id)}<span class="t"><b title="${attr(k.id)}">${esc(name)}</b>
       <span class="st ${dot}">${s.label}${s.st === 'active' || s.st === 'off' ? '' : s.st === 'never' ? ' · ' + t('no calls yet') : ''}</span></span>
       <span class="kr-act"><button type="button" class="cc-ibtn" data-more="${attr(k.id)}" aria-haspopup="menu" aria-label="${t('Actions for {name}', { name: attr(name) })}" title="${t('Actions')}">${ICO.more}</button></span></div>
     <p class="kc-d${kind || signed ? '' : ' none'}">${esc(desc)}</p>
@@ -359,10 +366,12 @@ function paintDeleted(): void {
     <div class="kl">${state.keysDeleted
       .map(
         (k) => `<div class="kd">${avatarHTML(nameOf(k), 32, '', k.id)}<span class="tx"><b>${esc(nameOf(k))}</b><small>${esc(k.id)}</small></span>
-        <button type="button" class="btn" data-restore="${attr(k.id)}">${ICO_RESTORE}${t('Restore')}</button></div>`,
+        <span class="kd-acts"><button type="button" class="btn ghost kd-purge" data-purge="${attr(k.id)}" data-name="${attr(nameOf(k))}" aria-label="${attr(t('Delete {name} now', { name: nameOf(k) }))}" title="${attr(t('Delete for good, without waiting'))}">${ICO_TRASH}<span>${t('Delete now')}</span></button>
+        <button type="button" class="btn" data-restore="${attr(k.id)}">${ICO_RESTORE}${t('Restore')}</button></span></div>`,
       )
       .join('')}</div></section>`;
   $$<HTMLElement>('[data-restore]', box).forEach((b) => (b.onclick = () => void restoreKey(b.dataset.restore!)));
+  $$<HTMLElement>('[data-purge]', box).forEach((b) => (b.onclick = () => purgeKey(b.dataset.purge!, b.dataset.name || b.dataset.purge!)));
 }
 
 function agentMenu(anchor: HTMLElement, k: KeyRowFull): void {

@@ -135,7 +135,7 @@ export const KANBAN_CSS = `
 .kb-card.late:not(.done){border-inline-start:3px solid var(--due-s,var(--warn))}
 .kb-card.today:not(.done){border-inline-start:3px solid var(--due-s,color-mix(in srgb,var(--warn) 45%,var(--line)))}
 .kb-card.kb-armed{transform:scale(1.02);box-shadow:0 4px 14px rgba(0,0,0,.12)}
-.kb-card.kb-flash{animation:kb-flash 1.6s ease-out}
+.kb-card.kb-flash,.kb-lane.kb-flash{animation:kb-flash 1.6s ease-out}
 .kb-lane:focus{outline:none}
 .kb-lane:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 @keyframes kb-flash{0%{box-shadow:0 0 0 3px var(--accent-line);border-color:var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
@@ -196,7 +196,7 @@ body.kb-nosel{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .kb-sk .kb-lane-head{cursor:default}
 .kb-sk-card{flex-direction:column;gap:8px;cursor:default;margin:0 8px 7px}
 
-@media (prefers-reduced-motion:reduce){.kb-card,.kb-lane,.kb-check{transition:none}.kb-card.kb-flash{animation:none}}
+@media (prefers-reduced-motion:reduce){.kb-card,.kb-lane,.kb-check{transition:none}.kb-card.kb-flash,.kb-lane.kb-flash{animation:none}}
 
 /* A narrow board (a phone, a narrow chat or note): one lane per screen, snapping, bigger touch targets. */
 @container kb (max-width:560px){

@@ -26,6 +26,7 @@ import { catOf, type Cat } from './activity-model';
 import { CAT_COLOR } from './activity-views';
 import {
   agentsHref,
+  agentCoin,
   appFor,
   bumpSeen,
   connectKey,
@@ -541,7 +542,7 @@ function paintHead(): void {
   const off = s.st === 'off';
   const needsSetup = s.st === 'never' || !appFor(k).id;
   const focusedH1 = !!document.activeElement?.matches?.('#apHead h1');
-  head.innerHTML = `${avatarHTML(name, 64, s.st === 'active' ? 'live' : '', k.id)}
+  head.innerHTML = `${agentCoin(name, 64, s.st === 'active' ? 'live' : '', k.id)}
     <div class="ap-id"><h1 tabindex="-1">${esc(name)}</h1><div class="ap-meta">${appChip(k)}${statusLine(k)}</div></div>
     <div class="ap-acts">${
       needsSetup && P!.tab !== 'setup' ? `<button type="button" class="btn primary" data-h="setup" aria-label="${t('Set up')}">${ICO.plug}<span class="l">${t('Set up')}</span></button>` : ''
