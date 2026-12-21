@@ -43,3 +43,6 @@ Thumbs.db
 node_modules
 web/node_modules
 web/dist/
+
+# web test bundle
+web/.test-build/

@@ -4,7 +4,7 @@
 use crate::MemoryStore;
 use serde_json::Value;
 use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 /// Which vault paths the current caller may see.
 pub trait PathView: Send + Sync {
@@ -32,36 +32,37 @@ pub enum PathEvent {
 /// Called after each [`PathEvent`] (with the store locked).
 pub type PathHook = Arc<dyn Fn(&PathEvent) + Send + Sync>;
 
-/// The store locked for one caller: the view is set while the guard lives and cleared
-/// when it drops (also on panic), so it can never leak into another request.
+/// One caller's store: a cheap clone of the shared store (the note index is an `Arc`, so
+/// copies share it) with this caller's view set. Locking the shared store is only done to
+/// take the clone, so file reads and writes never wait behind each other.
 pub struct Viewed<'a> {
-    guard: MutexGuard<'a, MemoryStore>,
+    store: MemoryStore,
+    _life: std::marker::PhantomData<&'a ()>,
 }
 
 impl Deref for Viewed<'_> {
     type Target = MemoryStore;
     fn deref(&self) -> &MemoryStore {
-        &self.guard
+        &self.store
     }
 }
 
 impl DerefMut for Viewed<'_> {
     fn deref_mut(&mut self) -> &mut MemoryStore {
-        &mut self.guard
+        &mut self.store
     }
 }
 
-impl Drop for Viewed<'_> {
-    fn drop(&mut self) {
-        self.guard.view = None;
+/// A copy of `store` for one caller with `view` (`None` = the owner, sees everything).
+/// The shared lock is held only for the clone (two pointers and a path).
+pub fn lock_as(store: &Mutex<MemoryStore>, view: Option<Arc<dyn PathView>>) -> Viewed<'static> {
+    let clone = store.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut owned = clone;
+    owned.view = view;
+    Viewed {
+        store: owned,
+        _life: std::marker::PhantomData,
     }
-}
-
-/// Lock `store` for a caller with `view` (`None` = the owner, sees everything).
-pub fn lock_as(store: &Mutex<MemoryStore>, view: Option<Arc<dyn PathView>>) -> Viewed<'_> {
-    let mut guard = store.lock().unwrap_or_else(|e| e.into_inner());
-    guard.view = view;
-    Viewed { guard }
 }
 
 impl MemoryStore {

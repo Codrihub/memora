@@ -164,7 +164,7 @@ impl MemoryStore {
             if let Some(p) = full.parent() {
                 fs::create_dir_all(p).map_err(|e| MemoryErr(e.to_string()))?;
             }
-            fs::write(&full, bytes).map_err(|e| MemoryErr(e.to_string()))?;
+            crate::vault::write_atomic(&full, bytes).map_err(|e| MemoryErr(e.to_string()))?;
             return Ok(cand);
         }
         err(format!("no free name for {name} in {dir}"))
@@ -256,7 +256,7 @@ impl MemoryStore {
             }
         }
         if renamed {
-            fs::write(&new_full, text).ok();
+            crate::vault::write_atomic(&new_full, text).ok();
         }
     }
 
@@ -315,7 +315,7 @@ impl MemoryStore {
         }
         fs::remove_dir_all(&src_dir).ok();
         if renamed {
-            fs::write(&full, text).ok();
+            crate::vault::write_atomic(&full, text).ok();
         }
     }
 

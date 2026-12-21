@@ -246,7 +246,10 @@ async fn h_api_vault_file(State(st): State<AppState>, req: Request) -> Response 
     use memora_core::vault::{image_mime, VaultFileErr};
     let path = super::query_value(req.uri(), "path").unwrap_or_default();
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let found = crate::store_as(&st, key.as_ref()).vault_image_file(&path);
+    let found = {
+        let (st, key, path) = (st.clone(), key.clone(), path.clone());
+        crate::with_store(st, key, move |s| s.vault_image_file(&path)).await
+    };
     let full = match found {
         Ok(p) => p,
         Err(e) => {
@@ -325,7 +328,13 @@ async fn h_api_vault_file(State(st): State<AppState>, req: Request) -> Response 
 async fn h_api_folder_meta(State(st): State<AppState>, req: Request) -> Response {
     let folder = super::query_value(req.uri(), "folder").filter(|f| !f.trim().is_empty());
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    match crate::store_as(&st, key.as_ref()).get_folder_meta_impl(folder.as_deref()) {
+    let st2 = st.clone();
+    let key2 = key.clone();
+    match crate::with_store(st2, key2, move |s| {
+        s.get_folder_meta_impl(folder.as_deref())
+    })
+    .await
+    {
         Ok(meta) => Json(meta).into_response(),
         Err(e) => mem_err(e),
     }
@@ -337,8 +346,8 @@ async fn h_api_actors(
     key: Option<Extension<ApiKeyCaller>>,
 ) -> Response {
     let (base, events) = {
-        let store = crate::store_as(&st, key.as_deref());
-        (store.list_actors_impl(), store.read_events())
+        let key = key.clone().map(|k| k.0);
+        crate::with_store(st.clone(), key, |s| (s.list_actors_impl(), s.read_events())).await
     };
     let base_actors = base
         .get("actors")
@@ -412,12 +421,16 @@ async fn h_api_logs(State(st): State<AppState>, req: Request) -> Response {
     let actor = super::query_value(req.uri(), "actor").unwrap_or_default();
     let q = super::query_value(req.uri(), "q").unwrap_or_default();
     // `since` / `until` (unix seconds) pick an exact window.
-    let num = |k: &str| super::query_value(req.uri(), k).and_then(|v| v.trim().parse::<f64>().ok());
-    let (since, until) = (num("since"), num("until"));
+    let (since, until) = (
+        super::query_value(req.uri(), "since").and_then(|v| v.trim().parse::<f64>().ok()),
+        super::query_value(req.uri(), "until").and_then(|v| v.trim().parse::<f64>().ok()),
+    );
     let window = (since.is_some() || until.is_some()).then_some((since, until));
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let out =
-        crate::store_as(&st, key.as_ref()).get_logs_between(&range, window, &q, &actor, limit);
+    let out = crate::with_store(st.clone(), key, move |s| {
+        s.get_logs_between(&range, window, &q, &actor, limit)
+    })
+    .await;
     Json(out).into_response()
 }
 
@@ -884,8 +897,15 @@ async fn h_api_save(
     ) else {
         return bad("path and content are required");
     };
-    let _author = web_author(&st, key.as_deref());
-    match crate::store_as(&st, key.as_deref()).save_impl(&path, content) {
+    let author = web_author_name(&st, key.as_deref());
+    let (path2, content2) = (path.clone(), content.to_string());
+    let key2 = key.clone();
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.save_impl(&path2, &content2)
+    })
+    .await;
+    match res {
         Ok(()) => {
             // `@mnemo:` lines in the saved text ask Mnemo (see assistant::mentions).
             if content
@@ -977,28 +997,44 @@ async fn h_api_kanban_edit(
         Err(e) => return mem_err(e),
     };
     let version = body_str(&b, "version");
-    let _author = web_author(&st, key.as_deref());
-    let store = crate::store_as(&st, key.as_deref());
-    match store.kanban_apply_impl(&path, version.as_deref(), &op, true) {
-        Ok(v) => {
-            if v["changed"] == json!(true) {
-                let rel = v["path"].as_str().unwrap_or(&path).to_string();
+    let author = web_author_name(&st, key.as_deref());
+    let path2 = path.clone();
+    let key2 = key.clone();
+    let applied = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        match s.kanban_apply_impl(&path2, version.as_deref(), &op, true) {
+            Ok(v) => {
+                let payload = if v["changed"] == json!(true) {
+                    let rel = v["path"].as_str().unwrap_or(&path2).to_string();
+                    Some(s.node_payload(&rel))
+                } else {
+                    None
+                };
+                Ok((v, payload))
+            }
+            Err(e) if e.0.starts_with("board changed") => {
+                Err((e, s.kanban_get_impl(&path2, true).ok()))
+            }
+            Err(e) => Err((e, None)),
+        }
+    })
+    .await;
+    match applied {
+        Ok((v, payload)) => {
+            if let Some(node) = payload {
                 let actor = actor_name(&st, &headers, &key).unwrap_or_default();
                 memora_core::events::hub().publish(json!({
-                    "type": "node_updated", "actor": actor, "node": store.node_payload(&rel),
+                    "type": "node_updated", "actor": actor, "node": node,
                 }));
             }
             Json(v).into_response()
         }
-        Err(e) if e.0.starts_with("board changed") => {
-            let board = store.kanban_get_impl(&path, true).ok();
-            (
-                StatusCode::CONFLICT,
-                Json(json!({"error": e.0, "board": board})),
-            )
-                .into_response()
-        }
-        Err(e) => mem_err(e),
+        Err((e, board)) if e.0.starts_with("board changed") => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": e.0, "board": board})),
+        )
+            .into_response(),
+        Err((e, _)) => mem_err(e),
     }
 }
 
@@ -1017,8 +1053,15 @@ async fn h_api_create(
     };
     let folder = body_str(&b, "folder").unwrap_or_default();
     let content = b.get("content").and_then(|x| x.as_str());
-    let _author = web_author(&st, key.as_deref());
-    match crate::store_as(&st, key.as_deref()).create_impl(&title, &folder, content) {
+    let author = web_author_name(&st, key.as_deref());
+    let (title2, folder2, content2) = (title.clone(), folder.clone(), content.map(str::to_string));
+    let key2 = key.clone();
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.create_impl(&title2, &folder2, content2.as_deref())
+    })
+    .await;
+    match res {
         Ok(path) => {
             if content.is_some_and(|c| {
                 c.to_ascii_lowercase()
@@ -1051,8 +1094,14 @@ async fn h_api_rename(
     let (Some(path), Some(name)) = (body_str(&b, "path"), body_str(&b, "name")) else {
         return bad("path and name are required");
     };
-    let _author = web_author(&st, key.as_deref());
-    match crate::store_as(&st, key.as_deref()).rename_note(&path, &name) {
+    let author = web_author_name(&st, key.as_deref());
+    let (path2, name2, key2) = (path.clone(), name.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.rename_note(&path2, &name2)
+    })
+    .await;
+    match res {
         Ok((new_path, links)) => {
             Json(json!({"ok": true, "path": new_path, "links_updated": links})).into_response()
         }
@@ -1075,8 +1124,14 @@ async fn h_api_move(
         return bad("path is required");
     };
     let folder = body_str(&b, "folder").unwrap_or_default();
-    let _author = web_author(&st, key.as_deref());
-    match crate::store_as(&st, key.as_deref()).move_note(&path, &folder) {
+    let author = web_author_name(&st, key.as_deref());
+    let (path2, folder2, key2) = (path.clone(), folder.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.move_note(&path2, &folder2)
+    })
+    .await;
+    match res {
         Ok((new_path, links)) => {
             Json(json!({"ok": true, "path": new_path, "links_updated": links})).into_response()
         }
@@ -1090,12 +1145,13 @@ fn owner_name(st: &AppState) -> Option<String> {
 }
 
 /// Who the trash records as deleting a note: the key, or the signed-in owner.
-fn trash_actor(st: &AppState, key: Option<&ApiKeyCaller>) -> memora_core::vault::DeletedBy {
+/// The `(id, name, kind)` a trash action records, for use on a blocking thread.
+fn trash_actor_args(st: &AppState, key: Option<&ApiKeyCaller>) -> (String, String, String) {
     match key {
-        Some(k) => memora_core::vault::DeletedBy::set(&k.id, &k.name, "agent"),
+        Some(k) => (k.id.clone(), k.name.clone(), "agent".into()),
         None => {
             let name = owner_name(st).unwrap_or_else(|| "owner".into());
-            memora_core::vault::DeletedBy::set(&name, &name, "user")
+            (name.clone(), name, "user".into())
         }
     }
 }
@@ -1114,31 +1170,43 @@ async fn h_api_delete(
     let Some(path) = body_str(&b, "path") else {
         return bad("path is required");
     };
-    let _author = web_author(&st, key.as_deref());
-    let store = crate::store_as(&st, key.as_deref());
-    match body_str(&b, "mode").as_deref() {
-        // Irreversible, so a key needs `admin` (as MCP `delete_memory` permanent).
-        None | Some("delete") if key.as_ref().is_some_and(|k| !k.perms.has_scope("admin")) => {
-            (
-                StatusCode::FORBIDDEN,
-                Json(json!({
-                    "error": "deleting for good erases the note and its history and needs an admin key; send mode \"trash\" to move it to the Trash instead",
-                    "required_scope": "admin",
-                })),
-            )
-                .into_response()
-        }
-        None | Some("delete") => match store.delete_impl(&path) {
-            Ok(()) => Json(json!({"ok": true})).into_response(),
+    let mode = body_str(&b, "mode");
+    // Irreversible, so a key needs `admin` (as MCP `delete_memory` permanent).
+    if matches!(mode.as_deref(), None | Some("delete"))
+        && key.as_ref().is_some_and(|k| !k.perms.has_scope("admin"))
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "error": "deleting for good erases the note and its history and needs an admin key; send mode \"trash\" to move it to the Trash instead",
+                "required_scope": "admin",
+            })),
+        )
+            .into_response();
+    }
+    let author = web_author_name(&st, key.as_deref());
+    let by = trash_actor_args(&st, key.as_deref());
+    let (path2, mode2, key2) = (path.clone(), mode.clone(), key.clone());
+    let res: Result<Value, memora_core::vault::MemoryErr> =
+        crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+            let _author = memora_core::vault::CommitAuthor::set(&author);
+            match mode2.as_deref() {
+                None | Some("delete") => s.delete_impl(&path2).map(|()| json!({"ok": true})),
+                Some("trash") => {
+                    let _by = memora_core::vault::DeletedBy::set(&by.0, &by.1, &by.2);
+                    s.soft_delete_impl(&path2)
+                }
+                Some(_) => Err(memora_core::vault::MemoryErr(
+                    "mode is \"trash\" or \"delete\"".into(),
+                )),
+            }
+        })
+        .await;
+    match mode.as_deref() {
+        None | Some("delete") | Some("trash") => match res {
+            Ok(v) => Json(v).into_response(),
             Err(e) => mem_err(e),
         },
-        Some("trash") => {
-            let _by = trash_actor(&st, key.as_deref());
-            match store.soft_delete_impl(&path) {
-                Ok(v) => Json(v).into_response(),
-                Err(e) => mem_err(e),
-            }
-        }
         Some(_) => bad("mode is \"trash\" or \"delete\""),
     }
 }
@@ -1173,8 +1241,14 @@ async fn h_api_trash_restore(
         return bad("name is required (as GET /api/trash lists it)");
     };
     let into = body_str(&b, "into").unwrap_or_default();
-    let _author = web_author(&st, key.as_deref());
-    match crate::store_as(&st, key.as_deref()).restore_trash_with(&name, &into, true) {
+    let author = web_author_name(&st, key.as_deref());
+    let (name2, into2, key2) = (name.clone(), into.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.restore_trash_with(&name2, &into2, true)
+    })
+    .await;
+    match res {
         Ok(v) => Json(v).into_response(),
         Err(e) => trash_err(e),
     }
@@ -1193,7 +1267,14 @@ async fn h_api_trash_delete(
     let Some(name) = body_str(&b, "name") else {
         return bad("name is required (as GET /api/trash lists it)");
     };
-    match crate::store_as(&st, key.as_deref()).delete_trash_impl(&name) {
+    let author = web_author_name(&st, key.as_deref());
+    let (name2, key2) = (name.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.delete_trash_impl(&name2)
+    })
+    .await;
+    match res {
         Ok(v) => Json(v).into_response(),
         Err(e) => trash_err(e),
     }
@@ -1208,17 +1289,24 @@ async fn h_api_trash_empty(
     if !csrf_ok(&headers) {
         return csrf_fail();
     }
-    match crate::store_as(&st, key.as_deref()).empty_trash_impl() {
+    let author = web_author_name(&st, key.as_deref());
+    let key2 = key.clone();
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.empty_trash_impl()
+    })
+    .await;
+    match res {
         Ok(v) => Json(v).into_response(),
         Err(e) => trash_err(e),
     }
 }
 
-/// Name the caller (key name or owner) as author of vault commits made by this request.
-fn web_author(st: &AppState, key: Option<&ApiKeyCaller>) -> memora_core::vault::CommitAuthor {
+/// The commit author name for this request, usable on a blocking thread.
+fn web_author_name(st: &AppState, key: Option<&ApiKeyCaller>) -> String {
     match key {
-        Some(k) => memora_core::vault::CommitAuthor::set(&k.name),
-        None => memora_core::vault::CommitAuthor::set(&owner_name(st).unwrap_or_default()),
+        Some(k) => k.name.clone(),
+        None => owner_name(st).unwrap_or_default(),
     }
 }
 
@@ -1329,26 +1417,26 @@ async fn h_api_history_restore(
     let (Some(path), Some(rev)) = (body_str(&b, "path"), body_str(&b, "rev")) else {
         return bad("path and rev are required");
     };
-    let _author = web_author(&st, key.as_deref());
-    let store = crate::store_as(&st, key.as_deref());
-    let count = |p: &str| {
-        store
-            .get_history_impl(p, 1)
-            .ok()
-            .and_then(|v| v.first().and_then(|e| e["total"].as_u64()))
-            .unwrap_or(0)
-    };
-    let before = count(&path);
-    match store.restore_impl(&path, &rev) {
-        Ok(v) => {
-            let p = v["path"].as_str().unwrap_or(&path).to_string();
-            let total = count(&p);
-            Json(
-                json!({"ok": true, "path": p, "rev": v["rev"], "changed": total > before,
-                        "version": total, "total": total}),
-            )
-            .into_response()
-        }
+    let author = web_author_name(&st, key.as_deref());
+    let (path2, rev2, key2) = (path.clone(), rev.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        let count = |p: &str| {
+            s.get_history_impl(p, 1)
+                .ok()
+                .and_then(|v| v.first().and_then(|e| e["total"].as_u64()))
+                .unwrap_or(0)
+        };
+        let before = count(&path2);
+        let v = s.restore_impl(&path2, &rev2)?;
+        let p = v["path"].as_str().unwrap_or(&path2).to_string();
+        let total = count(&p);
+        Ok::<Value, memora_core::vault::MemoryErr>(json!({"ok": true, "path": p, "rev": v["rev"],
+            "changed": total > before, "version": total, "total": total}))
+    })
+    .await;
+    match res {
+        Ok(v) => Json(v).into_response(),
         Err(e) => history_err(e),
     }
 }
@@ -1366,7 +1454,14 @@ async fn h_api_folder_create(
     let Some(name) = body_str(&b, "name") else {
         return bad("name is required");
     };
-    match crate::store_as(&st, key.as_deref()).create_folder_impl(&name) {
+    let author = web_author_name(&st, key.as_deref());
+    let (name2, key2) = (name.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        s.create_folder_impl(&name2)
+    })
+    .await;
+    match res {
         Ok(path) => Json(json!({"ok": true, "path": path})).into_response(),
         Err(e) => mem_err(e),
     }
@@ -1393,17 +1488,25 @@ async fn h_api_folder_op(
         .and_then(|x| x.as_str())
         .unwrap_or("")
         .to_string();
-    let res = {
-        let store = crate::store_as(&st, key.as_deref());
-        match uri.path().rsplit('/').next().unwrap_or("") {
-            "rename" => match body_str(&b, "name") {
-                Some(name) => store.rename_folder_impl(&folder, &name),
-                None => return bad("name is required"),
+    let author = web_author_name(&st, key.as_deref());
+    let op = uri.path().rsplit('/').next().unwrap_or("").to_string();
+    let new_name = body_str(&b, "name");
+    if op == "rename" && new_name.is_none() {
+        return bad("name is required");
+    }
+    let (folder2, into2, key2) = (folder.clone(), into.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        match op.as_str() {
+            "rename" => match new_name.as_deref() {
+                Some(name) => s.rename_folder_impl(&folder2, name),
+                None => Err(memora_core::vault::MemoryErr("name is required".into())),
             },
-            "move" => store.move_folder_impl(&folder, &into),
-            _ => store.move_folder_contents_impl(&folder, &into),
+            "move" => s.move_folder_impl(&folder2, &into2),
+            _ => s.move_folder_contents_impl(&folder2, &into2),
         }
-    };
+    })
+    .await;
     match res {
         Ok(v) => {
             let actor = actor_name(&st, &headers, &key).unwrap_or_default();
@@ -1432,12 +1535,16 @@ async fn h_api_delete_folder(
     };
     let into = body_str(&b, "into");
     let mode = body_str(&b, "mode");
-    let _by = trash_actor(&st, key.as_deref());
-    match crate::store_as(&st, key.as_deref()).delete_folder_with(
-        &folder,
-        into.as_deref(),
-        mode.as_deref(),
-    ) {
+    let author = web_author_name(&st, key.as_deref());
+    let by = trash_actor_args(&st, key.as_deref());
+    let (folder2, key2) = (folder.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        let _author = memora_core::vault::CommitAuthor::set(&author);
+        let _by = memora_core::vault::DeletedBy::set(&by.0, &by.1, &by.2);
+        s.delete_folder_with(&folder2, into.as_deref(), mode.as_deref())
+    })
+    .await;
+    match res {
         Ok(v) => {
             let mut out = json!({"ok": true});
             if let (Some(o), Some(src)) = (out.as_object_mut(), v.as_object()) {
@@ -1467,7 +1574,17 @@ async fn h_api_folder_meta_set(
     let color = b.get("color").and_then(|x| x.as_str());
     let icon = b.get("icon").and_then(|x| x.as_str());
     let desc = b.get("desc").and_then(|x| x.as_str());
-    match crate::store_as(&st, key.as_deref()).set_folder_meta_impl(&folder, color, icon, desc) {
+    let (color, icon, desc) = (
+        color.map(str::to_string),
+        icon.map(str::to_string),
+        desc.map(str::to_string),
+    );
+    let (folder2, key2) = (folder.clone(), key.clone());
+    let res = crate::with_store(st.clone(), key2.map(|k| k.0), move |s| {
+        s.set_folder_meta_impl(&folder2, color.as_deref(), icon.as_deref(), desc.as_deref())
+    })
+    .await;
+    match res {
         Ok(_) => Json(json!({"ok": true, "folder": folder})).into_response(),
         Err(e) => mem_err(e),
     }
@@ -1520,6 +1637,18 @@ fn permissions_detail(id: &str, tools: &memora_gateway::ToolGrant, scopes: &[Str
     format!("{id} tools=[{t}] scopes=[{}]", scopes.join(","))
 }
 
+/// `GET /api/keys/presets` -> `{presets:[{name,description,tools,scopes}]}`: ready-made
+/// per-key tool lists (`tools: null` means every tool).
+async fn h_api_key_presets() -> Response {
+    let presets: Vec<Value> = memora_mcp::key_presets()
+        .into_iter()
+        .map(|p| {
+            json!({"name": p.name, "description": p.description, "tools": p.tools, "scopes": p.scopes})
+        })
+        .collect();
+    Json(json!({"presets": presets})).into_response()
+}
+
 /// `POST /api/keys` `{name}` -> `{ok:true,id,key}` (the key is shown ONCE).
 async fn h_api_key_create(
     State(st): State<AppState>,
@@ -1530,10 +1659,27 @@ async fn h_api_key_create(
     if !csrf_ok(&headers) {
         return csrf_fail();
     }
-    let (tools, scopes) = match key_permission_fields(&b) {
+    let (mut tools, mut scopes) = match key_permission_fields(&b) {
         Ok(x) => x,
         Err(r) => return *r,
     };
+    // `preset: "reader" | "notes" | "kanban" | "full"` picks a ready-made tool list
+    // and scopes (never both a preset and explicit tools/scopes).
+    if let Some(name) = body_str(&b, "preset") {
+        if tools.is_some() || scopes.is_some() {
+            return bad("send either a preset or explicit tools/scopes, not both");
+        }
+        let Some(preset) = memora_mcp::key_presets()
+            .into_iter()
+            .find(|p| p.name == name)
+        else {
+            return bad("unknown preset: use reader, notes, kanban or full");
+        };
+        tools = preset
+            .tools
+            .map(|l| memora_gateway::ToolGrant::Only(l.into_iter().map(String::from).collect()));
+        scopes = Some(preset.scopes.iter().map(|s| s.to_string()).collect());
+    }
     let name = body_str(&b, "name").unwrap_or_else(|| "key".to_string());
     let raw = memora_gateway::generate_key();
     let hash = memora_gateway::hash_api_key(&raw);
@@ -1547,7 +1693,8 @@ async fn h_api_key_create(
     });
     let grant = tools.unwrap_or_default();
     let custom = b.get("tools").is_some_and(|v| !v.is_null())
-        || b.get("scopes").is_some_and(|v| !v.is_null());
+        || b.get("scopes").is_some_and(|v| !v.is_null())
+        || b.get("preset").is_some();
     let new = memora_state::keys::NewApiKey {
         id: id.clone(),
         name: name.clone(),
@@ -2937,19 +3084,18 @@ pub(crate) fn resolve_actor(
 /// `GET /api/events?since=<unix>&folder=&actor=&limit=N` -> `{events:[...],count}`: the
 /// newest `limit` vault events (default 100, max 2000), oldest first.
 async fn h_api_events(State(st): State<AppState>, req: Request) -> Response {
-    let q = |k: &str| super::query_value(req.uri(), k).filter(|v| !v.trim().is_empty());
-    let since = q("since").and_then(|v| v.trim().parse::<f64>().ok());
-    let limit = q("limit")
+    let since = super::query_value(req.uri(), "since").and_then(|v| v.trim().parse::<f64>().ok());
+    let limit = super::query_value(req.uri(), "limit")
         .and_then(|v| v.trim().parse::<usize>().ok())
         .unwrap_or(100)
         .clamp(1, 2000);
+    let folder = super::query_value(req.uri(), "folder").filter(|v| !v.trim().is_empty());
+    let actor = super::query_value(req.uri(), "actor").filter(|v| !v.trim().is_empty());
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let events = crate::store_as(&st, key.as_ref()).get_events_impl(
-        since,
-        q("folder").as_deref(),
-        q("actor").as_deref(),
-        limit,
-    );
+    let events = crate::with_store(st.clone(), key, move |s| {
+        s.get_events_impl(since, folder.as_deref(), actor.as_deref(), limit)
+    })
+    .await;
     Json(json!({"events": events, "count": events.len()})).into_response()
 }
 
@@ -3085,6 +3231,7 @@ pub fn api_router() -> Router<AppState> {
         .route("/api/folder-meta", post(h_api_folder_meta_set))
         // Keys
         .route("/api/keys", post(h_api_key_create))
+        .route("/api/keys/presets", get(h_api_key_presets))
         .route("/api/keys/roll", post(h_api_key_roll))
         .route("/api/keys/reveal", post(h_api_key_reveal))
         .route("/api/keys/update", post(h_api_key_update))

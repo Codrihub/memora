@@ -2789,7 +2789,7 @@ impl MemoryStore {
         let done = b.apply(op)?;
         let new = b.render();
         if new != content {
-            fs::write(&ap, &new).map_err(|e| MemoryErr(e.to_string()))?;
+            crate::vault::write_atomic(&ap, &new).map_err(|e| MemoryErr(e.to_string()))?;
             self.refresh_notes(&[&ap]);
             self.git_commit(&format!("kanban: {} in {rel}", done.summary));
         }

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Key presets:** `POST /api/keys` accepts `preset: "reader" | "notes" | "kanban" | "full"` and `GET /api/keys/presets` lists them, so a new agent can start with a short tool list instead of the whole catalog.
+- **`db backup` covers the whole state:** it also saves `key-seal.bin` (as `<backup>.key-seal.bin`) and Mnemo's `assistant.sqlite3` (as `<backup>.assistant.sqlite3`), and rotation removes their sidecars with the backup.
+
+### Changed
+
+- **Atomic note writes:** every note, image and board save goes through a hidden temp file, `fsync`, then rename (`crates/core/src/vault.rs::write_atomic`), so a crash never leaves half a note and concurrent readers never see one. A save that changes nothing skips the write and the git commit.
+- **Vault work off the async runtime:** HTTP handlers for notes, folders, trash, history, kanban, images, pins, events and logs run on the blocking pool, and a caller's privacy view is a cheap clone of the store instead of holding the shared lock for the whole request.
+- **Folder listing cache:** walks reuse a folder's listing when its mtime and size are unchanged and older than the racy window.
+- **Git commit failures are logged** (`tracing::warn`) instead of being ignored, and temp files are kept out of history.
+- `vault.rs` is split into `history`, `trash` and `zip` submodules; Mnemo's session handlers are split into `assistant/sessions.rs`.
+
+### CI
+
+- New `web` job: typecheck, `web/scripts` tests (`node scripts/run-tests.mjs`) and build, failing if `crates/http/assets` differs from the committed assets.
+- New `e2e` job running `tests/e2e.sh`.
+
 ## [3.4.0] - 2026-12-05
 
 See what changed in your vault outside Memora, a calmer map preview, real app

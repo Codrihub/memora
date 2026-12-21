@@ -116,11 +116,11 @@ sec "7. Assets and MCP surface"
 # `/` is expected to redirect a cookieless client to the login page.
 [ "$(code "http://127.0.0.1:$PORT/")" = "302" ] && ok "/ redirects a cookieless client to /login" || bad "/ did not redirect"
 [ "$(code -b "$COOKIE" "http://127.0.0.1:$PORT/")" = "200" ] && ok "/ serves the app to a signed-in client" || bad "/ not served to a signed-in client"
-for a in app.js app.css favicon.svg icon-192.png manifest.webmanifest sw.js offline.html robots.txt; do
+for a in app.js favicon.svg icon-192.png manifest.webmanifest sw.js offline.html robots.txt; do
   C=$(code "http://127.0.0.1:$PORT/$a")
   [ "$C" = "200" ] && ok "asset 200: $a" || bad "asset $a returned $C"
 done
-for a in app.js app.css favicon.svg manifest.webmanifest; do
+for a in app.js favicon.svg manifest.webmanifest; do
   T=$(curl -s -o /dev/null -w '%{content_type}' "http://127.0.0.1:$PORT/$a")
   printf '%s' "$T" | grep -qE 'javascript|css|svg|json' && ok "content type $a: $T" || bad "content type $a: $T"
 done

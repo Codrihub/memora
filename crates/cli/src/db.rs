@@ -433,6 +433,28 @@ fn backup_inner(state: &Path, to: Option<&Path>, keep: usize) -> Result<Value> {
     };
     copy_db(&src, &target)?;
     let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+    // The master key for sealed API keys and Mnemo's own database live beside
+    // memora.db; a backup without them cannot restore keys or chats.
+    let stem = target
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    let dir = target.parent().unwrap_or_else(|| Path::new("."));
+    let seal_src = state.join("key-seal.bin");
+    let seal_target = dir.join(format!("{stem}.key-seal.bin"));
+    let seal_copied = seal_src.is_file()
+        && std::fs::read(&seal_src)
+            .ok()
+            .and_then(|b| write_private_copy(&seal_target, &b).ok())
+            .is_some();
+    let assistant_src = state.join("assistant.sqlite3");
+    let assistant_target = dir.join(format!("{stem}.assistant.sqlite3"));
+    let assistant_copied = if assistant_src.is_file() {
+        copy_db(&assistant_src, &assistant_target).is_ok()
+    } else {
+        false
+    };
     let mut removed = Vec::new();
     let rotated = target.parent() == Some(default_dir.as_path());
     if rotated {
@@ -449,14 +471,45 @@ fn backup_inner(state: &Path, to: Option<&Path>, keep: usize) -> Result<Value> {
             if std::fs::remove_file(&old).is_ok() {
                 removed.push(old.display().to_string());
             }
+            // Drop the sidecars of the rotated backup too, so no stray key survives.
+            if let Some(old_stem) = old.file_stem().and_then(|s| s.to_str()) {
+                if let Some(old_dir) = old.parent() {
+                    for suffix in ["key-seal.bin", "assistant.sqlite3"] {
+                        let _ = std::fs::remove_file(old_dir.join(format!("{old_stem}.{suffix}")));
+                    }
+                }
+            }
         }
     }
     Ok(json!({
         "path": target.display().to_string(),
         "size": size,
+        "key_seal": seal_copied.then(|| seal_target.display().to_string()),
+        "assistant": assistant_copied.then(|| assistant_target.display().to_string()),
         "keep": rotated.then_some(keep),
         "removed": removed,
     }))
+}
+
+/// Copy `bytes` to a new 0600 file (no overwrite).
+fn write_private_copy(target: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts
+        .open(target)
+        .with_context(|| format!("creating {}", target.display()))?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    if let Some(dir) = target.parent() {
+        fsync_dir(dir);
+    }
+    Ok(())
 }
 
 /// `path`, or `path` with `-2`, `-3`, ... before `.db` when it already exists.
@@ -532,6 +585,12 @@ fn print_backup(v: &Value) {
         human_bytes(v["size"].as_u64().unwrap_or(0))
     );
     println!("  Consistent snapshot, checked with integrity_check, mode 0600.");
+    if let Some(p) = v["key_seal"].as_str() {
+        println!("  Also saved the key seal: {p}");
+    }
+    if let Some(p) = v["assistant"].as_str() {
+        println!("  Also saved Mnemo's database: {p}");
+    }
     if let Some(k) = v["keep"].as_u64() {
         let removed = v["removed"].as_array().map(Vec::len).unwrap_or(0);
         print!("  The newest {k} backups in this folder are kept");
@@ -1216,4 +1275,52 @@ pub(crate) fn console(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_copies_key_seal_and_assistant_db_and_rotates_sidecars() {
+        let state = std::env::temp_dir().join(format!(
+            "memora-cli-backup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        drop(Db::open(&state).unwrap());
+        std::fs::write(state.join("key-seal.bin"), [7u8; 32]).unwrap();
+        // Mnemo's database is a plain SQLite file.
+        let conn = Connection::open(state.join("assistant.sqlite3")).unwrap();
+        conn.execute_batch("CREATE TABLE t (x); INSERT INTO t VALUES (1);")
+            .unwrap();
+        drop(conn);
+
+        let first = backup_inner(&state, None, 1).unwrap();
+        let p1 = PathBuf::from(first["path"].as_str().unwrap());
+        let seal1 = p1.with_file_name(format!(
+            "{}.key-seal.bin",
+            p1.file_stem().unwrap().to_string_lossy()
+        ));
+        let asst1 = p1.with_file_name(format!(
+            "{}.assistant.sqlite3",
+            p1.file_stem().unwrap().to_string_lossy()
+        ));
+        assert_eq!(std::fs::read(&seal1).unwrap(), [7u8; 32]);
+        let c = Connection::open(&asst1).unwrap();
+        let x: i64 = c.query_row("SELECT x FROM t", [], |r| r.get(0)).unwrap();
+        assert_eq!(x, 1);
+        drop(c);
+        assert!(first["key_seal"].is_string() && first["assistant"].is_string());
+
+        // A second backup with keep = 1 rotates the old backup and its sidecars out.
+        let second = backup_inner(&state, None, 1).unwrap();
+        assert!(PathBuf::from(second["path"].as_str().unwrap()).is_file());
+        assert!(!p1.exists(), "old backup kept past keep=1");
+        assert!(!seal1.exists() && !asst1.exists(), "sidecars left behind");
+        std::fs::remove_dir_all(&state).ok();
+    }
 }

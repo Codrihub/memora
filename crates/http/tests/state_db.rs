@@ -945,3 +945,81 @@ async fn logout_is_post_only_and_same_origin() {
     assert_eq!(r.status, StatusCode::FOUND);
     assert_eq!(me_status(&mut e, &sid).await, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn key_presets_create_a_narrow_key() {
+    let mut e = env("presets");
+    let other = cli(&e);
+    arm(&other, ArmMode::Bootstrap, "PRST-PRES");
+    let r = bootstrap(&mut e, "PRST-PRES").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let sid = r.cookie();
+
+    let r = call(
+        &mut e,
+        Method::GET,
+        "/api/keys/presets",
+        None,
+        Opts {
+            cookie: Some(&sid),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let names: Vec<&str> = r.body["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["reader", "notes", "kanban", "full"]);
+
+    // A preset and explicit tools/scopes together are refused.
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys",
+        Some(json!({"name": "bad", "preset": "notes", "tools": ["read_memory"]})),
+        Opts {
+            cookie: Some(&sid),
+            same_origin: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys",
+        Some(json!({"name": "reader", "preset": "reader"})),
+        Opts {
+            cookie: Some(&sid),
+            same_origin: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["scopes"], json!(["mcp", "read"]));
+    let tools = r.body["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|t| t == "read_memory"));
+    assert!(!tools.iter().any(|t| t == "save_memory"));
+    assert!(tools.len() < 89);
+
+    let r = call(
+        &mut e,
+        Method::POST,
+        "/api/keys",
+        Some(json!({"name": "x", "preset": "nope"})),
+        Opts {
+            cookie: Some(&sid),
+            same_origin: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}

@@ -62,6 +62,58 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  # The web UI must typecheck, pass its scripts tests, and the committed
+  # assets under crates/http/assets must match a fresh build of web/.
+  web:
+    name: Web UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Scripts tests
+        run: node scripts/run-tests.mjs
+
+      - name: Build
+        run: npm run build
+
+      - name: Committed assets match the build
+        working-directory: .
+        run: git diff --exit-code -- crates/http/assets
+
+  # End-to-end smoke: cold build, first-run setup over HTTP, sign-in, vault,
+  # realtime socket and MCP (tests/e2e.sh).
+  e2e:
+    name: End-to-end smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Run e2e
+        run: bash tests/e2e.sh
+
   # The same MSVC build the release ships (static C runtime), plus the test
   # suite, so a Windows break shows up before a tag is pushed.
   windows:

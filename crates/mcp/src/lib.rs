@@ -31,6 +31,77 @@ pub fn catalog() -> Vec<ToolSpec> {
     v
 }
 
+/// A ready-made per-key tool list and the scopes that go with it.
+pub struct KeyPreset {
+    pub name: &'static str,
+    pub description: &'static str,
+    /// `None` = the whole catalog.
+    pub tools: Option<Vec<&'static str>>,
+    pub scopes: &'static [&'static str],
+}
+
+/// Ready-made per-key tool lists, so a typical agent does not start with the full
+/// 89-tool catalog in its context.
+pub fn key_presets() -> Vec<KeyPreset> {
+    use KeyPreset as P;
+    vec![
+        P {
+            name: "reader",
+            description: "Read-only agent: search, read, graph and lists, with nothing that changes the vault.",
+            tools: Some(vec![
+                "get_stats", "list_memory", "read_memory", "search_memory", "get_graph",
+                "get_neighbors", "broken_links", "get_tags", "search_by_tag", "list_folders",
+                "query_memory", "find_similar", "suggest_links", "list_tags", "get_subgraph",
+                "find_path", "get_hubs", "get_isolated", "link_stats", "get_history",
+                "get_note_at", "diff", "list_trash", "list_images", "list_pins", "get_todos",
+                "follow_ups", "validate_memory", "stale_detection", "healthcheck", "digest",
+                "get_logs", "search_logs", "get_events", "presence", "get_folder_meta",
+                "folder_stats", "kanban_list_boards", "kanban_get_board", "kanban_due",
+                "kanban_card", "kanban_lane", "list_outside", "get_locks",
+            ]),
+            scopes: &["mcp", "read"],
+        },
+        P {
+            name: "notes",
+            description: "Notes agent: everything a reader has, plus creating, editing, tagging, moving and pinning notes.",
+            tools: Some(vec![
+                "get_stats", "list_memory", "read_memory", "create_memory", "save_memory",
+                "patch_memory", "move_memory", "rename_memory", "search_memory", "get_graph",
+                "get_neighbors", "broken_links", "get_tags", "add_tags", "remove_tags", "set_tags",
+                "rename_tag", "merge_tag", "search_by_tag", "list_folders", "create_folder",
+                "query_memory", "find_similar", "suggest_links", "list_tags",
+                "get_subgraph", "find_path", "get_hubs", "get_isolated", "link_stats",
+                "get_history", "get_note_at", "diff", "restore_memory", "snapshot", "soft_delete",
+                "restore_trash", "list_trash", "batch_create", "duplicate_memory", "merge_memory",
+                "template_create", "upload_image", "list_images", "get_todos", "follow_ups",
+                "validate_memory", "stale_detection", "healthcheck", "kanban_list_boards",
+                "kanban_due", "kanban_get_board", "kanban_add_card", "kanban_move_card",
+                "kanban_update_card", "kanban_card", "kanban_lane", "pin", "unpin", "list_pins",
+                "list_outside", "mark_seen", "lock_node", "release_lock", "get_locks",
+                "mention_agent", "get_assignments", "set_my_name", "set_my_color",
+            ]),
+            scopes: &["mcp", "read", "write"],
+        },
+        P {
+            name: "kanban",
+            description: "Board agent: reading notes and the full Kanban tool set.",
+            tools: Some(vec![
+                "get_stats", "list_memory", "read_memory", "save_memory", "list_folders",
+                "search_memory", "kanban_list_boards", "kanban_due", "kanban_get_board",
+                "kanban_add_card", "kanban_move_card", "kanban_update_card", "kanban_card",
+                "kanban_lane", "kanban_board", "kanban_embed", "get_todos", "list_pins",
+            ]),
+            scopes: &["mcp", "read", "write"],
+        },
+        P {
+            name: "full",
+            description: "Every tool the server offers, including admin tools when the key has the admin scope.",
+            tools: None,
+            scopes: &["mcp", "read", "write"],
+        },
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Tool catalog
 // ---------------------------------------------------------------------------
