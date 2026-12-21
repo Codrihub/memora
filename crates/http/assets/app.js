@@ -17854,9 +17854,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.4.1] - Unreleased
+## [3.4.1] - 2026-12-22
 
-Safer saves, ready-made agent permissions, and backups that cover Mnemo.
+Safer saves, ready-made agent permissions, backups that cover Mnemo, and a
+calmer, more solid look, most of all in dark mode.
 Parts of this release build on Codrihub/memora#59.
 
 ### Added
