@@ -166,6 +166,11 @@ export function notesUnder(path: string): NoteRef[] {
   return allNotes().filter((n) => isInside(dirOf(n.path), path));
 }
 
+/** When anything below a folder last changed (0 when it holds no notes). */
+export function latestIn(path: string): number {
+  return notesUnder(path).reduce((m, n) => Math.max(m, n.mtime || 0), 0);
+}
+
 export function folderColor(path: string): string {
   if (path === '') return 'var(--accent)';
   const meta = state.folderMeta[path];

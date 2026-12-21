@@ -7,6 +7,7 @@ import { markSvg } from '../brand';
 import { BRAND_FONT } from '../brand-font';
 import { constellation } from '../views/welcome';
 import type { RouteMissing } from '../router';
+import { state } from '../state';
 
 const CSS = `
 .nf{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);overflow:auto;animation:nf-in .25s ease}
@@ -48,14 +49,20 @@ const CSS = `
   .nf-acts .btn{flex:1 1 140px;min-height:46px}
 }
 @media (prefers-reduced-motion:reduce){.nf{animation:none}}
+.nf.in-app{position:relative;inset:auto;z-index:auto;min-height:100%;background:none}
+.nf.in-app .nf-bar{display:none}
+.nf.in-app .nf-wrap{padding:6vh 16px 48px;place-items:start center}
 `;
 
 let open: HTMLElement | null = null;
 
 export function closeNotFound(): void {
   if (!open) return;
+  const inApp = open.classList.contains('in-app');
   open.remove();
   open = null;
+  // The page under it comes back (a route that stays on the same page does not navigate again).
+  if (inApp) document.getElementById('view-' + state.page)?.classList.remove('hidden');
 }
 
 export function isNotFoundOpen(): boolean {
@@ -65,10 +72,12 @@ export function isNotFoundOpen(): boolean {
 export function showNotFound(miss: RouteMissing, home: () => void, back?: () => void): void {
   closeNotFound();
   useStyles('notfound-css', CSS);
-  const node = miss.what === 'node';
+  const node = miss.what === 'note';
+  // Inside the app's layout (sidebar and top bar stay) when the shell is there.
+  const views = document.getElementById('views');
   const el = document.createElement('div');
-  el.className = 'nf';
-  el.setAttribute('role', 'main');
+  el.className = 'nf' + (views ? ' in-app' : '');
+  el.setAttribute('role', views ? 'region' : 'main');
   el.setAttribute('aria-labelledby', 'nf-title');
   el.innerHTML = `<div class="nf-bar">${markSvg('nf-mk')}<b>Memora</b></div>
     <div class="nf-wrap"><div class="nf-card">
@@ -87,7 +96,13 @@ export function showNotFound(miss: RouteMissing, home: () => void, back?: () => 
       <button type="button" class="btn primary" data-home>${t('Go to Overview')}</button>
       ${back ? `<button type="button" class="btn" data-back>${t('Back')}</button>` : ''}
     </div></div></div></div>`;
-  document.body.appendChild(el);
+  if (views) {
+    views.querySelectorAll<HTMLElement>(':scope > .view').forEach((v) => v.classList.add('hidden'));
+    views.appendChild(el);
+    views.scrollTop = 0;
+    const crumb = document.querySelector<HTMLElement>('.crumb');
+    if (crumb) crumb.textContent = node ? t('Note not found') : t('Page not found');
+  } else document.body.appendChild(el);
   open = el;
   document.title = (node ? t('Note not found') : t('Page not found')) + ' · Memora';
   el.querySelector<HTMLElement>('[data-home]')!.onclick = () => {

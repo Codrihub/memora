@@ -38,10 +38,14 @@ import { normQuery, similar } from '../ui/match';
 import { findKey, finder, localFind, markQuery, matchLineHtml, type FindResult, type FoundNote } from '../find';
 import { mountSelect, type SelectOption } from '../ui/select';
 import { folderImages, galleryGrid } from './images';
+import { replaceHistory, syncUrl } from '../router';
+import type { NotesView } from '../nodes-url';
+import { structureSection } from './structure';
 
 let query = '';
-/** Folders or Nodes, when a folder has both (kept while browsing). */
-let tab: 'nodes' | 'folders' = 'nodes';
+/** Folders, Notes or Structure, when a folder has sub folders (kept while browsing; in the address as `?view=`). */
+let tab: NotesView = 'nodes';
+const TABS: NotesView[] = ['folders', 'nodes', 'structure'];
 /** Direction of the last tab switch, for the content's enter animation. */
 let tabAnim: '' | 'left' | 'right' = '';
 let anchor: string | null = null;
@@ -162,6 +166,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   const scroll = scroller?.scrollTop || 0;
   const hadFocus = host.contains(document.activeElement);
   const searchFocused = document.activeElement?.classList.contains('vx-list-q');
+  const treeFocused = !!document.activeElement?.closest('.vx-st');
   const all = notesUnder(folder);
   const subs = f ? f.children : [];
   const isDeep = deep(folder);
@@ -220,25 +225,32 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   const tabbed = subs.length > 0;
   const showTab = tabbed && !query ? tab : 'nodes';
   if (tabbed) {
-    const tabs = el('div', 'vx-tabs');
+    const tabs = el('div', 'vx-tabs n3');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', t('Show'));
-    tabs.style.setProperty('--i', showTab === 'folders' ? '0' : '1');
-    tabs.innerHTML = `<span class="vx-tabs-pill" aria-hidden="true"></span><button type="button" role="tab" data-tab="folders" aria-selected="${showTab === 'folders'}"><span>${t('Folders')}</span><b>${subs.length}</b></button>
-      <button type="button" role="tab" data-tab="nodes" aria-selected="${showTab === 'nodes'}"><span>${t('Notes')}</span><b>${notes.length}</b></button>`;
+    tabs.style.setProperty('--i', String(TABS.indexOf(showTab)));
+    const tabBtn = (k: NotesView, label: string, n: string): string =>
+      `<button type="button" role="tab" data-tab="${k}" aria-selected="${showTab === k}" tabindex="${showTab === k ? 0 : -1}"><span>${label}</span>${n}</button>`;
+    tabs.innerHTML = `<span class="vx-tabs-pill" aria-hidden="true"></span>${tabBtn('folders', t('Folders'), `<b>${subs.length}</b>`)}${tabBtn(
+      'nodes',
+      t('Notes'),
+      `<b>${notes.length}</b>`,
+    )}${tabBtn('structure', t('Structure'), '')}`;
     tabs.querySelectorAll<HTMLElement>('[data-tab]').forEach(
       (b) =>
         (b.onclick = () => {
-          const next = b.dataset.tab as 'nodes' | 'folders';
+          const next = b.dataset.tab as NotesView;
           if (next === showTab) return;
-          switchTab(host, mobile, tabs, next);
+          switchTab(host, mobile, tabs, next, showTab);
         }),
     );
     tabs.onkeydown = (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
       e.preventDefault();
-      const next = e.key === 'ArrowLeft' ? 'folders' : 'nodes';
-      if (next !== showTab) switchTab(host, mobile, tabs, next);
+      const at = TABS.indexOf(showTab);
+      const to = e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : Math.max(0, Math.min(TABS.length - 1, at + (e.key === 'ArrowLeft' ? -1 : 1)));
+      const next = TABS[to];
+      if (next !== showTab) switchTab(host, mobile, tabs, next, showTab);
     };
     tbar.appendChild(tabs);
   }
@@ -278,6 +290,19 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     act.setAttribute('aria-label', t('Showing'));
     act.innerHTML = `<span class="vx-active-k">${t('Showing')}</span>${chips.join('')}<button type="button" class="vx-active-all" data-x="all">${I.vault}<span>${t('All notes')}</span></button>`;
     page.appendChild(act);
+  }
+
+  if (subs.length && showTab === 'structure' && f) {
+    page.appendChild(
+      structureSection(f, {
+        anim: tabAnim,
+        refocus: hadFocus && treeFocused,
+        openFolder: (p) => {
+          tab = 'nodes';
+          nav.selectFolder(p);
+        },
+      }),
+    );
   }
 
   if (subs.length && showTab === 'folders') {
@@ -575,16 +600,23 @@ function gallerySection(folder: string): HTMLElement {
   return sec;
 }
 
-function switchTab(host: HTMLElement, mobile: boolean, tabs: HTMLElement, next: 'nodes' | 'folders'): void {
+function switchTab(host: HTMLElement, mobile: boolean, tabs: HTMLElement, next: NotesView, from: NotesView): void {
   tab = next;
-  if (next === 'folders') query = '';
-  tabAnim = next === 'nodes' ? 'right' : 'left';
+  if (next !== 'nodes') query = '';
+  // The address follows the tab without a new history entry.
+  replaceHistory();
+  syncUrl();
+  const forward = TABS.indexOf(next) > TABS.indexOf(from);
+  tabAnim = forward ? 'right' : 'left';
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  tabs.style.setProperty('--i', next === 'folders' ? '0' : '1');
-  tabs.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === next)));
+  tabs.style.setProperty('--i', String(TABS.indexOf(next)));
+  tabs.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.tab === next));
+    b.tabIndex = b.dataset.tab === next ? 0 : -1;
+  });
   const sc = host.querySelector<HTMLElement>('.vx-bscroll');
   const body = host.querySelector<HTMLElement>('.vx-tabbody:not([hidden])');
-  body?.classList.add('out-' + (next === 'nodes' ? 'left' : 'right'));
+  body?.classList.add('out-' + (forward ? 'left' : 'right'));
   window.setTimeout(
     () => {
       if (!host.isConnected) return;
@@ -984,4 +1016,14 @@ export function resetListQuery(): void {
 export function resetListView(): void {
   resetListQuery();
   tab = 'nodes';
+}
+
+/** The tab on screen for the open folder (only a folder with sub folders has tabs). */
+export function listView(): NotesView {
+  return (folderAt(prefs.folder || '')?.children.length || 0) > 0 ? tab : 'nodes';
+}
+
+/** Show `view` next time (an address with `?view=`). */
+export function setListView(view: NotesView): void {
+  tab = view;
 }

@@ -124,11 +124,21 @@ errors map to `404` for not-found (including paths hidden from the caller) and
 
 App routes are the web app's client-side pages: `/brain`, `/nodes`, `/graph`,
 `/canvas`, `/tags`, `/activity`, `/agents`, `/access`, `/settings`,
-`/overview`, `/welcome`, `/trash`, `/mnemo`, the older names `/home`, `/vault`, `/logs`, `/keys`,
-and `/node/` or `/node/<percent-encoded vault path>`. The path is never used to
-read a file; a path holding NUL or another control character (raw or
+`/overview`, `/welcome`, `/trash`, `/pinned`, `/mnemo`, the older names `/home`, `/vault`, `/logs`, `/keys`,
+`/node/` or `/node/<percent-encoded vault path>` (a note), and
+`/nodes/<Folder>/<Sub>` (a folder of the Notes page, every segment
+percent-encoded; `?view=folders` or `?view=structure` names the tab). The path is
+never used to read a file; a path holding NUL or another control character (raw or
 percent-encoded) is `400`. `/tools` is an app route for a signed-in browser and
 the public tool catalog otherwise.
+
+The web app reads note and folder addresses one segment at a time and refuses a
+segment that decodes to `/` or `\`, an empty segment, `.`, `..`, a drive letter or a
+control character; the path is then only matched against the loaded tree. A note
+or folder that is not there shows "not found" inside the Notes page, with close
+matches from `GET /api/search`, a search for its name and, when Mnemo is set up,
+a ready question for Mnemo. The address bar follows the Notes page: opening a
+folder adds a history entry, switching its tab replaces it.
 
 HTML pages are sent with `Cache-Control: no-cache, no-store, must-revalidate`
 and a per-response CSP nonce.

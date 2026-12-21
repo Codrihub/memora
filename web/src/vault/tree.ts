@@ -1,6 +1,7 @@
 // Folder tree with the Pinned section: mounted in the vault view and, through mountTree(), in the shell sidebar.
 
 import { el, esc, attr } from '../dom';
+import { hooks } from '../hooks';
 import { t, tn } from '../i18n';
 import { Modal } from '../modal';
 import { noteTitle, state } from '../state';
@@ -479,8 +480,16 @@ export class TreeView {
     const items = pinnedItems();
     const sec = el('section', 'vx-sec vx-pins');
     sec.classList.toggle('folded', !secOpen.pins);
-    sec.innerHTML = `<header class="vx-sec-head vx-fold"><span class="vx-sec-title">${I.pin}<span>${t('Pinned')}</span><span class="vx-sec-count">${items.length}</span></span><span class="vx-fold-caret">${I.caret}</span></header>`;
+    sec.innerHTML = `<header class="vx-sec-head vx-fold"><span class="vx-sec-title">${I.pin}<span>${t('Pinned')}</span><span class="vx-sec-count">${items.length}</span></span><span class="vx-sec-acts vx-sec-all"><a href="/pinned" class="vx-sec-link" title="${attr(
+      t('Open the Pinned page'),
+    )}">${t('See all')}</a></span><span class="vx-fold-caret">${I.caret}</span></header>`;
     foldable(sec.querySelector('header')!, secOpen.pins, () => setSections({ pins: !secOpen.pins }));
+    sec.querySelector<HTMLAnchorElement>('.vx-sec-link')!.onclick = (e) => {
+      // Ctrl/Cmd/Shift/middle click opens it in a new tab, as any link.
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      hooks.go('pinned');
+    };
     // The drop slot always shows (even while folded), so Pinned clearly takes drags.
     const list = el('div', 'vx-pin-list');
     list.setAttribute('role', 'list');

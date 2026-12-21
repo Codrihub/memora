@@ -1,16 +1,19 @@
 // Notes page: an optional folder tree beside one main area, either the folder browser or the note reader.
 // Both layers stay mounted so going back to a folder keeps its scroll position.
 
-import { $, attr, el, esc, useStyles } from '../dom';
+import { $, attr, el, useStyles } from '../dom';
 import { t } from '../i18n';
 import { hooks } from '../hooks';
 import { allNotes, noteTitle, state } from '../state';
-import { I } from './icons';
-import { renderList, resetListQuery, resetListView } from './list';
+import { listView, renderList, resetListQuery, resetListView, setListView } from './list';
+import { renderMissing, type Missing } from './missing';
+import { bindNotesPlace, replaceHistory, setNotesMissing, syncUrl } from '../router';
+import { nodeUrl, type NotesView } from '../nodes-url';
 import { nav } from './nav';
 import { flushEditor, noteShown, renderNote } from './note';
 import { createFolder, createNote, onRefresh, relocating } from './ops';
 import {
+  baseName,
   dirOf,
   folderAt,
   isInside,
@@ -25,7 +28,7 @@ import {
   wireBus,
 } from './store';
 import { TreeView, refreshTrees } from './tree';
-import { emptyState, promptName } from './ui';
+import { promptName } from './ui';
 import { fadeScroll } from '../ui/scroll-fade';
 import { createFolderPicker, type FolderPicker } from './folder-picker';
 import { boardText } from './board-text';
@@ -37,8 +40,8 @@ type Pane = 'list' | 'note';
 
 let shell: HTMLElement | null = null;
 let tree: TreeView | null = null;
-/** Path of a deep-linked note that is not in the vault ("note not found"). */
-let missing: string | null = null;
+/** A note or folder that was asked for and is not in the vault ("not found"). */
+let missing: Missing | null = null;
 const MOBILE = '(max-width: 760px)';
 const isMobile = (): boolean => window.matchMedia(MOBILE).matches;
 
@@ -136,17 +139,8 @@ async function drawNote(quiet = false): Promise<void> {
   if (!h) return;
   if (!state.note && missing) {
     setPane('note');
-    h.innerHTML = emptyState(
-      I.note,
-      t('Note not found'),
-      t('“{name}” may have been moved, renamed or deleted. Deleted notes wait in the Trash.', { name: esc(noteTitle(missing)) }),
-      `<span><button class="btn sm primary" data-home>${t('Show all notes')}</button> <button class="btn sm ghost" data-trash>${t('Open Trash')}</button></span>`,
-    ).replace('vx-empty', 'vx-empty vx-missing');
-    h.querySelector<HTMLElement>('[data-trash]')!.onclick = () => nav.openTrash();
-    h.querySelector<HTMLElement>('[data-home]')!.onclick = () => {
-      missing = null;
-      selectFolder('');
-    };
+    renderMissing(h, missing);
+    syncTop();
     return;
   }
   if (!state.note) {
@@ -159,11 +153,20 @@ async function drawNote(quiet = false): Promise<void> {
 
 function setCrumb(): void {
   const crumb = $('.crumb');
-  crumb.textContent = state.note
+  const text = state.note
     ? noteTitle(state.note)
-    : prefs.folder
-      ? t('Notes') + ' / ' + prefs.folder
-      : t('Notes');
+    : missing
+      ? missing.what === 'note'
+        ? t('Note not found')
+        : t('Folder not found')
+      : prefs.folder
+        ? t('Notes') + ' / ' + prefs.folder
+        : t('Notes');
+  crumb.textContent = text;
+  crumb.title = state.note || (!missing && prefs.folder) || '';
+  // The tab's title says where you are, so a second tab or a bookmark reads right.
+  const tab = state.note ? noteTitle(state.note) : missing ? text : prefs.folder ? baseName(prefs.folder) : t('Notes');
+  if (state.page === 'vault') document.title = tab + ' · Memora';
 }
 
 /** Hide the page's own tree on phones, or when the shell sidebar already shows one. */
@@ -247,11 +250,13 @@ async function openInPane(path: string, edit = false): Promise<void> {
   if (!nodeExists(path)) {
     // Mid rename or move the tree lags the server: never flash "not found".
     if (relocating()) return;
-    missing = path;
+    missing = { what: 'note', path };
+    setNotesMissing(nodeUrl(path));
     state.note = null;
     state.editing = false;
     if (state.page !== 'vault') hooks.go('vault');
     else {
+      syncUrl();
       void drawNote();
       setCrumb();
     }
@@ -293,6 +298,7 @@ async function openInPane(path: string, edit = false): Promise<void> {
 
 function selectFolder(path: string): void {
   missing = null;
+  setNotesMissing(null);
   void flushEditor().then(() => {
     const changed = (prefs.folder || '') !== path;
     prefs.folder = path;
@@ -306,6 +312,8 @@ function selectFolder(path: string): void {
       hooks.go('vault');
       return;
     }
+    // A new history entry for the folder, so Back returns to the one before.
+    syncUrl();
     refreshTrees();
     drawList();
     if (changed) listHost()?.querySelector<HTMLElement>('.vx-bscroll')?.scrollTo(0, 0);
@@ -320,6 +328,62 @@ function showAllNotes(): void {
   resetListView();
   selectFolder('');
 }
+
+/** Router entry for /nodes/<folder>: show it without adding a history entry (load, Back, Forward). */
+export function showFolderRoute(path: string, view: NotesView): void {
+  missing = null;
+  setNotesMissing(null);
+  void flushEditor().then(() => {
+    const changed = (prefs.folder || '') !== path;
+    prefs.folder = path;
+    savePrefs();
+    setListView(view);
+    if (changed) resetListQuery();
+    selection.clear();
+    replaceHistory();
+    state.note = null;
+    state.editing = false;
+    setPane('list');
+    replaceHistory();
+    if (state.page !== 'vault') {
+      hooks.go('vault');
+      return;
+    }
+    syncUrl();
+    refreshTrees();
+    drawList();
+    if (changed) listHost()?.querySelector<HTMLElement>('.vx-bscroll')?.scrollTo(0, 0);
+    void drawNote();
+    setCrumb();
+  });
+}
+
+/** Router entry for a note or folder address that is not there: "not found" inside the Notes page,
+ *  the address left as it was asked. */
+export function showMissing(what: 'note' | 'folder', path: string, href: string): void {
+  missing = { what, path };
+  setNotesMissing(href);
+  void flushEditor().then(() => {
+    replaceHistory();
+    state.note = null;
+    state.editing = false;
+    replaceHistory();
+    if (state.page !== 'vault') {
+      hooks.go('vault');
+      return;
+    }
+    syncUrl();
+    void drawNote();
+    setCrumb();
+  });
+}
+
+/** Whether `path` is a folder of the loaded tree ('' is the top level). */
+export function folderExists(path: string): boolean {
+  return !!folderAt(path);
+}
+
+bindNotesPlace(() => ({ folder: prefs.folder || '', view: listView() }));
 
 nav.selectFolder = selectFolder;
 nav.allNotes = showAllNotes;

@@ -3,6 +3,7 @@
 import { esc, useStyles } from '../dom';
 import { t, tn } from '../i18n';
 import { copyText } from '../control/ui';
+import { folderUrl } from '../nodes-url';
 import { noteName, stemTitle } from '../format';
 import { noteTitle } from '../state';
 import { Modal } from '../modal';
@@ -385,6 +386,7 @@ export function folderMenu(path: string, at: Anchor, rename?: () => void, extra:
           }),
       },
       { label: t('Copy path'), icon: I.copy, disabled: root, run: () => copyPath(path) },
+      { label: t('Copy link'), icon: I.link, run: () => void copyText(location.origin + folderUrl(path), t('Link copied')) },
       { label: t('Color and icon…'), icon: I.palette, disabled: root, run: () => folderLook(path) },
       { label: t('Privacy…'), icon: LOCK_ICON, disabled: root, run: () => void openPrivacy('folder', path) },
       {

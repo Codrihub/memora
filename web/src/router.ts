@@ -4,6 +4,19 @@ import { $, $$ } from './dom';
 import { clearPeek } from './peek';
 import { allNotes, noteTitle, onNoteChange, state, type Page } from './state';
 import { t } from './i18n';
+import {
+  folderUrl,
+  nodeUrl,
+  notesUrl,
+  parseNodesPath,
+  resolveRoute,
+  safeNodePath,
+  viewOf,
+  type NotesView,
+  type Route,
+  type RouteFinders,
+  type RouteMissing,
+} from './nodes-url';
 
 type NavGroup = 'content' | 'system';
 
@@ -35,6 +48,7 @@ export const PAGE_META: Record<Page, PageMeta> = {
   docs: { label: t('Documentation'), title: t('Documentation'), hint: t('Guides, agent instructions and reference'), icon: 'book', group: 'system', path: '/docs' },
   assistant: { label: 'Mnemo', title: 'Mnemo', hint: t('Your notes agent: ask, find, write and tidy'), icon: 'mnemo', group: 'content', path: '/mnemo' },
   trash: { label: t('Trash'), title: t('Trash'), hint: t('Deleted notes, ready to restore'), icon: 'trash', group: 'system', path: '/trash' },
+  pinned: { label: t('Pinned'), title: t('Pinned'), hint: t('Every note, board and folder you pinned'), icon: 'pin', group: 'content', path: '/pinned' },
 };
 
 export const PAGES = Object.keys(PAGE_META) as Page[];
@@ -43,32 +57,22 @@ export function isPage(v: unknown): v is Page {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(PAGE_META, v);
 }
 
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f]/;
+export { folderUrl, nodeUrl, notesUrl, resolveRoute, safeNodePath };
+export type { Route, RouteFinders, RouteMissing };
 
-/** A vault-relative node path from a URL, or null when it is unsafe or malformed. */
-function safeNodePath(raw: string): string | null {
-  if (!raw || raw.length > 1024) return null;
-  if (raw.startsWith('/') || raw.includes('\\') || CONTROL.test(raw) || /^[a-zA-Z]:/.test(raw)) return null;
-  const parts = raw.split('/');
-  for (const p of parts) {
-    if (!p || p === '.' || p === '..' || CONTROL.test(p)) return null;
-  }
-  return parts.join('/');
+/** Where the Notes page is: the vault package answers (its folder and tab live there). */
+let notesWhere: () => { folder: string; view: NotesView } = () => ({ folder: '', view: 'nodes' });
+
+export function bindNotesPlace(fn: () => { folder: string; view: NotesView }): void {
+  notesWhere = fn;
 }
 
-export function nodeUrl(path: string): string {
-  return '/node/' + path.split('/').map(encodeURIComponent).join('/');
-}
+/** The address of a note or folder that was asked for and is not there: the Notes page keeps it in
+ *  the address bar while it shows "not found". Always a same-origin /node or /nodes path. */
+let notesMissing: string | null = null;
 
-export interface Route {
-  page: Page;
-  /** Validated node path (not yet checked against the tree). */
-  node?: string;
-  /** The URL named a node, but it was malformed or unsafe. */
-  badNode?: boolean;
-  /** The URL matched no route. */
-  unknown?: boolean;
+export function setNotesMissing(href: string | null): void {
+  notesMissing = href && /^\/nodes?(\/|$)/.test(href) && !href.startsWith('//') ? href : null;
 }
 
 const BY_PATH = new Map<string, Page>(PAGES.map((p) => [PAGE_META[p].path, p]));
@@ -220,20 +224,12 @@ export function parseLocation(loc: Location = location): Route {
   if (legacy && isPage(legacy) && !isDocs) return { page: legacy };
   if (isDocs) return { page: 'docs' };
   if (path === '/' || path === '/index.html' || path === '/brain') return { page: brainMode(loc) };
-  if (path.startsWith('/node/')) {
-    const segs = path.slice(6).split('/');
-    const decoded: string[] = [];
-    for (const s of segs) {
-      try {
-        decoded.push(decodeURIComponent(s));
-      } catch {
-        return { page: 'vault', badNode: true };
-      }
-    }
-    // A decoded segment must not smuggle in a separator.
-    if (decoded.some((d) => d.includes('/'))) return { page: 'vault', badNode: true };
-    const node = safeNodePath(decoded.join('/'));
-    return node ? { page: 'vault', node } : { page: 'vault', badNode: true };
+  // /node/<path> is a note, /nodes/<path> a folder of the Notes page (each segment decoded alone).
+  const nodes = parseNodesPath(path);
+  if (nodes) {
+    if (nodes.kind === 'bad') return { page: 'vault', bad: { of: nodes.of, label: nodes.label } };
+    if (nodes.kind === 'node') return { page: 'vault', node: nodes.path };
+    return { page: 'vault', folder: nodes.path, view: viewOf(new URLSearchParams(loc.search).get('view')) };
   }
   // /activity/timeline: the Activity page's timeline; /activity its summary.
   if (path === '/activity/timeline' || path === '/activity') {
@@ -286,32 +282,6 @@ export function findNode(path: string): string | null {
   return hit ? hit.path : null;
 }
 
-export interface RouteMissing {
-  what: 'page' | 'node';
-  /** The node path (or the raw address when it was malformed) or page address. */
-  label: string;
-}
-
-type RouteTarget = { kind: 'page'; page: Page } | { kind: 'node'; path: string } | { kind: 'missing'; missing: RouteMissing };
-
-/** What a parsed route shows; unknown addresses and missing nodes lead to the not-found page. */
-export function resolveRoute(r: Route, pathname: string, find: (path: string) => string | null): RouteTarget {
-  if (r.unknown) return { kind: 'missing', missing: { what: 'page', label: pathname } };
-  if (r.page === 'vault' && (r.badNode || r.node)) {
-    const path = r.node ? find(r.node) : null;
-    if (path) return { kind: 'node', path };
-    let label = r.node || pathname.replace(/^\/node\/?/, '');
-    if (!r.node) {
-      try {
-        label = decodeURIComponent(label);
-      } catch {
-        /* keep it as typed */
-      }
-    }
-    return { kind: 'missing', missing: { what: 'node', label: label || pathname } };
-  }
-  return { kind: 'page', page: r.page };
-}
 
 /** Where the next navigation to the docs lands (set by `openDocs`). */
 let docsTarget: string | null = null;
@@ -339,7 +309,13 @@ function urlFor(page: Page): string {
     const base = PAGE_META[page].path;
     return base + (base.includes('?') ? '&' : '?') + 'note=' + encodeURIComponent(mapNote);
   }
-  return page === 'vault' && state.note ? nodeUrl(state.note) : PAGE_META[page].path;
+  if (page === 'vault') {
+    if (state.note) return nodeUrl(state.note);
+    if (notesMissing) return notesMissing;
+    const at = notesWhere();
+    return notesUrl(at.folder, at.view);
+  }
+  return PAGE_META[page].path;
 }
 
 let replaceNext = false;
@@ -409,7 +385,8 @@ export function go(page: Page, keepEditing = false): void {
     else b.removeAttribute('aria-current');
   });
   for (const key of PAGES) {
-    $('#view-' + key).classList.toggle('hidden', key !== page);
+    // A shell older than this app (cached) may lack a newer page's section.
+    document.getElementById('view-' + key)?.classList.toggle('hidden', key !== page);
   }
   paintTitle();
   $('#app').classList.remove('side-open');
@@ -442,7 +419,8 @@ export function refreshPage(): void {
 }
 
 // Opening or closing a note while on the Notes page updates the URL.
-onNoteChange(() => {
+onNoteChange((path) => {
+  if (path) notesMissing = null;
   if (state.page !== 'vault') return;
   syncUrl();
   paintTitle();

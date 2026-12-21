@@ -1674,6 +1674,9 @@ pub fn build_router(st: AppState) -> Router {
         // Client-side routes (History API): the app shell, nothing else.
         .route("/brain", get(h_app_route))
         .route("/nodes", get(h_app_route))
+        // A folder of the Notes page: /nodes/<Folder>/<Sub> (the web app checks the path).
+        .route("/nodes/{*folder_path}", get(h_app_route))
+        .route("/pinned", get(h_app_route))
         .route("/graph", get(h_app_route))
         .route("/canvas", get(h_app_route))
         .route("/boards", get(h_app_route))

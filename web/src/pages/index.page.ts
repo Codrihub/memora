@@ -240,6 +240,7 @@ ${CRITICAL_CSS}
       <section id="view-assistant" class="view hidden" data-page="assistant" aria-label="Mnemo"></section>
       <section id="view-trash" class="view hidden" data-page="trash" aria-label="Trash"></section>
       <section id="view-boards" class="view hidden" data-page="boards" aria-label="Boards"></section>
+      <section id="view-pinned" class="view hidden" data-page="pinned" aria-label="Pinned"></section>
     </div>
   </main>
 

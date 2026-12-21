@@ -578,6 +578,13 @@ async fn deep_links_serve_the_app_shell() {
         "/node/..%2F..%2Fsecret.txt",
         "/node/../../secret.txt",
         "/node/..%2F..%2Fetc%2Fpasswd",
+        "/pinned",
+        "/nodes/Plan",
+        "/nodes/Plan/Sub%20folder",
+        "/nodes/v1.2",
+        "/nodes/Plan/Index.md",
+        "/nodes/..%2F..%2Fsecret.txt",
+        "/nodes/../../secret.txt",
     ];
     for p in pages {
         let (status, headers, body) = get_page(&mut e, p, Some(&sid)).await;
@@ -604,6 +611,11 @@ async fn deep_links_serve_the_app_shell() {
         ("/node/Plan%2FIndex.md", "/login?r=/node/Plan%252FIndex.md"),
         ("/settings", "/login?r=/settings"),
         ("/docs/mcp", "/login?r=/docs/mcp"),
+        (
+            "/nodes/Plan/Sub%20folder",
+            "/login?r=/nodes/Plan/Sub%2520folder",
+        ),
+        ("/pinned", "/login?r=/pinned"),
     ] {
         let (status, headers, _) = get_page(&mut e, p, None).await;
         assert_eq!(status, StatusCode::FOUND, "{p}");
@@ -614,13 +626,20 @@ async fn deep_links_serve_the_app_shell() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("Tool Catalog"));
     // Control characters: 400.
-    for p in ["/node/%00", "/node/a%0Ab", "/node/x%1F", "/node/%7F"] {
+    for p in [
+        "/node/%00",
+        "/node/a%0Ab",
+        "/node/x%1F",
+        "/node/%7F",
+        "/nodes/%00",
+        "/nodes/a%0Ab",
+    ] {
         let (status, _, body) = get_page(&mut e, p, Some(&sid)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{p}");
         assert!(!body.contains("SHELL"));
     }
     // Neighbouring paths are not app routes.
-    for p in ["/brainx", "/graph/extra", "/nodes/x"] {
+    for p in ["/brainx", "/graph/extra", "/nodesx", "/pinnedx"] {
         let (status, _, body) = get_page(&mut e, p, Some(&sid)).await;
         assert_ne!(status, StatusCode::OK, "{p}");
         assert!(!body.contains("SHELL"), "{p}");

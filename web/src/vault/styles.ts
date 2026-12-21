@@ -65,6 +65,10 @@ export const VAULT_CSS = `
 .vx-sec-count{font-size:11px;font-weight:600;background:var(--surface-2);border-radius:6px;padding:0 6px;letter-spacing:0;line-height:18px}
 .vx-sec-acts{display:flex;gap:2px}
 .vx-sec-acts .vx-icon-btn{width:24px;height:24px}
+.vx-fold .vx-sec-acts.vx-sec-all,.folded .vx-fold .vx-sec-acts.vx-sec-all{display:flex;opacity:1;pointer-events:auto}
+.vx-sec-link{padding:2px 7px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted);text-decoration:none;line-height:18px}
+.vx-sec-link:hover{color:var(--fg);background:var(--surface-2)}
+.vx-sec-link:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 .vx-pin-list{display:flex;flex-direction:column;gap:1px;padding:0 2px}
 .vx-pin-empty{display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;color:var(--muted);padding:9px 10px;
@@ -219,6 +223,8 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   background:var(--seg-track,var(--surface-2));box-sizing:border-box;--i:1}
 .vx-tabs-pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:7px;background:var(--seg-thumb,var(--surface-1));
   box-shadow:0 1px 2px rgba(15,23,42,.08),0 0 0 1px var(--line);transform:translateX(calc(var(--i) * 100%));transition:transform .24s var(--ease-out)}
+.vx-tabs.n3{grid-template-columns:repeat(3,1fr)}
+.vx-tabs.n3 .vx-tabs-pill{width:calc((100% - 6px) / 3)}
 .vx-tabs button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:30px;padding:0 14px;border:0;background:none;
   border-radius:7px;font:inherit;font-size:13.5px;font-weight:550;color:var(--muted);cursor:pointer;transition:color .2s}
 .vx-tabs button b{font-size:12px;font-weight:500;color:var(--text-3);font-variant-numeric:tabular-nums}
@@ -909,6 +915,9 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-lcard{--cols:minmax(0,1fr) minmax(130px,220px) 116px 36px}
   .vx-tbar{row-gap:12px}
   .vx-pills{min-width:0;overflow-x:auto;scrollbar-width:none}
+}
+@container vxlist (max-width:420px){
+  .vx-tabs.n3 button{padding:0 6px;gap:5px;font-size:13px}
 }
 @container vxlist (max-width:600px){
   .vx-tbar{margin-top:20px;gap:10px 8px}

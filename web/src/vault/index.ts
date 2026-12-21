@@ -9,10 +9,10 @@ import { wireBus } from './store';
 import { VAULT_CSS } from './styles';
 import { mountTree as mount, refreshTrees, type TreeOptions, type TreeView } from './tree';
 import { renderTrash } from './trash';
-import { openNote, renderVault } from './view';
+import { folderExists, openNote, renderVault, showFolderRoute, showMissing } from './view';
 import { setImageNoteOpener } from './images';
 
-export { openNote, renderTrash, renderVault };
+export { folderExists, openNote, renderTrash, renderVault, showFolderRoute, showMissing };
 
 export function mountTree(container: HTMLElement, opts: Partial<TreeOptions> = {}): TreeView {
   useStyles('vx-styles', VAULT_CSS);

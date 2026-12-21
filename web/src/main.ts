@@ -48,7 +48,8 @@ import { state } from './state';
 import { clearPeek, openPeek } from './peek';
 import { initLightbox } from './ui/lightbox';
 import { watchKeyboard } from './ui/keyboard';
-import { initVault, mountTree, openNote, renderTrash, renderVault } from './vault/index';
+import { folderExists, initVault, mountTree, openNote, renderTrash, renderVault, showFolderRoute, showMissing } from './vault/index';
+import { renderPinnedPage } from './views/pinned';
 import { renderHome } from './views/home';
 import { renderGraph } from './views/graph';
 import { renderTags } from './views/tags';
@@ -187,12 +188,20 @@ function wireShell(): void {
 
 function applyRoute(r: Route): void {
   closeNotFound();
-  const to = resolveRoute(r, location.pathname, findNode);
+  const to = resolveRoute(r, location.pathname, { note: findNode, folder: folderExists });
   if (to.kind === 'missing') {
-    if (r.page === 'vault') state.note = null;
+    // A note or folder that is not there: a calm page inside the Notes page, with suggestions.
+    if (to.missing.what !== 'page') {
+      showMissing(to.missing.what, to.missing.label, location.pathname);
+      return;
+    }
     // Back only when there is an earlier page of this app to return to.
     const canBack = booted || (!!document.referrer && document.referrer.startsWith(location.origin + '/'));
     showNotFound(to.missing, () => go('home'), canBack && history.length > 1 ? () => history.back() : undefined);
+    return;
+  }
+  if (to.kind === 'folder') {
+    showFolderRoute(to.path, to.view);
     return;
   }
   if (to.kind === 'node') {
@@ -204,10 +213,6 @@ function applyRoute(r: Route): void {
     }
     hooks.openNote(to.path);
     return;
-  }
-  if (to.page === 'vault') {
-    replaceHistory();
-    state.note = null;
   }
   replaceHistory();
   go(to.page);
@@ -279,6 +284,7 @@ async function boot(): Promise<void> {
   registerView('assistant', renderAssistant);
   registerView('trash', renderTrash);
   registerView('boards', renderBoards);
+  registerView('pinned', renderPinnedPage);
   watchUnread();
   watchScrollbars();
 

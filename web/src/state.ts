@@ -17,7 +17,8 @@ export type Page =
   | 'docs'
   | 'assistant'
   | 'trash'
-  | 'boards';
+  | 'boards'
+  | 'pinned';
 
 interface GraphState {
   nodes: GraphNode[];
