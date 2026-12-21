@@ -217,14 +217,16 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   page.appendChild(head);
 
   const tbar = el('div', 'vx-tbar');
-  tbar.innerHTML = `<label class="vx-search${query ? ' has' : ''}">${I.search}<input class="vx-list-q" type="search" placeholder="${attr(t('Search notes'))}" aria-label="${attr(
-    folder ? t('Search notes in {folder}', { folder: baseName(folder) }) : t('Search notes'),
-  )}" value="${attr(query)}" spellcheck="false" autocomplete="off"><button type="button" class="vx-search-x" aria-label="${attr(t('Clear the search'))}" title="${attr(t('Clear'))}">${I.close}</button></label>`;
+  const folderSearch = !!f && tab === 'folders';
+  tbar.innerHTML = `<label class="vx-search${query ? ' has' : ''}">${I.search}<input class="vx-list-q" type="search" placeholder="${attr(
+    folderSearch ? t('Search folders') : t('Search notes'),
+  )}" aria-label="${attr(folderSearch ? t('Search folders') : folder ? t('Search notes in {folder}', { folder: baseName(folder) }) : t('Search notes'))}" value="${attr(query)}" spellcheck="false" autocomplete="off"><button type="button" class="vx-search-x" aria-label="${attr(t('Clear the search'))}" title="${attr(t('Clear'))}">${I.close}</button></label>`;
 
   // Every folder, the deepest included, gets the three tabs: Structure always shows the
   // hierarchy from this folder down, even when it holds only notes.
   const tabbed = !!f;
-  const showTab = tabbed && !query ? tab : 'nodes';
+  // A search keeps the Folders tab (it finds folders) and the Notes tab; Structure hands it to Notes.
+  const showTab = !tabbed ? 'nodes' : query && tab === 'structure' ? 'nodes' : tab;
   if (tabbed) {
     const tabs = el('div', 'vx-tabs n3');
     tabs.setAttribute('role', 'tablist');
@@ -232,10 +234,10 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     tabs.style.setProperty('--i', String(TABS.indexOf(showTab)));
     const tabBtn = (k: NotesView, label: string, n: string): string =>
       `<button type="button" role="tab" data-tab="${k}" aria-selected="${showTab === k}" tabindex="${showTab === k ? 0 : -1}"><span>${label}</span>${n}</button>`;
-    tabs.innerHTML = `<span class="vx-tabs-pill" aria-hidden="true"></span>${tabBtn('folders', t('Folders'), `<b>${subs.length}</b>`)}${tabBtn(
+    tabs.innerHTML = `<span class="vx-tabs-pill" aria-hidden="true"></span>${tabBtn('folders', t('Folders'), `<b>${subs.length.toLocaleString()}</b>`)}${tabBtn(
       'nodes',
       t('Notes'),
-      `<b>${notes.length}</b>`,
+      `<b>${notes.length.toLocaleString()}</b>`,
     )}${tabBtn('structure', t('Structure'), '')}`;
     tabs.querySelectorAll<HTMLElement>('[data-tab]').forEach(
       (b) =>
@@ -273,11 +275,8 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   }
   page.appendChild(tbar);
 
+  // The folder is already in the path and the title above, so only a filter or a search shows here, each with its own ×.
   const chips: string[] = [];
-  if (folder)
-    chips.push(
-      `<span class="vx-chip" style="--fc:${attr(folderColor(folder))}" title="${attr(folder)}"><i></i><span>${esc(folder)}</span><button type="button" data-x="folder" aria-label="${attr(t('Show all notes, not only {folder}', { folder: baseName(folder) }))}" title="${attr(t('Back to All notes'))}">${I.close}</button></span>`,
-    );
   if (prefs.filter !== 'all')
     chips.push(
       `<span class="vx-chip"><span>${esc(FILTERS.find((x) => x.k === prefs.filter)?.label || '')}</span><button type="button" data-x="filter" aria-label="${attr(t('Remove the filter'))}" title="${attr(t('Remove the filter'))}">${I.close}</button></span>`,
@@ -289,7 +288,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   if (chips.length) {
     const act = el('div', 'vx-active');
     act.setAttribute('aria-label', t('Showing'));
-    act.innerHTML = `<span class="vx-active-k">${t('Showing')}</span>${chips.join('')}<button type="button" class="vx-active-all" data-x="all">${I.vault}<span>${t('All notes')}</span></button>`;
+    act.innerHTML = chips.join('');
     page.appendChild(act);
   }
 
@@ -310,11 +309,16 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     const sec = el('section', 'vx-bsec vx-tabbody');
     if (tabAnim) sec.classList.add('in-' + tabAnim);
     sec.setAttribute('aria-label', t('Folders'));
-    if (subs.length) {
+    const fq = normQuery(query);
+    const shown = fq ? foldersMatching(subs, fq) : subs;
+    if (shown.length) {
       const tiles = el('div', 'vx-tiles');
-      for (const c of subs) tiles.appendChild(folderTile(c));
+      for (const c of shown) tiles.appendChild(folderTile(c));
       sec.appendChild(tiles);
-    } else sec.innerHTML = emptyState(I.folder, t('No subfolders'), '');
+    } else
+      sec.innerHTML = fq
+        ? emptyState(I.search, t('No matches'), t('No folder matches "{query}".', { query: esc(query.trim()) }), '')
+        : emptyState(I.folder, t('No subfolders'), '');
     page.appendChild(sec);
   }
 
@@ -487,12 +491,11 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
         host.querySelector<HTMLInputElement>('.vx-list-q')?.focus();
         return;
       }
-      if (k === 'filter' || k === 'all') {
+      if (k === 'filter') {
         prefs.filter = 'all';
         savePrefs();
       }
-      if (k === 'folder' || k === 'all') nav.selectFolder('');
-      else renderList(host, mobile);
+      renderList(host, mobile);
     };
   });
   card.querySelectorAll<HTMLElement>('.vx-thead [data-sort]').forEach((b) => {
@@ -523,7 +526,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   q.onkeydown = (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      rows.querySelector<HTMLElement>('.vx-note')?.focus();
+      (showTab === 'folders' ? page.querySelector<HTMLElement>('.vx-tile') : rows.querySelector<HTMLElement>('.vx-note'))?.focus();
     } else if (e.key === 'Escape' && q.value) {
       e.stopPropagation();
       query = '';
@@ -654,6 +657,19 @@ function showKeys(): void {
       <p class="vx-muted">${t('Drag notes or folders onto a folder to move them, onto Pinned to pin them.')}</p>`,
     actions: [{ label: t('Close'), cls: 'primary', run: () => Modal.close() }],
   });
+}
+
+/** Every folder below, at any depth, whose name holds the query (already normalised), in tree order. */
+function foldersMatching(list: FolderNode[], q: string): FolderNode[] {
+  const out: FolderNode[] = [];
+  const walk = (xs: FolderNode[]): void => {
+    for (const c of xs) {
+      if (normQuery(c.name).includes(q)) out.push(c);
+      walk(c.children);
+    }
+  };
+  walk(list);
+  return out;
 }
 
 function folderTile(c: FolderNode): HTMLElement {

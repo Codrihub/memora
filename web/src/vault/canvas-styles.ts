@@ -103,7 +103,8 @@ export const CANVAS_CSS = `
 .cv-table{margin:1em 0 1.2em}
 .cv-table table{margin:0}
 .cv-table :is(th,td){outline:none;min-width:72px}
-.cv-table :is(th,td):focus{box-shadow:inset 0 -2px 0 var(--accent)}
+/* The cell being typed in is only tinted: no ring or underline over the table's own lines. */
+.cv-table :is(th,td):is(:focus,:focus-visible){outline:none;box-shadow:none;border-radius:0;background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .cv-tbar{display:flex;gap:4px;opacity:0;transition:opacity .14s}
 .cv-b:hover .cv-tbar,.cv-b.on .cv-tbar{opacity:1}
 .cv-fig{margin:1.1em 0;outline:none;border-radius:12px}

@@ -106,10 +106,9 @@ const CSS = `
   background:none;color:var(--text-2,var(--fg));font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .ui-sel-foot:hover,.ui-sel-foot:focus-visible{background:var(--hover);color:var(--fg);outline:none}
 .ui-sel-foot .i{width:15px;height:15px;flex:none;color:var(--muted)}
-.ui-sel-foots{display:flex;align-items:stretch;flex:none;margin-top:4px;border-top:1px solid var(--line)}
-.ui-sel-foots .ui-sel-foot{flex:1 1 auto;min-width:0;margin-top:0;border-top:0;border-radius:0 0 0 10px}
+.ui-sel-foots{display:flex;flex-direction:column;flex:none;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+.ui-sel-foots .ui-sel-foot{margin-top:0;border-top:0;border-radius:8px}
 .ui-sel-foots .ui-sel-foot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ui-sel-foots .ui-sel-act{flex:0 1 auto;max-width:55%;border-left:1px solid var(--line);border-radius:0 0 10px 0}
 .ui-sel-act[aria-busy=true]{cursor:progress;color:var(--muted)}
 .ui-sel-act[aria-busy=true] .i{animation:uiSelSpin 1s linear infinite}
 @keyframes uiSelSpin{to{transform:rotate(360deg)}}
@@ -327,7 +326,7 @@ export function createSelect(cfg: SelectConfig): Select {
     place();
   };
 
-  /** The footer: the action that leaves the list, and the one that works in place. */
+  /** The footer: the action that leaves the list, and the one that works in place, one per row. */
   function footHTML(): string {
     const f = cfg.footer ? `<button type="button" class="ui-sel-foot">${cfg.footer.icon || ''}<span>${esc(cfg.footer.label)}</span></button>` : '';
     if (!cfg.action) return f;

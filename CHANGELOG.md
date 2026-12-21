@@ -210,9 +210,28 @@ Parts of this release build on Codrihub/memora#59.
   Settings opens a drop-down with a search box instead of a grid of tiles.
   Type a language's own name, its English name or its code; arrow keys and
   Enter pick, Esc closes.
+- **Tables that read like tables:** note tables have a light grid, a soft
+  header row, and columns as wide as their text up to a readable width, then
+  the text wraps. The cell you type in on the Canvas is tinted instead of
+  underlined.
+- **A calmer editor bar and Contents panel:** Canvas and Markdown sit in one
+  even switch, the bar stays on one line on narrower screens, and the panel's
+  Outline, Links, Mentions and Images tabs mark the open one in grey instead of
+  a coloured box.
+- **Tidier list tabs:** the Folders and Notes counts sit in small badges and
+  big numbers get separators, so the three tabs keep the same width.
+- **Less to read above the list:** the **Showing** row no longer repeats the
+  folder you are in (it is already in the path and title); it only appears for
+  a search or a filter.
+- **Model menu actions in a list:** in Mnemo's model menu, **Manage models and
+  providers** and **Refresh models** are two rows instead of two halves of
+  one line.
 
 ### Fixed
 
+- **Searching in the Folders tab finds folders:** typing in the search box
+  while on **Folders** no longer jumps to the Notes tab. It lists the folders
+  at any depth whose name holds the text, and the box says **Search folders**.
 - **A helpful "not found":** a note or folder address that does not exist
   (deleted, renamed, a typo) no longer covers the app with a page that only
   offers the Overview. Inside the Notes page it says whether a note or a

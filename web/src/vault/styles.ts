@@ -219,19 +219,20 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-search-x .vx-i{width:14px;height:14px}
 .vx-search.has .vx-search-x{display:grid}
 .vx-search-x:hover{background:var(--hover);color:var(--fg)}
-.vx-tabs{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;flex:none;height:36px;padding:3px;border-radius:10px;
+.vx-tabs{position:relative;display:inline-grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;height:36px;padding:3px;border-radius:10px;
   background:var(--seg-track,var(--surface-2));box-sizing:border-box;--i:1}
 .vx-tabs-pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:7px;background:var(--seg-thumb,var(--surface-1));
   box-shadow:0 1px 2px rgba(15,23,42,.08),0 0 0 1px var(--line);transform:translateX(calc(var(--i) * 100%));transition:transform .24s var(--ease-out)}
-.vx-tabs.n3{grid-template-columns:repeat(3,1fr)}
+.vx-tabs.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .vx-tabs.n3 .vx-tabs-pill{width:calc((100% - 6px) / 3)}
 .vx-tabs button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:30px;padding:0 14px;border:0;background:none;
   border-radius:7px;font:inherit;font-size:13.5px;font-weight:550;color:var(--muted);cursor:pointer;transition:color .2s}
-.vx-tabs button b{font-size:12px;font-weight:500;color:var(--text-3);font-variant-numeric:tabular-nums}
+.vx-tabs button b{display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 6px;box-sizing:border-box;border-radius:99px;font-size:11.5px;font-weight:550;line-height:1;
+  color:var(--muted);background:color-mix(in srgb,var(--fg) 6%,transparent);font-variant-numeric:tabular-nums}
 .vx-tabs button:hover{color:var(--fg)}
 .vx-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .vx-tabs button[aria-selected=true]{color:var(--fg)}
-.vx-tabs button[aria-selected=true] b{color:var(--muted)}
+.vx-tabs button[aria-selected=true] b{color:var(--fg)}
 .vx-tabbody{transition:opacity .14s var(--ease),transform .14s var(--ease)}
 .vx-tabbody.out-left{opacity:0;transform:translateX(-16px)}
 .vx-tabbody.out-right{opacity:0;transform:translateX(16px)}
@@ -304,7 +305,6 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-th-dir .vx-i{width:13px;height:13px;transform:rotate(180deg)}
 .vx-th-dir.desc .vx-i{transform:none}
 .vx-active{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;min-width:0}
-.vx-active-k{font-size:13px;color:var(--muted);margin-right:2px}
 .vx-chip{display:inline-flex;align-items:center;gap:7px;max-width:min(100%,420px);height:30px;padding:0 3px 0 11px;border-radius:99px;
   background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--fg);font-size:13px;font-weight:500;min-width:0}
 .vx-chip>i{width:7px;height:7px;border-radius:50%;background:var(--fc);flex:none}
@@ -312,10 +312,6 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-chip button{display:grid;place-items:center;flex:none;width:24px;height:24px;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
 .vx-chip button .vx-i{width:13px;height:13px}
 .vx-chip button:hover{background:color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg)}
-.vx-active-all{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--text-2);
-  font:inherit;font-size:13px;font-weight:550;cursor:pointer}
-.vx-active-all .vx-i{width:14px;height:14px}
-.vx-active-all:hover{background:var(--hover);color:var(--fg)}
 .vx-active :is(button):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .vx-bulk{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 20px;font-size:13px;flex-wrap:wrap;
   background:color-mix(in srgb,var(--fg) 5%,transparent);border-top:1px solid var(--line)}
@@ -557,10 +553,11 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-prose pre{font-size:13px;line-height:1.65;padding:14px 16px;margin:1.2em 0;border-radius:10px;border:1px solid var(--line);overflow:auto;
   background:color-mix(in srgb,var(--fg) 3.5%,transparent)}
 .vx-prose pre code{font-size:13px;padding:0;background:none;border-radius:0;line-height:inherit;overflow-wrap:normal}
-.vx-prose table{display:block;max-width:100%;overflow-x:auto;margin:1.2em 0;font-size:.9em;border-collapse:collapse;border-spacing:0}
-.vx-prose th,.vx-prose td{min-width:0;border:0;border-bottom:1px solid var(--line);padding-block:9px;padding-inline:0 20px;text-align:start;vertical-align:top}
-.vx-prose th{font-size:.86em;font-weight:600;color:var(--muted);background:none;border-bottom-color:var(--line-strong);white-space:nowrap}
-.vx-prose tr:last-child td{border-bottom:0}
+/* Tables: a light grid, columns as wide as their content up to a readable measure, then the text wraps. */
+.vx-prose table{display:block;width:max-content;max-width:100%;overflow-x:auto;margin:1.4em 0;font-size:.9em;line-height:1.55;border-collapse:collapse;border-spacing:0}
+.vx-prose th,.vx-prose td{min-width:64px;max-width:420px;border:1px solid var(--line);padding:8px 12px;text-align:start;vertical-align:top}
+.vx-prose th{font-size:.94em;font-weight:600;color:var(--text-2);background:color-mix(in srgb,var(--fg) 3.5%,transparent);white-space:nowrap}
+.vx-prose :is(th,td) code{overflow-wrap:break-word}
 .vx-prose hr{border:0;height:1px;background:var(--line);margin:2.2em 0}
 .vx-prose img{max-width:100%;height:auto;max-height:min(480px,60vh);object-fit:contain;border-radius:10px}
 .vx-prose .task,.vx-prose li:has(>input[type=checkbox]){list-style:none;position:relative;margin-inline-start:-1.35em;padding-inline-start:1.75em}
@@ -750,25 +747,24 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 /* contents: tabs, then the outline / links / mentions */
 .vx-ct{display:flex;flex-direction:column;min-height:0}
 .vx-ct-main{display:grid;grid-template-columns:1fr 1fr;gap:2px;flex:1;min-width:0;height:34px;padding:3px;border-radius:10px;box-sizing:border-box;
-  background:color-mix(in srgb,var(--fg) 7%,transparent)}
+  background:color-mix(in srgb,var(--fg) 5%,transparent)}
 /* Colours come from the reading tone (--fg, --bg), so the tabs read well in every theme. */
 .vx-ct-main button{border:0;border-radius:7px;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer;
   white-space:nowrap;transition:color .15s,background .15s}
 .vx-ct-main button:hover{color:var(--fg)}
-.vx-ct-main button[aria-selected=true]{background:color-mix(in srgb,var(--fg) 12%,var(--bg));color:var(--fg);
-  box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 0 0 1px var(--line-strong,var(--line))}
+.vx-ct-main button[aria-selected=true]{background:var(--paper,var(--panel));color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.1),0 0 0 1px var(--line)}
 .vx-ct-main button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .vx-ct>.vx-ct-main{flex:none;margin-bottom:12px}
 .vx-ct-inner{display:flex;flex-direction:column;min-height:0}
 /* Outline, Links, Mentions, Images: four equal tabs, the count over the name, so all four always fit. */
-.vx-ct-seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid var(--line);flex:none}
+.vx-ct-seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid var(--line);flex:none}
 .vx-ct-seg button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;height:46px;padding:0 4px;border:0;
   border-radius:9px;background:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:550;cursor:pointer;transition:color .15s,background .15s}
 .vx-ct-seg button>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vx-ct-seg button b{order:-1;font-size:15px;font-weight:650;line-height:1.2;color:var(--fg);opacity:.55;font-variant-numeric:tabular-nums}
 .vx-ct-seg button:hover{background:color-mix(in srgb,var(--fg) 5%,transparent);color:var(--fg)}
-.vx-ct-seg button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--fg);box-shadow:inset 0 0 0 1px var(--accent-line,var(--accent))}
-.vx-ct-seg button[aria-selected=true] b{opacity:1;color:var(--accent)}
+.vx-ct-seg button[aria-selected=true]{background:color-mix(in srgb,var(--fg) 7%,transparent);color:var(--fg)}
+.vx-ct-seg button[aria-selected=true] b{opacity:1}
 .vx-ct-seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .vx-ct-list{overflow:auto;min-height:0;scrollbar-width:none;overscroll-behavior:contain}
 .vx-ct-list::-webkit-scrollbar{display:none}
@@ -823,7 +819,7 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 @media (prefers-reduced-motion:reduce){.vx-skel{animation:none}}
 
 /* editor */
-.vx-edit{margin-top:28px;position:relative}
+.vx-edit{margin-top:28px;position:relative;container:vxedit/inline-size}
 .vx-toolbar{display:flex;gap:2px;align-items:center;padding:5px 6px;border:1px solid var(--line);position:sticky;top:12px;
   background:var(--paper,var(--panel));z-index:2;border-radius:12px;flex-wrap:wrap;row-gap:4px;box-shadow:0 6px 18px -12px rgba(15,23,42,.25)}
 .vx-toolbar button{width:32px;height:32px;display:grid;place-items:center;border:0;background:none;color:var(--text-2);border-radius:8px;cursor:pointer}
@@ -831,11 +827,14 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-toolbar button:hover{background:var(--hover);color:var(--fg)}
 .vx-toolbar button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .vx-edit-hint{font-size:12px;color:var(--muted);padding-right:8px}
-.vx-emode{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:color-mix(in srgb,var(--fg) 5%,transparent);flex:none}
-.vx-toolbar .vx-emode button{width:auto;height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:7px;font:inherit;font-size:12.5px;color:var(--muted)}
+.vx-emode{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:color-mix(in srgb,var(--fg) 5%,transparent);flex:none}
+.vx-toolbar .vx-emode button{width:auto;height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:7px;font:inherit;font-size:12.5px;color:var(--muted)}
 .vx-toolbar .vx-emode button .vx-i{width:14px;height:14px}
-.vx-toolbar .vx-emode button[aria-pressed=true]{background:var(--paper,var(--panel));color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+.vx-toolbar .vx-emode button[aria-pressed=true]{background:var(--paper,var(--panel));color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.1),0 0 0 1px var(--line)}
 @container vxnote (max-width:760px){.vx-edit-hint{display:none}.vx-toolbar .vx-emode button span{display:none}.vx-toolbar .vx-emode button{padding:0 8px}}
+/* A narrow editor keeps the toolbar on one line: the key hint goes first, then the mode names. */
+@container vxedit (max-width:860px){.vx-edit-hint{display:none}}
+@container vxedit (max-width:700px){.vx-toolbar .vx-emode button span{display:none}.vx-toolbar .vx-emode button{padding:0 8px}}
 .vx-edit-hint kbd{font-size:10px}
 .vx-editor.note-editor{display:block;width:100%;min-height:360px;border:0;border-radius:0;resize:none;background:transparent;color:var(--fg);
   font-family:var(--mono);font-size:14px;line-height:1.75;padding:24px 0;outline:none;tab-size:2;overflow:hidden;box-sizing:border-box}
@@ -947,9 +946,7 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-ltools .vx-label em{display:none}
   .vx-group{padding:16px 16px 6px}
   .vx-active{gap:6px}
-  .vx-active-k{display:none}
   .vx-chip{height:32px;max-width:100%}
-  .vx-active-all{height:32px}
 }
 @container vxlist (max-width:640px){
   .vx-browse{padding:16px 16px 96px}
