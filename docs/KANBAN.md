@@ -93,7 +93,12 @@ note to the Trash, from here, the board itself or the note lists, shows a toast
 with **Undo** that brings it back from the Trash.
 Sort the page by last change, name, progress or next due date, and filter it
 by folder or to boards with overdue cards, not done or done; the choice is kept
-on the device and works with the search box.
+on the device and works with the search box. Two buttons beside the filters
+switch between the **gallery** (cards) and a **list** (one row per board: name
+and folder, lanes and cards, progress, the due chips and last change); that
+choice is kept on the device too. Each board shows how many open cards are
+overdue and how many are **due soon** (today or in the next three days) as
+small chips.
 
 The cards adapt to any width: the title has its own space beside the ⋯ menu
 (two lines at most), lane names show only where they fit (a leading number such
@@ -127,24 +132,46 @@ use the compact view. Its toolbar keeps **History**, **Ask** (Mnemo), **Aa**
 **Edit Markdown source** in the ⋯ menu opens the editor; **Save** or **Close**
 go back to the board.
 
+- Each card shows its text, then a row of small **chips** for its properties:
+  the due date (**Today**, **Tomorrow**, **Yesterday** or the date; red when
+  overdue, amber when due today, in the board's own date colours when it sets
+  them, plain once the card is done), the time, checklist progress (`2/5`,
+  green when every step is done), its tags, and the notes and `@name`
+  mentions at the end of its first line. Links and mentions inside a sentence
+  stay where they are, as small chips. A card that is only tags or links keeps
+  them as its text.
 - Drag a card to another lane or place, or drag a lane by its header. With a
-  mouse, press and move; on a touch screen, press and hold, then move. Near the
+  mouse, press and move; on a touch screen, press and hold, then move. The
+  place it would land shows as a tinted, dashed slot and the cards around it
+  glide out of its way (no motion when the system asks for less). Near the
   edge the board scrolls.
-- **Add a card** at the bottom of a lane, or double click a card (or press
-  Enter on it), to open the card form: the text, **Linked notes** (search the
-  vault, each note a chip), **Due** (a calendar with Today, Tomorrow and Next
-  week, and an optional time), **Tags** (the vault's tags with their counts), **Done** and the **Lane**, plus **Archive** (with Undo)
-  and **Delete** for an existing card. On phones it is a bottom sheet. Enter
-  saves, Shift+Enter starts a new line, Esc closes.
-- The form writes plain Obsidian Kanban text into the card's line: `[[Note]]`,
-  `#tag`, `@{2026-01-31}` and `@@{10:30}` (the board's `date-trigger`,
+- **Add a card** at the bottom of a lane (or **+** in the lane's header, for
+  the top, or N with a lane or card focused) opens a box right in the lane:
+  type and press Enter to add the card (Shift+Enter starts a new line), and
+  the box stays open for the next one; Esc or the × closes it. The pencil in
+  the box opens the full card panel with what you typed.
+- A click on a card (or Enter on it) opens the **card panel**: a side panel on
+  desktops, a full sheet on tablets and phones. The card's title is large on
+  top, then its properties as rows you click to change: **Status** (the lane,
+  and **Done**), **Due** (a calendar with Today, Tomorrow and Next week),
+  **Time** (quick picks or any time, once there is a date), **Tags** (the
+  vault's tags with their counts), **Linked notes** (search the vault),
+  **Assignee** (the agents and people the card mentions as `@name`; the names
+  already on the board are offered) and **Color**. Then the **Checklist** and
+  the card's **Notes** (every line after the first). **Archive** (with Undo)
+  and **Delete** sit at the bottom. Enter in the title saves, Ctrl/⌘+Enter
+  saves from anywhere, Esc closes. The arrows in the panel's header, J and K,
+  or Alt/Option with ↓ and ↑ open the next or previous card (in the order on
+  screen, skipping cards the filter hides), saving this one first.
+- The panel writes plain text into the card's line: `[[Note]]`, `#tag`,
+  `@name`, `@{2026-01-31}` and `@@{10:30}` (the board's `date-trigger`,
   `time-trigger`, `date-format` and `time-format` settings are followed).
-  Links, tags and dates stay where they were in the text, new ones go at the
-  end of the first line, and anything else in the card stays as you wrote it.
-- The form also holds a **Checklist** (steps written as `- [ ] step` lines
-  under the card: add, tick, reorder with Alt+arrows, remove; the card shows
-  `2/5` and a thin bar) and a **Color**. The steps can be ticked right on the
-  card too: a click or tap on a step's box saves it like any other change.
+  Links, tags, mentions and dates stay where they were in the text, new ones
+  go at the end of the first line, and anything else in the card stays as you
+  wrote it; a card nobody changed is saved byte for byte.
+- The **Checklist** holds steps written as `- [ ] step` lines under the card:
+  add, tick, reorder with Alt+arrows, remove. The steps can be ticked right on
+  the card too: a click or tap on a step's box saves it like any other change.
 - The box at a card's left ticks it off. The card's ⋯ menu edits it, moves it
   to another lane, duplicates it, sets its colour (a row of swatches), archives
   it, copies its text or deletes it (with Undo).
@@ -157,9 +184,15 @@ go back to the board.
   bottom: an empty lane goes at once with Undo, a lane with cards asks and
   moves its cards to the Archive first. A lane's colour tints the whole lane
   softly, with an accent along its header.
-- A card that is overdue gets a warning stroke along its start edge, a card due
-  today a softer one (the board's own date colours win when it sets them); the
-  date chip itself stays neutral.
+- The board's own page has a toolbar: **Find a card** (every word must be in
+  the card's text or tags; Esc clears it, Enter or ↓ goes to the first match),
+  **Filter** (done or not, due: overdue, today, the next 7 days or no date,
+  and any of the board's tags; a number on the button says how many are on)
+  and a **Compact cards** switch. The filter only hides cards on screen (the
+  file is not touched) and lasts while the app is open; the bar then says how
+  many cards match. Compact cards show only the first line and the chips, with
+  a small mark on cards that have more; it is the same choice as Compact
+  spacing in **Aa**, for this board.
 - The board's ⋯ menu (in the reader bar) has **Color and icon…**,
   **Archived (N)**, **Duplicate board**, **Embed in a note…** and **Edit
   Markdown source**, next to rename, move and delete as for any note. **Embed
@@ -180,21 +213,25 @@ go back to the board.
   file).
 - The board's bar has **+** (Add lane) and, while the lanes do not all fit, a
   lane pager at the top right: back, the lane in view as `2/9` (click it for a
-  list of lanes to jump to) and forward, the same on every screen. The end of
-  the board has a lane-sized **Add lane** card, and a mouse wheel over the
-  board scrolls the lanes sideways.
+  list of lanes to jump to) and forward. On a narrow board (a phone) the pager
+  gives way to a row of lane names with their counts: the lane in view is
+  marked, and a tap goes to a lane. The end of the board has a lane-sized
+  **Add lane** card, and a mouse wheel over the board scrolls the lanes
+  sideways. A lane's **+** and ⋯ stay quiet until you point at the lane.
 - Keyboard (click a card or tab to it first): the arrow keys move between cards
   and lanes (up from the first card, or into an empty lane, focuses the lane),
-  Enter opens the card form, Space ticks off, Alt/Option with the arrows moves
+  Enter opens the card panel, Space ticks off, Alt/Option with the arrows moves
   the card (left and right follow the reading direction; a screen reader hears
-  the lane and place it went to), N adds a card to the focused lane, Delete
-  archives with Undo and ? lists these keys. Help & shortcuts lists them too.
+  the lane and place it went to), N adds a card to the focused lane, F2 (or
+  Enter) on a lane renames it, Delete archives with Undo and ? lists these
+  keys. Help & shortcuts lists them too.
 
 Lanes scroll sideways (and, in the compact view, a tall lane scrolls its
 cards), with no scrollbars: a soft fade at an edge shows there is more that
-way. On a narrow board (a phone, a narrow chat) the board shows one lane at a time and snaps from lane to lane; the lane pager in the board's bar
-jumps to any lane. On cards, links, tags, mentions (`@name`), dates and
-`- [ ]` steps show as small chips and boxes; a link or tag opens on a click.
+way. On a narrow board (a phone, a narrow chat) the board shows one lane at a
+time and snaps from lane to lane; the row of lane names jumps to any lane. On
+cards, links, tags, mentions (`@name`), dates and `- [ ]` steps show as small
+chips and boxes; a link or tag opens on a click.
 
 Colours are kept in the board's own settings block so they travel with the
 file: lane and card colours and the board's colour and icon under a `memora`
@@ -231,7 +268,8 @@ browser, and never repeat for the same card and day.
 When a turn names a board (you mention it with `@` or `[[`, Mnemo links it in
 its reply or hands it over as a card, or a kanban tool works on it), the board
 shows under the reply as a board preview: its name and folder, how many cards
-are done (one thin progress line), and the first cards of each lane. It is a preview
+are done (one thin progress line), and the first cards of each lane, each with
+the same chips as on the board (due date, checklist, tags, who it mentions). It is a preview
 to read, kept up to date as agents change the board. Each lane folds open and
 closed, the whole preview folds, and **Open board** opens
 the board itself to work on it there.
@@ -262,7 +300,9 @@ by embedding them:
   on its own page. Embed as many boards as you like; each stays its own file,
   updates as people and agents change it, and opens in Obsidian as before. On
   phones its lanes scroll sideways. A version from the history shows embedded
-  boards as cards.
+  boards as cards. Its cards look as on the board's own page (the same
+  property chips, the same card panel and the box to add cards), in a narrower
+  space; the toolbar to find and filter cards stays on the board's own page.
 - **Add board** in the editor's toolbar offers **New board**, which asks for a
   name (and a folder, the note's own by default), creates a board with the
   lanes To do, Doing and Done and embeds it, `![[Board name]]`, on its own line
@@ -270,8 +310,8 @@ by embedding them:
   again for another board in the same note. **Embed a board…** in a note's ⋯
   menu adds one at the end of the note.
 - A plain link to a board on a line of its own, `[[Board name]]`, shows as a
-  small card: the board's name, how many cards are done (one thin progress line), and
-  **Open**. A link inside a sentence stays a link.
+  small card: the board's name, how many cards are done (one thin progress line),
+  chips for cards that are overdue or due soon, and **Open**. A link inside a sentence stays a link.
 - Ask Mnemo for several boards in one note and it does the same: one board note
   per board, each embedded in the note.
 - Agents can still turn a plain note into a board (`kanban_board` action

@@ -203,8 +203,15 @@ type Vars = { [name: string]: string | undefined };
 /** The custom properties of each choice; a choice not listed (or the default) sets none of them. */
 const VAR_MAP: { [K in keyof BoardLook]: { vars: string[]; on: (v: BoardLook[K]) => Vars } } = {
   density: {
-    vars: ['--kbl-k', '--kbl-fk'],
-    on: (v) => (v === 'compact' ? { '--kbl-k': '.7', '--kbl-fk': '.95' } : v === 'roomy' ? { '--kbl-k': '1.35', '--kbl-fk': '1.07' } : {}),
+    // Compact also folds a card to its first line and chips (notes, steps and pictures hide; a small
+    // mark says the card has more).
+    vars: ['--kbl-k', '--kbl-fk', '--kbl-more-h', '--kbl-more-v', '--kbl-more-m', '--kbl-more-c'],
+    on: (v) =>
+      v === 'compact'
+        ? { '--kbl-k': '.7', '--kbl-fk': '.95', '--kbl-more-h': '0', '--kbl-more-v': 'hidden', '--kbl-more-m': '0', '--kbl-more-c': 'inline-flex' }
+        : v === 'roomy'
+          ? { '--kbl-k': '1.35', '--kbl-fk': '1.07' }
+          : {},
   },
   // A factor on the board's own lane width (views/kanban.ts: `calc(<base>px * var(--kbl-lane-k, 1))`).
   lane: { vars: ['--kbl-lane-k'], on: (v) => (v === 's' ? { '--kbl-lane-k': '.83' } : v === 'l' ? { '--kbl-lane-k': '1.23' } : {}) },
@@ -305,12 +312,15 @@ export const BOARD_LOOK_CSS = `
 .kb.kb{--kb-gap:calc(12px * var(--kbl-k,1))}
 .kb.kb.kb-embed{--kb-gap:calc(10px * var(--kbl-k,1))}
 .kb.kb.kb-chat{--kb-gap:calc(8px * var(--kbl-k,1))}
-.kb .kb-cards{gap:calc(7px * var(--kbl-k,1))}
-.kb .kb-card{padding-block:calc(9px * var(--kbl-k,1))}
+.kb .kb-cards{gap:calc(8px * var(--kbl-k,1))}
+.kb .kb-card{padding-block:calc(10px * var(--kbl-k,1))}
+.kb .kb-main{gap:calc(8px * var(--kbl-k,1))}
 .kb:is(.kb-chat,.kb-embed) .kb-card{padding-block:calc(7px * var(--kbl-k,1))}
 .kb .kb-body{font-size:calc(13.5px * var(--kbl-fk,1))}
 .kb.kb-chat .kb-body{font-size:calc(13px * var(--kbl-fk,1))}
-.kb .kb-body>*+*{margin-top:calc(6px * var(--kbl-k,1))}
+.kb .kb-body>*+*{margin-top:calc(6px * var(--kbl-k,1) * var(--kbl-more-m,1))}
+/* compact: only the first line of a card */
+.kb .kb-body>:not(:first-child){max-height:var(--kbl-more-h,none);visibility:var(--kbl-more-v,visible);overflow:var(--kbl-more-v,visible)}
 @container kb (max-width:560px){.kb .kb-card{padding-block:calc(10px * var(--kbl-k,1))}}
 
 /* card style: border strength, shadow */
@@ -318,10 +328,6 @@ export const BOARD_LOOK_CSS = `
 .kb .kb-card:not(.kb-ghost):hover{border-color:color-mix(in srgb,var(--line-strong) calc(var(--kbl-bdh,1) * 100%),transparent);
   box-shadow:var(--kbl-card-shadow-h,var(--kbl-card-shadow,none))}
 .kb .kb-card.kb-armed:not(.kb-ghost){box-shadow:0 4px 14px rgba(0,0,0,.12)}
-/* a late card: its 3px start border is the one stripe (amber; red in "Due date" mode), the colour
-   stripe gives way to it and only the colour's tint stays */
-.kb .kb-card.late:not(.done):not(.kb-ghost){border-inline-start-color:var(--due-s,var(--kbl-late))}
-.kb .kb-card.today:not(.done):not(.kb-ghost){border-inline-start-color:var(--due-s,color-mix(in srgb,var(--kbl-late) 45%,var(--line)))}
 
 /* board background: behind the lanes */
 .kb .kb-lanes{border-radius:16px;background-color:color-mix(in srgb,var(--accent) calc(var(--kbl-tint,0) * 6%),transparent);
@@ -332,9 +338,9 @@ export const BOARD_LOOK_CSS = `
 /* what shows */
 .kb .kb-cards>.kb-card.done{display:var(--kbl-done-d,flex)}
 .kb .kb-lanes>.kb-lane:not(.kb-keep):has(>.kb-cards>.kb-none){display:var(--kbl-empty-d,flex)}
-.kb .kb-body :is(.kb-chip.kb-date,.kb-chip.kb-time){display:var(--kbl-date-d,inline-flex)}
-.kb .kb-body .ch.ch-tag{display:var(--kbl-tag-d,inline-flex)}
-.kb .kb-body :is(.ch.ch-note,.ch.ch-board,.ch.ch-miss){display:var(--kbl-link-d,inline-flex)}
+.kb .kb-card :is(.kbp-due,.kbp-time){display:var(--kbl-date-d,inline-flex)}
+.kb .kb-card :is(.kb-body .ch.ch-tag,.kbp-tag){display:var(--kbl-tag-d,inline-flex)}
+.kb .kb-card :is(.ch.ch-note,.ch.ch-board,.ch.ch-miss){display:var(--kbl-link-d,inline-flex)}
 
 /* colour: one weight per source is 1 (custom colour, first tag, due date), the others 0 */
 .kb .kb-card{--kbl-due:transparent;
@@ -346,8 +352,6 @@ export const BOARD_LOOK_CSS = `
 .kb .kb-card:dir(rtl){background-image:linear-gradient(to left,var(--kbl-c) 3px,transparent 3px),
     linear-gradient(color-mix(in srgb,var(--kbl-c) 7%,transparent),color-mix(in srgb,var(--kbl-c) 7%,transparent))}
 .kb .kb-card[data-due=late]{--kbl-due:var(--danger)}
-.kb .kb-card{--kbl-late:color-mix(in srgb,var(--danger) calc(var(--kbl-wd,0) * 100%),var(--warn))}
-.kb .kb-card:is(.late,.today):not(.done):not(.kb-ghost){background-image:linear-gradient(color-mix(in srgb,var(--kbl-c) 7%,transparent),color-mix(in srgb,var(--kbl-c) 7%,transparent))}
 .kb .kb-card[data-due=soon]{--kbl-due:var(--warn)}
 .kb .kb-card[data-due=later]{--kbl-due:var(--ok)}
 .kb .kb-lane{--kbl-lc:color-mix(in srgb,var(--lane-c,transparent) calc(var(--kbl-wl,1) * 100%),transparent);

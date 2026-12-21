@@ -486,12 +486,15 @@ function shortcuts(c: PageCtx): string {
     p('Click a card or tab to it first.') +
     rows([
       [keys('←') + keys('→') + keys('↑') + keys('↓'), 'Move between cards and lanes'],
-      [keys('Enter'), 'Open the card form'],
+      [keys('Enter'), 'Open the card (a side panel; a full sheet on tablets and phones)'],
       [keys('Space'), 'Mark the card as done or not done'],
       [keys(alt, '←') + keys(alt, '→'), 'Move the card to the next lane'],
       [keys(alt, '↑') + keys(alt, '↓'), 'Move the card up or down'],
-      [keys('N'), 'Add a card to this lane'],
+      [keys('N'), 'Add a card to this lane (a box at the bottom of the lane: Enter adds, Esc closes)'],
+      [keys('F2'), 'Rename the focused lane'],
       [keys('Delete'), 'Archive the card (with Undo)'],
+      [keys('J') + keys('K'), 'In an open card: the next or previous card (also ' + alt + ' with ↓ or ↑)'],
+      [keys('Esc'), 'Close the open card'],
       [keys('?'), 'Show these shortcuts'],
     ]) +
     c.h2('Boards page') +

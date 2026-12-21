@@ -1,6 +1,7 @@
 // Boards in Mnemo's chat: a preview, not the board. A board a turn names (a mention in the question,
 // a link in the reply, a card Mnemo hands over, a kanban tool it used) shows as a card with its name,
-// folder, how much is done (one calm progress line) and a glimpse of the first cards in each lane. A tap
+// folder, how much is done (one calm progress line) and a glimpse of the first cards in each lane, each
+// with the same property chips as on the board (due date, checklist, tags, who it mentions). A tap
 // (or Open board) opens the board itself. The preview follows changes as they happen.
 
 import { apiGet } from '../api';
@@ -14,6 +15,9 @@ import { boardInfos, boardRefsHTML, type BoardInfo } from '../views/board-card';
 import type { KbBoard } from '../views/kanban';
 import { mutationInfo } from '../vault/store';
 import { parseCard } from '../views/card-text';
+import { hashColor } from '../format';
+import { dueChipHTML, stepsChipHTML, tagChipHTML, useBoardChips, whoChipHTML } from '../views/board-chips';
+import { cardDue, checklistProgress, dueInfo, mentionsIn } from '../views/board-model';
 
 const dirOf = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 
@@ -62,12 +66,17 @@ const KB_CSS = `
 .mn-kbx .mn-kb-pl>summary em{flex:none;font-style:normal;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .mn-kbx .mn-kb-pcs{display:flex;flex-direction:column;gap:1px;padding:0 4px 8px 16px;min-width:0}
 [dir=rtl] .mn-kbx .mn-kb-pcs{padding:0 16px 8px 4px}
-.mn-kb.mn-kbx .mn-kb-pc{position:relative;padding:3px 0 3px 12px;border:0;border-radius:0;background:none;white-space:normal;overflow-wrap:break-word;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
-[dir=rtl] .mn-kb.mn-kbx .mn-kb-pc{padding:3px 12px 3px 0}
-.mn-kbx .mn-kb-pc::before{content:"";position:absolute;inset-inline-start:2px;top:calc(3px + .65em);width:4px;height:4px;border-radius:50%;background:var(--fc,var(--mn-kb));opacity:.7}
-.mn-kbx .mn-kb-pc.done::before{background:var(--muted)}
-.mn-kbx .mn-kb-pm{padding:3px 0 0 12px}
+.mn-kbx .mn-kb-pcs{gap:6px}
+.mn-kb.mn-kbx .mn-kb-pc{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface-1);
+  white-space:normal;overflow-wrap:break-word;min-width:0}
+.mn-kb.mn-kbx .mn-kb-pc.done{text-decoration:none;color:inherit}
+.mn-kbx .mn-kb-pt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-size:12.5px;font-weight:500;color:var(--fg);line-height:1.4}
+.mn-kbx .mn-kb-pc.done .mn-kb-pt{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
+.mn-kbx .mn-kb-pp{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.mn-kbx .mn-kb-pp:empty{display:none}
+.mn-kbx .mn-kb-pp .kbp{height:20px;font-size:11px}
+.mn-kbx .mn-kb-pl>summary i{flex:none;width:8px;height:8px;border-radius:3px;background:var(--lc,var(--line-strong))}
+.mn-kbx .mn-kb-pm{padding:0 2px;font-size:11.5px;color:var(--muted)}
 .mn-kbx .mn-kb-pmore{display:block;padding:8px 4px 2px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
 .mn-kb.mn-kbx .mn-kb-refs{padding:0 12px 8px 54px}
 [dir=rtl] .mn-kb.mn-kbx .mn-kb-refs{padding:0 54px 8px 12px}
@@ -88,6 +97,7 @@ let kbSeq = 0;
 /** One board preview card. */
 export function boardCardHTML(path: string): string {
   useStyles('mn-kbx-css', KB_CSS);
+  useBoardChips();
   const folder = dirOf(path);
   const name = noteTitle(path);
   const id = `mn-kb-b${++kbSeq}`;
@@ -173,6 +183,22 @@ function peekTitle(text: string): string {
   return words || (f.links[0] || '').split('|').pop()!.split('/').pop() || '';
 }
 
+/** One card of the glimpse: its title and its chips (due date, checklist, two tags, who it mentions). */
+function peekCardHTML(b: KbBoard, c: KbBoard['lanes'][number]['cards'][number]): string {
+  const info = dueInfo(cardDue(c));
+  const who = mentionsIn(c.text)[0];
+  const chips = [
+    info ? dueChipHTML(info, c.checked) : '',
+    stepsChipHTML(checklistProgress(c.checklist)),
+    c.tags
+      .slice(0, 2)
+      .map((tg) => tagChipHTML(tg, b.tag_colors?.[tg]?.color || hashColor(tg), false))
+      .join(''),
+    who ? whoChipHTML(who) : '',
+  ].join('');
+  return `<div class="mn-kb-pc${c.checked ? ' done' : ''}"><span class="mn-kb-pt" dir="auto">${esc(peekTitle(c.text) || c.title || '')}</span><span class="mn-kb-pp">${chips}</span></div>`;
+}
+
 /** The lanes as an accordion: each lane folds its first card titles (still text, nothing to drag or tick).
  *  Lanes the reader opened or closed stay that way when the preview redraws. */
 function peekOf(card: HTMLElement, b: KbBoard): void {
@@ -187,11 +213,11 @@ function peekOf(card: HTMLElement, b: KbBoard): void {
     lanes
       .map((l, i) => {
         const open = drawn && was.has(l.title) ? was.get(l.title) : lanes.length <= 3 || i < 2;
-        return `<details class="mn-kb-pl" data-lane="${attr(l.title)}"${open ? ' open' : ''}><summary><span class="mn-kb-pln" dir="auto">${esc(l.title)}</span><em>${
-          l.cards.length
-        }</em></summary><div class="mn-kb-pcs">${l.cards
+        return `<details class="mn-kb-pl" data-lane="${attr(l.title)}"${open ? ' open' : ''}><summary><i aria-hidden="true"${
+          l.color ? ` style="--lc:${attr(l.color)}"` : ''
+        }></i><span class="mn-kb-pln" dir="auto">${esc(l.title)}</span><em>${l.cards.length}</em></summary><div class="mn-kb-pcs">${l.cards
           .slice(0, 3)
-          .map((c) => `<span class="mn-kb-pc${c.checked ? ' done' : ''}" dir="auto">${esc(peekTitle(c.text) || c.title || '')}</span>`)
+          .map((c) => peekCardHTML(b, c))
           .join('')}${l.cards.length > 3 ? `<span class="mn-kb-pm">${esc(t('+{n} more', { n: l.cards.length - 3 }))}</span>` : ''}</div></details>`;
       })
       .join('') + (full.length > lanes.length ? `<span class="mn-kb-pmore">${esc(tn(full.length - lanes.length, '+{n} lane', '+{n} lanes'))}</span>` : '');

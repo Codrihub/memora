@@ -12,6 +12,9 @@ import { ROOT_LABEL } from '../vault/store';
 import { BOARD_ICON, KanbanView, type KanbanHost } from './kanban';
 import { mentionNoteChip, useChips } from '../ui/chips';
 import { mutationInfo } from '../vault/store';
+import { CHIP_IC, useBoardChips } from './board-chips';
+import { dueSoonCount } from './board-model';
+import { dueCounts } from './due';
 
 export interface BoardInfo {
   path: string;
@@ -22,6 +25,8 @@ export interface BoardInfo {
   /** Notes that put this board in with `![[...]]`, and notes that only link to it. */
   embedded_in?: string[];
   linked_from?: string[];
+  /** Due dates of open cards (`YYYY-MM-DD`). */
+  due?: string[];
 }
 
 const REFS_CSS = `
@@ -67,7 +72,7 @@ const CSS = `
   background:color-mix(in srgb,var(--fc,var(--accent)) 52%,var(--surface-1))}
 .kbc-meter{height:4px;border-bottom:1px solid var(--line)}
 .kbc-meter i{display:block;height:100%;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--fc,var(--accent)) 60%,var(--surface-1))}
-.kbc-sub{font-size:12px;color:var(--muted);overflow-wrap:break-word}
+.kbc-sub{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px;color:var(--muted);overflow-wrap:break-word}
 .kbc-open{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px}
 .kbc.wait .kbc-lanes i,.kbc.wait .kbc-meter{opacity:.45}
 @container kbc (max-width:340px){.kbc-lanes{display:none}}
@@ -146,6 +151,12 @@ function cardHTML(path: string, b: BoardInfo | null): string {
   const pct = b && b.cards ? Math.round((b.done / b.cards) * 100) : 0;
   const done = b ? t('{done} of {total} done', { done: b.done, total: b.cards }) : '';
   const sub = b ? `${tn(b.lanes.length, '{n} lane', '{n} lanes')} · ${folder ? folder.split('/').join(' / ') : ROOT_LABEL}` : t('Board');
+  // What is overdue or due soon, as the same chips the board's cards carry.
+  const late = b ? dueCounts(b.due).late : 0;
+  const soon = b ? dueSoonCount(b.due) : 0;
+  const chips =
+    (late ? `<span class="kbp kbp-due late">${CHIP_IC.cal}<span>${esc(tn(late, '{n} overdue', '{n} overdue'))}</span></span>` : '') +
+    (soon ? `<span class="kbp kbp-due today">${CHIP_IC.clock}<span>${esc(tn(soon, '{n} due soon', '{n} due soon'))}</span></span>` : '');
   return `<span class="kbc-ico" aria-hidden="true">${BOARD_ICON}</span>
     <span class="kbc-main"><span class="kbc-name"><b dir="auto" title="${attr(name)}">${esc(name)}</b><small>${done}</small></span>
       ${
@@ -156,7 +167,7 @@ function cardHTML(path: string, b: BoardInfo | null): string {
           : ''
       }
       <span class="kbc-meter" aria-hidden="true"><i style="width:${pct}%"></i></span>
-      <span class="kbc-sub">${esc(sub)}</span></span>
+      <span class="kbc-sub"><span>${esc(sub)}</span>${chips}</span></span>
     <button type="button" class="btn sm kbc-open" aria-label="${attr(t('Open the board {name}', { name }))}">${t('Open')}</button>`;
 }
 
@@ -172,6 +183,7 @@ export function boardCardsIn(art: HTMLElement, host: KanbanHost, live = true, se
     if (!p || p.tagName !== 'P' || !alone(p, a)) return;
     if (!styled) {
       useStyles('kbc-css', CSS);
+      useBoardChips();
       styled = true;
     }
     const name = noteTitle(path);

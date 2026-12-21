@@ -30,8 +30,23 @@ import { openCardForm } from './card-form';
 import type { CardSettings } from './card-text';
 import { KANBAN_CSS } from './kanban-styles';
 import { dateColorFor } from './due';
-import { toggleStep } from './card-text';
+import { parseCard, toggleStep } from './card-text';
 import { applyBoardLookTo, boardPrefs, ensureBoardLook, KBL_VARS } from './board-look';
+import { CHIP_IC, dueChipHTML, stepsChipHTML, tagChipHTML, timeChipHTML, useBoardChips, whoChipHTML } from './board-chips';
+import {
+  cardDue,
+  cardMatches,
+  checklistProgress,
+  dueInfo,
+  filterActive,
+  filterCount,
+  mentionsIn,
+  neighbour,
+  NO_FILTER,
+  type CardFilter,
+  type DoneFilter,
+  type DueFilter,
+} from './board-model';
 
 export interface KbCard {
   id: string;
@@ -53,6 +68,10 @@ export interface KbCard {
   /** Archived cards: the lane it was archived from and the day, when Memora archived it. */
   archived_from?: string | null;
   archived_at?: string | null;
+  /** The server's parse with the board's own triggers and formats (date as `YYYY-MM-DD`). */
+  fields?: { text?: string; links?: string[]; tags?: string[]; date?: string | null; time?: string | null } | null;
+  /** Drawn before the server confirmed it (a card just added). */
+  pending?: boolean;
 }
 
 export interface KbLane {
@@ -170,9 +189,19 @@ interface DragState {
   raf: number;
 }
 
-const today = (): string => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let pendingSeq = 0;
+
+/** Each board's filter while the app is open (not kept across reloads). */
+const filters = new Map<string, CardFilter>();
+
+/** Outline icons of the board toolbar. */
+const TB = {
+  filter:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
+  compact:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="5" rx="1.5"/><rect x="4" y="11" width="16" height="4" rx="1.5"/><path d="M4 19h16"/></svg>',
+  close:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
 
 function fmtDate(iso: string): string {
@@ -232,7 +261,9 @@ export function boardKeyRows(): [string[], string][] {
     [[altKey(), '←', '→'], t('Move the card to the next lane')],
     [[altKey(), '↑', '↓'], t('Move the card up or down')],
     [['N'], t('Add a card to this lane')],
+    [['F2'], t('Rename the focused lane')],
     [['Delete'], t('Archive the card (with Undo)')],
+    [['J', 'K'], t('In an open card: the next or previous card')],
     [['?'], t('Show these shortcuts')],
   ];
 }
@@ -270,8 +301,13 @@ export class KanbanView {
   private needDraw = false;
   private archivePaint: (() => void) | null = null;
   private lastPtr = 'mouse';
-  /** The lane whose "add a card" box is open, and what was typed. */
   private seen = new Set<string>();
+  /** The quick-add box: its lane, at the top or the bottom, where the next card goes, what was typed. */
+  private compose: { lane: number; top: boolean; pos: number; text: string } | null = null;
+  /** The quick-add box takes the focus when it is drawn next. */
+  private composeFocus = false;
+  /** The filter panel is open (drawn again after a redraw). */
+  private fpop = false;
   private firstDraw = true;
   private loadSeq = 0;
   private ro: ResizeObserver | null = null;
@@ -279,6 +315,8 @@ export class KanbanView {
   private keepLane = -1;
   /** A lane's name is being typed: a redraw would take the box away. */
   private renaming = false;
+  /** When the last drag ended (the click that ends it does not open the card). */
+  private dropAt = 0;
   private fadeRaf = 0;
   /** Index (among the shown lanes) of the lane in view, kept by syncScroll. */
   private curLane = 0;
@@ -296,6 +334,7 @@ export class KanbanView {
   ) {
     useStyles('kanban-css', KANBAN_CSS);
     useChips();
+    useBoardChips();
     ensureBoardLook();
     this.el = el('div', `kb kb-${density}`);
     if (density === 'page' && fullPref()) this.el.classList.add('kb-full');
@@ -543,6 +582,33 @@ export class KanbanView {
     return Number.isFinite(w) && w > 0 ? Math.min(480, Math.max(220, w)) : 280;
   }
 
+  /** The board's filter (its own page only: an embedded board shows every card). */
+  get filter(): CardFilter {
+    return (this.density === 'page' && filters.get(this.path)) || NO_FILTER;
+  }
+
+  private setFilter(f: CardFilter): void {
+    filters.set(this.path, f);
+    this.applyFilter();
+    this.paintTools();
+  }
+
+  /** Compact cards: the board look's compact spacing for this board (Aa shows the same choice). */
+  get compact(): boolean {
+    return boardPrefs.effective(this.path).density === 'compact';
+  }
+
+  toggleCompact(): void {
+    if (this.compact) {
+      boardPrefs.reset(this.path, ['density']);
+      // Compact for every board: this one alone goes back to comfortable.
+      if (this.compact) boardPrefs.set(this.path, 'density', 'cozy');
+    } else boardPrefs.set(this.path, 'density', 'compact');
+    applyBoardLookTo(this.el, boardPrefs.override(this.path));
+    this.paintTools();
+    announce(this.compact ? t('Compact cards') : t('Comfortable cards'));
+  }
+
   render(): void {
     const b = this.board;
     if (!b) return;
@@ -552,11 +618,20 @@ export class KanbanView {
     this.el.querySelectorAll<HTMLElement>('.kb-lane').forEach((l) => laneScroll.set(Number(l.dataset.lane), l.querySelector('.kb-cards')?.scrollTop || 0));
     const active = document.activeElement as HTMLElement | null;
     const focusId = active?.closest?.('.kb-card')?.getAttribute('data-id');
+    // The search box and the quick-add box keep what was typed, the caret and the focus.
+    const qEl = this.el.querySelector<HTMLInputElement>('.kb-q');
+    const qSel = qEl && active === qEl ? [qEl.selectionStart ?? qEl.value.length, qEl.selectionEnd ?? qEl.value.length] : null;
+    const ci = this.el.querySelector<HTMLTextAreaElement>('.kb-compose-in');
+    if (ci && this.compose) this.compose.text = ci.value;
+    const cSel = ci && active === ci ? [ci.selectionStart, ci.selectionEnd] : null;
+    const cFocus = this.composeFocus || !!cSel;
+    this.composeFocus = false;
+    if (this.compose && !b.lanes[this.compose.lane]) this.compose = null;
     const fresh = new Set<string>();
     const ids = new Set<string>();
     for (const l of b.lanes) for (const c of l.cards) ids.add(c.id);
     for (const c of b.archive) ids.add(c.id);
-    if (!this.firstDraw) for (const id of ids) if (!this.seen.has(id)) fresh.add(id);
+    if (!this.firstDraw) for (const id of ids) if (!this.seen.has(id) && !id.startsWith('pending-')) fresh.add(id);
     this.seen = ids;
     this.firstDraw = false;
 
@@ -580,6 +655,7 @@ export class KanbanView {
     const many = b.lanes.length > 1;
     const page = this.density === 'page';
     const full = this.full;
+    const tools = page && b.lanes.length > 0;
     const barEmpty = !page && !stats && !(st.color || st.icon) && !(b.lanes.length && canAdd) && !many;
     // The board page's layout switch: full board mode (default) or the compact layout.
     const fullBtn = page
@@ -588,7 +664,7 @@ export class KanbanView {
         )}">${icon('expand')}</button>`
       : '';
     // Lane navigation in the bar (shown while the lanes do not all fit): back, the lane in view (a
-    // list of all lanes to jump to), forward. The same on every device; no dots to aim at.
+    // list of all lanes to jump to), forward. A narrow board shows the lanes as a row of names instead.
     const laneNav = many
       ? `<span class="kb-nav" role="group" aria-label="${attr(t('Go to a lane'))}">
           <button type="button" class="vx-icon-btn kb-nav-b" data-act="lane-prev" aria-label="${attr(t('Previous lane'))}" title="${attr(t('Previous lane'))}">${icon('chev-left')}</button>
@@ -596,16 +672,41 @@ export class KanbanView {
           <button type="button" class="vx-icon-btn kb-nav-b" data-act="lane-next" aria-label="${attr(t('Next lane'))}" title="${attr(t('Next lane'))}">${icon('chev-right')}</button>
         </span>`
       : '';
-    this.el.innerHTML = `<div class="kb-bar"${barEmpty ? ' hidden' : ''}>
+    // The toolbar of the board's own page: find a card, filter by tag, due date and done, and
+    // compact or comfortable cards.
+    const toolsHTML = tools
+      ? `<span class="kb-tools" role="group" aria-label="${attr(t('Board tools'))}">
+          <label class="kb-find">${I.search}<input class="kb-q" type="search" value="${attr(this.filter.q)}" placeholder="${attr(t('Find a card'))}" aria-label="${attr(
+            t('Find a card'),
+          )}" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+          <span class="kb-fwrap"><button type="button" class="kb-tb kb-fbtn" data-act="filter" aria-haspopup="dialog" aria-expanded="false">${TB.filter}<span>${esc(
+            t('Filter'),
+          )}</span><b class="kb-fn" hidden></b></button></span>
+          <button type="button" class="kb-tb kb-dens" data-act="density" aria-pressed="false">${TB.compact}<span class="sr-only">${esc(t('Compact cards'))}</span></button>
+        </span>`
+      : '';
+    const tabs = many && this.density !== 'chat'
+      ? `<div class="kb-tabs" role="group" aria-label="${attr(t('Lanes'))}">${b.lanes
+          .map(
+            (l) =>
+              `<button type="button" class="kb-tab" data-act="lane-tab" data-lane="${l.index}"${l.color ? ` style="--lane-c:${attr(l.color)}"` : ''}><span dir="auto">${esc(
+                l.title,
+              )}</span><em>${l.cards.length}</em></button>`,
+          )
+          .join('')}</div>`
+      : '';
+    this.el.innerHTML = `<div class="kb-bar${tools ? ' kb-bar-tools' : ''}"${barEmpty ? ' hidden' : ''}>
         ${st.color || st.icon ? `<span class="kb-mark" aria-hidden="true">${boardIcon(st.icon || 'kanban')}</span>` : ''}
-        <span class="kb-stats">${stats}</span><span class="vx-grow"></span>
+        <span class="kb-stats" aria-live="polite" data-all="${attr(stats)}">${stats}</span><span class="vx-grow"></span>
+        ${toolsHTML}
         ${canAdd ? `<button type="button" class="vx-icon-btn kb-bar-add" data-act="add-lane" aria-label="${attr(t('Add lane'))}" title="${attr(t('Add lane'))}">${I.plus}</button>` : ''}
         ${laneNav}
         ${fullBtn}
       </div>
+      ${tabs}
       ${empty}
       <div class="kb-scroll"><div class="kb-lanes" role="list" aria-label="${attr(t('Lanes'))}">${lanes}${
-        b.lanes.length ? `<button type="button" class="kb-add-lane" data-act="add-lane">${I.plus}<span>${t('Add lane')}</span></button>` : ''
+        b.lanes.length && canAdd ? `<button type="button" class="kb-add-lane" data-act="add-lane">${I.plus}<span>${t('Add lane')}</span></button>` : ''
       }</div></div>
       ${
         // The archive: a quiet link after the lanes (and in the board's ⋯ menu), opening a panel.
@@ -617,6 +718,46 @@ export class KanbanView {
       }
 `;
     this.decorate();
+    this.applyFilter();
+    this.paintTools();
+    if (this.fpop) this.openFilter(false);
+    const q = this.el.querySelector<HTMLInputElement>('.kb-q');
+    if (q) {
+      let raf = 0;
+      q.addEventListener('input', () => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => this.setFilter({ ...this.filter, q: q.value }));
+      });
+      q.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && q.value) {
+          e.preventDefault();
+          e.stopPropagation();
+          q.value = '';
+          this.setFilter({ ...this.filter, q: '' });
+        } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+          // On to the first card that matches.
+          const first = [...this.el.querySelectorAll<HTMLElement>('.kb-card')].find(shown);
+          if (first) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+      if (qSel) {
+        q.focus({ preventScroll: true });
+        q.setSelectionRange(qSel[0], qSel[1]);
+      }
+    }
+    const comp = this.el.querySelector<HTMLTextAreaElement>('.kb-compose-in');
+    if (comp) {
+      this.wireCompose(comp);
+      if (cFocus) {
+        comp.focus({ preventScroll: true });
+        const end = comp.value.length;
+        comp.setSelectionRange(cSel?.[0] ?? end, cSel?.[1] ?? end);
+        if (!cSel) requestAnimationFrame(() => comp.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+      }
+    }
     const lanesEl = this.el.querySelector<HTMLElement>('.kb-lanes');
     if (lanesEl) {
       lanesEl.scrollLeft = scrollX;
@@ -633,7 +774,7 @@ export class KanbanView {
             const atEnd = e.deltaY > 0 ? list.scrollTop + list.clientHeight >= list.scrollHeight - 1 : list.scrollTop <= 0;
             if (!atEnd) return;
           }
-          if ((e.target as HTMLElement).closest('.kb-card, .kb-lane-head, .kb-add')) return;
+          if ((e.target as HTMLElement).closest('.kb-card, .kb-lane-head, .kb-add, .kb-compose')) return;
           e.preventDefault();
           const rtl = getComputedStyle(lanesEl).direction === 'rtl';
           lanesEl.scrollLeft += rtl ? -e.deltaY : e.deltaY;
@@ -652,11 +793,255 @@ export class KanbanView {
       const list = l.querySelector<HTMLElement>('.kb-cards');
       if (s && list) list.scrollTop = s;
     });
-    if (focusId) {
+    if (focusId && !qSel && !cFocus) {
       // A card the look now hides (ticked off with done cards hidden): its lane keeps the focus.
       const fc = this.el.querySelector<HTMLElement>(`.kb-card[data-id="${CSS.escape(focusId)}"]`);
       (fc && shown(fc) ? fc : fc?.closest('.kb-lane')?.querySelector<HTMLElement>('.kb-card:not(.done), .kb-add'))?.focus({ preventScroll: true });
     }
+  }
+
+  /** Hide the cards the filter leaves out (no redraw, so typing in the search box stays smooth). */
+  private applyFilter(): void {
+    const b = this.board;
+    if (!b) return;
+    const f = this.filter;
+    const on = filterActive(f);
+    this.el.classList.toggle('kb-filtered', on);
+    let shownN = 0;
+    for (const l of b.lanes) {
+      const laneEl = this.laneEl(l.index);
+      if (!laneEl) continue;
+      let n = 0;
+      for (const c of l.cards) {
+        const ok = !on || cardMatches(c, f);
+        if (ok) n++;
+        laneEl.querySelector<HTMLElement>(`.kb-card[data-id="${CSS.escape(c.id)}"]`)?.classList.toggle('kb-hide', !ok);
+      }
+      shownN += n;
+      laneEl.classList.toggle('kb-nomatch', on && l.cards.length > 0 && n === 0);
+    }
+    const stats = this.el.querySelector<HTMLElement>('.kb-stats');
+    if (stats) {
+      if (on) stats.textContent = t('{n} of {total} cards', { n: shownN, total: b.counts.cards });
+      else if (stats.dataset.all != null && stats.innerHTML !== stats.dataset.all) stats.innerHTML = stats.dataset.all;
+    }
+  }
+
+  /** The toolbar's state: the number of filters on, and the density switch. */
+  private paintTools(): void {
+    const n = filterCount(this.filter);
+    const badge = this.el.querySelector<HTMLElement>('.kb-fn');
+    if (badge) {
+      badge.hidden = !n;
+      badge.textContent = String(n);
+    }
+    const fb = this.el.querySelector<HTMLElement>('.kb-fbtn');
+    if (fb) {
+      fb.classList.toggle('on', n > 0);
+      fb.setAttribute('aria-label', n ? t('Filter, {n} on', { n }) : t('Filter'));
+    }
+    const d = this.el.querySelector<HTMLElement>('.kb-dens');
+    if (d) {
+      const on = this.compact;
+      d.setAttribute('aria-pressed', String(on));
+      d.title = on ? t('Comfortable cards') : t('Compact cards');
+    }
+  }
+
+  /** The filter panel under the Filter button: done or not, due date, tags, and clear. */
+  private openFilter(toggle = true): void {
+    const wrap = this.el.querySelector<HTMLElement>('.kb-fwrap');
+    const btn = wrap?.querySelector<HTMLElement>('.kb-fbtn');
+    const b = this.board;
+    if (!wrap || !btn || !b) return;
+    const old = wrap.querySelector('.kb-fpop');
+    if (old && toggle) {
+      this.closeFilter();
+      return;
+    }
+    old?.remove();
+    this.fpop = true;
+    btn.setAttribute('aria-expanded', 'true');
+    const pop = el('div', 'kb-fpop');
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', t('Filter cards'));
+    const tags = [...new Set(b.lanes.flatMap((l) => l.cards.flatMap((c) => c.tags)))].sort((x, y) => x.localeCompare(y));
+    const paint = (): void => {
+      const f = this.filter;
+      const seg = <T extends string>(key: 'done' | 'due', name: string, cur: T, opts: [T, string][]): string =>
+        `<div class="kb-fseg" role="radiogroup" aria-label="${attr(name)}">${opts
+          .map(([v, label]) => `<button type="button" role="radio" aria-checked="${v === cur}" data-f="${key}" data-v="${v}">${esc(label)}</button>`)
+          .join('')}</div>`;
+      pop.innerHTML = `<div class="kb-fh">${esc(t('Cards'))}</div>
+        ${seg<DoneFilter>('done', t('Cards'), f.done, [
+          ['all', t('All')],
+          ['open', t('Not done')],
+          ['done', t('Done')],
+        ])}
+        <div class="kb-fh">${esc(t('Due'))}</div>
+        ${seg<DueFilter>('due', t('Due'), f.due, [
+          ['any', t('Any')],
+          ['late', t('Overdue')],
+          ['today', t('Today')],
+          ['week', t('Next 7 days')],
+          ['none', t('No date')],
+        ])}
+        <div class="kb-fh">${esc(t('Tags'))}</div>
+        ${
+          tags.length
+            ? `<div class="kb-ftags">${tags
+                .map((tg) => {
+                  const on = f.tags.some((x) => x.toLowerCase() === tg.toLowerCase());
+                  return `<button type="button" class="kbp kbp-tag" aria-pressed="${on}" data-tag-f="${attr(tg)}" style="--tc:${attr(
+                    b.tag_colors?.[tg]?.color || hashColor(tg),
+                  )}"><i aria-hidden="true"></i><span>${esc(tg)}</span></button>`;
+                })
+                .join('')}</div>`
+            : `<p class="kb-fnone">${esc(t('No tags on this board yet.'))}</p>`
+        }
+        <div class="kb-ffoot"><button type="button" class="btn sm ghost" data-fclear${filterActive(f) ? '' : ' disabled'}>${esc(t('Clear filters'))}</button>
+          <button type="button" class="btn sm" data-fdone>${esc(t('Done'))}</button></div>`;
+    };
+    paint();
+    pop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const x = (e.target as HTMLElement).closest<HTMLElement>('button');
+      if (!x) return;
+      const f = this.filter;
+      if (x.dataset.f === 'done') this.setFilter({ ...f, done: x.dataset.v as DoneFilter });
+      else if (x.dataset.f === 'due') this.setFilter({ ...f, due: x.dataset.v as DueFilter });
+      else if (x.dataset.tagF != null) {
+        const tg = x.dataset.tagF;
+        const has = f.tags.some((y) => y.toLowerCase() === tg.toLowerCase());
+        this.setFilter({ ...f, tags: has ? f.tags.filter((y) => y.toLowerCase() !== tg.toLowerCase()) : [...f.tags, tg] });
+      } else if (x.dataset.fclear != null) {
+        const q = this.filter.q;
+        this.setFilter({ ...NO_FILTER, q });
+      } else if (x.dataset.fdone != null) {
+        this.closeFilter();
+        btn.focus();
+        return;
+      } else return;
+      const keep = x.dataset.f ? `[data-f="${x.dataset.f}"][data-v="${x.dataset.v}"]` : x.dataset.tagF != null ? `[data-tag-f="${CSS.escape(x.dataset.tagF)}"]` : '[data-fdone]';
+      paint();
+      pop.querySelector<HTMLElement>(keep)?.focus();
+    });
+    pop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeFilter();
+        btn.focus();
+      }
+    });
+    wrap.appendChild(pop);
+    if (toggle) pop.querySelector<HTMLElement>('[aria-checked=true]')?.focus();
+    // A click anywhere else closes it.
+    const away = (e: PointerEvent): void => {
+      if (!pop.isConnected) {
+        document.removeEventListener('pointerdown', away, true);
+        return;
+      }
+      if (!wrap.contains(e.target as Node)) {
+        document.removeEventListener('pointerdown', away, true);
+        this.closeFilter();
+      }
+    };
+    document.addEventListener('pointerdown', away, true);
+  }
+
+  private closeFilter(): void {
+    this.fpop = false;
+    this.el.querySelector('.kb-fpop')?.remove();
+    this.el.querySelector('.kb-fbtn')?.setAttribute('aria-expanded', 'false');
+  }
+
+  // ── quick add ────────────────────────────────────────────────────────────────────────────────
+
+  /** Open the quick-add box of lane `lane`: at its top (`top`) or at its bottom. */
+  private openCompose(lane: number, top = false): void {
+    const l = this.board?.lanes[lane];
+    if (!l) return;
+    const keep = this.compose && this.compose.lane === lane && this.compose.top === top ? this.compose.text : '';
+    this.compose = { lane, top, pos: top ? 0 : -1, text: keep };
+    this.composeFocus = true;
+    this.render();
+  }
+
+  private closeCompose(focusLane = true): void {
+    const c = this.compose;
+    if (!c) return;
+    this.compose = null;
+    this.render();
+    if (focusLane)
+      requestAnimationFrame(() => (this.laneEl(c.lane)?.querySelector<HTMLElement>(c.top ? '.kb-lane-add' : '.kb-add') || this.laneEl(c.lane))?.focus({ preventScroll: true }));
+  }
+
+  /** Add what the quick-add box holds as a card; the box stays open for the next one. */
+  private submitCompose(): void {
+    const c = this.compose;
+    const box = this.el.querySelector<HTMLTextAreaElement>('.kb-compose-in');
+    if (!c || !box) return;
+    const text = box.value.replace(/\s+$/, '').replace(/^\s*\n/, '');
+    if (!text.trim()) {
+      this.closeCompose();
+      return;
+    }
+    const lane = this.board?.lanes[c.lane];
+    if (!lane) return;
+    const position = c.top ? Math.min(c.pos, lane.cards.length) : undefined;
+    if (c.top) c.pos++;
+    c.text = '';
+    box.value = '';
+    this.composeFocus = true;
+    void this.send({ type: 'add_card', lane: c.lane, text, position });
+    announce(t('Card added to {lane}', { lane: lane.title }));
+  }
+
+  private wireCompose(box: HTMLTextAreaElement): void {
+    const grow = (): void => {
+      box.style.height = 'auto';
+      box.style.height = Math.min(box.scrollHeight, 240) + 'px';
+    };
+    grow();
+    box.addEventListener('input', () => {
+      if (this.compose) this.compose.text = box.value;
+      grow();
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.submitCompose();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeCompose();
+      }
+    });
+    // Leaving an empty box closes it; one with text stays until it is added or cancelled.
+    box.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (!box.isConnected || this.el.contains(document.activeElement) && document.activeElement?.closest('.kb-compose')) return;
+        if (!box.value.trim() && this.compose) this.closeCompose(false);
+      }, 120);
+    });
+  }
+
+  private composeHTML(l: KbLane): string {
+    const c = this.compose;
+    if (!c || c.lane !== l.index) return '';
+    return `<div class="kb-compose${c.top ? ' top' : ''}">
+        <textarea class="kb-compose-in" rows="1" dir="auto" maxlength="10000" enterkeyhint="done" placeholder="${attr(t('Card title'))}" aria-label="${attr(
+          t('New card in {lane}', { lane: l.title }),
+        )}">${esc(c.text)}</textarea>
+        <div class="kb-compose-acts">
+          <button type="button" class="btn sm primary" data-act="compose-add">${esc(t('Add card'))}</button>
+          <span class="kb-compose-hint">${esc(t('Enter adds, Shift+Enter starts a new line'))}</span>
+          <button type="button" class="vx-icon-btn" data-act="compose-more" aria-label="${attr(t('More details'))}" title="${attr(t('More details'))}">${I.edit}</button>
+          <button type="button" class="vx-icon-btn" data-act="compose-cancel" aria-label="${attr(t('Cancel'))}" title="${attr(t('Cancel'))}">${TB.close}</button>
+        </div>
+      </div>`;
   }
 
   /** Mark whether the lanes overflow (for the dots) and which lane is in view. */
@@ -709,6 +1094,25 @@ export class KanbanView {
     const next = this.el.querySelector<HTMLButtonElement>('[data-act=lane-next]');
     if (prev) prev.disabled = this.atStart && cur <= 0;
     if (next) next.disabled = cur >= all.length - 1;
+    // The row of lane names on a narrow board: the lane in view is marked and kept in sight.
+    const tabs = this.el.querySelector<HTMLElement>('.kb-tabs');
+    if (tabs) {
+      const curLane = all[cur]?.dataset.lane;
+      const seen = new Set(all.map((l) => l.dataset.lane));
+      tabs.querySelectorAll<HTMLElement>('.kb-tab').forEach((tb) => {
+        tb.hidden = !seen.has(tb.dataset.lane);
+        if (tb.dataset.lane !== curLane) {
+          tb.removeAttribute('aria-current');
+          return;
+        }
+        tb.setAttribute('aria-current', 'true');
+        if (!tabs.clientWidth) return;
+        const r = tabs.getBoundingClientRect();
+        const tr = tb.getBoundingClientRect();
+        if (tr.left < r.left) tabs.scrollLeft -= r.left - tr.left + 12;
+        else if (tr.right > r.right) tabs.scrollLeft += tr.right - r.right + 12;
+      });
+    }
   }
 
   /** Back (-1) or forward (+1) one lane. Lanes already in view at the far end are stepped through
@@ -758,76 +1162,84 @@ export class KanbanView {
     const n = l.cards.length;
     const over = l.max_items > 0 && n > l.max_items;
     const count = l.max_items > 0 ? `${n}/${l.max_items}` : String(n);
-    return `<section class="kb-lane${l.complete ? ' complete' : ''}${l.color ? ' tinted' : ''}${l.index === this.keepLane ? ' kb-keep' : ''}" data-lane="${l.index}" role="listitem" tabindex="-1" aria-label="${attr(l.title)}"${
+    const canAdd = this.density !== 'chat';
+    const comp = this.compose && this.compose.lane === l.index ? this.compose : null;
+    return `<section class="kb-lane${l.complete ? ' complete' : ''}${l.color ? ' tinted' : ''}${l.index === this.keepLane || comp ? ' kb-keep' : ''}" data-lane="${l.index}" role="listitem" tabindex="-1" aria-label="${attr(l.title)}"${
       l.color ? ` style="--lane-c:${attr(l.color)}"` : ''
     }>
       <header class="kb-lane-head" title="${attr(t('Drag to move the lane. Double click the name to rename it.'))}">
         <h3 class="kb-lane-title" dir="auto" title="${attr(l.title)}">${esc(l.title)}</h3>
         ${l.complete ? `<span class="kb-done-mark" title="${attr(t('Cards moved here are marked done'))}">${IC.check}</span>` : ''}
         <span class="kb-count${over ? ' over' : ''}" title="${attr(over ? t('More cards than the limit of {n}', { n: l.max_items }) : tn(n, '{n} card', '{n} cards'))}">${count}</span>
+        ${
+          canAdd
+            ? `<button type="button" class="vx-icon-btn kb-lane-add" data-act="add-top" aria-label="${attr(t('Add a card at the top of {lane}', { lane: l.title }))}" title="${attr(
+                t('Add a card at the top'),
+              )}">${I.plus}</button>`
+            : ''
+        }
         <button type="button" class="vx-icon-btn kb-lane-more" data-act="lane-menu" aria-label="${attr(t('Lane actions'))}" title="${attr(t('Lane actions'))}">${I.more}</button>
       </header>
-      <div class="kb-cards" role="list" aria-label="${attr(t('Cards in {lane}', { lane: l.title }))}">${l.cards.map((c) => this.cardHTML(c, fresh.has(c.id))).join('')}${
-        n ? '' : `<div class="kb-none">${IC.lane}<span>${t('Drop a card here or add one')}</span></div>`
+      <div class="kb-cards" role="list" aria-label="${attr(t('Cards in {lane}', { lane: l.title }))}">${comp?.top ? this.composeHTML(l) : ''}${l.cards
+        .map((c) => this.cardHTML(c, fresh.has(c.id)))
+        .join('')}${n || comp ? '' : `<div class="kb-none">${IC.lane}<span>${t('Drop a card here or add one')}</span></div>`}${
+        n ? `<div class="kb-fnote">${esc(t('No card here matches the filter'))}</div>` : ''
       }</div>
-      <footer class="kb-lane-foot"><button type="button" class="kb-add" data-act="add-card">${I.plus}<span>${t('Add a card')}</span></button></footer>
+      <footer class="kb-lane-foot">${
+        comp && !comp.top ? this.composeHTML(l) : `<button type="button" class="kb-add" data-act="add-card">${I.plus}<span>${t('Add a card')}</span></button>`
+      }</footer>
     </section>`;
   }
 
-  private cardHTML(c: KbCard, flash: boolean, archived = false): string {
+  /** A card: its tick box, its text, and a row of property chips (due date, time, checklist, tags;
+   *  links and mentions at the end of its first line join them in decorate()). */
+  private cardHTML(c: KbCard, flash: boolean): string {
     const body = c.html || `<p>${esc(c.text)}</p>`;
-    // The earliest date is the due date: late, soon (three days) or later.
-    const due = c.dates
-      .filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d))
-      .map((d) => d.slice(0, 10))
-      .sort()[0];
+    const b = this.board;
+    const info = dueInfo(cardDue(c));
     // Hooks for the board's look (colour by card, tag or due date): the card's own colour, its
     // first tag's colour and how close its date is.
-    const soon = new Date();
-    soon.setDate(soon.getDate() + 3);
-    const dueTag = !due || c.checked ? '' : due < today() ? 'late' : due <= `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}` ? 'soon' : 'later';
+    const dueTag = !info || c.checked ? '' : info.state === 'late' ? 'late' : info.state === 'later' ? 'later' : 'soon';
     const late = dueTag === 'late';
-    const dueToday = !!due && !c.checked && due === today();
-    // The board's own date colours (Obsidian Kanban's date-colors) colour the stroke when set.
-    const rule = due && (late || dueToday) ? dateColorFor(due, this.board?.settings?.['date-colors']) : null;
-    const dueStroke = rule ? rule.background || rule.color || '' : '';
+    const dueToday = !!info && !c.checked && info.days === 0;
+    // The board's own date colours (its date-colors setting) colour the due chip when set.
+    const rule = info && !c.checked ? dateColorFor(info.day, b?.settings?.['date-colors']) : null;
     const tag = c.tags[0];
-    const tagC = tag ? this.board?.tag_colors?.[tag]?.color || hashColor(tag) : '';
-    const vars = [c.color ? `--card-c:${c.color}` : '', tagC ? `--tag-c:${tagC}` : '', dueStroke ? `--due-s:${dueStroke}` : ''].filter(Boolean).join(';');
-    const steps = c.checklist || [];
-    const stepsDone = steps.filter((x) => x.done).length;
-    return `<article class="kb-card${c.checked ? ' done' : ''}${flash ? ' kb-flash' : ''}${late ? ' late' : dueToday ? ' today' : ''}${c.color ? ' colored' : ''}" data-id="${attr(c.id)}" tabindex="0" role="listitem"
+    const tagC = tag ? b?.tag_colors?.[tag]?.color || hashColor(tag) : '';
+    const vars = [c.color ? `--card-c:${c.color}` : '', tagC ? `--tag-c:${tagC}` : ''].filter(Boolean).join(';');
+    // A card with words of its own shows its tags as chips under them; a card that is only tags or
+    // links keeps them in its text, where they are its name.
+    const words = !!(c.fields?.text ?? parseCard(c.text, (b?.settings || {}) as CardSettings).fields.text).trim();
+    const time = c.fields?.time || c.times[0] || '';
+    const chips = [
+      info ? dueChipHTML(info, c.checked, rule) : '',
+      info && time ? timeChipHTML(time) : '',
+      stepsChipHTML(checklistProgress(c.checklist)),
+      words ? c.tags.map((tg) => tagChipHTML(tg, b?.tag_colors?.[tg]?.color || hashColor(tg))).join('') : '',
+    ].join('');
+    return `<article class="kb-card${c.checked ? ' done' : ''}${flash ? ' kb-flash' : ''}${late ? ' late' : dueToday ? ' today' : ''}${c.color ? ' colored' : ''}${
+      c.pending ? ' kb-pending' : ''
+    }" data-id="${attr(c.id)}" tabindex="0" role="listitem"${words ? ' data-words="1"' : ''}
         aria-label="${attr(c.title || c.text)}"${dueTag ? ` data-due="${dueTag}"` : ''}${vars ? ` style="${attr(vars)}"` : ''}>
-      ${
-        steps.length && !archived
-          ? `<span class="kb-steps" title="${attr(t('{done} of {total} done', { done: stepsDone, total: steps.length }))}"><i><u style="width:${Math.round(
-              (stepsDone / steps.length) * 100,
-            )}%"></u></i><b>${stepsDone}/${steps.length}</b></span>`
-          : ''
-      }
-      ${
-        archived
-          ? ''
-          : `<button type="button" class="kb-check" data-act="toggle" aria-pressed="${c.checked}" aria-label="${attr(c.checked ? t('Mark as not done') : t('Mark as done'))}" title="${attr(
-              c.checked ? t('Mark as not done') : t('Mark as done'),
-            )}">${IC.check}</button>`
-      }
-      <div class="kb-body" dir="auto">${body}</div>
-      ${
-        archived
-          ? `<span class="kb-card-acts"><button type="button" class="vx-icon-btn" data-act="restore" aria-label="${attr(t('Restore'))}" title="${attr(t('Put back on the board'))}">${IC.restore}</button>
-             <button type="button" class="vx-icon-btn" data-act="delete" aria-label="${attr(t('Delete'))}" title="${attr(t('Delete for good'))}">${I.trash}</button></span>`
-          : `<button type="button" class="vx-icon-btn kb-more" data-act="card-menu" aria-label="${attr(t('Card actions'))}" title="${attr(t('Card actions'))}">${I.more}</button>`
-      }
+      <button type="button" class="kb-check" data-act="toggle" aria-pressed="${c.checked}" aria-label="${attr(c.checked ? t('Mark as not done') : t('Mark as done'))}" title="${attr(
+        c.checked ? t('Mark as not done') : t('Mark as done'),
+      )}">${IC.check}</button>
+      <div class="kb-main"><div class="kb-body" dir="auto">${body}</div><div class="kb-props">${chips}<span class="kbp kbp-more" title="${attr(t('Has notes'))}">${CHIP_IC.notes}</span></div></div>
+      <button type="button" class="vx-icon-btn kb-more" data-act="card-menu" aria-label="${attr(t('Card actions'))}" title="${attr(t('Card actions'))}">${I.more}</button>
     </article>`;
   }
 
-
-  /** Links open notes, tags open the tag page, dates read as dates; Obsidian block ids are hidden. */
+  /** Links open notes, tags open the tag page; block ids are hidden. Dates, times and tags are shown
+   *  as chips under the text, so they leave it; links and mentions at the end of the first line join
+   *  them there, those inside a sentence stay where they are, as small chips. */
   private decorate(): void {
-    this.el.querySelectorAll<HTMLElement>('.kb-body').forEach((body) => {
+    this.el.querySelectorAll<HTMLElement>('.kb-card').forEach((card) => {
+      const body = card.querySelector<HTMLElement>('.kb-body');
+      const props = card.querySelector<HTMLElement>('.kb-props');
+      if (!body || !props) return;
+      const words = card.dataset.words === '1';
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
-        acceptNode: (n) => ((n.parentElement?.closest('a,code,pre,button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)),
+        acceptNode: (n) => (n.parentElement?.closest('a,code,pre,button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
       });
       const texts: Text[] = [];
       for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n as Text);
@@ -841,28 +1253,23 @@ export class KanbanView {
         let at = 0;
         for (let m = re.exec(s); m; m = re.exec(s)) {
           frag.append(s.slice(at, m.index));
-          if (m[1] != null) {
-            const time = el('span', 'kb-chip kb-time', `${IC.clock}<span>${esc(m[1])}</span>`);
-            frag.append(time);
-          } else if (m[2] != null) {
-            const d = m[2];
-            // A neutral chip: how close the date is shows as the card's stroke, not here.
-            const chip = el('time', 'kb-chip kb-date', `${IC.cal}<span>${esc(fmtDate(d))}</span>`);
-            chip.setAttribute('datetime', d);
-            chip.title = d;
-            frag.append(chip);
-          } else if (m[4] != null) {
+          if (m[4] != null) {
             frag.append(m[3] || '');
-            const tag = tagChip(m[4], true);
-            tag.dataset.tag = m[4];
-            tag.dataset.act = 'tag';
-            const tc = this.board?.tag_colors?.[m[4]]?.color;
-            if (tc) tag.style.setProperty('--tc', tc);
-            frag.append(tag);
+            // `#12` is a number, not a tag; a card that is only tags keeps them as its text.
+            if (/^\d+$/.test(m[4])) frag.append('#' + m[4]);
+            else if (!words) {
+              const tag = tagChip(m[4], true);
+              tag.dataset.tag = m[4];
+              tag.dataset.act = 'tag';
+              const tc = this.board?.tag_colors?.[m[4]]?.color;
+              if (tc) tag.style.setProperty('--tc', tc);
+              frag.append(tag);
+            }
           } else if (m[6] != null) {
             frag.append(m[5] || '');
             frag.append(mentionChip(m[6]));
           }
+          // Dates, times and the block id: shown as chips (or not at all), so out of the text.
           at = m.index + m[0].length;
         }
         frag.append(s.slice(at));
@@ -873,8 +1280,32 @@ export class KanbanView {
         a.tabIndex = 0;
         chipLink(a);
       });
-      // "- [ ] step" lines inside a card: a box to tick right on the card (archived cards: read only).
-      const archived = !!body.closest('.kb-archive');
+      // Links and mentions that end the first line: chips with the others (the text keeps its words).
+      const first = body.firstElementChild;
+      if (words && first?.tagName === 'P') {
+        const trail: ChildNode[] = [];
+        for (let n = first.lastChild; n; n = n.previousSibling) {
+          if (n.nodeType === Node.TEXT_NODE && !(n.textContent || '').trim()) trail.unshift(n);
+          else if (n.nodeType === Node.ELEMENT_NODE && (n as Element).matches('a.wl, .ch-at')) trail.unshift(n);
+          else break;
+        }
+        const moved = trail.filter((n) => n.nodeType === Node.ELEMENT_NODE) as HTMLElement[];
+        const rest = (first.textContent || '').length - trail.reduce((k, n) => k + (n.textContent || '').length, 0);
+        if (moved.length && rest > 0 && (first.textContent || '').slice(0, rest).trim()) {
+          const more = props.querySelector('.kbp-more');
+          for (const n of trail) if (n.nodeType === Node.TEXT_NODE) n.remove();
+          for (const n of moved) {
+            if (n.matches('.ch-at')) {
+              const who = el('span', '', whoChipHTML((n.textContent || '').replace(/^@/, ''))).firstElementChild as HTMLElement;
+              n.remove();
+              props.insertBefore(who, more);
+            } else props.insertBefore(n, more);
+          }
+        }
+      }
+      // More than the first line (notes, steps, a picture): compact cards hide it and show a mark.
+      if (body.children.length > 1 || (first && first.tagName !== 'P')) card.classList.add('kb-has-more');
+      // "- [ ] step" lines inside a card: a box to tick right on the card.
       let step = 0;
       body.querySelectorAll<HTMLElement>('li').forEach((li) => {
         const tx = li.firstChild;
@@ -885,7 +1316,6 @@ export class KanbanView {
         box.type = 'checkbox';
         box.className = 'kb-step';
         box.checked = m[1] !== ' ';
-        box.disabled = archived;
         box.dataset.step = String(step++);
         box.setAttribute('aria-label', `${box.checked ? t('Mark as not done') : t('Mark as done')}: ${(li.textContent || '').trim()}`);
         // The whole line is the target (a finger can hit it), not only the small box.
@@ -901,6 +1331,7 @@ export class KanbanView {
           a.rel = 'noopener noreferrer';
         }
       });
+      if (!props.querySelector('.kbp:not(.kbp-more), .ch')) props.classList.add('kb-props-none');
     });
   }
 
@@ -1005,7 +1436,33 @@ export class KanbanView {
           f.card.text = op.text;
           f.card.title = op.text.split('\n')[0];
           f.card.html = `<p>${esc(op.text).replace(/\n/g, '<br>')}</p>`;
+          // Read again from the new text until the server sends its own parse.
+          f.card.fields = null;
+          f.card.tags = [...new Set(parseCard(op.text, (b.settings || {}) as CardSettings).fields.tags)];
         }
+        break;
+      }
+      case 'add_card': {
+        // Shown at once, greyed until the server confirms it (it gets its real id then).
+        const to = b.lanes[op.lane];
+        if (!to) break;
+        const p = parseCard(op.text, (b.settings || {}) as CardSettings).fields;
+        const c: KbCard = {
+          id: `pending-${++pendingSeq}`,
+          text: op.text,
+          title: op.text.split('\n')[0],
+          checked: !!op.checked,
+          task: true,
+          tags: p.tags,
+          links: p.links,
+          dates: p.date ? [p.date] : [],
+          times: p.time ? [p.time] : [],
+          html: `<p>${esc(op.text).replace(/\n/g, '<br>')}</p>`,
+          checklist: p.checklist,
+          fields: { text: p.text, date: p.date, time: p.time },
+          pending: true,
+        };
+        to.cards.splice(Math.min(op.position ?? to.cards.length, to.cards.length), 0, c);
         break;
       }
       case 'archive_card': {
@@ -1084,7 +1541,13 @@ export class KanbanView {
       return;
     }
     const btn = target.closest<HTMLElement>('[data-act]');
-    if (!btn || !this.el.contains(btn)) return;
+    if (!btn || !this.el.contains(btn)) {
+      // A click on a card (not on its box, a link or a chip) opens it, unless it ends a drag.
+      const card = target.closest<HTMLElement>('.kb-card');
+      if (card && this.el.contains(card) && !card.classList.contains('kb-pending') && performance.now() - this.dropAt > 350 && !target.closest('a,button,input,label,textarea,.ch'))
+        this.cardForm(card.dataset.id || '', -1);
+      return;
+    }
     const card = btn.closest<HTMLElement>('.kb-card');
     const lane = btn.closest<HTMLElement>('.kb-lane');
     const id = card?.dataset.id || '';
@@ -1104,6 +1567,15 @@ export class KanbanView {
       case 'lane-next':
         this.stepLane(1);
         break;
+      case 'lane-tab': {
+        const i = this.shownLanes().findIndex((l) => l.dataset.lane === btn.dataset.lane);
+        if (i >= 0) {
+          this.toLane(i);
+          // A tap on the lane already in view still brings it to the start.
+          if (i === this.curLane) this.goLane(i);
+        }
+        break;
+      }
       case 'lane-jump': {
         const all = this.shownLanes();
         openMenu(
@@ -1128,7 +1600,31 @@ export class KanbanView {
         this.laneMenu(li, btn);
         break;
       case 'add-card':
-        this.cardForm(null, li);
+        this.openCompose(li);
+        break;
+      case 'add-top':
+        this.openCompose(li, true);
+        break;
+      case 'compose-add':
+        this.submitCompose();
+        break;
+      case 'compose-cancel':
+        this.closeCompose();
+        break;
+      case 'compose-more': {
+        // The full card form, with what was typed so far.
+        const text = this.el.querySelector<HTMLTextAreaElement>('.kb-compose-in')?.value || '';
+        const c = this.compose;
+        this.compose = null;
+        this.render();
+        if (c) this.cardForm(null, c.lane, text, c.top ? c.pos : undefined);
+        break;
+      }
+      case 'filter':
+        this.openFilter();
+        break;
+      case 'density':
+        this.toggleCompact();
         break;
       case 'add-lane':
         this.askLane();
@@ -1156,8 +1652,6 @@ export class KanbanView {
       this.renameLane(Number(title.closest<HTMLElement>('.kb-lane')!.dataset.lane));
       return;
     }
-    const card = target.closest<HTMLElement>('.kb-card');
-    if (card && !card.closest('.kb-archive')) this.cardForm(card.dataset.id || '', -1);
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -1196,7 +1690,11 @@ export class KanbanView {
           return true;
         }
         if (e.key === 'n' || e.key === 'N') {
-          this.cardForm(null, lane);
+          this.openCompose(lane);
+          return true;
+        }
+        if (e.key === 'F2' || e.key === 'Enter') {
+          this.renameLane(lane);
           return true;
         }
         return false;
@@ -1208,7 +1706,7 @@ export class KanbanView {
       return;
     }
     const card = target.classList.contains('kb-card') ? target : null;
-    if (!card || card.closest('.kb-archive')) return;
+    if (!card || card.classList.contains('kb-pending')) return;
     const id = card.dataset.id || '';
     const f = this.cardOf(id);
     if (!f || !f.lane) return;
@@ -1258,7 +1756,7 @@ export class KanbanView {
         return true;
       }
       if (e.key === 'n' || e.key === 'N') {
-        this.cardForm(null, lane);
+        this.openCompose(lane);
         return true;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1343,7 +1841,7 @@ export class KanbanView {
     const setColor = (c: string): void => void this.send({ type: 'set_lane_color', lane: i, color: c || null }, false);
     // Grouped: the lane itself (name, colour, limit), where it sits, its cards, then deleting it.
     const items: MenuItem[] = [
-      { label: t('Add a card'), icon: I.plus, hint: 'N', run: () => this.cardForm(null, i) },
+      { label: t('Add a card'), icon: I.plus, hint: 'N', run: () => this.openCompose(i) },
       { sep: true, label: '' },
       { label: t('Rename'), icon: I.rename, run: () => this.renameLane(i) },
       { label: t('Color'), icon: IC.dot, swatch: { value: l.color || '', pick: setColor, custom: () => this.pickColor(t('Lane color'), l.color || '', setColor) } },
@@ -1617,24 +2115,49 @@ export class KanbanView {
 
   // ── the card form ────────────────────────────────────────────────────────────────────────────
 
-  /** Add a card to lane `lane` (`id` null) or edit card `id`, in the card form. */
-  private cardForm(id: string | null, lane: number): void {
+  /** The cards on screen in reading order (lane by lane, top to bottom): what the card panel's
+   *  next and previous go through. Cards the filter or the look hides are skipped. */
+  private cardOrder(): string[] {
+    return this.shownLanes().flatMap((l) => [...l.querySelectorAll<HTMLElement>('.kb-card:not(.kb-pending)')].filter(shown).map((c) => c.dataset.id || ''));
+  }
+
+  /** Add a card to lane `lane` (`id` null; `text` typed so far, `position` where it goes) or open
+   *  card `id`, in the card panel. */
+  private cardForm(id: string | null, lane: number, text = '', position?: number): void {
     const b = this.board;
     if (!b) return;
     const f = id ? this.cardOf(id) : null;
     if (id && (!f || !f.lane)) return;
     const from = f?.lane?.index ?? lane;
+    const order = id ? this.cardOrder() : [];
+    const at = id ? order.indexOf(id) : -1;
     openCardForm({
-      text: f?.card.text || '',
+      text: f?.card.text || text,
       checked: f?.card.checked || false,
       color: f?.card.color || '',
       lane: from,
       lanes: b.lanes.map((l) => ({ index: l.index, title: l.title })),
       settings: (b.settings || {}) as CardSettings,
       boardTags: [...new Set(b.lanes.flatMap((l) => l.cards.flatMap((c) => c.tags)))],
+      people: [...new Set(b.lanes.flatMap((l) => l.cards.flatMap((c) => mentionsIn(c.text))))],
       isNew: !id,
       self: this.path,
-      save: (r) => void this.saveCard(id, r),
+      place: at >= 0 ? { n: at + 1, total: order.length } : undefined,
+      save: (r) => void this.saveCard(id, r, position),
+      step:
+        id && at >= 0
+          ? (dir, r) => {
+              const next = neighbour(order, id, dir);
+              if (!next) return false;
+              void (async () => {
+                if (r) await this.saveCard(id, r, undefined, false);
+                // Still there (an agent may have changed the board meanwhile): open it.
+                if (this.cardOf(next)) this.cardForm(next, -1);
+                else Modal.close();
+              })();
+              return true;
+            }
+          : undefined,
       archive: id
         ? () =>
             void this.send({ type: 'archive_card', card: id }).then((nb) => {
@@ -1647,12 +2170,12 @@ export class KanbanView {
     });
   }
 
-  /** Write what the card form says: one edit for the text and done, one for the lane. */
-  private async saveCard(id: string | null, r: { text: string; checked: boolean; lane: number; color: string }): Promise<void> {
+  /** Write what the card panel says: one edit for the text and done, one for the colour, one for the lane. */
+  private async saveCard(id: string | null, r: { text: string; checked: boolean; lane: number; color: string }, position?: number, focus = true): Promise<void> {
     if (!id) {
-      await this.send({ type: 'add_card', lane: r.lane, text: r.text, checked: r.checked || undefined, color: r.color || undefined }, false);
+      await this.send({ type: 'add_card', lane: r.lane, text: r.text, position, checked: r.checked || undefined, color: r.color || undefined }, false);
       const list = this.laneEl(r.lane)?.querySelector<HTMLElement>('.kb-cards');
-      if (list) list.scrollTop = list.scrollHeight;
+      if (list && position == null) list.scrollTop = list.scrollHeight;
       return;
     }
     const f = this.cardOf(id);
@@ -1680,7 +2203,7 @@ export class KanbanView {
       if (nb) cur = nb.card || nb.lanes[f.lane.index]?.cards[f.pos]?.id || cur;
     }
     if (r.lane !== f.lane.index) await this.send({ type: 'move_card', card: cur, lane: r.lane });
-    requestAnimationFrame(() => this.el.querySelector<HTMLElement>(`.kb-card[data-id="${CSS.escape(cur)}"]`)?.focus({ preventScroll: true }));
+    if (focus) requestAnimationFrame(() => this.el.querySelector<HTMLElement>(`.kb-card[data-id="${CSS.escape(cur)}"]`)?.focus({ preventScroll: true }));
   }
 
   // ── dragging (mouse, pen and touch) ──────────────────────────────────────────────────────────
@@ -1689,7 +2212,7 @@ export class KanbanView {
     this.lastPtr = e.pointerType;
     if (e.button !== 0 || this.drag) return;
     const target = e.target as HTMLElement;
-    if (target.closest('button,a,textarea,input,label,.kb-archive')) return;
+    if (target.closest('button,a,textarea,input,label,.kb-compose,.kb-pending')) return;
     const card = target.closest<HTMLElement>('.kb-card');
     const head = card ? null : target.closest<HTMLElement>('.kb-lane-head');
     if (!card && !head) return;
@@ -1727,6 +2250,8 @@ export class KanbanView {
     };
     const up = (ev: PointerEvent): void => {
       if (ev.pointerId !== e.pointerId) return;
+      // A long press that did not become a drag does not open the card either.
+      if (touch && armed) this.dropAt = performance.now();
       cleanup();
       if (this.drag) this.drop();
     };
@@ -1822,9 +2347,14 @@ export class KanbanView {
         const r = c.getBoundingClientRect();
         return y < r.top + r.height / 2;
       });
+      const from = d.src.parentElement as HTMLElement | null;
+      const scope = from && from !== list ? [list, from] : [list];
       if (before) {
-        if (d.src.nextElementSibling !== before) list.insertBefore(d.src, before);
-      } else if (list.lastElementChild !== d.src) list.appendChild(d.src);
+        if (d.src.nextElementSibling !== before) this.flip(scope, '.kb-card', () => list.insertBefore(d.src, before));
+      } else if (list.lastElementChild !== d.src && list.querySelector(':scope > .kb-card:last-of-type') !== d.src) {
+        const note = list.querySelector(':scope > .kb-fnote');
+        this.flip(scope, '.kb-card', () => list.insertBefore(d.src, note));
+      }
       this.el.querySelectorAll('.kb-lane.kb-over').forEach((l) => l !== lane && l.classList.remove('kb-over'));
       lane?.classList.add('kb-over');
     } else {
@@ -1835,11 +2365,45 @@ export class KanbanView {
         return rtl ? x > mid : x < mid;
       });
       if (before) {
-        if (d.src.nextElementSibling !== before) lanesEl.insertBefore(d.src, before);
+        if (d.src.nextElementSibling !== before) this.flip([lanesEl], '.kb-lane', () => lanesEl.insertBefore(d.src, before));
       } else {
         const tail = lanesEl.querySelector('.kb-add-lane');
-        if (d.src.nextElementSibling !== tail) lanesEl.insertBefore(d.src, tail);
+        if (d.src.nextElementSibling !== tail) this.flip([lanesEl], '.kb-lane', () => lanesEl.insertBefore(d.src, tail));
       }
+    }
+  }
+
+  /** Move the dragged slot with the cards (or lanes) around it gliding to their new places, so it is
+   *  clear where the drop goes. No motion when reduced motion is asked for. */
+  private flip(scopes: HTMLElement[], sel: string, move: () => void): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      move();
+      return;
+    }
+    const items = scopes.flatMap((sc) => [...sc.querySelectorAll<HTMLElement>(`:scope > ${sel}:not(.kb-src)`)]).filter(shown);
+    // Only what is on screen moves; a long lane's far cards just jump.
+    const vh = window.innerHeight;
+    const was = new Map<HTMLElement, DOMRect>();
+    for (const n of items) {
+      const r = n.getBoundingClientRect();
+      if (r.bottom > -40 && r.top < vh + 40) was.set(n, r);
+    }
+    move();
+    const moved: HTMLElement[] = [];
+    for (const [n, a] of was) {
+      const b = n.getBoundingClientRect();
+      const dx = a.left - b.left;
+      const dy = a.top - b.top;
+      if (!dx && !dy) continue;
+      n.style.transition = 'none';
+      n.style.transform = `translate(${dx}px,${dy}px)`;
+      moved.push(n);
+    }
+    if (!moved.length) return;
+    void moved[0].offsetWidth;
+    for (const n of moved) {
+      n.style.transition = '';
+      n.style.transform = '';
     }
   }
 
@@ -1878,6 +2442,7 @@ export class KanbanView {
     if (!d) return;
     cancelAnimationFrame(d.raf);
     this.drag = null;
+    this.dropAt = performance.now();
     if (d.ghost.parentElement?.classList.contains('kb-ghost-layer')) d.ghost.parentElement.remove();
     else d.ghost.remove();
     d.src.classList.remove('kb-src');

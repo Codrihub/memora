@@ -1,6 +1,7 @@
 // A card's text as the fields of the card form, and back, in the Obsidian Kanban syntax: linked
 // notes are `[[Note]]`, tags `#tag`, the due date `@{2026-01-31}` and its time `@@{10:30}` (the
-// triggers and formats follow the board's settings when it has them). Opening a card takes those
+// triggers and formats follow the board's settings when it has them), and who it mentions `@name`.
+// Opening a card takes those
 // pieces out of the text and remembers where each was; saving puts every one that is still there
 // back in its place and adds new ones at the end of the first line, so text nobody changed comes
 // back byte for byte. Pure (no DOM), so it runs under `node --test`.
@@ -25,6 +26,9 @@ export interface CardFields {
   time: string;
   /** `- [ ] step` lines under the first line, in order. */
   checklist: ChecklistItem[];
+  /** Agents or people the card mentions (`@name`, without `@`); present only when there are some.
+   *  Left out of an edit, the card keeps the ones it has. */
+  mentions?: string[];
 }
 
 export interface ChecklistItem {
@@ -65,11 +69,11 @@ function joinSteps(rest: string, steps: ChecklistItem[], at: number): string {
   return lines.join('\n');
 }
 
-type Kind = 'link' | 'tag' | 'date' | 'time';
+type Kind = 'link' | 'tag' | 'date' | 'time' | 'mention';
 
 interface Piece {
   kind: Kind;
-  /** What the field holds for it (link target, tag, ISO date, HH:mm). */
+  /** What the field holds for it (link target, tag, ISO date, HH:mm, name). */
   value: string;
   raw: string;
   /** Where it sat in the text without the pieces. */
@@ -174,7 +178,7 @@ export function parseCard(full: string, settings: CardSettings = {}): ParsedCard
   const text = sp.rest;
   // The time trigger is often the date trigger doubled: try it first.
   const re = new RegExp(
-    `${esc(c.tt)}\\{([^}\\n]+)\\}|${esc(c.dt)}\\{([^}\\n]+)\\}|(?<!!)\\[\\[([^\\]\\n]+)\\]\\]|(?<=^|\\s)#([\\p{L}\\p{N}_][\\p{L}\\p{N}_/-]*)`,
+    `${esc(c.tt)}\\{([^}\\n]+)\\}|${esc(c.dt)}\\{([^}\\n]+)\\}|(?<!!)\\[\\[([^\\]\\n]+)\\]\\]|(?<=^|\\s)#([\\p{L}\\p{N}_][\\p{L}\\p{N}_/-]*)|(?<=^|\\s)@([\\p{L}\\p{N}_](?:[\\p{L}\\p{N}_.-]*[\\p{L}\\p{N}_])?)(?![\\p{L}\\p{N}_{@])`,
     'gu',
   );
   const found: { kind: Kind; value: string; s: number; e: number }[] = [];
@@ -199,7 +203,7 @@ export function parseCard(full: string, settings: CardSettings = {}): ParsedCard
     else if (m[4] != null) {
       // A tag inside a link or a URL fragment is text.
       found.push({ kind: 'tag', value: m[4], s, e });
-    }
+    } else if (m[5] != null) found.push({ kind: 'mention', value: m[5], s, e });
   }
   const pieces: Piece[] = [];
   let out = '';
@@ -222,7 +226,15 @@ export function parseCard(full: string, settings: CardSettings = {}): ParsedCard
   }
   out += text.slice(from);
   const uniq = (k: Kind): string[] => [...new Set(pieces.filter((p) => p.kind === k).map((p) => p.value))];
-  return { fields: { text: out, links: uniq('link'), tags: uniq('tag'), date, time, checklist: sp.steps }, pieces, stepsAt: sp.at, stepsRaw, block, full };
+  const mentions = uniq('mention');
+  return {
+    fields: { text: out, links: uniq('link'), tags: uniq('tag'), date, time, checklist: sp.steps, ...(mentions.length ? { mentions } : {}) },
+    pieces,
+    stepsAt: sp.at,
+    stepsRaw,
+    block,
+    full,
+  };
 }
 
 /** Where an offset in `a` lands after `a` was edited into `b` (one edited stretch). */
@@ -244,6 +256,8 @@ export function writeCard(parsed: ParsedCard, edited: CardFields, settings: Card
   const sameSteps =
     edited.checklist.length === before.checklist.length && edited.checklist.every((x, i) => x.text === before.checklist[i].text && x.done === before.checklist[i].done);
   const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+  const was = before.mentions || [];
+  const who = edited.mentions ?? was;
   // Nothing changed: the card's text exactly as it came.
   if (
     sameSteps &&
@@ -251,11 +265,20 @@ export function writeCard(parsed: ParsedCard, edited: CardFields, settings: Card
     edited.date === before.date &&
     edited.time === before.time &&
     sameList(edited.links, before.links) &&
-    sameList(edited.tags, before.tags)
+    sameList(edited.tags, before.tags) &&
+    sameList(who, was)
   )
     return parsed.full;
   const keep = (p: Piece): boolean =>
-    p.kind === 'link' ? edited.links.includes(p.value) : p.kind === 'tag' ? edited.tags.includes(p.value) : p.kind === 'date' ? !!edited.date : !!edited.time;
+    p.kind === 'link'
+      ? edited.links.includes(p.value)
+      : p.kind === 'tag'
+        ? edited.tags.includes(p.value)
+        : p.kind === 'mention'
+          ? who.includes(p.value)
+          : p.kind === 'date'
+            ? !!edited.date
+            : !!edited.time;
   const rawOf = (p: Piece): string => {
     if (p.kind === 'date' && edited.date !== before.date) return `${c.dt}{${c.date.write(edited.date)}}`;
     if (p.kind === 'time' && edited.time !== before.time) return `${c.tt}{${c.time.write(edited.time)}}`;
@@ -278,6 +301,7 @@ export function writeCard(parsed: ParsedCard, edited: CardFields, settings: Card
   const add: string[] = [];
   for (const l of edited.links) if (!had('link', l)) add.push(`[[${l}]]`);
   for (const tg of edited.tags) if (!had('tag', tg)) add.push(`#${tg}`);
+  for (const n of who) if (!had('mention', n)) add.push(`@${n}`);
   if (edited.date && !parsed.pieces.some((p) => p.kind === 'date')) add.push(`${c.dt}{${c.date.write(edited.date)}}`);
   if (edited.time && !parsed.pieces.some((p) => p.kind === 'time')) add.push(`${c.tt}{${c.time.write(edited.time)}}`);
   if (add.length) {

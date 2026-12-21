@@ -1,6 +1,7 @@
-// Boards: every Kanban board in the vault (notes in the Obsidian Kanban format), as cards with their
-// lanes, progress, what is overdue and last change. A click opens the board in the Notes page; its ⋯
-// menu (or a right-click, or a long press on touch) renames, moves, duplicates, restyles or trashes it.
+// Boards: every Kanban board in the vault, as a gallery of cards (lanes, progress, what is overdue or
+// due soon, last change) or as a list of rows, the choice kept on the device. A click opens the board
+// in the Notes page; its ⋯ menu (or a right-click, or a long press on touch) renames, moves,
+// duplicates, restyles or trashes it.
 
 import { apiGet } from '../api';
 import { on } from '../bus';
@@ -17,7 +18,9 @@ import { ROOT_LABEL } from '../vault/store';
 import { openMenu, promptName } from '../vault/ui';
 import { createSelect, type Select } from '../ui/select';
 import { dateColorFor, dayOf, dueCounts } from './due';
-import { boardIcon, editBoardStyle, IC } from './kanban';
+import { boardIcon, editBoardStyle } from './kanban';
+import { CHIP_IC, useBoardChips } from './board-chips';
+import { dueSoonCount } from './board-model';
 
 interface BoardInfo {
   path: string;
@@ -108,9 +111,39 @@ const CSS = `
 .bd-foot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:auto;font-size:12px;color:var(--muted);min-width:0;font-variant-numeric:tabular-nums}
 .bd-foot>span{white-space:nowrap;max-width:100%}
 .bd-foot>.bd-when{white-space:normal}
-.bd-late{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600;
-  background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn);font-variant-numeric:tabular-nums}
-.bd-late svg{width:12px;height:12px}
+.bd-chips{display:inline-flex;flex-wrap:wrap;gap:4px}
+.bd-chips:empty{display:none}
+/* Gallery or list. */
+.bd-lay{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:11px}
+.bd-lay button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.bd-lay button:hover{background:var(--hover);color:var(--fg)}
+.bd-lay button[aria-pressed=true]{background:var(--accent-soft);color:var(--fg)}
+.bd-lay button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.bd-lay svg{width:16px;height:16px}
+.bd-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--surface-1);overflow:hidden;container:bdl/inline-size}
+.bd-row{position:relative;display:grid;grid-template-columns:36px minmax(0,2.2fr) minmax(120px,1.2fr) minmax(90px,.9fr) minmax(0,1fr) 34px;align-items:center;gap:14px;
+  padding:12px 12px 12px 14px;min-width:0;cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:background .15s}
+.bd-row+.bd-row{border-top:1px solid var(--line)}
+.bd-row:hover{background:var(--hover)}
+.bd-row:has(.bd-open:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.bd-row .bd-ico{width:32px;height:32px}
+.bd-row .bd-more{margin:0}
+.bd-row .bd-prog{gap:8px}
+.bd-row .bd-meter{min-width:30px}
+.bd-row-n{font-size:12.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-row-w{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-row-end{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+@container bdl (max-width:720px){
+  .bd-row{grid-template-columns:32px minmax(0,1fr) minmax(80px,.6fr) 34px;gap:10px}
+  .bd-row .bd-row-n{display:none}
+  .bd-row .bd-row-end{grid-column:2/4;grid-row:2;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 12px}
+}
+@container bdl (max-width:420px){
+  .bd-row{grid-template-columns:32px minmax(0,1fr) 34px}
+  .bd-row .bd-prog{grid-column:2/3;grid-row:2}
+  .bd-row .bd-row-end{grid-column:2/3;grid-row:3}
+  .bd-row .bd-more{grid-column:3;grid-row:1}
+}
 @container bdc (max-width:300px){.bd-bar{height:30px}}
 .bd-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:56px 20px;border:1.5px dashed var(--line-strong);border-radius:18px;margin-top:22px}
 .bd-empty .bd-tile{width:56px;height:56px}
@@ -127,19 +160,25 @@ const CSS = `
   .bd-sel{flex:1 1 0;min-width:0;max-width:none;height:44px}
   .bd-search input{font-size:16px}
   .bd-grid{gap:12px}
+  .bd-lay button{width:40px;height:40px}
 }
-@media (prefers-reduced-motion:reduce){.bd-card{transition:none}}
+@media (prefers-reduced-motion:reduce){.bd-card,.bd-row{transition:none}}
 `;
 
 type SortKey = 'updated' | 'name' | 'progress' | 'due';
 type StatusKey = 'all' | 'overdue' | 'open' | 'done';
+type LayoutKey = 'grid' | 'list';
 interface ViewPrefs {
   sort: SortKey;
   /** '' for every folder, '/' for the top level only, else a folder (with its subfolders). */
   folder: string;
   status: StatusKey;
+  /** A gallery of cards or a list of rows. */
+  layout: LayoutKey;
 }
 const LS_VIEW = 'memora.boards.view.v1';
+const GRID_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></svg>';
 const SORT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>';
 const SORTS: SortKey[] = ['updated', 'name', 'progress', 'due'];
 const STATUSES: StatusKey[] = ['all', 'overdue', 'open', 'done'];
@@ -151,9 +190,10 @@ function readView(): ViewPrefs {
       sort: SORTS.includes(v.sort as SortKey) ? (v.sort as SortKey) : 'updated',
       folder: typeof v.folder === 'string' ? v.folder : '',
       status: STATUSES.includes(v.status as StatusKey) ? (v.status as StatusKey) : 'all',
+      layout: v.layout === 'list' ? 'list' : 'grid',
     };
   } catch {
-    return { sort: 'updated', folder: '', status: 'all' };
+    return { sort: 'updated', folder: '', status: 'all', layout: 'grid' };
   }
 }
 const view: ViewPrefs = readView();
@@ -262,6 +302,7 @@ const host = (): HTMLElement | null => document.getElementById('view-boards');
 /** Router entry: draw the page, then fetch the boards (a redraw keeps the last list until then). */
 export async function renderBoards(): Promise<void> {
   useStyles('bd-css', CSS);
+  useBoardChips();
   wire();
   paint();
   const my = ++seq;
@@ -321,6 +362,7 @@ function paint(): void {
     body = `<p class="bd-none">${
       q && !filtered ? t('No board matches {q}.', { q: `<b>${esc(query.trim())}</b>` }) : esc(t('No board matches these filters.'))
     }${filtered ? ` <button type="button" class="btn sm bd-reset" data-reset>${esc(t('Show all boards'))}</button>` : ''}</p>`;
+  else if (view.layout === 'list') body = `<div class="bd-list" role="list">${shown.map(rowHTML).join('')}</div>`;
   else body = `<div class="bd-grid" role="list">${shown.map(cardHTML).join('')}</div>`;
 
   h.innerHTML = '';
@@ -333,7 +375,11 @@ function paint(): void {
             t('Find a board'),
           )}" aria-label="${attr(t('Find a board'))}" spellcheck="false" autocomplete="off"></label><span class="bd-sels" role="group" aria-label="${attr(
             t('Sort and filter'),
-          )}"></span></div>`
+          )}"></span><span class="bd-lay" role="group" aria-label="${attr(t('Layout'))}"><button type="button" data-lay="grid" aria-pressed="${view.layout === 'grid'}" aria-label="${attr(
+            t('Gallery'),
+          )}" title="${attr(t('Gallery'))}">${GRID_ICON}</button><button type="button" data-lay="list" aria-pressed="${view.layout === 'list'}" aria-label="${attr(t('List'))}" title="${attr(
+            t('List'),
+          )}">${I.list}</button></span></div>`
         : '<div style="height:18px"></div>'
     }
     ${body}`;
@@ -350,7 +396,16 @@ function paint(): void {
         paint();
       }),
   );
-  page.querySelectorAll<HTMLElement>('.bd-card[data-path]').forEach(wireCard);
+  page.querySelectorAll<HTMLElement>('[data-lay]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        view.layout = b.dataset.lay === 'list' ? 'list' : 'grid';
+        saveView();
+        paint();
+        host()?.querySelector<HTMLElement>(`[data-lay="${view.layout}"]`)?.focus();
+      }),
+  );
+  page.querySelectorAll<HTMLElement>(':is(.bd-card,.bd-row)[data-path]').forEach(wireCard);
   const input = page.querySelector<HTMLInputElement>('.bd-q');
   if (input) {
     input.oninput = () => {
@@ -391,23 +446,53 @@ function laneBarsHTML(b: BoardInfo): string {
     .join('')}</div>`;
 }
 
-function cardHTML(b: BoardInfo): string {
-  const folder = b.path.includes('/') ? b.path.slice(0, b.path.lastIndexOf('/')) : '';
+/** What a board card and a board row both show: folder, colour, progress, the due chips and a label. */
+function facts(b: BoardInfo): { folderLabel: string; color: string; pct: number; chips: string; label: string } {
+  const folder = folderOf(b.path);
   const folderLabel = folder ? folder.split('/').join(' / ') : ROOT_LABEL;
   const pct = b.cards ? Math.round((b.done / b.cards) * 100) : 0;
-  const laneBars = laneBarsHTML(b);
   const color = b.style?.color || colorOfFolder(folder);
   const late = dueCounts(b.due).late;
+  const soon = dueSoonCount(b.due);
   // The board's own date colour for its oldest overdue date, when it sets one.
   const oldest = (b.due || []).map(dayOf).filter((d): d is string => !!d).sort()[0];
   const rule = late && oldest ? dateColorFor(oldest, b.date_colors) : null;
   const lateStyle = rule ? [rule.color ? `color:${rule.color}` : '', rule.background ? `background:${rule.background}` : ''].filter(Boolean).join(';') : '';
-  const lateChip = late
-    ? `<span class="bd-late"${lateStyle ? ` style="${attr(lateStyle)}"` : ''}>${IC.cal}${esc(tn(late, '{n} overdue', '{n} overdue'))}</span>`
-    : '';
-  const label = [b.title, tn(b.lanes.length, '{n} lane', '{n} lanes'), t('{done} of {total} done', { done: b.done, total: b.cards }), late ? tn(late, '{n} overdue', '{n} overdue') : '']
+  const chips =
+    (late ? `<span class="kbp kbp-due late"${lateStyle ? ` style="${attr(lateStyle)}"` : ''}>${CHIP_IC.cal}<span>${esc(tn(late, '{n} overdue', '{n} overdue'))}</span></span>` : '') +
+    (soon ? `<span class="kbp kbp-due today">${CHIP_IC.clock}<span>${esc(tn(soon, '{n} due soon', '{n} due soon'))}</span></span>` : '');
+  const label = [
+    b.title,
+    tn(b.lanes.length, '{n} lane', '{n} lanes'),
+    t('{done} of {total} done', { done: b.done, total: b.cards }),
+    late ? tn(late, '{n} overdue', '{n} overdue') : '',
+    soon ? tn(soon, '{n} due soon', '{n} due soon') : '',
+  ]
     .filter(Boolean)
     .join(', ');
+  return { folderLabel, color, pct, chips, label };
+}
+
+/** A board as one row of the list: name and folder, lanes and cards, progress, due chips, last change. */
+function rowHTML(b: BoardInfo): string {
+  const { folderLabel, color, pct, chips, label } = facts(b);
+  return `<article class="bd-row" role="listitem" data-path="${attr(b.path)}" style="--fc:${attr(color)}">
+    <span class="bd-ico" aria-hidden="true">${b.style?.icon ? boardIcon(b.style.icon) : I.board}</span>
+    <span class="bd-name"><button type="button" class="bd-open" data-open="${attr(b.path)}" aria-label="${attr(label)}" title="${attr(b.title)}"><b dir="auto">${esc(
+      b.title,
+    )}</b></button><small title="${attr(folderLabel)}">${esc(folderLabel)}</small></span>
+    <span class="bd-row-n">${esc(`${tn(b.lanes.length, '{n} lane', '{n} lanes')} · ${tn(b.cards, '{n} card', '{n} cards')}`)}</span>
+    <span class="bd-prog"><span class="bd-meter"><i style="width:${pct}%"></i></span><span>${pct}%</span></span>
+    <span class="bd-row-end"><span class="bd-chips">${chips}</span><span class="bd-row-w" title="${attr(fmtTs(b.mtime))}">${esc(t('Changed {when}', { when: relTs(b.mtime) }))}</span></span>
+    <button type="button" class="vx-icon-btn bd-more" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${attr(t('Board actions'))}" title="${attr(
+      t('Board actions'),
+    )}">${I.more}</button>
+  </article>`;
+}
+
+function cardHTML(b: BoardInfo): string {
+  const { folderLabel, color, pct, chips, label } = facts(b);
+  const laneBars = laneBarsHTML(b);
   return `<article class="bd-card" role="listitem" data-path="${attr(b.path)}" style="--fc:${attr(color)}">
     <span class="bd-top"><span class="bd-ico" aria-hidden="true">${b.style?.icon ? boardIcon(b.style.icon) : I.board}</span><span class="bd-name"><button type="button" class="bd-open" data-open="${attr(
       b.path,
@@ -417,7 +502,7 @@ function cardHTML(b: BoardInfo): string {
       )}">${I.more}</button></span>
     ${laneBars}
     <span class="bd-prog"><span class="bd-meter"><i style="width:${pct}%"></i></span><span>${t('{done} of {total} done', { done: b.done, total: b.cards })}</span></span>
-    <span class="bd-foot">${lateChip}<span>${tn(b.lanes.length, '{n} lane', '{n} lanes')}</span><span>${tn(b.cards, '{n} card', '{n} cards')}</span><span class="bd-when" title="${attr(
+    <span class="bd-foot"><span class="bd-chips">${chips}</span><span>${tn(b.lanes.length, '{n} lane', '{n} lanes')}</span><span>${tn(b.cards, '{n} card', '{n} cards')}</span><span class="bd-when" title="${attr(
       fmtTs(b.mtime),
     )}">${t('Changed {when}', { when: relTs(b.mtime) })}</span></span>
   </article>`;
