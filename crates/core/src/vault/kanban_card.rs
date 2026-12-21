@@ -118,7 +118,20 @@ impl DateCodec {
         if y.is_empty() || mo.is_empty() || d.is_empty() {
             return None;
         }
-        if mo.parse::<u32>().ok()? > 12 || d.parse::<u32>().ok()? > 31 {
+        let (year, month, day) = (
+            y.parse::<u32>().ok()?,
+            mo.parse::<u32>().ok()?,
+            d.parse::<u32>().ok()?,
+        );
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let days = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return None,
+        };
+        if day == 0 || day > days {
             return None;
         }
         Some(format!("{y}-{mo}-{d}"))
@@ -1017,6 +1030,17 @@ mod tests {
                 "09:05"
             )
         );
+        assert_eq!(c.parse("Leap day @{2024-02-29}").fields.date, "2024-02-29");
+        for s in [
+            "Bad date @{2026-02-31}",
+            "Bad date @{2026-04-31}",
+            "Bad date @{2026-00-10}",
+            "Bad date @{2026-02-29}",
+            "Bad date @{1900-02-29}",
+        ] {
+            assert_eq!(c.parse(s).fields.date, "", "{s:?}");
+            assert_eq!(c.parse(s).fields.text, s, "{s:?}");
+        }
         assert_eq!(c.parse("Odd date @{not a date}").fields.date, "");
         assert_eq!(
             c.parse("Odd date @{not a date}").fields.text,

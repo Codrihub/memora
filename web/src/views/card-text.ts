@@ -116,7 +116,13 @@ function dateCodec(fmt: string): { re: string; read: (s: string) => string | nul
         else if (p[0] === 'M') mo = v.padStart(2, '0');
         else d = v.padStart(2, '0');
       });
-      if (!y || !mo || !d || Number(mo) > 12 || Number(d) > 31) return null;
+      if (!y || !mo || !d) return null;
+      const year = Number(y);
+      const month = Number(mo);
+      const day = Number(d);
+      const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+      const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+      if (!days || day === 0 || day > days) return null;
       return `${y}-${mo}-${d}`;
     },
     write: (iso) => {

@@ -29,6 +29,11 @@ test('fields hold the pieces, the text the rest', () => {
   const p = parseCard('Research [[Atlas Project]] options #research @{2026-01-12} @@{09:05}');
   assert.deepEqual(p.fields, { text: 'Research options', links: ['Atlas Project'], tags: ['research'], date: '2026-01-12', time: '09:05', checklist: [] });
   assert.equal(p.block, '');
+  assert.equal(parseCard('Leap day @{2024-02-29}').fields.date, '2024-02-29');
+  for (const s of ['Bad date @{2026-02-31}', 'Bad date @{2026-04-31}', 'Bad date @{2026-00-10}', 'Bad date @{2026-02-29}', 'Bad date @{1900-02-29}']) {
+    assert.equal(parseCard(s).fields.date, '', s);
+    assert.equal(parseCard(s).fields.text, s, s);
+  }
   assert.equal(parseCard('Odd date @{not a date}').fields.date, '');
   assert.equal(parseCard('Odd date @{not a date}').fields.text, 'Odd date @{not a date}');
 });
