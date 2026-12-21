@@ -166,15 +166,18 @@ enum TempFailed {
 
 /// Whether `meta` (from `symlink_metadata`) describes a file a rename must not replace.
 fn in_place_is_needed(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() || meta.permissions().readonly() {
-        return true;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        meta.nlink() > 1
-    }
-    #[cfg(not(unix))]
+    meta.file_type().is_symlink() || meta.permissions().readonly() || hard_linked(meta)
+}
+
+/// A file with more than one hard link: a rename would split it from its other names.
+#[cfg(unix)]
+fn hard_linked(meta: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    meta.nlink() > 1
+}
+
+#[cfg(not(unix))]
+fn hard_linked(_meta: &fs::Metadata) -> bool {
     false
 }
 

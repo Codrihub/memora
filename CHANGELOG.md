@@ -273,6 +273,8 @@ Parts of this release build on Codrihub/memora#59.
   handlers move to `assistant/sessions.rs`.
 - CI runs the web UI checks (typecheck, `web/scripts` tests, and a check that
   the committed assets match a fresh build) and `tests/e2e.sh`.
+- `serde_json` 1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650
+  and RUSTSEC-2026-0659.
 
 ## [3.4.0] - 2026-12-05
 
