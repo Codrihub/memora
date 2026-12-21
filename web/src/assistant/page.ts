@@ -481,20 +481,17 @@ function newChat(): void {
   chat!.focus();
 }
 
-/** Chat backgrounds: quiet textures and light that follow the theme, never loud. */
+/** Chat backgrounds: flat tones and fine monochrome patterns that follow the theme. No gradients, no glow. */
 const BGS = [
-  { id: 'glow', label: t('Glow') },
-  { id: 'aurora', label: t('Aurora') },
-  { id: 'mesh', label: t('Mesh') },
-  { id: 'dusk', label: t('Dusk') },
-  { id: 'dawn', label: t('Dawn') },
-  { id: 'deep', label: t('Deep') },
-  { id: 'dots', label: t('Dots') },
-  { id: 'grid', label: t('Grid') },
-  { id: 'lines', label: t('Lines') },
-  { id: 'waves', label: t('Waves') },
-  { id: 'grain', label: t('Grain') },
   { id: 'plain', label: t('Plain') },
+  { id: 'paper', label: t('Paper') },
+  { id: 'mist', label: t('Mist') },
+  { id: 'sage', label: t('Sage') },
+  { id: 'lavender', label: t('Lavender') },
+  { id: 'rose', label: t('Rose') },
+  { id: 'dots', label: t('Dot grid') },
+  { id: 'lines', label: t('Lines') },
+  { id: 'graph', label: t('Graph') },
 ] as const;
 type BgId = (typeof BGS)[number]['id'];
 const LS_BG = 'memora.mnemo.bg.v1';
@@ -502,9 +499,10 @@ const LS_BG = 'memora.mnemo.bg.v1';
 function readBg(): BgId {
   try {
     const v = localStorage.getItem(LS_BG);
-    return BGS.some((b) => b.id === v) ? (v as BgId) : 'glow';
+    // Backgrounds from before this set (glow, aurora…) fall back to Plain.
+    return BGS.some((b) => b.id === v) ? (v as BgId) : 'plain';
   } catch {
-    return 'glow';
+    return 'plain';
   }
 }
 
@@ -1856,7 +1854,12 @@ const PAGE_CSS = `
 .mnp-theme button:hover{color:var(--fg)}
 .mnp-theme button.on{background:var(--seg-thumb,var(--surface-1,#fff));color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.12)}
 .mnp-bgsw{--bgz:7px;display:inline-block;flex:none;width:24px;height:24px;border-radius:7px;border:1px solid var(--line-strong);background-color:var(--bg)}
-.mnp-bgsw.big{--bgz:12px;width:100%;height:46px;border-radius:10px;filter:saturate(1.9) contrast(1.06)}
+.mnp-bgsw.big{--bgz:9px;position:relative;display:block;width:100%;height:52px;box-sizing:border-box;border-radius:10px;border-color:var(--line);overflow:hidden}
+/* Each swatch is a tiny chat: a reply bubble on the right, two lines of answer on the left. */
+.mnp-bgsw.big::before,.mnp-bgsw.big::after{content:"";position:absolute;border-radius:4px}
+.mnp-bgsw.big::before{top:10px;right:9px;width:38%;height:10px;border-radius:5px;background:color-mix(in srgb,var(--fg) 13%,transparent)}
+.mnp-bgsw.big::after{left:9px;bottom:10px;width:62%;height:11px;border-radius:2px;
+  background:linear-gradient(color-mix(in srgb,var(--fg) 22%,transparent) 0 3px,transparent 3px 8px,color-mix(in srgb,var(--fg) 22%,transparent) 8px 11px) 0 0/100% 100% no-repeat}
 /* The chat list's foot: one row of four, Appearance (with a swatch of the backdrop) first. */
 .mnp-sfoot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:6px 6px 8px;border-top:1px solid var(--line)}
 .mnp-sfoot .mnp-set{flex-direction:column;justify-content:center;gap:4px;height:50px;padding:0 2px;font-size:11px;font-weight:550;text-align:center;border-radius:10px;color:var(--muted)}
@@ -1893,41 +1896,28 @@ const PAGE_CSS = `
   font:inherit;font-size:12px;cursor:pointer;transition:border-color .15s,background .15s}
 .mnp-bgopt:hover{background:var(--hover)}
 .mnp-bgopt.on{border-color:var(--accent);color:var(--fg);font-weight:600}
-/* Chat backgrounds: light and texture behind the conversation, at whispering strength
-   (a little stronger on the dark theme, where faint colour disappears). */
-.mnp,.mnp-look{--bgk:1.8}
-:root[data-theme=light] .mnp,:root[data-theme=light] .mnp-look{--bgk:1}
+/* Chat backgrounds: a flat tone of the page colour, or a fine pattern in the text colour. */
+.mnp,.mnp-look{--tk:87%;--pk:1}
+:root:not([data-theme=light]) :is(.mnp,.mnp-look){--tk:89%;--pk:1.25}
 .mnp-chat{background-color:var(--bg)}
-.mnp[data-bg=glow] .mnp-chat,.mnp-bgsw[data-bg=glow]{background-image:
-  radial-gradient(60% 50% at 12% -8%,color-mix(in srgb,var(--accent) calc(14% * var(--bgk,1)),transparent),transparent 70%),
-  radial-gradient(50% 45% at 100% -6%,color-mix(in srgb,#6366f1 calc(11% * var(--bgk,1)),transparent),transparent 70%)}
-.mnp[data-bg=aurora] .mnp-chat,.mnp-bgsw[data-bg=aurora]{background-image:
-  radial-gradient(42% 36% at 18% 12%,color-mix(in srgb,var(--accent) calc(15% * var(--bgk,1)),transparent),transparent 70%),
-  radial-gradient(36% 32% at 82% 8%,color-mix(in srgb,#8b5cf6 calc(13% * var(--bgk,1)),transparent),transparent 70%),
-  radial-gradient(46% 40% at 64% 62%,color-mix(in srgb,#06b6d4 calc(8% * var(--bgk,1)),transparent),transparent 72%),
-  radial-gradient(40% 36% at 8% 92%,color-mix(in srgb,#ec4899 calc(7% * var(--bgk,1)),transparent),transparent 72%)}
-.mnp[data-bg=mesh] .mnp-chat,.mnp-bgsw[data-bg=mesh]{background-image:
-  radial-gradient(55% 55% at 0% 0%,color-mix(in srgb,var(--accent) calc(12% * var(--bgk,1)),transparent),transparent 70%),
-  radial-gradient(55% 55% at 100% 0%,color-mix(in srgb,#6366f1 calc(11% * var(--bgk,1)),transparent),transparent 70%),
-  radial-gradient(55% 55% at 100% 100%,color-mix(in srgb,#f59e0b calc(8% * var(--bgk,1)),transparent),transparent 70%),
-  radial-gradient(55% 55% at 0% 100%,color-mix(in srgb,#ec4899 calc(7% * var(--bgk,1)),transparent),transparent 70%)}
-.mnp[data-bg=dusk] .mnp-chat,.mnp-bgsw[data-bg=dusk]{background-image:
-  linear-gradient(160deg,color-mix(in srgb,var(--accent) calc(10% * var(--bgk,1)),transparent) 0%,transparent 45%,color-mix(in srgb,#8b5cf6 calc(9% * var(--bgk,1)),transparent) 100%)}
-.mnp[data-bg=dawn] .mnp-chat,.mnp-bgsw[data-bg=dawn]{background-image:
-  linear-gradient(180deg,color-mix(in srgb,#f59e0b calc(10% * var(--bgk,1)),transparent) 0%,color-mix(in srgb,#ec4899 calc(5% * var(--bgk,1)),transparent) 30%,transparent 62%)}
-.mnp[data-bg=deep] .mnp-chat,.mnp-bgsw[data-bg=deep]{background-image:
-  radial-gradient(70% 40% at 50% -10%,color-mix(in srgb,var(--accent) calc(9% * var(--bgk,1)),transparent),transparent 70%),
-  linear-gradient(180deg,transparent 35%,color-mix(in srgb,#0ea5e9 calc(10% * var(--bgk,1)),transparent) 100%)}
-.mnp[data-bg=dots] .mnp-chat,.mnp-bgsw[data-bg=dots]{--bgz:20px;background-image:radial-gradient(color-mix(in srgb,var(--fg) calc(14% * var(--bgk,1)),transparent) 1px,transparent 1.3px);background-size:var(--bgz) var(--bgz)}
-.mnp[data-bg=grid] .mnp-chat,.mnp-bgsw[data-bg=grid]{--bgz:28px;background-image:
-  linear-gradient(color-mix(in srgb,var(--fg) calc(6% * var(--bgk,1)),transparent) 1px,transparent 1px),
-  linear-gradient(90deg,color-mix(in srgb,var(--fg) calc(6% * var(--bgk,1)),transparent) 1px,transparent 1px);background-size:var(--bgz) var(--bgz)}
-.mnp-bgsw[data-bg=dots],.mnp-bgsw[data-bg=grid]{--bgz:7px}
-.mnp-bgsw.big[data-bg=dots],.mnp-bgsw.big[data-bg=grid]{--bgz:12px}
-.mnp[data-bg=lines] .mnp-chat,.mnp-bgsw[data-bg=lines]{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--fg) calc(5% * var(--bgk,1)),transparent) 0 1px,transparent 1px 15px)}
-.mnp[data-bg=waves] .mnp-chat,.mnp-bgsw[data-bg=waves]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='120' viewBox='0 0 240 120' fill='none' stroke='%238a94a6' stroke-opacity='.22'%3E%3Cpath d='M0 20c40-16 80 16 120 0s80-16 120 0M0 50c40-16 80 16 120 0s80-16 120 0M0 80c40-16 80 16 120 0s80-16 120 0M0 110c40-16 80 16 120 0s80-16 120 0'/%3E%3C/svg%3E"),radial-gradient(60% 45% at 50% -10%,color-mix(in srgb,var(--accent) calc(8% * var(--bgk,1)),transparent),transparent 70%);background-size:240px 120px,auto}
-.mnp-bgsw[data-bg=waves]{background-size:80px 40px,auto}
-.mnp[data-bg=grain] .mnp-chat,.mnp-bgsw[data-bg=grain]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(60% 50% at 15% -8%,color-mix(in srgb,var(--accent) calc(10% * var(--bgk,1)),transparent),transparent 70%)}
+.mnp[data-bg=paper],.mnp-bgsw[data-bg=paper]{--tint:#ead9b8}
+.mnp[data-bg=mist],.mnp-bgsw[data-bg=mist]{--tint:#b9c8d8}
+.mnp[data-bg=sage],.mnp-bgsw[data-bg=sage]{--tint:#bccbb4}
+.mnp[data-bg=lavender],.mnp-bgsw[data-bg=lavender]{--tint:#cbc3e0}
+.mnp[data-bg=rose],.mnp-bgsw[data-bg=rose]{--tint:#e4c6c2}
+.mnp:is([data-bg=paper],[data-bg=mist],[data-bg=sage],[data-bg=lavender],[data-bg=rose]) .mnp-chat,
+.mnp-bgsw:is([data-bg=paper],[data-bg=mist],[data-bg=sage],[data-bg=lavender],[data-bg=rose]){background-color:color-mix(in srgb,var(--bg) var(--tk),var(--tint))}
+.mnp[data-bg=dots] .mnp-chat,.mnp-bgsw[data-bg=dots]{--bgz:22px;background-image:radial-gradient(circle,color-mix(in srgb,var(--fg) calc(16% * var(--pk)),transparent) .9px,transparent 1.2px);
+  background-size:var(--bgz) var(--bgz)}
+.mnp[data-bg=lines] .mnp-chat,.mnp-bgsw[data-bg=lines]{--bgz:30px;background-image:linear-gradient(color-mix(in srgb,var(--fg) calc(6.5% * var(--pk)),transparent) 1px,transparent 1px);
+  background-size:100% var(--bgz)}
+.mnp[data-bg=graph] .mnp-chat,.mnp-bgsw[data-bg=graph]{--bgz:24px;background-image:
+  linear-gradient(color-mix(in srgb,var(--fg) calc(5% * var(--pk)),transparent) 1px,transparent 1px),
+  linear-gradient(90deg,color-mix(in srgb,var(--fg) calc(5% * var(--pk)),transparent) 1px,transparent 1px);background-size:var(--bgz) var(--bgz)}
+.mnp-bgsw[data-bg=dots],.mnp-bgsw[data-bg=graph]{--bgz:7px}
+.mnp-bgsw[data-bg=lines]{--bgz:8px}
+.mnp-bgsw.big[data-bg=dots],.mnp-bgsw.big[data-bg=graph]{--bgz:10px}
+.mnp-bgsw.big[data-bg=lines]{--bgz:10px}
 .mnp-q{display:flex;align-items:center;gap:8px;margin:0 12px 8px;padding:0 11px;height:38px;border-radius:10px;border:1px solid var(--line-strong);background:var(--field-bg,var(--surface-0,var(--bg)));
   transition:border-color .15s,box-shadow .15s}
 .mnp-q:hover{border-color:color-mix(in srgb,var(--fg) 26%,transparent)}

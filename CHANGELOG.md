@@ -226,6 +226,11 @@ Parts of this release build on Codrihub/memora#59.
 - **Model menu actions in a list:** in Mnemo's model menu, **Manage models and
   providers** and **Refresh models** are two rows instead of two halves of
   one line.
+- **New chat backgrounds for Mnemo:** the gradient backgrounds are gone. Pick
+  a flat tone (**Plain**, **Paper**, **Mist**, **Sage**, **Lavender**,
+  **Rose**) or a fine pattern in the text colour (**Dot grid**, **Lines**,
+  **Graph**); each choice shows as a small chat. A background picked before
+  this version opens as **Plain**.
 
 ### Fixed
 
