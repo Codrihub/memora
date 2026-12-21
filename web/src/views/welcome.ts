@@ -735,8 +735,18 @@ export function openWelcome(): void {
           .finally(() => setLangPref(v));
       });
   if (nameIn) {
-    // Starts empty on purpose: the owner names the server here, nothing is prefilled.
+    // Shows the name already given (here or in Settings); the stock default stays out so the
+    // first visit still asks for a real name.
     let saved = '';
+    void api<{ realm?: string }>('/api/config')
+      .then((c) => {
+        const r = (c.realm || '').trim();
+        if (r && r !== 'Memora' && !nameIn.value.trim()) {
+          nameIn.value = r;
+          saved = r;
+        }
+      })
+      .catch(() => undefined);
     const save = (): void => {
       const v = nameIn.value.trim();
       if (!v || v === saved) return;
