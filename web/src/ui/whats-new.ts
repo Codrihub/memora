@@ -35,14 +35,28 @@ const RELEASES: Release[] = [
       {
         kind: 'new',
         items: [
-          { icon: 'key', title: t('Ready-made tool lists'), text: t('When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.') },
+          { icon: 'key', title: t('Ready-made tool lists'), text: t('Reader, Notes and Boards sit right in the New agent access step and in every agent’s permissions. Pick more than one and their tools add up; all three is All tools.') },
+          { icon: 'agents', title: t('Name every agent yourself'), text: t('The agent name can be typed for every app before it connects, sign-in apps included, and changed again before you finish.') },
+          { icon: 'plus', title: t('18 more apps to connect'), text: t('New agent sets up Hermes Agent, OpenClaw, Cline, Kilo Code, opencode, Amp, Goose, Kiro, Antigravity, Junie, Qwen Code, Kimi Code CLI, Trae, OpenHands, LM Studio, Cherry Studio, Le Chat and n8n, each with its own steps and logo.') },
+          { icon: 'note', title: t('Links to notes in agent answers'), text: t('Agents and Mnemo get a link with every note and folder they find, so they can hand you one to open in a new tab.') },
+          { icon: 'chat', title: t('Where a chat started'), text: t('The chat list and the chat header show whether a chat came from a note, a board or a folder, with a link back to it.') },
+          { icon: 'refresh', title: t('Refresh models'), text: t('Each provider in Settings and the model picker in a chat can read its model list again, and a newly connected provider lists its models by itself.') },
+          { icon: 'folder', title: t('An address for every folder'), text: t('Each folder on the Notes page has its own address, like /nodes/Work/Plans. The address bar follows you into folders, Back and Forward work, and a link or a reload opens the same folder.') },
+          { icon: 'menu', title: t('The Structure tab'), text: t('Notes has a third tab, Structure: the whole folder tree on one page. Open a folder to see its subfolders, then its notes; one folder stays open per level, so the page stays calm.') },
+          { icon: 'pin', title: t('A page for Pinned'), text: t('Every pinned note, board and folder on one page, with where it lives and when it changed: open it, unpin it or change the order. See all in the sidebar leads there.') },
+          { icon: 'edit', title: t('Edit notes the way they look'), text: t('The Canvas editor shows headings, lists, tasks, tables, pictures and boards as they read while you write, and the note is still saved as plain Markdown. Type / for blocks, [[ to link a note and @ to mention Mnemo; Markdown in the editor bar shows the saved text.') },
         ],
       },
       {
         kind: 'better',
         items: [
+          { icon: 'search', title: t('One search everywhere'), text: t('Every search box finds the same notes in the same order and shows why each one matched: its name, folder, a tag or its text.') },
+          { icon: 'search', title: t('A helpful “not found”'), text: t('A note or folder that moved, was deleted or never existed shows close matches, a search for its name and, when Mnemo is set up, a ready question for Mnemo, all inside the Notes page.') },
           { icon: 'shield', title: t('Saves that never stop halfway'), text: t('A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.') },
           { icon: 'bolt', title: t('Steadier under many agents'), text: t('A slow disk or a long history save no longer holds up other requests.') },
+          { icon: 'expand', title: t('A roomier All chats'), text: t('All chats uses the whole screen: each chat with its last message, where it started, its model and when, laid out for desktop, tablet and phone.') },
+          { icon: 'mnemo', title: t('Thinking time that keeps counting'), text: t('Leave a chat while Mnemo is thinking, or reload the page, and the time goes on from the real start; the finished reply shows the same time either way.') },
+          { icon: 'kanban', title: t('Boards that are easier to read and use'), text: t('Cards show their due date, time, checklist, tags, links and who they mention as small chips. Add cards right in the lane, open one in a side panel to change it, and find or filter cards on the board.') },
         ],
       },
       {

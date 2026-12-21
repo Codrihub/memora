@@ -14,13 +14,24 @@ Parts of this release build on Codrihub/memora#59.
 
 ### Added
 
-- **Ready-made tool lists for agents:** when you pick which tools an agent
-  may call, **Start from a ready-made list** fills the switches and the tool
-  list in one click: **Reader** (reads only), **Notes** (reads and edits notes
-  and boards) or **Boards** (reads notes, works on the cards and lanes of
-  existing boards). Over the API, `POST /api/keys` accepts `preset`
-  (`reader`, `notes`, `kanban` or `full`) and `GET /api/keys/presets` lists
-  them.
+- **Ready-made tool lists for agents:** **Reader** (reads only), **Notes**
+  (reads and edits notes and boards) and **Boards** (reads notes, works on the
+  cards and lanes of existing boards) sit right in the access step of **New
+  agent** and in every agent's permissions. More than one can be picked: the
+  agent gets the union of their tools and scopes, and all three together is
+  **All tools** (every tool, new ones included). Click toggles a list; right
+  click, Delete or Backspace takes it off. Over the API, `POST /api/keys`
+  accepts `preset` (`reader`, `notes`, `kanban` or `full`) and
+  `GET /api/keys/presets` lists them.
+- **18 more apps in New agent**, each with its own logo, steps and
+  technical details: Hermes Agent, OpenClaw, Cline, Kilo Code, opencode, Amp,
+  Goose, Kiro, Antigravity, Junie, Qwen Code, Kimi Code CLI, Trae, OpenHands,
+  LM Studio, Cherry Studio, Le Chat and n8n. Setups always ask for the
+  streamable HTTP transport where an app would otherwise fall back to SSE;
+  Trae, LM Studio and Cherry Studio get a one-click install link that opens
+  the app itself. The app step is grouped into Sign in, Coding agents, Chat
+  and desktop apps, Automation and Other app, and the search also finds apps
+  by maker. Activity recognises the new apps by their client name.
 - **Backups from Settings:** a new **Backups** section in Settings makes a
   backup of the server database and Mnemo in one click (the same backup as
   `memora-cli db backup`, kept in `state/backups/` with the newest 10 kept),
@@ -46,6 +57,61 @@ Parts of this release build on Codrihub/memora#59.
   replaces beside the replaced database. If Mnemo's database or the key seal
   cannot be copied, the backup of the main database still stands and the
   reason is shown. Rotation removes the files beside a removed backup.
+- **Links in tool answers:** notes and folders that MCP tools and Mnemo
+  return carry `url`, the web address that opens them (`/node/<path>` for a
+  note, `/nodes/<Folder>/<Sub>` for a folder), absolute when the server knows
+  its public URL (`MEMORA_BASE_URL`, else the address the MCP request came
+  in on), so an agent can hand you a link to open in a new tab.
+- **An address for every folder:** each folder of the Notes page opens at
+  `/nodes/<Folder>/<Sub>` (every segment URI-encoded, the same address tool
+  answers give). The address bar follows you into folders (Back and Forward
+  work), the tab rides along as `?view=folders` or `?view=structure`, and a
+  reload or a pasted link opens the same folder. Addresses are read one
+  segment at a time; encoded slashes, `.`/`..`, empty segments, backslashes,
+  drive letters and control characters are refused, and a path is only
+  matched against the real tree. Folder menus have **Copy link**.
+- **Structure tab:** Notes has a third tab beside Folders and Notes: the whole
+  folder tree on one roomy page. A folder opens to its subfolders, then its
+  notes with their modified time. Opening a folder closes any open sibling and
+  everything in it, so one folder is open per level; children are drawn only
+  when opened and long note lists come a page at a time. Arrow keys, Enter
+  (Shift+Enter opens the folder's page), Home and End move through it, a
+  folder's name opens its page, and the open branch comes back with Back.
+- **Pinned page:** `/pinned` lists every pinned note, board and folder with
+  its folder, type and when it changed. Click to open, unpin from the row
+  (with undo), move up or down (Alt+↑/↓). **See all** in the sidebar's Pinned
+  section and the search box lead there.
+
+- **Where a chat started:** Mnemo's chat list, All chats and the chat
+  header show whether a chat is a normal chat or was asked from a note, a
+  board or a folder: an outline icon and its name, a link that opens it. The
+  chat keeps it (`origin` on `GET /api/assistant/sessions` and on a chat;
+  `POST /api/assistant/sessions` takes `origin`), it follows the note when
+  the note moves, and chats from before count as normal chats (or as from
+  their note or folder, as their scope says).
+- **Refresh models:** each provider in Settings, Mnemo has a **Refresh
+  models** button (it was **Fetch models**) that reads the provider's model
+  list again and says how it went: how many models, or the error in plain
+  words. A provider is refreshed by itself when it is first connected (added
+  with a working key, or given a key it lacked). The model picker in a chat
+  has **Refresh models** beside **Manage models and providers**: it refreshes
+  the providers in use and fills the list in place, without leaving the chat.
+- **Canvas editor:** notes are edited the way they look. Headings, lists,
+  tasks, quotes, code, tables, pictures, embedded boards and frontmatter
+  properties appear as they read, and the note is still saved as plain
+  Markdown. Each block is kept as it was written and only the blocks you
+  change are written again, so opening and closing the editor never changes a
+  file (CRLF line ends, spacing and unusual Markdown included). Type `/` for a
+  block menu, `[[` to link a note and `@` to mention Mnemo; Markdown typed as
+  usual (`# `, `- `, `[] `, `> `, ` ``` `, `---`, `**bold**`, `*italic*`,
+  `~~strike~~`, `` `code` ``) turns into formatting. Links to notes, tags,
+  mentions and pictures are chips that open, edit or remove with a click or a
+  tap. Blocks can be dragged, turned into another kind, duplicated or edited
+  as Markdown in place; tables get cell editing, code a plain code field.
+  Paste keeps Markdown and turns copied web pages into clean Markdown, pictures
+  can be pasted or dropped, and undo covers every block. **Markdown** in the
+  editor bar shows the saved text instead (remembered on this device); a
+  board's own Markdown always opens as text.
 
 ### Changed
 
@@ -66,6 +132,83 @@ Parts of this release build on Codrihub/memora#59.
   go one at a time, as before.
 - **Failed history commits are logged** instead of being ignored (a commit
   with nothing to record is not a failure).
+- **One search everywhere:** the search box (Ctrl K), All notes, the
+  finder in Brain, Graph and Canvas, the note and board pickers and a card's
+  Linked notes now use the same search and show the same result row: the
+  title with the match marked, the folder, why the note matched (name,
+  folder, tag or text) and a snippet. The same words find the same notes in
+  the same order in every box. Notes are ranked by name first (exact, starts
+  with, contains, every word), then folder, tags and frontmatter, then text;
+  ties go to shorter names, then newer notes. `in:folder` and `#tag` filters
+  work in every box. `GET /api/search` takes `limit` (1-100) and `folder`,
+  and returns `total` and each hit's `matched`; MCP `search_memory` ranks the
+  same way and also searches folders, tags and frontmatter.
+- **A roomier All chats:** the All chats page uses the screen. On a desktop
+  each chat is a row with its title and last message, where it was started,
+  its model and when it was last active, under column names; tablets fold the
+  model under the title, and phones stack it all in one column. Opening,
+  renaming, pinning, archiving, deleting, selecting and search work as before.
+- **Every agent is named by you:** the **Agent name** field comes before
+  the agent is made for every app in New agent: sign-in apps (Claude,
+  ChatGPT, Le Chat), one-click apps, command and copy apps and Other app. A
+  sign-in app's agent takes the typed name and access as soon as it
+  connects, instead of the app's own name with every tool. Going back to the
+  name step after the agent is made shows the same form, and **Continue**
+  saves a new name or access. The access step offers **All tools**
+  (recommended), **Can only read**, the ready-made lists and **Custom…**,
+  which starts from what is picked.
+- **Boards that are easier to read and use:** each card shows its text with
+  a row of small property chips under it: the due date (Today, Tomorrow or
+  the date; red when overdue, amber when due today, in the board's own date
+  colours when it sets them), the time, checklist progress `2/5`, its tags,
+  and the linked notes and `@name` mentions that end its first line. Lane
+  headers are quieter (name, count, a **+** for the top of the lane and ⋯).
+  Dragging leaves a tinted slot where the card or lane will land while the
+  others glide out of its way.
+- **Add cards right in the lane:** **Add a card**, the lane's **+** and N open
+  a box in the lane: Enter adds the card and keeps the box open for the
+  next, Shift+Enter starts a new line, Esc closes, and the pencil opens the
+  full card panel with what was typed.
+- **Card panel:** a click on a card (or Enter) opens it in a side panel on
+  desktops and a full sheet on tablets and phones: the title large, then
+  Status (lane and done), Due, Time, Tags, Linked notes, Assignee (the
+  `@name` mentions) and Color as rows you click to change, then the
+  checklist and the card's notes (the lines after the first). J and K, Alt
+  with ↓ and ↑, or the arrows in its header open the next or previous card,
+  saving this one first. Mentions are written as `@name` in the card's text
+  like tags and links, and a card nobody changed is saved byte for byte.
+- **Find and filter on a board:** the board's own page has **Find a card**,
+  a **Filter** (done or not; overdue, today, the next 7 days or no date; any
+  of the board's tags) and a **Compact cards** switch (the first line and
+  chips only; the same as Compact spacing in Aa). Filtering hides cards on
+  screen only. On a phone the lanes show as a row of names with counts to
+  jump between.
+- **Boards page gallery or list:** two buttons switch the Boards page between
+  cards and a list of rows (name and folder, lanes and cards, progress, due
+  chips, last change), kept on the device; boards also count cards due soon
+  (today or the next three days). Board previews in the Mnemo chat and board
+  links in notes use the same chips.
+- A backslash before a Markdown character (`\*`, `\_`, `\[`, `\#`, `\~`, …)
+  now shows just the character when a note is read, instead of showing the
+  backslash too.
+
+### Fixed
+
+- **A helpful "not found":** a note or folder address that does not exist
+  (deleted, renamed, a typo) no longer covers the app with a page that only
+  offers the Overview. Inside the Notes page it says whether a note or a
+  folder is missing, shows the path, lists up to five close notes and folders
+  from the search, opens the search box with the name, and offers **Ask
+  Mnemo** with a ready question when Mnemo is set up. Other unknown addresses
+  show their "page not found" inside the app's layout.
+- **Mnemo's thinking time no longer starts over:** leaving a chat while
+  Mnemo is thinking (for the chat list or another page) and coming back, or
+  reloading the page, showed the time from 0, and the finished reply showed
+  only the time it was watched. The time now always counts from the reply's
+  real start: every event of a running reply carries `run_ms` and a viewer
+  first gets `clock {elapsed}`. The finished reply shows the time the server
+  measured (`done.ms`, stored as `meta.took_ms`), the same whether it was
+  watched or opened later.
 
 ### Developer
 
