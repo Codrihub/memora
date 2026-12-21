@@ -34,6 +34,11 @@ Usage: memora-cli db <COMMAND> [OPTIONS]
                  beside it); the server must be stopped (--force skips that
                  check); the files it replaces (databases and key seal)
                  are kept in state/backups/ first
+  delete-backup NAME | --all
+                 delete one backup in state/backups/ (by its file name, as
+                 `db check` or the web UI lists it) or every one there, with
+                 the Mnemo copy and key seal beside it; asks for the owner's
+                 password first, every time (also as root)
   check          integrity, foreign keys, schema version, permissions, sizes,
                  last backup age; exit status 1 on any problem
   vacuum         drop old rows, optimize, compact, truncate the WAL
@@ -1122,6 +1127,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
     let mut pos: Vec<&str> = Vec::new();
     let (mut to, mut keep, mut force, mut write) = (None, DEFAULT_KEEP, false, false);
     let mut with_seal = false;
+    let mut all = false;
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         let (flag, inline) = match a.split_once('=') {
@@ -1144,6 +1150,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
                     .unwrap_or_else(|| sub_usage("--keep expects a positive number"))
             }
             ("backup", "--with-key-seal") if inline.is_none() => with_seal = true,
+            ("delete-backup", "--all") if inline.is_none() => all = true,
             ("restore", "--force") if inline.is_none() => force = true,
             ("shell", "--write") if inline.is_none() => write = true,
             (_, f) if f.starts_with('-') && f != "-" => {
@@ -1153,7 +1160,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
         }
     }
     let max_pos = match sub.as_str() {
-        "restore" | "export-json" | "backup" => 1,
+        "restore" | "export-json" | "backup" | "delete-backup" => 1,
         _ => 0,
     };
     if pos.len() > max_pos {
@@ -1176,6 +1183,12 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
             };
             restore(ctx, Path::new(file), force)
         }
+        "delete-backup" => {
+            if all == !pos.is_empty() {
+                sub_usage("delete-backup needs a backup NAME or --all")
+            }
+            delete_backups(ctx, pos.first().copied())
+        }
         "check" => Ok(if print_check_summary(&check(ctx)?) {
             0
         } else {
@@ -1189,6 +1202,68 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
         "export-json" => export_json(ctx, pos.first().map(Path::new)),
         other => sub_usage(&format!("unknown db command `{other}`")),
     }
+}
+
+/// `db delete-backup NAME|--all` and console `/db delete-backup`: the owner's password
+/// first, every time (as root too: a shell on the server is not the owner's consent),
+/// then the backup (or all of them) with the files beside it.
+fn delete_backups(ctx: &Ctx, name: Option<&str>) -> Result<i32> {
+    let what = name.unwrap_or("every backup in state/backups/");
+    let owner = store::read(ctx, |c| {
+        Ok(memora_state::owner::get(c)?.map(|o| (o.username, o.password_hash)))
+    })?;
+    let Some((user, hash)) = owner else {
+        bail!("there is no owner account yet, so there is no password to confirm with");
+    };
+    if let Some(n) = name {
+        if memora_state::backup::find(&ctx.state, n).is_none() {
+            bail!(
+                "no backup named {n} in {}",
+                ctx.state.join(BACKUP_DIR).display()
+            );
+        }
+    }
+    let pw = read_password(&format!("Password of {user} to delete {what}"))?;
+    if !memora_gateway::verify_password(&pw, &hash) {
+        let detail = format!("{} (wrong password)", name.unwrap_or("all"));
+        let _ = store::write(ctx, |tx| store::log(tx, "backup_delete_fail", &detail));
+        bail!("password is incorrect; nothing was deleted");
+    }
+    let state = ctx.state.clone();
+    let wanted = name.map(str::to_string);
+    let v = as_owner(&ctx.state, move || {
+        Ok(json!(memora_state::backup::remove(
+            &state,
+            wanted.as_deref()
+        )?))
+    })?;
+    let removed: Vec<String> = serde_json::from_value(v)?;
+    let _ = store::write(ctx, |tx| {
+        store::log(tx, "backup_deleted", name.unwrap_or("all"))
+    });
+    if removed.is_empty() {
+        println!("No backups to delete.");
+    }
+    for r in &removed {
+        crate::ok(&format!("Deleted {r}"));
+    }
+    Ok(0)
+}
+
+/// A password typed without echo, or one line of stdin when it is not a terminal.
+fn read_password(prompt: &str) -> Result<String> {
+    use std::io::IsTerminal;
+    let pw = if std::io::stdin().is_terminal() {
+        dialoguer::Password::new().with_prompt(prompt).interact()?
+    } else {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        line.trim_end_matches(['\r', '\n']).to_string()
+    };
+    if pw.is_empty() {
+        bail!("no password given; nothing was deleted");
+    }
+    Ok(pw)
 }
 
 /// Console `/backup`.
@@ -1207,6 +1282,15 @@ pub(crate) fn console(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
             vacuum(ctx)?;
         }
         Some("backup") => console_backup(ctx)?,
+        Some(a) if a.starts_with("delete-backup") => match a["delete-backup".len()..].trim() {
+            "" => println!("Usage: /db delete-backup NAME   or   /db delete-backup --all"),
+            "--all" => {
+                delete_backups(ctx, None)?;
+            }
+            n => {
+                delete_backups(ctx, Some(n))?;
+            }
+        },
         other => {
             if let Some(o) = other {
                 println!("Unknown /db command `{o}`.");
@@ -1215,6 +1299,9 @@ pub(crate) fn console(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
             println!("  /db check   health check: damage, permissions, sizes, last backup");
             println!("  /db backup  safe copy now (same as /backup)");
             println!("  /db vacuum  tidy up: drop old log rows, compact the file");
+            println!(
+                "  /db delete-backup NAME|--all  delete backups (asks for the owner's password)"
+            );
             println!("Restore, shell and export-json: see `memora-cli db help`.");
         }
     }

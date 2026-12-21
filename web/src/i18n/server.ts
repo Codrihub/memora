@@ -26,6 +26,7 @@ const SHAPES: readonly Shape[] = [
   { re: /^(?<path>.+) is not writable by the server$/, key: '{path} is not writable by the server' },
   { re: /^at most (?<n>\d+) pins$/, key: 'at most {n} pins' },
   { re: /^the backup failed: (?<error>[\s\S]+)$/, key: 'the backup failed: {error}' },
+  { re: /^could not delete the backup: (?<error>[\s\S]+)$/, key: 'could not delete the backup: {error}' },
   { re: /^Mnemo's database was not copied: (?<error>[\s\S]+)$/, key: "Mnemo's database was not copied: {error}" },
   { re: /^GitHub answered HTTP (?<code>\d+)$/, key: 'GitHub answered HTTP {code}' },
   { re: /^cannot reach GitHub: (?<error>.+)$/, key: 'cannot reach GitHub: {error}' },

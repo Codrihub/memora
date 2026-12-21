@@ -176,6 +176,35 @@ pub fn find(state: &Path, name: &str) -> Option<PathBuf> {
         .map(|_| path)
 }
 
+/// Delete the backup `name` in `state/backups/` (or, with `None`, every backup there,
+/// pre-restore copies included) with the files beside it. Returns the names removed;
+/// an unknown name is an error.
+pub fn remove(state: &Path, name: Option<&str>) -> Result<Vec<String>> {
+    let targets: Vec<PathBuf> = match name {
+        Some(n) => vec![find(state, n).with_context(|| format!("no backup named {n}"))?],
+        None => list(state)
+            .iter()
+            .filter_map(|v| find(state, v["name"].as_str()?))
+            .collect(),
+    };
+    let mut removed = Vec::new();
+    for db in targets {
+        std::fs::remove_file(&db).with_context(|| format!("deleting {}", db.display()))?;
+        for suffix in [MNEMO_SUFFIX, SEAL_FILE] {
+            let _ = std::fs::remove_file(sidecar(&db, suffix));
+        }
+        let _ = std::fs::remove_file(with_suffix(&db, "-journal"));
+        removed.push(
+            db.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
+        );
+    }
+    fsync_dir(&state.join(BACKUP_DIR));
+    Ok(removed)
+}
+
 /// `memora-<letters, digits, '-'>.db`: the names this module writes.
 fn is_backup_name(name: &str) -> bool {
     name.strip_prefix("memora-")
@@ -383,6 +412,22 @@ mod tests {
             .map(|v| v["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, ["memora-20261222-010203.db"]);
+        // Deleting takes the files beside a backup with it, and nothing else.
+        std::fs::write(dir.join("memora-20261222-010203.mnemo.sqlite3"), b"x").unwrap();
+        std::fs::write(dir.join("memora-20261222-040506-pre-restore.db"), b"x").unwrap();
+        assert!(remove(&state, Some("../memora.db")).is_err());
+        assert_eq!(
+            remove(&state, Some("memora-20261222-010203.db"))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(!dir.join("memora-20261222-010203.mnemo.sqlite3").exists());
+        assert_eq!(
+            remove(&state, None).unwrap(),
+            ["memora-20261222-040506-pre-restore.db"]
+        );
+        assert!(state.join("memora.db").exists());
         std::fs::remove_dir_all(&state).unwrap();
     }
 }

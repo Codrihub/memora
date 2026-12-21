@@ -25,11 +25,16 @@ Parts of this release build on Codrihub/memora#59.
   backup of the server database and Mnemo in one click (the same backup as
   `memora-cli db backup`, kept in `state/backups/` with the newest 10 kept),
   lists the backups on the server and downloads one as a zip after you enter
-  your password. A backup made here never includes the key seal, so a
+  your password; **Back up and download** does both in one go. A backup can
+  be deleted, or every backup at once, after your password too. A backup made here never includes the key seal, so a
   downloaded copy cannot unseal stored API keys. Over the API:
   `GET /api/backups`, `POST /api/backups` (session or `admin` key) and
-  `POST /api/backups/download` (signed-in owner, with the password). A
-  restore still runs on the server with `memora-cli db restore`.
+  `POST /api/backups/download` and `POST /api/backups/delete` (signed-in
+  owner, with the password on every call; an API key is refused). On the
+  server, `memora-cli db delete-backup NAME` (or `--all`, also `/db
+  delete-backup` in the console) asks for the owner's password as well,
+  even as root. A restore still runs on the server with
+  `memora-cli db restore`.
 - **`db backup` covers Mnemo:** Mnemo's chats, providers and models
   (`assistant.sqlite3`) are saved beside the backup as
   `<backup>.mnemo.sqlite3`, and `db restore` puts them back (the replaced

@@ -132,12 +132,14 @@ pub(super) const COMMANDS: &[Cmd] = &[
                server keeps running. The copy is checked for damage and readable only\n\
                by the server user. The newest 10 are kept. To restore a copy: stop\n\
                the server, then run `memora-cli db restore <file>`." },
-    Cmd { name: "/db", args: "[check|vacuum|backup]", group: "Data and backups",
+    Cmd { name: "/db", args: "[check|vacuum|backup|delete-backup]", group: "Data and backups",
         short: "check the database for damage, compact or back it up",
         long: "/db check   looks for damage, wrong file owners or permissions, size and\n\
                \x20           the age of the last backup; ✗ marks a problem, ! a warning.\n\
                /db vacuum  drops old log rows and compacts the file.\n\
                /db backup  same as /backup.\n\
+               /db delete-backup NAME   deletes one backup, or every one with --all;\n\
+               \x20           asks for the owner's password first.\n\
                All of these are safe while the server runs. Restoring needs the server\n\
                stopped (see `memora-cli db help`)." },
     Cmd { name: "/config", args: "", group: "Server settings",
