@@ -189,6 +189,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> ArgAction {
 }
 
 fn main() -> anyhow::Result<()> {
+    limit_malloc_arenas();
     match parse_args(std::env::args().skip(1)) {
         ArgAction::Run => {}
         ArgAction::Help => {
@@ -228,6 +229,24 @@ fn open_file_target(soft: u64, hard: u64) -> Option<u64> {
     let want = WANT_OPEN_FILES.min(hard);
     (want > soft).then_some(want)
 }
+
+/// Cap glibc's malloc arenas, before any thread starts. By default each worker thread
+/// may get an arena of its own (up to eight per CPU), and memory freed there is rarely
+/// handed back, so many agents at once leave the server several times larger than its
+/// working set. Two arenas keep that down at no measurable cost. `MALLOC_ARENA_MAX` in
+/// the environment still wins. Other C libraries (musl) have no arenas.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn limit_malloc_arenas() {
+    if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+        // SAFETY: called first thing in main, while this is the only thread.
+        unsafe {
+            libc::mallopt(libc::M_ARENA_MAX, 2);
+        }
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn limit_malloc_arenas() {}
 
 /// Raise the soft open-file limit towards [`WANT_OPEN_FILES`] (within the hard limit).
 #[cfg(unix)]

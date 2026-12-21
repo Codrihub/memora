@@ -85,7 +85,7 @@ async fn h_upload(
         Err(_) => return bad("the image is larger than the highest upload limit (50 MB)"),
     };
     let key = key.map(|Extension(k)| k);
-    let saved = crate::blocking(move || {
+    let saved = crate::vault_work(move || {
         crate::store_as(&st, key.as_ref()).save_image_impl(
             note.trim(),
             &name,
@@ -113,7 +113,8 @@ async fn h_delete(
         return bad("path is required");
     };
     let key = key.map(|Extension(k)| k);
-    match crate::blocking(move || crate::store_as(&st, key.as_ref()).delete_image_impl(&path)).await
+    match crate::vault_work(move || crate::store_as(&st, key.as_ref()).delete_image_impl(&path))
+        .await
     {
         Ok(v) => Json(v).into_response(),
         Err(e) => mem_err(e),
@@ -124,7 +125,7 @@ async fn h_list(State(st): State<AppState>, req: Request) -> Response {
     let note = crate::query_value(req.uri(), "note").filter(|s| !s.trim().is_empty());
     let folder = crate::query_value(req.uri(), "folder").unwrap_or_default();
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let res = crate::blocking(move || {
+    let res = crate::vault_work(move || {
         let store = crate::store_as(&st, key.as_ref());
         match note {
             Some(n) => store.note_images_impl(n.trim()),
@@ -142,7 +143,7 @@ async fn h_list(State(st): State<AppState>, req: Request) -> Response {
 
 async fn h_storage(State(st): State<AppState>, req: Request) -> Response {
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let mut v = crate::blocking(move || crate::store_as(&st, key.as_ref()).storage_impl()).await;
+    let mut v = crate::vault_work(move || crate::store_as(&st, key.as_ref()).storage_impl()).await;
     v["max_image_bytes"] = json!(image_max_bytes());
     Json(v).into_response()
 }

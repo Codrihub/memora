@@ -210,7 +210,8 @@ async fn h_api_note(State(st): State<AppState>, req: Request) -> Response {
         return bad("no path");
     }
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let read = crate::blocking(move || crate::snapshot_as(&st, key.as_ref()).read_note_impl(&path));
+    let read =
+        crate::vault_work(move || crate::snapshot_as(&st, key.as_ref()).read_note_impl(&path));
     match read.await {
         Ok(v) => Json(v).into_response(),
         Err(e) => mem_err(e),
@@ -936,8 +937,9 @@ async fn h_api_kanban(State(st): State<AppState>, req: Request) -> Response {
         return bad("no path");
     }
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let read =
-        crate::blocking(move || crate::snapshot_as(&st, key.as_ref()).kanban_get_impl(&path, true));
+    let read = crate::vault_work(move || {
+        crate::snapshot_as(&st, key.as_ref()).kanban_get_impl(&path, true)
+    });
     match read.await {
         Ok(v) => Json(v).into_response(),
         Err(e) => mem_err(e),
@@ -948,7 +950,7 @@ async fn h_api_kanban(State(st): State<AppState>, req: Request) -> Response {
 async fn h_api_kanban_boards(State(st): State<AppState>, req: Request) -> Response {
     let folder = super::query_value(req.uri(), "folder");
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let read = crate::blocking(move || {
+    let read = crate::vault_work(move || {
         crate::snapshot_as(&st, key.as_ref()).kanban_list_impl(folder.as_deref())
     });
     match read.await {
@@ -966,7 +968,7 @@ async fn h_api_kanban_due(State(st): State<AppState>, req: Request) -> Response 
     let (today, range, folder) = (q("today"), q("range"), q("folder"));
     let days = q("days").and_then(|d| d.parse::<u32>().ok());
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let read = crate::blocking(move || {
+    let read = crate::vault_work(move || {
         crate::snapshot_as(&st, key.as_ref()).kanban_due_impl(
             today.as_deref(),
             days,
@@ -1218,7 +1220,7 @@ fn trash_err(e: memora_core::vault::MemoryErr) -> Response {
 async fn h_api_trash(State(st): State<AppState>, key: Option<Extension<ApiKeyCaller>>) -> Response {
     let key = key.map(|k| k.0);
     let items =
-        crate::blocking(move || crate::snapshot_as(&st, key.as_ref()).list_trash_impl()).await;
+        crate::vault_work(move || crate::snapshot_as(&st, key.as_ref()).list_trash_impl()).await;
     Json(json!({ "items": items })).into_response()
 }
 
@@ -1334,7 +1336,7 @@ async fn h_api_history(State(st): State<AppState>, req: Request) -> Response {
     let owner = owner_name(&st).map(|o| o.to_lowercase());
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
     let p = path.trim().to_string();
-    let read = crate::blocking(move || {
+    let read = crate::vault_work(move || {
         crate::snapshot_as(&st, key.as_ref()).get_history_impl(&path, limit)
     });
     match read.await {
@@ -1363,7 +1365,7 @@ async fn h_api_note_at(State(st): State<AppState>, req: Request) -> Response {
         return bad("path and rev are required");
     }
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let read = crate::blocking(move || {
+    let read = crate::vault_work(move || {
         let store = crate::snapshot_as(&st, key.as_ref());
         let content = store.get_note_at_impl(&path, &rev)?;
         let html = store.render_note_html(&path, &content);
@@ -1388,7 +1390,7 @@ async fn h_api_diff(State(st): State<AppState>, req: Request) -> Response {
     }
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
     let read =
-        crate::blocking(move || crate::snapshot_as(&st, key.as_ref()).diff_impl(&path, &a, &b));
+        crate::vault_work(move || crate::snapshot_as(&st, key.as_ref()).diff_impl(&path, &a, &b));
     match read.await {
         Ok(v) => Json(v).into_response(),
         Err(e) => history_err(e),

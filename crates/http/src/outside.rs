@@ -52,7 +52,7 @@ async fn h_list(State(st): State<AppState>, key: Option<Extension<ApiKeyCaller>>
         return browser_only();
     }
     let (db, store) = (st.db.clone(), st.store.clone());
-    match crate::blocking(move || outside::list_json(&db, &store, |_| true)).await {
+    match crate::vault_work(move || outside::list_json(&db, &store, |_| true)).await {
         Some(v) => Json(v).into_response(),
         None => busy(),
     }
@@ -89,7 +89,7 @@ async fn h_seen(
         Some(_) => return bad("paths must be a list of strings"),
     };
     let (db, store) = (st.db.clone(), st.store.clone());
-    match crate::blocking(move || outside::mark_json(&db, &store, &wanted, all, true, |_| true))
+    match crate::vault_work(move || outside::mark_json(&db, &store, &wanted, all, true, |_| true))
         .await
     {
         Ok(v) => {
@@ -118,11 +118,11 @@ pub(crate) async fn mw_track(State(st): State<AppState>, req: Request, next: Nex
         return next.run(req).await;
     }
     let (db, store) = (st.db.clone(), st.store.clone());
-    let before = crate::blocking(move || outside::before(&db, &store)).await;
+    let before = crate::vault_work(move || outside::before(&db, &store)).await;
     let resp = next.run(req).await;
     if let Some(b) = before {
         let (db, store) = (st.db.clone(), st.store.clone());
-        crate::blocking(move || outside::after(&db, &store, b)).await;
+        crate::vault_work(move || outside::after(&db, &store, b)).await;
     }
     resp
 }

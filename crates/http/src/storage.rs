@@ -252,7 +252,7 @@ async fn h_health(State(st): State<AppState>, req: Request) -> Response {
     let fresh = crate::query_value(req.uri(), "fresh").is_some() && age.is_none_or(|a| a >= 15);
     let stale = age.is_none_or(|a| a > 60);
     let v = if fresh || stale {
-        crate::blocking(move || measure(&st)).await
+        crate::vault_work(move || measure(&st)).await
     } else {
         latest().unwrap_or(Value::Null)
     };
@@ -300,7 +300,7 @@ async fn h_limits(
     {
         return bad(&e.to_string());
     }
-    let v = crate::blocking(move || measure(&st)).await;
+    let v = crate::vault_work(move || measure(&st)).await;
     Json(v).into_response()
 }
 
@@ -308,7 +308,7 @@ async fn h_limits(
 /// show it) and the pictures staged for Mnemo's chats (with the chats that use them).
 async fn h_all_images(State(st): State<AppState>, req: Request) -> Response {
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let v = crate::blocking(move || {
+    let v = crate::vault_work(move || {
         // The vault lock is taken per folder below and never twice at once: asking for the
         // root while holding it would wait for ever.
         let root = vault_root(&st);

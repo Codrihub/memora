@@ -88,7 +88,7 @@ async fn h_list(State(st): State<AppState>, key: Option<Extension<ApiKeyCaller>>
     if key.is_some() {
         return browser_only();
     }
-    let res = crate::blocking(move || {
+    let res = crate::vault_work(move || {
         let store = crate::store_as(&st, None);
         memora_mcp::pins::list_json(&st.db, &store)
     })
@@ -122,7 +122,7 @@ async fn h_replace(
             Err(r) => return *r,
         }
     }
-    let res = crate::blocking(move || {
+    let res = crate::vault_work(move || {
         let store = crate::store_as(&st, None);
         memora_mcp::pins::replace(&st.db, &store, &items)
     })
@@ -155,7 +155,7 @@ async fn h_pin(
         },
     };
     // Keep the store locked so no rename slips between the existence check and the row.
-    let res = crate::blocking(move || {
+    let res = crate::vault_work(move || {
         let store = crate::store_as(&st, None);
         memora_mcp::pins::pin(&st.db, &store, kind, &path, position, None)
     })
@@ -180,7 +180,7 @@ async fn h_unpin(
         Ok(it) => it,
         Err(r) => return *r,
     };
-    let res = crate::blocking(move || {
+    let res = crate::vault_work(move || {
         let store = crate::store_as(&st, None);
         memora_mcp::pins::unpin(&st.db, &store, kind, &path, None)
     })

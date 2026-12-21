@@ -126,7 +126,23 @@ pub async fn with_store<T: Send + 'static>(
     f: impl FnOnce(&MemoryStore) -> T + Send + 'static,
 ) -> T {
     let (st, key) = (st.clone(), key.cloned());
-    blocking(move || f(&store_as(&st, key.as_ref()))).await
+    vault_work(move || f(&store_as(&st, key.as_ref()))).await
+}
+
+/// Run vault work (notes, search, history, MCP tools) on the blocking pool, at most one
+/// per CPU at a time (four at least). More at once is no faster on the same CPUs, and
+/// each holds its own working memory. Network calls (Mnemo's providers) use [`blocking`].
+pub async fn vault_work<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    let slots = SLOTS.get_or_init(|| {
+        let cpus = std::thread::available_parallelism().map_or(4, |n| n.get());
+        tokio::sync::Semaphore::new(cpus.max(4))
+    });
+    let _slot = slots
+        .acquire()
+        .await
+        .expect("the vault semaphore is never closed");
+    blocking(f).await
 }
 
 /// A snapshot of the store under the caller's view; the lock is held only for the copy,
@@ -752,7 +768,7 @@ async fn h_mcp(
         return StatusCode::ACCEPTED.into_response();
     }
     let mcp = st.mcp.clone();
-    let (req, caller, resp) = blocking(move || {
+    let (req, caller, resp) = vault_work(move || {
         let resp = mcp.handle_as(&req, &caller);
         (req, caller, resp)
     })
@@ -803,7 +819,7 @@ async fn h_stats(
     key: Option<axum::Extension<ApiKeyCaller>>,
 ) -> Json<Value> {
     let key = key.map(|k| k.0);
-    let s = blocking(move || snapshot_as(&st, key.as_ref()).stats()).await;
+    let s = vault_work(move || snapshot_as(&st, key.as_ref()).stats()).await;
     Json(json!({"notes": s.notes, "links": s.links, "folders": s.folders}))
 }
 
@@ -812,7 +828,7 @@ async fn h_graph(
     key: Option<axum::Extension<ApiKeyCaller>>,
 ) -> Json<Value> {
     let key = key.map(|k| k.0);
-    let g = blocking(move || snapshot_as(&st, key.as_ref()).graph()).await;
+    let g = vault_work(move || snapshot_as(&st, key.as_ref()).graph()).await;
     Json(json!({"nodes": g.nodes, "links": g.links}))
 }
 
@@ -821,7 +837,7 @@ async fn h_tree(
     key: Option<axum::Extension<ApiKeyCaller>>,
 ) -> Json<Value> {
     let key = key.map(|k| k.0);
-    let t = blocking(move || snapshot_as(&st, key.as_ref()).titled_tree()).await;
+    let t = vault_work(move || snapshot_as(&st, key.as_ref()).titled_tree()).await;
     Json(serde_json::to_value(t).unwrap())
 }
 
@@ -832,7 +848,7 @@ async fn h_folders(
     key: Option<axum::Extension<ApiKeyCaller>>,
 ) -> Json<Value> {
     let key = key.map(|k| k.0);
-    let folders = blocking(move || snapshot_as(&st, key.as_ref()).folders()).await;
+    let folders = vault_work(move || snapshot_as(&st, key.as_ref()).folders()).await;
     Json(json!({ "folders": folders }))
 }
 
@@ -847,7 +863,7 @@ async fn h_search(State(st): State<AppState>, req: Request) -> Json<Value> {
         })
         .unwrap_or_default();
     let q2 = q.clone();
-    let hits = blocking(move || snapshot_as(&st, key.as_ref()).search(&q2, 20)).await;
+    let hits = vault_work(move || snapshot_as(&st, key.as_ref()).search(&q2, 20)).await;
     Json(json!({"q": q, "count": hits.len(), "hits": hits}))
 }
 
