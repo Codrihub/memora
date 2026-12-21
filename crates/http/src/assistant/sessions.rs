@@ -42,6 +42,105 @@ pub(super) fn set_archived(store: &Store, id: &str, on: bool) {
     let _ = store.set_pref(ARCHIVED, &v);
 }
 
+/// Where chats were started (`{chat id: "note:<path>" | "board:<path>" | "folder:<path>"}`):
+/// the note, board or folder the owner asked Mnemo from. A chat with none is a normal chat,
+/// unless its scope names a note or folder (an @mnemo request, older chats).
+pub(super) const ORIGINS: &str = "origins";
+
+fn origins_map(store: &Store) -> serde_json::Map<String, Value> {
+    store
+        .prefs()
+        .ok()
+        .and_then(|p| p.get(ORIGINS).and_then(Value::as_object).cloned())
+        .unwrap_or_default()
+}
+
+fn save_origins(store: &Store, m: serde_json::Map<String, Value>) {
+    let v = if m.is_empty() {
+        Value::Null
+    } else {
+        Value::Object(m)
+    };
+    let _ = store.set_pref(ORIGINS, &v);
+}
+
+/// A valid origin as sent by the web app: a kind and a vault path (no control characters, no
+/// `..` part, not absolute).
+pub(super) fn origin_ok(o: &str) -> bool {
+    let Some((kind, path)) = o.split_once(':') else {
+        return false;
+    };
+    matches!(kind, "note" | "board" | "folder")
+        && !path.is_empty()
+        && o.len() <= 1100
+        && !path.starts_with('/')
+        && !path.chars().any(char::is_control)
+        && !path.split('/').any(|p| p == ".." || p == ".")
+}
+
+pub(super) fn set_origin(store: &Store, id: &str, origin: Option<&str>) {
+    let mut m = origins_map(store);
+    match origin {
+        Some(o) => {
+            m.insert(id.to_string(), json!(o));
+        }
+        None => {
+            if m.remove(id).is_none() {
+                return;
+            }
+        }
+    }
+    save_origins(store, m);
+}
+
+/// Where a chat came from: the origin stored for it, else its note or folder scope; `None`
+/// for a normal chat.
+pub(super) fn origin_of(
+    origins: &serde_json::Map<String, Value>,
+    id: &str,
+    scope: &str,
+) -> Option<String> {
+    origins
+        .get(id)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| {
+            (scope.starts_with("note:") || scope.starts_with("folder:")).then(|| scope.to_string())
+        })
+}
+
+/// The chat as the web app shows it: the stored chat with its origin and archived flag.
+pub(super) fn session_json(store: &Store, sess: &memora_state::assistant::Session) -> Value {
+    let mut v = json!(sess);
+    v["origin"] = json!(origin_of(&origins_map(store), &sess.id, &sess.scope));
+    v["archived"] = json!(archived_map(store).contains_key(&sess.id));
+    v
+}
+
+/// Origins follow their note or folder: `from` (a note, or a folder with everything in it) is
+/// now at `to`.
+pub(super) fn move_origins(store: &Store, from: &str, to: &str) {
+    let mut m = origins_map(store);
+    let mut changed = false;
+    for v in m.values_mut() {
+        let Some((kind, path)) = v.as_str().and_then(|o| o.split_once(':')) else {
+            continue;
+        };
+        let new = if path == from {
+            to.to_string()
+        } else if let Some(rest) = path.strip_prefix(&format!("{from}/")) {
+            format!("{to}/{rest}")
+        } else {
+            continue;
+        };
+        *v = json!(format!("{kind}:{new}"));
+        changed = true;
+    }
+    if changed {
+        save_origins(store, m);
+    }
+}
+
 /// Fleeting chats (`{chat id: started}`): kept only while the owner is in them. They are left
 /// out of the chat list, search and Mnemo's look-back tools, and deleted (with the images
 /// sent in them) when the owner leaves, or after half an hour without activity.
@@ -121,6 +220,7 @@ pub(super) fn drop_chat(st: &AppState, store: &Store, id: &str) -> bool {
     }
     set_fleeting(store, id, false);
     set_archived(store, id, false);
+    set_origin(store, id, None);
     store.delete_session(id).unwrap_or(false)
 }
 
@@ -173,12 +273,14 @@ pub(super) async fn h_sessions(
                 all.sort_by_key(|x| ids.iter().position(|i| i == &x.id));
             }
             let archived = archived_map(s);
+            let origins = origins_map(s);
             let previews = s.previews().unwrap_or_default();
             let list: Vec<Value> = all
                 .into_iter()
                 .map(|x| {
                     let mut v = json!(x);
                     v["archived"] = json!(archived.contains_key(&x.id));
+                    v["origin"] = json!(origin_of(&origins, &x.id, &x.scope));
                     // A line of the last message, so a chat is known by what was said.
                     if let Some((role, text)) = previews.get(&x.id) {
                         let flat: String = text
@@ -268,6 +370,12 @@ pub(super) async fn h_session_new(
     {
         return bad("scope must be global, note:<path> or folder:<path>");
     }
+    // Where it was started (the note, board or folder Mnemo was asked from), when given.
+    let origin = match s(&b, "origin").filter(|o| !o.is_empty()) {
+        Some(o) if origin_ok(&o) => Some(o),
+        Some(_) => return bad("origin must be note:<path>, board:<path> or folder:<path>"),
+        None => None,
+    };
     let title = s(&b, "title")
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| "New chat".into());
@@ -294,8 +402,15 @@ pub(super) async fn h_session_new(
             if fleeting {
                 set_fleeting(store, &id, true);
             }
-            Json(json!({"session": store.session(&id).ok().flatten(), "fleeting": fleeting}))
-                .into_response()
+            if origin.is_some() {
+                set_origin(store, &id, origin.as_deref());
+            }
+            let sess = store
+                .session(&id)
+                .ok()
+                .flatten()
+                .map(|x| session_json(store, &x));
+            Json(json!({"session": sess, "fleeting": fleeting})).into_response()
         }
         Err(e) => bad(&e),
     }
@@ -331,7 +446,11 @@ pub(super) async fn h_session(
             let context = crate::blocking(move || session_context(&st2, store, &sess.id))
                 .await
                 .unwrap_or(Value::Null);
-            let sess = store.session(&id).ok().flatten();
+            let sess = store
+                .session(&id)
+                .ok()
+                .flatten()
+                .map(|x| session_json(store, &x));
             let running = live::running(&id);
             let fleeting = fleeting_ids(store).contains(&id);
             let queue = live::queue_json(&id);
@@ -463,11 +582,10 @@ pub(super) async fn h_session_set(
         store.update_session(&id, title.as_deref(), model.as_deref(), pinned, None)
     };
     match changed {
-        Ok(true) => {
-            let mut v = json!(store.session(&id).ok().flatten());
-            v["archived"] = json!(archived_map(store).contains_key(&id));
-            Json(json!({"session": v})).into_response()
-        }
+        Ok(true) => match store.session(&id).ok().flatten() {
+            Some(x) => Json(json!({"session": session_json(store, &x)})).into_response(),
+            None => fail(StatusCode::NOT_FOUND, "chat not found"),
+        },
         Ok(false) => fail(StatusCode::NOT_FOUND, "chat not found"),
         Err(e) => bad(&e),
     }
@@ -733,5 +851,62 @@ pub(super) async fn h_search(
     match search_json(store, q.trim(), limit, None) {
         Ok(v) => Json(v).into_response(),
         Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn origins_are_checked_kept_and_follow_their_note() {
+        assert!(origin_ok("note:Work/Plan.md"));
+        assert!(origin_ok("board:Boards/Sprint.md"));
+        assert!(origin_ok("folder:Work"));
+        for bad in [
+            "global",
+            "note:",
+            "page:x.md",
+            "note:/etc/x",
+            "note:a/../b.md",
+            "note:a\u{7}b",
+        ] {
+            assert!(!origin_ok(bad), "{bad}");
+        }
+        let store = Store::open_memory().unwrap();
+        store
+            .create_session("a", "New chat", "global", "", 1)
+            .unwrap();
+        store
+            .create_session("b", "@mnemo · Plan", "note:Work/Plan.md", "", 1)
+            .unwrap();
+        store
+            .create_session("c", "New chat", "global", "", 1)
+            .unwrap();
+        set_origin(&store, "a", Some("board:Work/Sprint.md"));
+        let m = origins_map(&store);
+        assert_eq!(
+            origin_of(&m, "a", "global").as_deref(),
+            Some("board:Work/Sprint.md")
+        );
+        assert_eq!(
+            origin_of(&m, "b", "note:Work/Plan.md").as_deref(),
+            Some("note:Work/Plan.md"),
+            "older chats: the scope tells"
+        );
+        assert_eq!(origin_of(&m, "c", "global"), None, "a normal chat");
+        move_origins(&store, "Work", "Archive/Work");
+        let m = origins_map(&store);
+        assert_eq!(
+            origin_of(&m, "a", "global").as_deref(),
+            Some("board:Archive/Work/Sprint.md")
+        );
+        set_origin(&store, "a", None);
+        assert!(origins_map(&store).is_empty());
+        assert!(store
+            .prefs()
+            .unwrap()
+            .get(ORIGINS)
+            .is_none_or(Value::is_null));
     }
 }

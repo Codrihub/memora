@@ -258,6 +258,7 @@ pub fn follow_moves(st: &AppState) {
             }
             if let memora_core::privacy::PathEvent::Moved { from, to, .. } = ev {
                 let Ok(store) = store(&state) else { return };
+                super::sessions::move_origins(store, from, to);
                 match store.move_scopes(from, to) {
                     Ok(moved) => retitle(store, &moved),
                     Err(e) => tracing::warn!("chats did not follow {from} -> {to}: {e}"),

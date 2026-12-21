@@ -8,7 +8,7 @@ import { Modal } from '../modal';
 import { hooks } from '../hooks';
 import { closeMnemoAll, mnemoAllOn, onNavigate, openMnemoAll, setMnemoChat, takeMnemoChat } from '../router';
 import { setThemePref, THEME_ICON, THEME_LABEL, themePref, type ThemePref } from '../theme';
-import { state, type Page } from '../state';
+import { isBoard, state, type Page } from '../state';
 import { notify, toast } from '../toast';
 import { icon } from '../ui/icons';
 import { t, tn } from '../i18n';
@@ -19,6 +19,7 @@ import { leaveAgentActivity, mountAgentActivity } from '../views/activity-agent'
 import { useAgentPageStyles } from '../views/agent-page';
 import { useActivityStyles } from '../control/activity';
 import { ChatView, chatWidth, openMnemoSettings, openShown, setChatWidth, type Artifact, type ChatWidth } from './chat';
+import { originIcon, originOf, type Origin } from './origin';
 import { MNEMO_CSS, markHTML } from './styles';
 import { textSizeHTML, wireTextSize } from './textsize';
 import { closePreview, openPreview } from './art';
@@ -379,6 +380,10 @@ function build(): void {
     leave(false);
   });
   root.querySelector<HTMLElement>('#mnpMore')!.onclick = (e) => headMenu(e.currentTarget as HTMLElement);
+  root.querySelector<HTMLElement>('#mnpSub')!.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-origin-path]');
+    if (b) openOrigin(b.dataset.origin || '', b.dataset.originPath || '');
+  });
   root.querySelector<HTMLElement>('#mnpManage')!.onclick = (e) => manageMenu(e.currentTarget as HTMLElement);
   root.querySelector<HTMLElement>('#mnpSelBar')!.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sel]');
@@ -856,7 +861,33 @@ function pinsOpen(): boolean {
   }
 }
 function fromNote(s: A.Session): boolean {
-  return s.title.startsWith(A.NOTE_TASK_PREFIX) || s.scope.startsWith('note:') || s.scope.startsWith('folder:');
+  return s.title.startsWith(A.NOTE_TASK_PREFIX) || !!chatOrigin(s);
+}
+
+/** Where chat `s` was started: a note, a board or a folder; null for a normal chat. */
+function chatOrigin(s: A.Session): Origin | null {
+  return originOf(s.origin, s.scope, isBoard);
+}
+
+/** "From the note Plan", said the same way everywhere. */
+function originWords(o: Origin): string {
+  return o.kind === 'board' ? t('From the board {name}', { name: o.name }) : o.kind === 'folder' ? t('From the folder {name}', { name: o.name }) : t('From the note {name}', { name: o.name });
+}
+
+/** A link to where a chat was started (an outline icon and its name); a quiet "Chat" for a
+ *  normal one. */
+function originChip(o: Origin | null): string {
+  if (!o) return `<span class="mnp-from none">${icon('chat')}<span>${t('Chat')}</span></span>`;
+  const words = originWords(o);
+  return `<button type="button" class="mnp-from" data-origin="${attr(o.kind)}" data-origin-path="${attr(o.path)}" title="${attr(`${words} · ${o.path}`)}" aria-label="${attr(words)}">${icon(
+    originIcon(o),
+  )}<span>${esc(o.name)}</span></button>`;
+}
+
+/** Open where a chat was started (a note or board, or the folder in the vault). */
+function openOrigin(kind: string, path: string): void {
+  if (!path) return;
+  openShown(kind === 'folder' ? 'folder' : 'note', path);
 }
 function paintChips(): void {
   const box = root?.querySelector<HTMLElement>('#mnpChips');
@@ -882,11 +913,11 @@ function paintChips(): void {
  *  folder; a spinner while Mnemo works in it. */
 function kindIcon(s: A.Session): string {
   if (s.running) return `<span class="mnp-kind run" title="${t('{mnemo} is working on this', { mnemo: A.MNEMO })}"><i class="mnp-spin"></i></span>`;
-  const note = s.title.startsWith(A.NOTE_TASK_PREFIX) || s.scope.startsWith('note:');
-  const folder = s.scope.startsWith('folder:');
-  const k = note ? 'note' : folder ? 'folder' : 'chat';
-  const tip = note ? t('About a note') : folder ? t('About a folder') : t('Chat');
-  return `<span class="mnp-kind ${k}" title="${tip}" aria-label="${tip}">${icon(k)}</span>`;
+  const o = chatOrigin(s);
+  // An @mnemo request whose note is not known any more still reads as one about a note.
+  const k = o ? o.kind : s.title.startsWith(A.NOTE_TASK_PREFIX) ? 'note' : 'chat';
+  const tip = o ? originWords(o) : k === 'note' ? t('About a note') : t('Chat');
+  return `<span class="mnp-kind ${k}" title="${attr(tip)}" aria-label="${attr(tip)}">${icon(o ? originIcon(o) : k)}</span>`;
 }
 
 function rowHTML(s: A.Session, cur: string | undefined, sel: boolean | null): string {
@@ -900,13 +931,53 @@ function rowHTML(s: A.Session, cur: string | undefined, sel: boolean | null): st
   const title = s.title.startsWith(A.NOTE_TASK_PREFIX) ? s.title.slice(A.NOTE_TASK_PREFIX.length) : s.title;
   return `<div class="mnp-row${s.id === cur && !picking ? ' on' : ''}${s.running ? ' run' : ''}${news ? ' unread' : ''}${sel ? ' sel' : ''}" data-id="${attr(s.id)}" role="${picking ? 'checkbox' : 'button'}" tabindex="0"${
     picking ? ` aria-checked="${sel}"` : ` aria-current="${s.id === cur}"`
-  } title="${attr(s.scope.startsWith('note:') ? t('From the note {path}', { path: s.scope.slice(5) }) : title)}">
+  } title="${attr(rowTip(s, title))}">
       ${picking ? `<span class="mnp-check" aria-hidden="true">${sel ? icon('check') : ''}</span>` : kindIcon(s)}
       <span class="mnp-row-t"><span class="mnp-row-l1"><b>${esc(title)}</b><time class="mnp-row-ts" datetime="${new Date(s.updated_at * 1000).toISOString()}">${esc(shortAgo(s.updated_at))}</time></span>
         <span class="mnp-row-l2"><small>${pv}</small>${news ? `<span class="mnp-newn" aria-label="${tn(news, '{n} new message', '{n} new messages')}">${news > 99 ? '99+' : news}</span>` : ''}</span></span>
       ${picking ? '' : `<button type="button" class="mn-ibtn mnp-row-more" data-more aria-label="${t('Chat actions')}">${icon('more')}</button>`}</div>`;
 }
 
+
+/** A row's tip: its title, and where it was started. */
+function rowTip(s: A.Session, title: string): string {
+  const o = chatOrigin(s);
+  return o ? `${title} · ${originWords(o)}` : title;
+}
+
+/** A chat in All chats: a roomy row that uses the width. Wide screens: the chat (title and
+ *  its last message), where it was started, its model and when; tablets fold the model under
+ *  the title; phones stack it all. */
+function allRowHTML(s: A.Session, cur: string | undefined, sel: boolean | null): string {
+  const news = s.running || s.id === cur ? 0 : s.archived ? 0 : unreadOf(s);
+  const picking = sel !== null;
+  const o = chatOrigin(s);
+  const pv = s.preview?.text ? `${s.preview.role === 'user' ? `<em>${t('You:')}</em> ` : ''}${esc(s.preview.text)}` : t('No messages yet');
+  const title = s.title.startsWith(A.NOTE_TASK_PREFIX) ? s.title.slice(A.NOTE_TASK_PREFIX.length) : s.title;
+  const st = A.mnemoState();
+  const model = s.model ? A.modelLabel(st, s.model) : t('Default model');
+  const modelTip = s.model ? `${A.providerLabel(st, s.model.split('/')[0])} · ${s.model}` : t('Default model');
+  const when = new Date(s.updated_at * 1000);
+  const time = `<time class="mnp-arow-ts" datetime="${when.toISOString()}" title="${attr(when.toLocaleString())}">${esc(relTs(s.updated_at))}</time>`;
+  return `<div class="mnp-row mnp-arow${s.id === cur && !picking ? ' on' : ''}${s.running ? ' run' : ''}${news ? ' unread' : ''}${sel ? ' sel' : ''}" data-id="${attr(s.id)}" role="${picking ? 'checkbox' : 'button'}" tabindex="0"${
+    picking ? ` aria-checked="${sel}"` : ` aria-current="${s.id === cur}"`
+  } title="${attr(rowTip(s, title))}">
+      ${picking ? `<span class="mnp-check" aria-hidden="true">${sel ? icon('check') : ''}</span>` : kindIcon(s)}
+      <span class="mnp-arow-main">
+        <span class="mnp-arow-t"><b>${esc(title)}</b>${news ? `<span class="mnp-newn" aria-label="${tn(news, '{n} new message', '{n} new messages')}">${news > 99 ? '99+' : news}</span>` : ''}<time class="mnp-arow-sts" datetime="${when.toISOString()}">${esc(shortAgo(s.updated_at))}</time></span>
+        <small class="mnp-arow-pv">${pv}</small>
+        <span class="mnp-arow-meta"><span class="mnp-arow-mf">${originChip(o)}</span><span class="mnp-arow-mm" title="${attr(modelTip)}">${icon('sparkle')}<span>${esc(model)}</span></span></span>
+      </span>
+      <span class="mnp-arow-from">${originChip(o)}</span>
+      <span class="mnp-arow-model" title="${attr(modelTip)}">${esc(model)}</span>
+      ${time}
+      ${picking ? '<span class="mnp-arow-x" aria-hidden="true"></span>' : `<button type="button" class="mn-ibtn mnp-row-more" data-more aria-label="${t('Chat actions')}">${icon('more')}</button>`}</div>`;
+}
+
+/** The column names over All chats (wide screens). */
+function allHeadHTML(): string {
+  return `<div class="mnp-arow-h" aria-hidden="true"><span></span><span>${t('Chat')}</span><span>${t('Started from')}</span><span class="mnp-arow-hm">${t('Model')}</span><span class="mnp-arow-ht">${t('Last active')}</span><span></span></div>`;
+}
 
 /** How long ago, in a few characters: now, 5m, 3h, 2d, 3w, then the date. */
 function shortAgo(ts: number): string {
@@ -924,6 +995,8 @@ function shortAgo(ts: number): string {
 function rowKeys(list: HTMLElement): void {
   list.querySelectorAll<HTMLElement>('.mnp-row, .mnp-pin').forEach((r) => {
     r.onkeydown = (e) => {
+      // A button inside the row (its menu, where it was started) does its own thing.
+      if (e.target !== r && (e.target as HTMLElement).closest('button')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         r.click();
@@ -1002,23 +1075,24 @@ function paintAll(): void {
         out += `<div class="mnp-g mnp-day" role="separator"><span>${esc(b)}</span></div>`;
         last = b;
       }
-      out += rowHTML(s, cur, sel(s));
+      out += allRowHTML(s, cur, sel(s));
     }
     return out;
   };
   const group = (title: string, items: A.Session[]): string =>
     items.length
       ? `<div class="mnp-all-g${title === t('Pinned') ? ' mnp-pins' : ''}"><div class="mnp-g head">${title === t('Pinned') ? icon('pin') : ''}<span>${title}</span><small>${items.length}</small></div>${
-          title === t('Pinned') ? items.map((s) => rowHTML(s, cur, sel(s))).join('') : dated(items)
+          title === t('Pinned') ? items.map((s) => allRowHTML(s, cur, sel(s))).join('') : dated(items)
         }</div>`
       : '';
   const archived = arch.length
     ? `<details class="mnp-all-g mnp-all-arch"${archOpen || (q && !pinned.length && !rest.length) ? ' open' : ''}><summary class="mnp-g">${icon('chev', 'i mnp-all-chev')}${t('Archived')} <span>${arch.length}</span></summary>${arch
-        .map((s) => rowHTML(s, cur, sel(s)))
+        .map((s) => allRowHTML(s, cur, sel(s)))
         .join('')}</details>`
     : '';
+  const groups = group(t('Pinned'), pinned) + group(t('Chats'), rest) + archived;
   list.innerHTML =
-    group(t('Pinned'), pinned) + group(t('Chats'), rest) + archived ||
+    (groups && allHeadHTML() + groups) ||
     `<p class="mnp-none">${q ? t('No chat matches.') : t('No chats yet. Ask {mnemo} something to start one.', { mnemo: A.MNEMO })}</p>`;
   list.querySelector<HTMLDetailsElement>('.mnp-all-arch')?.addEventListener('toggle', (e) => {
     archOpen = (e.currentTarget as HTMLDetailsElement).open;
@@ -1078,6 +1152,13 @@ function wireAll(): void {
     const row = t.closest<HTMLElement>('.mnp-row[data-id]');
     if (!row) return;
     const id = row.dataset.id!;
+    // Where the chat was started: open that note, board or folder (not while picking chats).
+    const from = t.closest<HTMLElement>('[data-origin-path]');
+    if (from && !allPicked) {
+      e.stopPropagation();
+      openOrigin(from.dataset.origin || '', from.dataset.originPath || '');
+      return;
+    }
     if (allPicked) {
       if (allPicked.has(id)) allPicked.delete(id);
       else allPicked.add(id);
@@ -1242,9 +1323,16 @@ function paintHead(): void {
   }
   root.querySelector('#mnpTitle')!.textContent = s?.title || t('New chat');
   root.querySelector('#mnpTitle')!.classList.toggle('task', !!s?.title.startsWith(A.NOTE_TASK_PREFIX));
-  root.querySelector('#mnpSub')!.textContent = s
-    ? `${A.scopeLabel(s.scope)} · ${tn(s.messages, '{n} message', '{n} messages')}`
-    : t('A chat about your whole vault');
+  // Where the chat was started, as a link to it; then how long it is.
+  const o = s ? chatOrigin({ ...s, origin: s.origin ?? sessions.find((x) => x.id === s.id)?.origin }) : null;
+  const sub = root.querySelector<HTMLElement>('#mnpSub')!;
+  if (!s) sub.textContent = t('A chat about your whole vault');
+  else if (o) {
+    const words = originWords(o);
+    sub.innerHTML = `<button type="button" class="mnp-sub-from" data-origin="${attr(o.kind)}" data-origin-path="${attr(o.path)}" title="${attr(`${words} · ${o.path}`)}" aria-label="${attr(words)}">${icon(originIcon(o))}<span>${esc(o.name)}</span></button><span> · ${esc(
+      tn(s.messages, '{n} message', '{n} messages'),
+    )}</span>`;
+  } else sub.textContent = `${A.scopeLabel(s.scope)} · ${tn(s.messages, '{n} message', '{n} messages')}`;
 }
 
 /** The ⋯ in the header: this chat's actions (once it has started), the chat list and settings. */
@@ -2076,10 +2164,8 @@ button.mnp-g:hover{color:var(--fg)}
 .mnp-panel .mnp-row{gap:8px;min-height:50px;padding:6px 6px 6px 10px;border-radius:11px;color:var(--fg)}
 .mnp-kind{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;color:var(--muted);background:color-mix(in srgb,var(--fg) 5.5%,transparent)}
 .mnp-kind .i{width:16px;height:16px;stroke-width:1.9}
-.mnp-kind.note{color:#0d9488;background:color-mix(in srgb,#14b8a6 13%,transparent)}
-:root:not([data-theme=light]) .mnp-kind.note{color:#5eead4}
-.mnp-kind.folder{color:#b45309;background:color-mix(in srgb,#f59e0b 14%,transparent)}
-:root:not([data-theme=light]) .mnp-kind.folder{color:#fbbf24}
+/* Started from a note, board or folder: the same quiet tile, its own outline icon. */
+.mnp-kind:is(.note,.board,.folder){color:var(--text-2,var(--fg));background:color-mix(in srgb,var(--fg) 7%,transparent)}
 .mnp-row.on .mnp-kind.chat{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .mnp-kind .mnp-spin{width:14px;height:14px}
 .mnp-row-l1 .mnp-at{flex:none;margin:0;padding:0 4px;border-radius:5px;font:600 11px/16px var(--mono,ui-monospace,monospace);color:var(--muted);background:color-mix(in srgb,var(--fg) 7%,transparent)}
@@ -2222,4 +2308,74 @@ button.mnp-g:hover{color:var(--fg)}
   :root:not(.mn-pv-split) .mnp.art-open:not(.ag-open).aw-art{--aw:var(--aw-art)}
   :root:not(.mn-pv-split) .mnp:is(.ag-open,.art-open)>.mnp-grip[data-g=right]{display:block;inset-inline-end:calc(var(--aw) - 5px)}
 }
+/* All chats, roomy: the chat (title, last message), where it was started, its model and when,
+   in columns on wide screens; tablets fold the model under the title; phones stack it all. */
+@media (min-width:761px){.mnp-all-in{max-width:1240px;padding:22px 32px 48px}.mnp-all-h{margin-bottom:14px}.mnp-all-q{max-width:560px;margin-bottom:16px}}
+.mnp-all .mnp-arow,.mnp-arow-h{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,200px) minmax(0,180px) 112px 40px;align-items:center;column-gap:18px}
+.mnp-all .mnp-arow{min-height:68px;padding:10px 8px 10px 14px;border-radius:12px;color:var(--fg)}
+.mnp-all .mnp-arow+.mnp-arow{margin-top:2px}
+.mnp-all .mnp-arow .mnp-kind{width:36px;height:36px;border-radius:10px}
+.mnp-all .mnp-arow .mnp-kind .i{width:17px;height:17px}
+.mnp-all .mnp-arow .mnp-check{justify-self:center}
+.mnp-arow-h{padding:0 8px 8px 14px;margin:0 0 6px;border-bottom:1px solid var(--line);font-size:11.5px;font-weight:650;color:var(--muted)}
+.mnp-arow-h span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-arow-h .mnp-arow-ht{text-align:right}
+.mnp-arow-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mnp-arow-t{display:flex;align-items:center;gap:8px;min-width:0}
+.mnp-arow-t b{min-width:0;font-size:14.5px;font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-arow.unread .mnp-arow-t b{font-weight:750}
+.mnp-arow-sts{display:none;flex:none;margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mnp-arow.unread .mnp-arow-sts{color:var(--accent);font-weight:600}
+.mnp-arow-pv{min-width:0;font-size:13px;line-height:1.4;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-arow-pv em{font-style:normal;color:var(--text-2,var(--fg))}
+.mnp-arow.unread .mnp-arow-pv{color:var(--text-2,var(--fg))}
+.mnp-arow-from{display:flex;min-width:0}
+.mnp-arow-model{min-width:0;font-size:12.5px;color:var(--text-2,var(--fg));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-arow-ts{min-width:0;font-size:12.5px;color:var(--muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.mnp-arow.unread .mnp-arow-ts{color:var(--accent);font-weight:600}
+.mnp-arow-meta{display:none;align-items:center;gap:10px;min-width:0}
+.mnp-arow-mf{display:flex;min-width:0;max-width:60%}
+.mnp-arow-mm{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:12px;color:var(--muted)}
+.mnp-arow-mm .i{width:13px;height:13px;flex:none}
+.mnp-arow-mm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-all .mnp-arow .mnp-row-more{justify-self:end}
+.mnp-arow-x{width:1px}
+/* Where a chat was started: an outline icon and the name, a link to it. */
+.mnp-from{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;
+  background:none;color:var(--text-2,var(--fg));font:inherit;font-size:12.5px;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.mnp-from .i{width:14px;height:14px;flex:none;color:var(--muted)}
+.mnp-from span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-from:hover{border-color:var(--line-strong);background:var(--surface-1,var(--panel));color:var(--fg)}
+.mnp-from:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.mnp-from.none{padding:0 2px;border-color:transparent;cursor:inherit;color:var(--muted)}
+.mnp-from.none:hover{background:none;border-color:transparent;color:var(--muted)}
+.mnp.selecting .mnp-from,.mnp-all .mnp-arow.sel .mnp-from{pointer-events:none}
+/* The chat header: where the chat was started, as a link. */
+.mnp-sub-from{display:inline-flex;align-items:center;gap:4px;max-width:70%;padding:0;border:0;background:none;color:var(--text-2,var(--fg));font:inherit;font-size:12px;cursor:pointer;vertical-align:bottom}
+.mnp-sub-from .i{width:13px;height:13px;flex:none;color:var(--muted)}
+.mnp-sub-from span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-sub-from:hover span{text-decoration:underline;text-underline-offset:2px}
+.mnp-sub-from:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+/* Tablets (834 to 1194 wide): the model goes under the title; where it was started keeps its column. */
+@media (min-width:761px) and (max-width:1099px){
+  .mnp-all .mnp-arow,.mnp-arow-h{grid-template-columns:36px minmax(0,1fr) minmax(0,180px) 96px 40px;column-gap:14px}
+  .mnp-arow-model,.mnp-arow-hm{display:none}
+  .mnp-arow-meta{display:flex}
+  .mnp-arow-mf{display:none}
+}
+/* Phones: one column; the time beside the title, then the last message, then where it was
+   started and the model. */
+@media (max-width:760px){
+  .mnp-all .mnp-arow{grid-template-columns:36px minmax(0,1fr) 40px;column-gap:12px;align-items:start;min-height:0;padding:12px 2px 12px 10px}
+  .mnp-all .mnp-arow>.mnp-kind,.mnp-all .mnp-arow>.mnp-check{margin-top:2px}
+  .mnp-all .mnp-arow>.mnp-row-more{align-self:center}
+  .mnp-arow-h,.mnp-arow-from,.mnp-arow-model,.mnp-all .mnp-arow>.mnp-arow-ts{display:none}
+  .mnp-arow-sts{display:inline}
+  .mnp-arow-meta{display:flex;margin-top:2px}
+  .mnp-arow-t b{font-size:15px}
+  .mnp-arow-pv{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  .mnp-from{height:30px}
+}
+@media (max-width:360px){.mnp-arow-mm{display:none}.mnp-arow-mf{max-width:100%}}
+@media (prefers-reduced-motion:reduce){.mnp-from{transition:none}}
 `;

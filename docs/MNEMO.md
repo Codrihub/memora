@@ -17,7 +17,9 @@ from the menu under your name), or with **Ask** on a note (**Ask Mnemo** on a fo
 1. Open **Settings → Mnemo** and add a provider: OpenAI, Anthropic, or any
    OpenAI-compatible server (OpenRouter, a local Ollama or LM Studio, a router of your
    own). The key is sealed on your server and never sent back to the browser.
-2. Fetch its models (or **Add model** in the Models header to add one by its id), pin
+2. Its models are listed as soon as it is connected; **Refresh models** reads the list
+   again (in Settings on each provider, or under the model picker in a chat). Or use
+   **Add model** in the Models header to add one by its id. Pin
    the ones you use and pick a **default model**. In a chat, every model in the picker
    has a pin: the default's is filled, carries a **Default** badge and is listed first;
    tap another model's pin to make it the default for new chats.

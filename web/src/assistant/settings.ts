@@ -1,4 +1,4 @@
-// Settings, Mnemo: providers (add as many as you like, test, fetch models, switch on or
+// Settings, Mnemo: providers (add as many as you like, test, refresh models, switch on or
 // off, delete), models (pin, hide, default; limits come from the provider), how Mnemo
 // works (default model, your instructions, floating button) and the tools it may use.
 
@@ -45,6 +45,8 @@ let memErr = '';
 let memEditing = '';
 /** The last Test result per provider, shown under its row until the page is left. */
 const tested = new Map<string, { ok: boolean; text: string }>();
+/** Refresh models per provider: at work (`busy`), or what came of it, shown under its row. */
+const refreshed = new Map<string, { busy: true } | { busy?: false; ok: boolean; text: string }>();
 
 /** The section body; `wireMnemo` fills it. */
 export function mnemoSectionHTML(): string {
@@ -431,6 +433,9 @@ function providersCard(s: A.MnemoState): string {
           ? `<span class="mns-pill">${t('No key')}</span>`
           : `<span class="mns-pill warn">${t('No key')}</span>`;
       const tr = tested.get(p.id);
+      const rf = refreshed.get(p.id);
+      const busy = !!rf?.busy;
+      const rfLine = rf && !rf.busy ? `<div class="mns-test ${rf.ok ? 'ok' : 'err'}" role="status">${icon(rf.ok ? 'check' : 'alert')}<span>${esc(rf.text)}</span></div>` : '';
       return `<div class="mns-prov${p.enabled ? '' : ' off'}" data-id="${attr(p.id)}">
         <div class="mns-prov-h">
           <span class="mns-logo" data-p="${p.kind}">${p.kind === 'openai' ? 'O' : p.kind === 'anthropic' ? 'A' : esc((p.label || '?').charAt(0).toUpperCase())}</span>
@@ -442,11 +447,11 @@ function providersCard(s: A.MnemoState): string {
         }</div>
         <div class="mns-prov-a">
           <button type="button" class="btn sm" data-test>${icon('bolt')}<span>${t('Test')}</span></button>
-          <button type="button" class="btn sm" data-fetch>${icon('refresh')}<span>${t('Fetch models')}</span></button>
+          <button type="button" class="btn sm mns-refresh" data-refresh${busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}<span>${busy ? t('Refreshing models…') : t('Refresh models')}</span></button>
           <button type="button" class="btn sm ghost" data-edit>${icon('edit')}<span>${t('Edit')}</span></button>
           <button type="button" class="btn sm ghost danger" data-del>${icon('trash')}<span>${t('Delete')}</span></button>
         </div>
-        ${tr ? `<div class="mns-test ${tr.ok ? 'ok' : 'err'}" role="status">${icon(tr.ok ? 'check' : 'alert')}<span>${esc(tr.text)}</span></div>` : ''}
+        ${tr ? `<div class="mns-test ${tr.ok ? 'ok' : 'err'}" role="status">${icon(tr.ok ? 'check' : 'alert')}<span>${esc(tr.text)}</span></div>` : ''}${rfLine}
       </div>`;
     })
     .join('');
@@ -478,7 +483,7 @@ function modelsCard(s: A.MnemoState): string {
       <label class="mns-mq">${icon('search')}<input type="search" id="mnsMq" placeholder="${t('Filter models')}" value="${attr(modelQuery)}" autocomplete="off"></label>
       <label class="mns-chk"><input type="checkbox" id="mnsHid"${showHidden ? ' checked' : ''}><span>${t('Show hidden')}${hiddenN ? ` (${hiddenN})` : ''}</span></label>
     </div>
-    <div class="mns-models">${byProv || `<p class="mns-none">${s.models.length ? t('No model matches.') : t('No models yet. Use Fetch models on a provider, or Add model.')}</p>`}</div>
+    <div class="mns-models">${byProv || `<p class="mns-none">${s.models.length ? t('No model matches.') : t('No models yet. Use Refresh models on a provider, or Add model.')}</p>`}</div>
   </div>`;
 }
 
@@ -663,8 +668,10 @@ function providerDialog(p?: A.Provider): void {
       Modal.close();
       const saved = st.saved || id;
       toast(t('{name} saved', { name }), 'ok');
-      // A new provider lists its models straight away.
-      if (!p && saved) void runFetch(saved, true);
+      // Connected for the first time (a new provider, or a key given to one that had none or
+      // no models yet): its models are listed straight away, no click needed.
+      const hadModels = !!p && st.models.some((m) => m.provider_id === p.id);
+      if (saved && (!p || (!!key && (!p.key_hint || !hadModels)))) void runRefresh(saved, true);
     } catch (e) {
       fail(e);
     }
@@ -728,17 +735,27 @@ function modelDialog(s: A.MnemoState): void {
   window.setTimeout(() => input.focus(), 40);
 }
 
-async function runFetch(id: string, quiet: boolean, btn?: HTMLButtonElement): Promise<void> {
-  if (btn) btn.disabled = true;
-  try {
-    const st = await A.fetchModels(id);
-    toast(tn(st.fetched ?? 0, '{n} model from {name}', '{n} models from {name}', { name: A.providerLabel(st, id) }), 'ok');
-  } catch (e) {
-    if (!quiet) fail(e);
-    else toast(t('Saved. Could not list the models ({error}); add them by name.', { error: (e as Error).message }), 'warn');
-  } finally {
-    if (btn) btn.disabled = false;
+/** Read provider `id`'s models again: busy under its row, then "{n} models" or the error in
+ *  plain words. `auto`: right after it was connected (a toast says how it went too). */
+async function runRefresh(id: string, auto: boolean): Promise<void> {
+  if (refreshed.get(id)?.busy) return;
+  refreshed.set(id, { busy: true });
+  repaint();
+  const r = await A.refreshModels([id]);
+  refreshed.set(id, { ok: r.ok, text: r.text });
+  repaint();
+  if (auto) {
+    const name = A.providerLabel(A.mnemoState(), id);
+    if (r.ok) toast(tn(r.models, '{n} model from {name}', '{n} models from {name}', { name }), 'ok');
+    else toast(t('Saved. Could not list the models ({error}); add them by name.', { error: r.text }), 'warn');
   }
+}
+
+/** Paint the section again from the state (when it is on screen). */
+function repaint(): void {
+  const box = document.querySelector<HTMLElement>('#sMnemo');
+  const s = A.mnemoState();
+  if (box && s) paint(box, s);
 }
 
 function wire(box: HTMLElement, s: A.MnemoState): void {
@@ -768,13 +785,14 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
       }
       paint(box, A.mnemoState() ?? s);
     };
-    row.querySelector<HTMLButtonElement>('[data-fetch]')!.onclick = (e) => void runFetch(id, false, e.currentTarget as HTMLButtonElement);
+    row.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick = () => void runRefresh(id, false);
     row.querySelector<HTMLElement>('[data-edit]')!.onclick = () => providerDialog(p);
     row.querySelector<HTMLElement>('[data-del]')!.onclick = () => {
       Modal.confirm(t('Delete {name}?', { name: p.label }), t('Its API key and its models are removed. Chats stay; a chat that used one of its models switches to the default.'), t('Delete'), async () => {
         try {
           await A.deleteProvider(id);
           tested.delete(id);
+          refreshed.delete(id);
           Modal.close();
           toast(t('{name} deleted', { name: p.label }), 'ok');
         } catch (e) {
@@ -1007,6 +1025,10 @@ const CSS = `
 .mns-test.ok{background:color-mix(in srgb,var(--ok,#10b981) 10%,transparent)}.mns-test.ok .i{color:var(--ok,#059669)}
 .mns-test.err{background:var(--danger-soft,color-mix(in srgb,var(--danger) 10%,transparent))}.mns-test.err .i{color:var(--danger)}
 .mns-test span{overflow-wrap:anywhere}
+.mns-refresh[aria-busy=true]{cursor:progress;opacity:.8}
+.mns-refresh[aria-busy=true] .i{animation:mnsSpin 1s linear infinite}
+@keyframes mnsSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.mns-refresh[aria-busy=true] .i{animation:none}}
 .mns-form{display:flex;flex-direction:column;gap:14px}
 .mns-f{display:flex;flex-direction:column;gap:7px;min-width:0}
 .mns-f[hidden]{display:none}

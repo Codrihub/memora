@@ -34,6 +34,9 @@ interface SelectConfig {
   onChange?: (value: string, option: SelectOption) => void;
   /** An action under the list (e.g. "Manage models"): closes the list, then runs. */
   footer?: { label: string; icon?: string; run: () => void };
+  /** A second action beside it that works in place (e.g. "Refresh models"): the list stays
+   *  open, the button shows it is busy, then the result it resolves with for a moment. */
+  action?: { label: string; icon?: string; busy?: string; run: () => Promise<{ ok: boolean; text: string }> };
 }
 
 export interface Select {
@@ -103,6 +106,17 @@ const CSS = `
   background:none;color:var(--text-2,var(--fg));font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .ui-sel-foot:hover,.ui-sel-foot:focus-visible{background:var(--hover);color:var(--fg);outline:none}
 .ui-sel-foot .i{width:15px;height:15px;flex:none;color:var(--muted)}
+.ui-sel-foots{display:flex;align-items:stretch;flex:none;margin-top:4px;border-top:1px solid var(--line)}
+.ui-sel-foots .ui-sel-foot{flex:1 1 auto;min-width:0;margin-top:0;border-top:0;border-radius:0 0 0 10px}
+.ui-sel-foots .ui-sel-foot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui-sel-foots .ui-sel-act{flex:0 1 auto;max-width:55%;border-left:1px solid var(--line);border-radius:0 0 10px 0}
+.ui-sel-act[aria-busy=true]{cursor:progress;color:var(--muted)}
+.ui-sel-act[aria-busy=true] .i{animation:uiSelSpin 1s linear infinite}
+@keyframes uiSelSpin{to{transform:rotate(360deg)}}
+.ui-sel-act.ok .i{color:var(--accent)}
+.ui-sel-act.err{color:var(--danger)}
+.ui-sel-act.err .i{color:var(--danger)}
+@media (prefers-reduced-motion:reduce){.ui-sel-act[aria-busy=true] .i{animation:none}}
 .ui-sel-h{display:none}
 .ui-sel-pop.sheet{left:0;right:0;bottom:0;top:auto;max-width:none;width:auto;max-height:88dvh;border-radius:var(--r) var(--r) 0 0;border-bottom:0;
   padding-bottom:env(safe-area-inset-bottom);animation:none;transform:translateY(100%);transition:transform .22s var(--ease)}
@@ -313,6 +327,47 @@ export function createSelect(cfg: SelectConfig): Select {
     place();
   };
 
+  /** The footer: the action that leaves the list, and the one that works in place. */
+  function footHTML(): string {
+    const f = cfg.footer ? `<button type="button" class="ui-sel-foot">${cfg.footer.icon || ''}<span>${esc(cfg.footer.label)}</span></button>` : '';
+    if (!cfg.action) return f;
+    const a = `<button type="button" class="ui-sel-foot ui-sel-act" aria-live="polite">${cfg.action.icon || ''}<span>${esc(cfg.action.label)}</span></button>`;
+    return `<div class="ui-sel-foots">${f}${a}</div>`;
+  }
+
+  /** Busy while the action runs (the list stays open and fills again), then its result. */
+  function wireAction(p: HTMLElement): void {
+    const b = p.querySelector<HTMLButtonElement>('.ui-sel-act');
+    const act = cfg.action;
+    if (!b || !act) return;
+    const label = b.querySelector('span')!;
+    let reset = 0;
+    b.onclick = async () => {
+      if (b.getAttribute('aria-busy') === 'true') return;
+      window.clearTimeout(reset);
+      b.classList.remove('ok', 'err');
+      b.setAttribute('aria-busy', 'true');
+      label.textContent = act.busy || act.label;
+      let r: { ok: boolean; text: string };
+      try {
+        r = await act.run();
+      } catch (e) {
+        r = { ok: false, text: (e as Error).message };
+      }
+      b.removeAttribute('aria-busy');
+      if (!b.isConnected) return;
+      b.classList.add(r.ok ? 'ok' : 'err');
+      label.textContent = r.text;
+      b.title = r.text;
+      reset = window.setTimeout(() => {
+        if (!b.isConnected) return;
+        b.classList.remove('ok', 'err');
+        label.textContent = act.label;
+        b.removeAttribute('title');
+      }, r.ok ? 2600 : 6000);
+    };
+  }
+
   function open(): void {
     if (pop || btn.disabled) return;
     current?.close(false);
@@ -327,14 +382,13 @@ export function createSelect(cfg: SelectConfig): Select {
             uid,
           )}-lb" placeholder="${t('Search')}" autocomplete="off" spellcheck="false"></label>`
         : ''
-    }<ul class="ui-sel-lb" role="listbox" id="${attr(uid)}-lb" aria-label="${attr(cfg.label)}" tabindex="-1"></ul><p class="ui-sel-empty" hidden>${t('Nothing matches')}</p>${
-      cfg.footer ? `<button type="button" class="ui-sel-foot">${cfg.footer.icon || ''}<span>${esc(cfg.footer.label)}</span></button>` : ''
-    }`;
+    }<ul class="ui-sel-lb" role="listbox" id="${attr(uid)}-lb" aria-label="${attr(cfg.label)}" tabindex="-1"></ul><p class="ui-sel-empty" hidden>${t('Nothing matches')}</p>${footHTML()}`;
     list = pop.querySelector('.ui-sel-lb');
     input = pop.querySelector('input');
     fadeScroll(list);
     pop.querySelector<HTMLElement>('.ui-sel-x')!.onclick = () => close(true);
-    const foot = pop.querySelector<HTMLElement>('.ui-sel-foot');
+    wireAction(pop);
+    const foot = pop.querySelector<HTMLElement>('.ui-sel-foot:not(.ui-sel-act)');
     if (foot && cfg.footer) {
       const run = cfg.footer.run;
       foot.onclick = () => {

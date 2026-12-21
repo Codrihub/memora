@@ -7,6 +7,9 @@
 //!
 //! * [`start`] makes the event sink a run writes to (the sender `run_agent` takes).
 //! * [`sse`] attaches a viewer: every event so far, then the new ones, until the run ends.
+//!   Each event carries `run_ms`, the milliseconds since the run began, and a viewer first gets
+//!   `{"type":"clock","elapsed":…}`, so a view that comes back (or a reload) counts the reply's
+//!   time from its real start instead of from the moment it attached.
 //! * [`cancel`] stops a run.
 //! * The queue: messages sent while a reply runs wait here and go out one by one as each
 //!   reply ends (done, stopped or cut; a failed reply pauses it), whichever device sent them.
@@ -25,6 +28,8 @@ const END: &str = "\u{0}end";
 struct Live {
     /// Every event of the run so far, for viewers that attach late.
     events: Mutex<Vec<Arc<str>>>,
+    /// When the run began (events are stamped with the milliseconds since).
+    began: std::time::Instant,
     tx: broadcast::Sender<Arc<str>>,
     stop: Notify,
 }
@@ -311,6 +316,7 @@ pub fn start(id: &str) -> mpsc::UnboundedSender<String> {
     let (btx, _) = broadcast::channel(4096);
     let live = Arc::new(Live {
         events: Mutex::new(Vec::new()),
+        began: std::time::Instant::now(),
         tx: btx,
         stop: Notify::new(),
     });
@@ -322,7 +328,7 @@ pub fn start(id: &str) -> mpsc::UnboundedSender<String> {
             tokio::select! {
                 v = rx.recv() => match v {
                     Some(line) => {
-                        let line: Arc<str> = line.into();
+                        let line: Arc<str> = stamp(&line, ms_since(live.began)).into();
                         let mut ev = lock(&live.events);
                         ev.push(line.clone());
                         let _ = live.tx.send(line);
@@ -346,6 +352,23 @@ pub fn start(id: &str) -> mpsc::UnboundedSender<String> {
     });
     notify(&id2, &serde_json::json!({"type": "running"}));
     tx
+}
+
+fn ms_since(t: std::time::Instant) -> u64 {
+    u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// An event with `"run_ms": ms` (since the run began) as its first field; anything that is not a
+/// JSON object goes as it is.
+fn stamp(line: &str, ms: u64) -> String {
+    let Some(rest) = line.strip_prefix('{') else {
+        return line.to_string();
+    };
+    if rest.trim_start().starts_with('}') {
+        format!("{{\"run_ms\":{ms}{rest}")
+    } else {
+        format!("{{\"run_ms\":{ms},{rest}")
+    }
 }
 
 /// Cut the reply running in chat `id` now: it is no longer this chat's run (a new one can
@@ -383,10 +406,17 @@ fn partial(events: &[Arc<str>]) -> (String, String) {
 /// `None` when no reply is running.
 pub fn sse(id: &str) -> Option<Response> {
     let live = lock(runs()).get(id).cloned()?;
-    // Take the backlog and subscribe under one lock, so no event is missed or repeated.
+    // Take the backlog and subscribe under one lock, so no event is missed or repeated. The
+    // clock goes first: how long the run has been going, so the viewer counts from its start.
     let (backlog, rx) = {
         let ev = lock(&live.events);
-        (ev.clone(), live.tx.subscribe())
+        let clock: Arc<str> = serde_json::json!({"type": "clock", "elapsed": ms_since(live.began)})
+            .to_string()
+            .into();
+        let mut back = Vec::with_capacity(ev.len() + 1);
+        back.push(clock);
+        back.extend(ev.iter().cloned());
+        (back, live.tx.subscribe())
     };
     drop(live);
     let state = (backlog.into_iter(), rx, false);
@@ -477,6 +507,52 @@ mod tests {
         }
         assert!(tx.send("{}".into()).is_err());
         assert!(cut("nope").is_none());
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    #[test]
+    fn events_are_stamped_with_the_time_since_the_run_began() {
+        assert_eq!(
+            stamp(r#"{"type":"text","delta":"hi"}"#, 1250),
+            r#"{"run_ms":1250,"type":"text","delta":"hi"}"#
+        );
+        assert_eq!(stamp("{}", 7), r#"{"run_ms":7}"#);
+        assert_eq!(stamp("{ }", 7), r#"{"run_ms":7 }"#);
+        assert_eq!(stamp(END, 3), END, "the end mark is not an event");
+        let v: serde_json::Value =
+            serde_json::from_str(&stamp(r#"{"type":"done","ms":40}"#, 41)).unwrap();
+        assert_eq!(
+            (v["run_ms"].as_u64(), v["type"].as_str()),
+            (Some(41), Some("done"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_late_viewer_learns_how_long_the_run_has_been_going() {
+        let tx = start("c1");
+        tx.send(r#"{"type":"start","model":"p/a"}"#.into()).unwrap();
+        for _ in 0..50 {
+            if lock(runs())
+                .get("c1")
+                .is_some_and(|l| lock(&l.events).len() == 1)
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let ev = lock(runs())
+            .get("c1")
+            .map(|l| lock(&l.events).clone())
+            .unwrap();
+        let first: serde_json::Value = serde_json::from_str(&ev[0]).unwrap();
+        assert_eq!(first["type"], "start");
+        assert!(first["run_ms"].as_u64().is_some(), "stamped: {first}");
+        assert!(sse("c1").is_some());
+        drop(tx);
     }
 }
 

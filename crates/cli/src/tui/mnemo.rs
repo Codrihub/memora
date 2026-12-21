@@ -1281,7 +1281,12 @@ fn stream_reply(link: &Link, path: &str, body: Value) -> Result<()> {
             if failed > 0 {
                 bits.push(format!("{failed} failed"));
             }
-            bits.push(format!("{:.1} s", started_at.elapsed().as_secs_f64()));
+            // The server's own time for the reply (the same the web app shows), else since asked.
+            let secs = ev["ms"].as_u64().filter(|ms| *ms > 0).map_or_else(
+                || started_at.elapsed().as_secs_f64(),
+                |ms| ms as f64 / 1000.0,
+            );
+            bits.push(format!("{secs:.1} s"));
             if i + o > 0 {
                 bits.push(format!("{i} in · {o} out"));
             }
@@ -1410,7 +1415,7 @@ fn provider_menu(link: &Link, theme: &ColorfulTheme, p: &Value) -> Result<()> {
     let on = p["enabled"] == true;
     let acts = [
         "Test the connection",
-        "Fetch models",
+        "Refresh models",
         if on {
             "Turn off (hide its models in chats)"
         } else {

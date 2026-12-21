@@ -1,8 +1,9 @@
 // Mnemo, the notes agent: types and calls for /api/assistant/*, and the streaming chat reader.
 
 import { apiGet, apiPost } from '../api';
-import { langName, t } from '../i18n';
+import { langName, t, tn } from '../i18n';
 import { ts } from '../i18n/server';
+import { friendlyError } from './errors';
 
 export const MNEMO = 'Mnemo';
 
@@ -131,6 +132,8 @@ export interface Session {
   messages: number;
   /** A reply is running in it now (on the server, watched or not). */
   running?: boolean;
+  /** Where it was started: `note:<path>`, `board:<path>` or `folder:<path>`; null for a normal chat. */
+  origin?: string | null;
   /** How many of its messages the owner has seen, on any device (in the chat list only). */
   seen?: number;
   /** Put away: hidden from the chat list, still found by search and in All chats. */
@@ -285,7 +288,10 @@ export type ChatEvent =
   | ({ type: 'sub' } & SubEvent)
   | ({ type: 'agents' } & AgentsEvent)
   | { type: 'error'; message: string }
-  | { type: 'done'; input_tokens: number; output_tokens: number; title: string | null; context?: ChatContext };
+  | { type: 'done'; input_tokens: number; output_tokens: number; title: string | null; context?: ChatContext; ms?: number }
+  /** First thing a viewer hears: how long the reply had been running (events then carry
+   *  `run_ms`, their time since the reply began). */
+  | { type: 'clock'; elapsed: number };
 
 // ---- state, shared by every Mnemo surface ----
 
@@ -340,7 +346,33 @@ export const saveProvider = (b: Partial<Omit<Provider, 'key_hint'>> & { api_key?
 export const deleteProvider = (id: string): Promise<MnemoState> => postState('/api/assistant/providers/delete', { id });
 export const testProvider = (id: string): Promise<{ ok: boolean; models?: number; ms?: number; error?: string }> =>
   apiPost('/api/assistant/providers/test', { id });
+/** Read a provider's model list again (`fetched`: how many it listed). */
 export const fetchModels = (provider: string): Promise<MnemoState> => postState('/api/assistant/models/fetch', { provider });
+
+/** What came of refreshing models: how many were listed, and the error in plain words when
+ *  a provider could not be read. */
+export interface ModelsRefresh {
+  ok: boolean;
+  models: number;
+  text: string;
+}
+
+/** Refresh the models of providers `ids`, one after another (the state updates after each). */
+export async function refreshModels(ids: string[]): Promise<ModelsRefresh> {
+  let models = 0;
+  const failed: { id: string; error: string }[] = [];
+  for (const id of ids) {
+    try {
+      models += (await fetchModels(id)).fetched ?? 0;
+    } catch (e) {
+      failed.push({ id, error: friendlyError((e as Error).message, t('Could not read the model list.')).text });
+    }
+  }
+  const count = tn(models, '{n} model', '{n} models');
+  if (!failed.length) return { ok: true, models, text: count };
+  const why = failed.map((f) => (ids.length > 1 ? t('{name}: {error}', { name: providerLabel(cached, f.id), error: f.error }) : f.error)).join(' · ');
+  return { ok: failed.length < ids.length, models, text: failed.length < ids.length ? `${count} · ${why}` : why };
+}
 export const setModel = (b: {
   provider: string;
   model: string;
@@ -360,8 +392,8 @@ export const listSessions = (): Promise<{ sessions: Session[] }> => apiGet('/api
 /** Chats about a note or folder (kept for it, with it attached, or touching it), newest first. */
 export const sessionsAbout = (path: string): Promise<{ sessions: Session[] }> =>
   apiGet(`/api/assistant/sessions?about=${encodeURIComponent(path)}`);
-export const newSession = (scope: string, model = '', fleeting = false): Promise<{ session: Session; fleeting?: boolean }> =>
-  apiPost('/api/assistant/sessions', { scope, model, ...(fleeting ? { fleeting: true } : {}) });
+export const newSession = (scope: string, model = '', fleeting = false, origin = ''): Promise<{ session: Session; fleeting?: boolean }> =>
+  apiPost('/api/assistant/sessions', { scope, model, ...(fleeting ? { fleeting: true } : {}), ...(origin ? { origin } : {}) });
 /** Delete a chat while the page goes away (a fleeting chat being left): survives the unload. */
 export function forgetSession(id: string): void {
   try {

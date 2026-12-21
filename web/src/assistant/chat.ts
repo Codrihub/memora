@@ -20,6 +20,8 @@ import { nav } from '../vault/nav';
 import { openLightbox } from '../ui/lightbox';
 import * as A from './api';
 import { renderReply, resolveNote } from './md';
+import { friendlyError, plainError } from './errors';
+import { eventTime, fmtSecs, runStart, turnTook } from './clock';
 import { boardCardHTML, boardPaths, boardsHTML, markNoteBoards, wireBoards } from './boards';
 import { closePreview, mountArt } from './art';
 import { markSeen } from './unread';
@@ -463,6 +465,9 @@ export class ChatView {
   private focused = false;
   /** A fleeting chat: not kept; deleted (with its images) when the owner leaves it. */
   private fleetingOn = false;
+  /** Where the new chat on screen was started (`note:`, `board:` or `folder:` and a path):
+   *  kept with the chat when its first message makes it; '' for a normal chat. */
+  private originNext = '';
   /** The slash menu of skills while a /name is being typed. */
   private slash: { box: HTMLElement; list: A.Skill[]; at: number } | null = null;
   private offOutside: () => void = () => {};
@@ -1738,6 +1743,8 @@ export class ChatView {
 
   /** Offer the note or folder Mnemo was opened from as an attachment (removable). */
   attachScope(scope: string): void {
+    // Asked from a note, board or folder: the chat remembers it (shown in the list and header).
+    if (!this.session) this.originNext = scope.startsWith('note:') && scope.length > 5 ? (isBoard(scope.slice(5)) ? 'board:' + scope.slice(5) : scope) : scope.startsWith('folder:') && scope.length > 7 ? scope : '';
     if (scope.startsWith('note:')) this.addAttach({ kind: 'note', path: scope.slice(5), title: A.scopeLabel(scope) });
     else if (scope.startsWith('folder:')) this.addAttach({ kind: 'folder', path: scope.slice(7), title: A.scopeLabel(scope) });
     // Ask Mnemo from a note's page: offer that note's earlier chats.
@@ -1910,6 +1917,7 @@ export class ChatView {
 
   blank(): void {
     this.leaveFleeting();
+    this.originNext = '';
     this.detach();
     this.unwatch();
     this.setQueue(undefined);
@@ -1927,6 +1935,7 @@ export class ChatView {
   }
 
   async open(id: string): Promise<void> {
+    this.originNext = '';
     if (this.session?.id !== id) {
       this.leaveFleeting();
       this.unwatch();
@@ -2064,6 +2073,17 @@ export class ChatView {
           }${icon('chev-down', 'i mn-model-chev')}`,
         onChange: (v) => void this.chooseModel(v),
         footer: { label: t('Manage models and providers'), icon: icon('settings'), run: () => openMnemoSettings() },
+        // Read the providers' model lists again without leaving the chat; the list fills in place.
+        action: {
+          label: t('Refresh models'),
+          busy: t('Refreshing models…'),
+          icon: icon('refresh'),
+          run: () => {
+            const st = A.mnemoState();
+            const ids = st ? st.providers.filter(A.providerReady).map((p) => p.id) : [];
+            return A.refreshModels(ids);
+          },
+        },
       });
       this.modelSlot.append(this.select.el);
     } else this.select.setOptions(opts, value);
@@ -2490,10 +2510,13 @@ export class ChatView {
     let tokens = { in: 0, out: 0, model: '' };
     let lastUser = 0;
     let lastModel = '';
+    /** The turn's answers' `took_ms`: how long its reply took, as it showed live. */
+    let took: unknown[] = [];
     const finishTurn = (): void => {
-      if (turn) this.finishAct(turn.querySelector<HTMLElement>('.mn-tb')!);
+      if (turn) this.finishAct(turn.querySelector<HTMLElement>('.mn-tb')!, turnTook(took) || undefined);
       if (turn) this.footer(turn, tokens.model, tokens.in, tokens.out);
       tokens = { in: 0, out: 0, model: '' };
+      took = [];
     };
     for (const m of this.messages) {
       if (m.role === 'user' && m.meta?.steer === true && turn) {
@@ -2537,6 +2560,7 @@ export class ChatView {
           lastModel = meta.model;
         }
         if (typeof meta.model === 'string') tokens.model = meta.model;
+        if (meta.took_ms !== undefined) took.push(meta.took_ms);
         tokens.in += Number(meta.input_tokens || 0);
         tokens.out += Number(meta.output_tokens || 0);
         if (typeof meta.error === 'string') body.append(this.errorCard(meta.error));
@@ -2733,9 +2757,9 @@ export class ChatView {
   }
 
   /** Where older messages were folded into a summary (open it to read the summary). */
-  private compactNote(n: number, summary: string, t0 = 0): HTMLElement {
+  private compactNote(n: number, summary: string, t0 = 0, t1 = performance.now()): HTMLElement {
     const d = el('details', 'mn-compact');
-    const took = t0 ? Math.max(1, Math.round((performance.now() - t0) / 1000)) : 0;
+    const took = t0 ? Math.max(1, Math.round((t1 - t0) / 1000)) : 0;
     d.innerHTML = `<summary title="${n ? t('Open to read the summary') : ''}"><span>${icon('refresh')}${n ? t('Compacted') : t('Compacting…')}${
       took ? `<em class="mn-compact-t">${took}s</em>` : ''
     }</span></summary>${summary ? `<div class="mn-md mn-compact-b">${renderReply(summary)}</div>` : ''}`;
@@ -2743,10 +2767,9 @@ export class ChatView {
   }
 
   /** While the older messages are being summarised: a working divider with a clock. */
-  private compactLive(): HTMLElement {
+  private compactLive(t0 = performance.now()): HTMLElement {
     this.log.querySelector('.mn-compact.live')?.remove();
     const d = el('div', 'mn-compact live');
-    const t0 = performance.now();
     d.dataset.t0 = String(t0);
     d.setAttribute('role', 'status');
     d.innerHTML = `<div class="mn-compact-s"><span><i class="mn-compact-spin" aria-hidden="true"></i><b>${t('Compacting conversation')}</b><em class="mn-compact-t">0s</em></span></div>
@@ -3341,7 +3364,8 @@ export class ChatView {
       if (!this.session) {
         // The model the picker shows is the one the chat uses.
         if (!this.model) this.model = this.select?.value || A.fallbackModel(s);
-        this.session = (await A.newSession(this.newScope(), this.model, this.fleetingOn)).session;
+        this.session = (await A.newSession(this.newScope(), this.model, this.fleetingOn, this.fleetingOn ? '' : this.originNext)).session;
+        this.originNext = '';
         this.watch(this.session.id);
                 this.dropHeld();
                 this.log.innerHTML = '';
@@ -3494,16 +3518,18 @@ export class ChatView {
     const THINKING = t('Thinking');
     let phase = THINKING;
     let phaseAt = performance.now();
+    // The reply's start on this page's clock, once the server says it (a reply watched again,
+    // after leaving the chat or a reload, goes on counting from its real start), and when the
+    // event being handled happened.
+    let runAt: number | null = null;
+    let evAt = performance.now();
+    let doneMs = 0;
     /** This reply's sub-agents (delegate call ids) and whether each has finished. */
     const subs = new Map<string, boolean>();
     const subInfo = new Map<string, { agent: string; task: string }>();
     // A new message of the owner's starts without the last reply's sub-agent list; Mnemo's
     // own plan belongs to the chat and stays.
     if (!live && !this.planOwn) this.showPlan(null);
-    const secs = (ms: number): string => {
-      const n = Math.floor(ms / 1000);
-      return n < 60 ? `${n}s` : `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, '0')}s`;
-    };
     const bar = this.liveEl;
     const tick = (): void => {
       if (my !== this.run || bar.hidden) return;
@@ -3529,7 +3555,7 @@ export class ChatView {
       bar.tabIndex = opens ? 0 : -1;
       bar.title = running.length ? t('Open the Agents panel') : opens ? t('Show the steps') : '';
       bar.querySelector('.mn-live-t')!.textContent = head;
-      bar.querySelector('.mn-live-s')!.textContent = secs(waited);
+      bar.querySelector('.mn-live-s')!.textContent = fmtSecs(waited);
     };
     const ticker = window.setInterval(tick, 1000);
     const think = (on: boolean, label = THINKING): void => {
@@ -3537,7 +3563,7 @@ export class ChatView {
       if (on) {
         // A reply at work on this chat always shows Stop, however it was started.
         if (!this.busy) this.setBusy(true);
-        if (label !== phase || bar.hidden) phaseAt = performance.now();
+        if (label !== phase || bar.hidden) phaseAt = evAt;
         phase = label;
         bar.hidden = false;
         this.paintTray();
@@ -3565,7 +3591,17 @@ export class ChatView {
     // A reply that ends without "done" or an error was stopped or cut on the server.
     try {
       await start(this.ctrl.signal, (ev) => {
+        const now = performance.now();
+        if (ev.type === 'clock') {
+          // The reply has been at work this long: its first phase began with it.
+          runAt = runStart(now, ev.elapsed);
+          phaseAt = runAt;
+          evAt = runAt;
+          tick();
+          return;
+        }
         got = true;
+        evAt = eventTime(runAt, (ev as { run_ms?: unknown }).run_ms, now);
         switch (ev.type) {
           case 'start':
             model = ev.model;
@@ -3587,7 +3623,7 @@ export class ChatView {
           case 'compacting':
             // The chat is full: a live divider shows the summary being written, then the reply.
             think(false);
-            turn.before(this.compactLive());
+            turn.before(this.compactLive(evAt));
             this.scrollEnd();
             break;
           case 'compact_text': {
@@ -3609,7 +3645,7 @@ export class ChatView {
           case 'compacted': {
             const live = this.log.querySelector<HTMLElement>('.mn-compact.live');
             const summary = ev.summary || live?.querySelector<HTMLElement>('.mn-compact-live-b')?.dataset.raw || '';
-            const done = this.compactNote(ev.messages, summary, live ? Number(live.dataset.t0) : 0);
+            const done = this.compactNote(ev.messages, summary, live ? Number(live.dataset.t0) : 0, evAt);
             if (live) live.replaceWith(done);
             else turn.before(done);
             think(true);
@@ -3760,6 +3796,7 @@ export class ChatView {
             body.append(this.errorCard(ev.message));
             break;
           case 'done':
+            if (typeof ev.ms === 'number' && ev.ms > 0) doneMs = ev.ms;
             think(false);
             closeText();
             this.footer(turn, model, ev.input_tokens, ev.output_tokens);
@@ -3823,7 +3860,8 @@ export class ChatView {
         const c = this.agents.byId(id);
         if (c) subStop(c);
       }
-      this.finishAct(body, Math.round(performance.now() - t0));
+      // The server's own time for the reply, the one a stored chat shows too; else since it began.
+      this.finishAct(body, doneMs || Math.round(performance.now() - (runAt ?? t0)));
       turn.classList.remove('live');
       if (!body.childElementCount) body.append(this.errorCard(t('No reply came back.')));
       this.ctrl = null;
@@ -4056,44 +4094,6 @@ function askEl(q: A.Ask, answered: string | false | null): HTMLElement {
       : ''
   }</div>`;
   return box;
-}
-
-/** An error's text without HTML: an error page becomes its title, spaces folded. */
-function plainError(msg: string): string {
-  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(msg)?.[1]?.trim();
-  const plain = msg.replace(/<!doctype[\s\S]*?<\/html>/gi, title || t('an HTML error page')).replace(/<[^>]+>/g, ' ');
-  return plain.replace(/\s+/g, ' ').trim();
-}
-
-/** A provider error in plain words; HTTP codes and raw bodies stay behind "Show the full error".
- *  The status the provider answered with decides first (numbers inside a body can be anything). */
-function friendlyError(msg: string): { text: string; setup: boolean } {
-  const KEY = { text: t('The AI provider did not accept the key. Check it in Settings.'), setup: true };
-  const LOST = { text: t('The AI provider could not find this model or address. Check it in Settings.'), setup: true };
-  const BUSY = { text: t('The AI provider is busy or out of quota. Try again in a moment.'), setup: false };
-  const DOWN = { text: t('The AI provider is not answering right now. Try again in a moment.'), setup: false };
-  const NET = { text: t('Could not reach the AI provider. Check the connection and try again.'), setup: false };
-  const code = Number(/answered (\d{3})/i.exec(msg)?.[1] || 0);
-  if (code === 401 || code === 403) return KEY;
-  if (code === 404) return LOST;
-  if (code === 429) return BUSY;
-  if (code >= 500) return DOWN;
-  const m = plainError(msg).toLowerCase().slice(0, 400);
-  const has = (...xs: string[]): boolean => xs.some((x) => m.includes(x));
-  if (has('unauthori', 'forbidden', 'api key', 'invalid key')) return KEY;
-  if (has('no such model', 'model_not_found', 'model not found')) return LOST;
-  if (has('rate limit', 'quota', 'too many requests')) return BUSY;
-  if (has('overload', 'unavailable', 'bad gateway', 'gateway timeout')) return DOWN;
-  if (has('could not reach', 'timed out', 'timeout', 'failed to fetch', 'networkerror', 'connection refused', 'dns')) return NET;
-  if (!m.trim() || m.includes('no reply came back')) return { text: t('No reply came back.'), setup: false };
-  if (has('no provider', 'add a provider', 'no model')) return { text: ts(msg.trim()), setup: true };
-  // Memora's own short messages are already plain; raw provider bodies are not.
-  const short = msg.trim();
-  if (!code && short.length <= 160 && !/[{}<>]|\b\d{3}\b/.test(short)) {
-    const tr = ts(short);
-    return { text: tr.charAt(0).toUpperCase() + tr.slice(1), setup: false };
-  }
-  return { text: t('Something went wrong with this reply.'), setup: false };
 }
 
 /** Most pictures one message may carry (each goes to the model as an image). */

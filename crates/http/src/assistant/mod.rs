@@ -551,6 +551,7 @@ fn state_json(store: &Store) -> Value {
         THINKERS,
         owner::KEY,
         ARCHIVED,
+        sessions::ORIGINS,
         roles::SUB_MODELS,
         BLIND,
         plan::PLANS,
@@ -4256,6 +4257,10 @@ fn run_agent(
     tx: &tokio::sync::mpsc::UnboundedSender<String>,
     on_behalf: &str,
 ) -> Outcome {
+    // How long the reply took, kept on each stored answer (`took_ms`) and sent with `done`, so
+    // the chat shows the same time whether it was watched or opened later.
+    let began = Instant::now();
+    let mut took = 0u64;
     let prefs = store.prefs().unwrap_or_default();
     let (mut provider, mut model, mut ep) = (provider.to_string(), model.to_string(), ep.clone());
     let mut stp = setup(st, store, id, scope, &provider, &model);
@@ -4524,6 +4529,8 @@ fn run_agent(
         if let Some(raw) = &turn.raw {
             meta["raw"] = raw.clone();
         }
+        took = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+        meta["took_ms"] = json!(took);
         // Cut while the model answered: the chat has moved on, this answer is dropped.
         if tx.is_closed() {
             return Outcome::Stopped;
@@ -4695,7 +4702,7 @@ fn run_agent(
     let context = context_json(&stp, &store.messages(id).unwrap_or_default(), &key);
     send(
         tx,
-        json!({"type": "done", "input_tokens": tin, "output_tokens": tout, "title": title, "context": context}),
+        json!({"type": "done", "input_tokens": tin, "output_tokens": tout, "title": title, "context": context, "ms": took}),
     );
     Outcome::Done
 }
