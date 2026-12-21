@@ -59,6 +59,9 @@ fn search_finds_notes_on_disk_and_external_changes() {
     let hits = ok(&srv, "search_memory", json!({"q": "zebra"}));
     assert_eq!(hits.as_array().unwrap().len(), 1, "{hits}");
     assert_eq!(hits[0]["path"], "Graph/A.md");
+    // Hits say why they matched and carry the address that opens them.
+    assert_eq!(hits[0]["matched"], "content");
+    assert_eq!(hits[0]["url"], "/node/Graph/A.md");
     // A note copied in from outside (Obsidian, git pull) shows up at once.
     std::fs::write(dir.join("vault/Graph/New.md"), "outside zebra\n").unwrap();
     let hits = ok(&srv, "search_memory", json!({"q": "zebra"}));
@@ -132,7 +135,8 @@ fn query_todos_and_follow_ups() {
     let t = ok(&srv, "get_todos", json!({"path": "Graph/B"}));
     assert_eq!(
         t,
-        json!([{"path": "Graph/B.md", "done": false, "text": "ship it", "line": 2}])
+        json!([{"path": "Graph/B.md", "done": false, "text": "ship it", "line": 2,
+            "url": "/node/Graph/B.md"}])
     );
     let (e, text) = call(&srv, "get_todos", json!({"path": "Nope.md"}));
     assert!(e && text.contains("not found: Nope.md"), "{text}");

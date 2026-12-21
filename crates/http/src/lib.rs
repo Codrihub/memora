@@ -764,7 +764,9 @@ async fn h_mcp(
             c.ip = guard::header_ip(&headers).map(|ip| ip.to_string());
             c
         }
-    };
+    }
+    // Links in tool answers use the address this client reached (MEMORA_BASE_URL first).
+    .at_base(Some(&oauth::base_url(&headers)));
     let initialize = req.method == "initialize";
     if req.id.is_none() && req.method.starts_with("notifications/") {
         return StatusCode::ACCEPTED.into_response();
@@ -854,19 +856,38 @@ async fn h_folders(
     Json(json!({ "folders": folders }))
 }
 
+/// `GET /api/search?q=&limit=&folder=`: notes ranked by `MemoryStore::search_page`
+/// (`limit` 1-100, default 20; `folder` keeps notes inside that folder), under the
+/// caller's privacy view.
 async fn h_search(State(st): State<AppState>, req: Request) -> Json<Value> {
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
-    let q = req
-        .uri()
-        .query()
-        .and_then(|qs| {
-            qs.split('&')
-                .find_map(|kv| kv.strip_prefix("q=").map(percent_decode))
+    // Owned, so the request (not `Sync`) is not held across the await below.
+    let qs = req.uri().query().unwrap_or("").to_string();
+    let arg = |name: &str| {
+        qs.split('&').find_map(|kv| {
+            kv.strip_prefix(name)
+                .and_then(|v| v.strip_prefix('='))
+                .map(percent_decode)
         })
-        .unwrap_or_default();
-    let q2 = q.clone();
-    let hits = vault_work(move || snapshot_as(&st, key.as_ref()).search(&q2, 20)).await;
-    Json(json!({"q": q, "count": hits.len(), "hits": hits}))
+    };
+    let q = arg("q").unwrap_or_default();
+    let limit = arg("limit")
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .unwrap_or(20)
+        .clamp(1, 100);
+    let folder = arg("folder").filter(|f| !f.trim().is_empty());
+    let (q2, f2) = (q.clone(), folder.clone());
+    let page =
+        vault_work(move || snapshot_as(&st, key.as_ref()).search_page(&q2, limit, f2.as_deref()))
+            .await;
+    Json(json!({
+        "q": q,
+        "count": page.hits.len(),
+        "total": page.total,
+        "limit": limit,
+        "folder": folder,
+        "hits": page.hits,
+    }))
 }
 
 /// `/api/access` - inspect the access stack.

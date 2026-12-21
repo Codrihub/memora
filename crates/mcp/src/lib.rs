@@ -11,6 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, RwLock};
 
 pub mod activity;
+pub mod links;
 pub mod outside;
 pub mod pins;
 pub mod privacy;
@@ -397,7 +398,7 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "search_memory",
             category: "search",
-            description: "Search notes by words in the title or body; supports `tag:x` and `#x` (case-insensitive). `score` = number of distinct query words found. A query of only symbols is matched literally. `snippet` is HTML-escaped text with the match in <b>...</b>.",
+            description: "Search notes by words in the name, title, folder, tags, frontmatter or body (case-insensitive). Filters: `tag:x` / `#x` (the tag or tags starting with it) and `in:folder` (the folder path contains it; `in:\"two words\"`). Ranked name matches first (exact, starts with, contains), then folder, tags and frontmatter, then text. `matched` says why a note matched (name, path, tag or content); `score` = number of distinct query words found; `url` opens the note in the web app. A query of only symbols is matched literally. `snippet` is HTML-escaped text with the match in <b>...</b>.",
             when: "Main entry point for finding information.",
             input_schema: obj(
                 j!({"q": {"type":"string"}, "limit": {"type":"integer","default":12,"minimum":0}}),
@@ -658,6 +659,9 @@ pub struct Caller {
     /// Who an agent acts for and how it was asked (Mnemo: "owner · chat",
     /// "owner · @mnemo in Inbox.md"), shown with its activity.
     pub on_behalf: Option<String>,
+    /// The web app's public address as this caller reaches it (`https://host`), for the
+    /// `url` of notes and folders in tool answers; `None` gives path-only URLs.
+    pub base_url: Option<String>,
 }
 
 impl Caller {
@@ -669,6 +673,7 @@ impl Caller {
             perms: None,
             ip: None,
             on_behalf: None,
+            base_url: None,
         }
     }
 
@@ -680,6 +685,7 @@ impl Caller {
             perms: Some(perms),
             ip,
             on_behalf: None,
+            base_url: None,
         }
     }
 
@@ -688,6 +694,13 @@ impl Caller {
         let n: String = name.into();
         let n = n.trim();
         self.name = (!n.is_empty()).then(|| n.to_string());
+        self
+    }
+
+    /// Set the public base URL tool answers link to; anything but a plain
+    /// `http(s)://host[:port]` address is ignored (see [`links::clean_base`]).
+    pub fn at_base(mut self, base: Option<&str>) -> Self {
+        self.base_url = base.and_then(links::clean_base);
         self
     }
 
@@ -1448,6 +1461,12 @@ impl McpServer {
         // The server's notice for the caller (storage almost full, say) rides on the result.
         match r {
             Ok(mut v) => {
+                // Every note and folder in the answer carries the address that opens it.
+                let base: Option<&str> = match caller.base_url.as_deref() {
+                    Some(b) => Some(b),
+                    None => links::configured_base(),
+                };
+                links::annotate(name, &mut v, base);
                 if let (Some(note), Some(o)) =
                     (RESULT_NOTE.get().and_then(|f| f(name)), v.as_object_mut())
                 {
@@ -1987,6 +2006,8 @@ so keep your alias consistent to make your activity trace easy to read.
   folder first, then the shallowest path; write `[[Folder/Note Name]]` (or `[[/Note Name]]`
   for the root) when several notes share the name. Renames and moves rewrite links for you.
 - After creating a note, mention its path in your answer.
+- Notes and folders in tool answers carry `url`, the web address that opens them; give it
+  when the owner wants to open a note or folder in the browser.
 
 ## Useful tools
 `get_graph`, `get_neighbors`, `broken_links` for understanding how notes relate.

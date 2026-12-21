@@ -4,6 +4,7 @@ import { t, tn } from '../i18n';
 import { attr, esc, useStyles } from '../dom';
 import { matchAt, score, similar } from './match';
 import { noteTitle } from '../state';
+import { finder, matchLabel, noteRowHtml, type FindResult, type FoundNote, type MatchKind } from '../find';
 
 interface FindItem {
   /** The vault path. */
@@ -45,6 +46,8 @@ interface Why {
   field: 'name' | 'tag' | 'folder' | 'none';
   ranges: Range[];
   tag?: string;
+  /** A "did you mean" suggestion, not a match. */
+  near?: boolean;
 }
 
 interface Query {
@@ -81,7 +84,6 @@ function parseQuery(raw: string): Query {
 
 const WORD_START = /[\s\-_./()[\]]/;
 
-const folderLabel = (f: string): string => (!f || f === 'Root' ? t('the vault root') : f);
 
 function matchText(it: FindItem, q: Query): Why | null {
   const qt = q.text;
@@ -145,13 +147,39 @@ function runQuery(items: FindItem[], q: Query, hidden?: (r: string) => boolean):
   return { hits, held };
 }
 
+const KIND_OF: Record<Why['field'], MatchKind | undefined> = { name: 'name', tag: 'tag', folder: 'path', none: undefined };
+
+/** The server's ranked notes that are on this map, with why each matched. */
+function servedHits(items: FindItem[], q: Query, res: FindResult, hidden?: (r: string) => boolean): { hits: Hit[]; held: number; found: Map<string, FoundNote> } {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const hits: Hit[] = [];
+  const found = new Map<string, FoundNote>();
+  let held = 0;
+  for (const h of res.hits) {
+    const it = byId.get(h.path);
+    if (!it) continue;
+    if (hidden?.(it.region)) {
+      held++;
+      continue;
+    }
+    const local = matchText(it, q);
+    const why: Why =
+      local && local.field !== 'none' && KIND_OF[local.field] === h.matched
+        ? local
+        : { score: 40, badge: matchLabel(h.matched), text: matchLabel(h.matched), field: 'none', ranges: [] };
+    hits.push({ item: it, why });
+    found.set(it.id, h);
+  }
+  return { hits, held, found };
+}
+
 function nearNames(items: FindItem[], text: string): Hit[] {
   const out: Hit[] = [];
   for (const it of items) {
     const near = similar(it.name, text);
     if (!near) continue;
     const i = it.name.indexOf(near.word);
-    out.push({ item: it, why: { score: near.s, badge: t('Near'), text: near.why, field: 'name', ranges: i >= 0 ? [[i, i + near.word.length]] : [] } });
+    out.push({ item: it, why: { score: near.s, badge: t('Near'), text: near.why, field: 'name', near: true, ranges: i >= 0 ? [[i, i + near.word.length]] : [] } });
   }
   return out.sort((a, b) => b.why.score - a.why.score || b.item.degree - a.item.degree).slice(0, 4);
 }
@@ -218,6 +246,11 @@ const CSS = `
 .mf-row>i.sq{border-radius:3px;box-shadow:none}
 .mf-row>i.tg{background:none;box-shadow:none;width:auto;height:auto;font-style:normal;font-weight:700;color:var(--accent,#5eead4);font-size:13px}
 .mf-main{min-width:0}
+.mf-row.fd-row{padding:8px 10px}
+.mf-row.fd-row>i{flex:none;margin:6px 1px 0}
+.mf-row.fd-row>.mf-n,.mf-row.fd-row>.mf-why{flex:none;align-self:center}
+.mf-tags{display:flex;gap:4px;min-width:0;overflow:hidden}
+.mf-tags .t{flex:none;padding:0 6px;border-radius:999px;background:var(--surface-2,#151a24);color:var(--text-2,#a3afc2)}
 .mf-name{display:block;font-size:13.5px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mf-sub{display:flex;gap:6px;align-items:center;margin-top:2px;font-size:11.5px;color:var(--muted,#8b98ad);min-width:0;overflow:hidden;white-space:nowrap}
 .mf-sub>span{overflow:hidden;text-overflow:ellipsis}
@@ -251,6 +284,15 @@ export class MapFind {
   private active = 0;
   private query: Query = parseQuery('');
   private timer = 0;
+  /** The shared search's answer for the current query (local matching shows until it comes). */
+  private served: FindResult | null = null;
+  private search = finder(
+    (r) => {
+      this.served = r;
+      if (!this.box.hidden && this.host.input.value.trim() === r.q.trim()) this.refresh();
+    },
+    { limit: 100 },
+  );
 
   constructor(
     private host: FindHost,
@@ -331,6 +373,7 @@ export class MapFind {
 
   destroy(): void {
     clearTimeout(this.timer);
+    this.search.cancel();
     this.box.remove();
   }
 
@@ -439,19 +482,23 @@ export class MapFind {
       rows.push(html.replace('data-k', `data-k="${this.acts.length}"`));
       this.acts.push(a);
     };
+    // The shared result row (the same as every other search box), led by the map's color dot.
+    let found = new Map<string, FoundNote>();
     const nodeRow = (h: Hit | null, it: FindItem): string => {
       const why = h?.why;
-      const name = why?.field === 'name' ? mark(it.name, why.ranges) : esc(it.name);
-      const folder = why?.field === 'folder' ? mark(it.folder, why.ranges) : esc(folderLabel(it.folder));
       const tags = it.tags.slice(0, 3);
       if (why?.tag && !tags.includes(why.tag)) tags.unshift(why.tag);
       const tagHtml = tags
         .slice(0, 3)
         .map((t) => `<span class="t">#${why?.tag === t ? mark(t, why.ranges) : esc(t)}</span>`)
         .join('');
-      const badge = why?.badge ? `<span class="mf-why${why.score >= 84 ? ' top' : ''}" title="${attr(why.text)}">${esc(why.badge)}</span>` : `<span class="mf-n">${tn(it.degree, '{n} link', '{n} links')}</span>`;
-      return `<div class="mf-row" role="option" data-k style="--c:${attr(it.color)}"><i></i>
-        <div class="mf-main"><span class="mf-name">${name}</span><div class="mf-sub"><span>${folder}</span>${tagHtml}</div></div>${badge}</div>`;
+      const hit: FoundNote = found.get(it.id) || { path: it.id, name: it.name, folder: it.folder, matched: why?.badge && !why.near ? KIND_OF[why.field] : undefined };
+      const side = why?.near
+        ? `<span class="mf-why" title="${attr(why.text)}">${esc(why.badge)}</span>`
+        : why?.badge
+          ? ''
+          : `<span class="mf-n">${tn(it.degree, '{n} link', '{n} links')}</span>`;
+      return `<div class="mf-row fd-row" role="option" data-k style="--c:${attr(it.color)}">${noteRowHtml(hit, h ? q.raw : '', { lead: '<i></i>', extra: tagHtml ? `<span class="mf-tags">${tagHtml}</span>` : '' })}${side}</div>`;
     };
 
     const tagCount = new Map<string, number>();
@@ -498,7 +545,14 @@ export class MapFind {
       return;
     }
 
-    const { hits, held } = runQuery(items, q, this.src.hidden?.bind(this.src));
+    // The shared search ranks the notes; local matching fills in until it answers.
+    const res = this.served && this.served.q.trim() === raw.trim() ? this.served : null;
+    if (!res) this.search.run(raw, false);
+    const hidden = this.src.hidden?.bind(this.src);
+    let hits: Hit[];
+    let held: number;
+    if (res) ({ hits, held, found } = servedHits(items, q, res, hidden));
+    else ({ hits, held } = runQuery(items, q, hidden));
     this.src.highlight(new Set(hits.map((h) => h.item.id)));
     this.host.setCount(hits.length ? String(hits.length) : t('none'));
 

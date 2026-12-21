@@ -10,6 +10,7 @@ import { attr, esc, useStyles } from '../dom';
 import { t, tn } from '../i18n';
 import { Modal } from '../modal';
 import { allNotes, isBoard, noteTitle } from '../state';
+import { finder, localFind, noteRowHtml, type FindResult } from '../find';
 import { CHIP_ICONS, useChips } from '../ui/chips';
 import { colorPickHTML, wireColorPick } from '../ui/color-pick';
 import { parseCard, writeCard, type CardFields, type CardSettings } from './card-text';
@@ -504,8 +505,11 @@ export function openCardForm(o: CardFormOpts): void {
     value: string;
     html: string;
     isNew?: boolean;
+    /** A shared search result row. */
+    row?: boolean;
   }
-  const picker = (k: 'links' | 'tags', find: (q: string) => Item[]): void => {
+  /** Returns its repaint, for answers that come later. */
+  const picker = (k: 'links' | 'tags', find: (q: string) => Item[]): (() => void) => {
     const host = q<HTMLElement>(`.cf-in[data-k=${k}]`);
     const input = host.querySelector('input')!;
     const pop = host.nextElementSibling as HTMLElement;
@@ -518,7 +522,7 @@ export function openCardForm(o: CardFormOpts): void {
       pop.hidden = !items.length;
       input.setAttribute('aria-expanded', String(!!items.length));
       pop.innerHTML = items
-        .map((it, i) => `<button type="button" class="cf-opt${it.isNew ? ' new' : ''}" role="option" tabindex="-1" aria-selected="${i === cur}" data-i="${i}">${it.html}</button>`)
+        .map((it, i) => `<button type="button" class="cf-opt${it.isNew ? ' new' : ''}${it.row ? ' fd-row' : ''}" role="option" tabindex="-1" aria-selected="${i === cur}" data-i="${i}">${it.html}</button>`)
         .join('');
       if (items.length) reveal(pop);
     };
@@ -571,26 +575,33 @@ export function openCardForm(o: CardFormOpts): void {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
       if (b) take(items[Number(b.dataset.i)].value);
     });
+    return () => {
+      if (document.activeElement === input) paint();
+    };
   };
 
-  picker('links', (qs) => {
-    const s = qs.toLowerCase();
-    return allNotes()
-      .filter((n) => n.path !== o.self)
-      .map((n) => ({ n, r: Math.min(...[noteTitle(n.path), n.name, n.path].map((x) => rank(x, s)).map((r) => (r < 0 ? 9 : r))) }))
-      .filter((x) => x.r < 9 && !f.links.includes(linkText(x.n.path)))
-      .sort((a, b) => a.r - b.r || noteTitle(a.n.path).localeCompare(noteTitle(b.n.path)))
+  // Linked notes: the shared search (local name hits at once, then the server's ranking).
+  let linkFound: FindResult | null = null;
+  let repaintLinks = (): void => {};
+  const linkSearch = finder(
+    (r) => {
+      linkFound = r;
+      repaintLinks();
+    },
+    { limit: 12 },
+  );
+  repaintLinks = picker('links', (qs) => {
+    const ready = linkFound && linkFound.q.trim() === qs ? linkFound : null;
+    if (!ready && qs.length >= 2) linkSearch.run(qs, false);
+    const res = ready || localFind(qs, { limit: 12 });
+    return res.hits
+      .filter((h) => h.path !== o.self && !f.links.includes(linkText(h.path)))
       .slice(0, 8)
-      .map(({ n }) => {
-        const dir = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
-        const board = isBoard(n.path);
-        return {
-          value: linkText(n.path),
-          html: `${board ? CHIP_ICONS.board : svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>')}<span class="cf-ot"><b dir="auto">${esc(
-            noteTitle(n.path),
-          )}</b><small dir="auto">${esc(dir ? dir.split('/').join(' / ') : board ? t('Board') : t('Notes'))}</small></span>`,
-        };
-      });
+      .map((h) => ({
+        value: linkText(h.path),
+        row: true,
+        html: noteRowHtml(h, qs, isBoard(h.path) ? { lead: CHIP_ICONS.board } : {}),
+      }));
   });
   picker('tags', (qs) => {
     const s = qs.toLowerCase();

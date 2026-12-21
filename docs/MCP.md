@@ -281,6 +281,15 @@ optional. Paths are vault-relative, for example `Projects/Plan.md`. A path
 copied in the web app (Copy path in a note or folder menu) works as is as the
 `path` argument of `read_memory` and the other tools.
 
+Notes and folders in tool answers carry `url`, the web address that opens them
+in the browser: `/node/<path>` for a note (the vault-relative path, `.md`
+included) and `/nodes/<Folder>/<Sub>` for a folder (`/nodes` for the top
+level), every segment URI-encoded. The address is absolute when the server knows
+its public URL (`MEMORA_BASE_URL`, else the scheme and host the MCP request
+came in on; Mnemo and local use need `MEMORA_BASE_URL`), and the path alone
+otherwise. Answers about deleted or trashed notes, `get_graph` and the logs
+carry no `url`; a `url` a tool already returns (an image's) is kept.
+
 ### Notes (`note`)
 
 | Tool | | Arguments | Purpose |
@@ -301,7 +310,7 @@ copied in the web app (Copy path in a note or folder menu) works as is as the
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
 | `get_stats` | R | none | Counts of notes, links and folders. |
-| `search_memory` | R | `q` (string, required; `query` is accepted as an alias), `limit` (integer, default 12) | Search titles and bodies. Supports `tag:x` and `#x`. |
+| `search_memory` | R | `q` (string, required; `query` is accepted as an alias), `limit` (integer, default 12) | Search names, titles, folders, tags, frontmatter and bodies, ranked as the web app's search boxes rank them (see `GET /api/search` in API.md). Filters: `tag:x` / `#x` (the tag or tags starting with it) and `in:folder` (the folder path contains it; `in:"two words"`). Each hit has `matched` (`name`, `path`, `tag` or `content`) and `url`. |
 
 ### Query (`query`)
 

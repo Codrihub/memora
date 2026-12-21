@@ -2,7 +2,9 @@
 
 pub mod events;
 pub mod privacy;
+mod search;
 pub mod vault;
+pub use search::SearchPage;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -110,8 +112,13 @@ pub struct SearchHit {
     pub path: String,
     pub name: String,
     pub folder: String,
+    /// Distinct query words found in the note's name or text (1 for a filter-only query).
     pub score: usize,
     pub snippet: String,
+    /// Why the note matched: `name` (file name or title), `path` (its folder),
+    /// `tag` (a tag) or `content` (its text or frontmatter).
+    #[serde(default)]
+    pub matched: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -319,6 +326,17 @@ impl MemoryStore {
     /// Parsed facts for every walked note (same order as `files`). Only notes whose
     /// mtime or size changed are parsed again, so outside edits show up on the next call.
     pub(crate) fn scan(&self, files: &[(String, String, PathBuf)]) -> Vec<Arc<NoteMeta>> {
+        self.scan_stamped(files)
+            .into_iter()
+            .map(|(m, _)| m)
+            .collect()
+    }
+
+    /// [`MemoryStore::scan`], with each note's mtime in epoch seconds (0 when unknown).
+    pub(crate) fn scan_stamped(
+        &self,
+        files: &[(String, String, PathBuf)],
+    ) -> Vec<(Arc<NoteMeta>, i64)> {
         // `stat` every file before taking the cache lock, so concurrent readers
         // (snapshots, agent calls) only queue for the short bookkeeping below.
         let stats: Vec<(bool, Option<std::time::SystemTime>, u64)> = files
@@ -340,7 +358,10 @@ impl MemoryStore {
                     meta: Arc::new(self.note_meta(&self.read(fp).unwrap_or_default())),
                 },
             };
-            out.push(entry.meta.clone());
+            let secs = mtime
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs() as i64);
+            out.push((entry.meta.clone(), secs));
             fresh.insert(fp.clone(), entry);
         }
         if self.restricted() {
@@ -415,11 +436,13 @@ impl MemoryStore {
             })
             .collect();
         let tags = crate::vault::note_tags(content);
+        let fm_l = search::frontmatter_text(&fm);
         NoteMeta {
             targets: self.link_targets(content),
             search_tags: tags.iter().map(|t| t.to_lowercase()).collect(),
             tags,
             fm: serde_json::Value::Object(fm),
+            fm_l,
             body_l: body.to_lowercase(),
             body,
             words,
@@ -634,117 +657,6 @@ impl MemoryStore {
         out
     }
 
-    // -----------------------------------------------------------------------
-    // Search - word-based matching (phrase, -hits, -name_hits, len(name))
-    // -----------------------------------------------------------------------
-
-    /// Case-insensitive infix matching, ranked by (phrase, -hits, -name_hits, len(name)).
-    ///
-    /// Each distinct query word counts once. A query with no word characters at all
-    /// (`.*[(`, an emoji) is matched literally. Snippets are HTML-escaped text with the
-    /// first match wrapped in `<b>...</b>`, the only markup they contain.
-    pub fn search(&self, query: &str, limit: usize) -> Vec<SearchHit> {
-        let q = query.trim().to_lowercase();
-        if q.is_empty() || limit == 0 {
-            return Vec::new();
-        }
-        // tag:foo / #foo -> tag filter
-        static TAG_RE: OnceLock<Regex> = OnceLock::new();
-        let tag_re = cached(&TAG_RE, || Regex::new(r"(?:tag:|#)([\w/-]+)").unwrap());
-        let tag_filters: Vec<String> = tag_re
-            .captures_iter(&q)
-            .map(|c| c.get(1).unwrap().as_str().to_string())
-            .collect();
-        let q_stripped = tag_re.replace_all(&q, " ").trim().to_string();
-
-        static WORD_RE: OnceLock<Regex> = OnceLock::new();
-        let word_re = cached(&WORD_RE, || Regex::new(r"[^\w/-]+").unwrap());
-        let mut words: Vec<String> = Vec::new();
-        for w in word_re.split(&q_stripped).filter(|w| !w.is_empty()) {
-            if !words.iter().any(|x| x == w) {
-                words.push(w.to_string());
-            }
-        }
-        if words.is_empty() && !q_stripped.is_empty() {
-            // Only symbols: look for the text itself.
-            words.push(q_stripped.clone());
-        }
-
-        if words.is_empty() && tag_filters.is_empty() {
-            return Vec::new();
-        }
-
-        let files = self.walk();
-        let metas = self.scan(&files);
-        let mut scored: Vec<((u8, i64, i64, usize), SearchHit)> = Vec::new();
-
-        for ((rel, name, _), d) in files.iter().zip(&metas) {
-            if !tag_filters.is_empty() {
-                if !tag_filters.iter().all(|t| d.search_tags.contains(t)) {
-                    continue;
-                }
-                if words.is_empty() {
-                    scored.push((
-                        (1, 0, 0, name.len()),
-                        SearchHit {
-                            path: rel.clone(),
-                            name: name.clone(),
-                            folder: folder_of(rel),
-                            score: 1,
-                            snippet: html_escape(&format!("#{}", tag_filters.join(" #"))),
-                        },
-                    ));
-                    continue;
-                }
-            }
-
-            let name_l = name.to_lowercase();
-            let body_l = &d.body_l;
-            let mut hits = 0usize;
-            let mut name_hits = 0usize;
-            let mut first: Option<&str> = None;
-            for w in &words {
-                let in_n = name_l.contains(w.as_str());
-                let in_b = body_l.contains(w.as_str());
-                if in_n || in_b {
-                    hits += 1;
-                    if in_n {
-                        name_hits += 1;
-                    }
-                    if first.is_none() && in_b {
-                        first = Some(w);
-                    }
-                }
-            }
-            if hits == 0 {
-                continue;
-            }
-            let phrase = name_l.contains(&q_stripped) || body_l.contains(&q_stripped);
-            let snippet = first
-                .and_then(|f| snippet_of(&d.body, body_l, f))
-                .unwrap_or_default();
-            let rank = (
-                if phrase { 0u8 } else { 1u8 },
-                -(hits as i64),
-                -(name_hits as i64),
-                name.len(),
-            );
-            scored.push((
-                rank,
-                SearchHit {
-                    path: rel.clone(),
-                    name: name.clone(),
-                    folder: folder_of(rel),
-                    score: hits,
-                    snippet,
-                },
-            ));
-        }
-
-        scored.sort_by_key(|x| x.0);
-        scored.into_iter().take(limit).map(|(_, h)| h).collect()
-    }
-
     /// Refresh the in-memory index of every note (hidden ones too) and return its size.
     /// Only a warm-up: every read refreshes the index itself.
     pub fn reindex(&self) -> anyhow::Result<usize> {
@@ -771,6 +683,8 @@ pub(crate) struct NoteMeta {
     pub search_tags: BTreeSet<String>,
     /// Frontmatter as a JSON object.
     pub fm: serde_json::Value,
+    /// Frontmatter values other than `tags` and `title`, as lowercase `key: value` lines (search).
+    pub fm_l: String,
     /// Body without frontmatter (first 50000 bytes), and its lowercase form.
     pub body: String,
     pub body_l: String,

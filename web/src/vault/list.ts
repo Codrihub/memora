@@ -34,7 +34,8 @@ import {
 } from './store';
 import { emptyState, inlineEdit, openMenu } from './ui';
 import { openNewMenu } from './new-menu';
-import { normQuery, score, similar } from '../ui/match';
+import { normQuery, similar } from '../ui/match';
+import { findKey, finder, localFind, markQuery, matchLineHtml, type FindResult, type FoundNote } from '../find';
 import { mountSelect, type SelectOption } from '../ui/select';
 import { folderImages, galleryGrid } from './images';
 
@@ -46,6 +47,21 @@ let tabAnim: '' | 'left' | 'right' = '';
 let anchor: string | null = null;
 let focusPath: string | null = null;
 let listHost: HTMLElement | null = null;
+let listMobile = false;
+/** The shared note search for the list's query: local hits first, then the server's ranking. */
+let found: { key: string; res: FindResult } | null = null;
+/** Why each listed note matched the query (for its match line). */
+let foundBy = new Map<string, FoundNote>();
+/** At most this many matches are listed for a query. */
+const FIND_LIMIT = 100;
+const listFinder = finder(
+  (res) => {
+    const key = findKey(res.q, { limit: FIND_LIMIT, folder: prefs.folder || undefined });
+    found = { key, res };
+    if (listHost?.isConnected && normQuery(query)) renderList(listHost, listMobile);
+  },
+  { limit: FIND_LIMIT, delay: 180 },
+);
 let observer: IntersectionObserver | null = null;
 
 const FILTERS: { k: ListFilter; label: string }[] = [
@@ -71,16 +87,17 @@ function visibleNotes(): NoteRef[] {
   const now = Date.now() / 1000;
   if (prefs.filter === 'recent') notes = notes.filter((n) => now - (n.mtime || 0) < 86400);
   else if (prefs.filter === 'pinned') notes = notes.filter((n) => isPinned('note', n.path));
-  // The same matching as the global search: the query is one string.
-  const q = normQuery(query);
-  if (q) {
-    const rank = new Map<string, number>();
-    for (const n of notes) {
-      const s = Math.max(score(noteTitle(n.path), q), score(n.name, q)) || (n.path.toLowerCase().includes(q) ? 10 : 0);
-      if (s) rank.set(n.path, s);
-    }
-    return notes.filter((n) => rank.has(n.path)).sort((a, b) => rank.get(b.path)! - rank.get(a.path)! || a.name.localeCompare(b.name));
+  // The same search as every other search box: the server's ranking (local hits until it answers).
+  const q = query.trim();
+  if (normQuery(q)) {
+    const opts = { limit: FIND_LIMIT, folder: folder || undefined };
+    const key = findKey(q, opts);
+    const res = found?.key === key ? found.res : localFind(q, opts);
+    const byPath = new Map(notes.map((n) => [n.path, n]));
+    foundBy = new Map(res.hits.map((h) => [h.path, h]));
+    return res.hits.map((h) => byPath.get(h.path)).filter((n): n is NoteRef => !!n);
   }
+  foundBy = new Map();
   const d = prefs.dir;
   const by: Record<SortKey, (a: NoteRef, b: NoteRef) => number> = {
     mtime: (a, b) => ((a.mtime || 0) - (b.mtime || 0)) * d,
@@ -110,11 +127,37 @@ function didYouMean(folder: string): string {
     .join('')}</div>`;
 }
 
+/** The query key asked of the server and not answered yet. */
+let pending = '';
+
+/** Ask the server for the list's query when its answer is not in yet. */
+function askServer(): void {
+  const q = query.trim();
+  if (!normQuery(q)) {
+    listFinder.cancel();
+    found = null;
+    pending = '';
+    return;
+  }
+  const key = findKey(q, { limit: FIND_LIMIT, folder: prefs.folder || undefined });
+  if (found?.key === key) return;
+  if (pending === key) return;
+  pending = key;
+  listFinder.run(q, false);
+}
+
 export function renderList(host: HTMLElement, mobile: boolean): void {
   listHost = host;
+  listMobile = mobile;
+  if (found && found.key !== findKey(query.trim(), { limit: FIND_LIMIT, folder: prefs.folder || undefined })) {
+    found = null;
+    pending = '';
+  }
+  askServer();
   const folder = prefs.folder || '';
   const f = folderAt(folder);
   const notes = visibleNotes();
+  const searchRes = normQuery(query) ? (found?.key === findKey(query.trim(), { limit: FIND_LIMIT, folder: folder || undefined }) ? found.res : { final: false, total: 0, hits: [] }) : null;
   const scroller = host.querySelector<HTMLElement>('.vx-bscroll');
   const scroll = scroller?.scrollTop || 0;
   const hadFocus = host.contains(document.activeElement);
@@ -255,7 +298,9 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   const tools = el('div', 'vx-ltools');
   tools.innerHTML = `<h2 class="vx-label">${
     prefs.filter === 'all' ? t('Notes') : esc(FILTERS.find((x) => x.k === prefs.filter)?.label || t('Notes'))
-  }<span>${notes.length}</span>${folder && isDeep ? `<em>${t('including sub folders')}</em>` : ''}</h2>
+  }<span>${notes.length}</span>${folder && isDeep ? `<em>${t('including sub folders')}</em>` : ''}${
+    searchRes?.final && searchRes.total > searchRes.hits.length ? `<em>${t('best {n} of {total} matches', { n: searchRes.hits.length, total: searchRes.total })}</em>` : ''
+  }</h2>
     <span class="vx-grow"></span>
     <span data-vx-sel="sort"></span>
     <button class="vx-icon-btn vx-dir${prefs.dir < 0 ? ' desc' : ''}" aria-label="${attr(
@@ -308,7 +353,9 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   if (!notes.length) {
     rows.classList.add('empty');
     rows.innerHTML = query
-      ? emptyState(I.search, t('No matches'), t('No note matches “{query}”.', { query: esc(query) }), didYouMean(folder))
+      ? searchRes && !searchRes.final
+        ? emptyState(I.search, t('Searching…'), t('Looking in names, folders, tags and note text.'), '')
+        : emptyState(I.search, t('No matches'), t('No note matches “{query}”.', { query: esc(query) }), didYouMean(folder))
       : prefs.filter !== 'all'
         ? emptyState(I.note, t('Nothing here'), t('No note here matches this filter.'), `<button class="btn sm" data-filter-all>${t('Show all notes')}</button>`)
         : subs.length
@@ -638,9 +685,13 @@ function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement,
   const more = `<button class="vx-row-more" tabindex="-1" aria-label="${attr(t('Note actions'))}" title="${attr(t('Actions'))}">${I.more}</button>`;
   const lead = `<span class="vx-note-lead" aria-hidden="true">${noteIcon(n.path)}<span class="vx-note-thumb"></span></span>`;
   const place = folderPath(sub, rel);
+  // While searching: the query marked in the title, and why the note matched.
+  const hit = foundBy.get(n.path);
+  const title = hit ? markQuery(noteTitle(n.path), query) : esc(noteTitle(n.path));
+  const why = hit ? matchLineHtml(hit) : '';
   if (prefs.view === 'cards') {
     row.classList.add('card');
-    row.innerHTML = `<span class="vx-card-top">${lead}<span class="vx-note-name">${esc(noteTitle(n.path))}</span>${lock}${pin}${more}</span>
+    row.innerHTML = `<span class="vx-card-top">${lead}<span class="vx-note-name">${title}</span>${lock}${pin}${more}</span>${why}
       <span class="vx-note-ex"></span>
       <dl class="vx-props">
         <dt>${t('Folder')}</dt><dd>${folderPath(sub, sub)}</dd>
@@ -652,7 +703,7 @@ function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement,
     // A table row on wide screens, stacked on phones.
     const leaf = sub ? baseName(sub) : ROOT_LABEL;
     row.innerHTML = `${lead}<span class="vx-note-main">
-      <span class="vx-note-l1"><span class="vx-note-name">${esc(noteTitle(n.path))}</span>${lock}${pin}</span>
+      <span class="vx-note-l1"><span class="vx-note-name">${title}</span>${lock}${pin}</span>${why}
       <span class="vx-note-meta"><span class="vx-note-mf" title="${attr(sub || ROOT_LABEL)}"><i></i><span>${esc(leaf)}</span></span><time title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>${by}</span>
     </span><span class="vx-note-fcol">${place}</span>
     <span class="vx-note-top">${by}${when}</span>${more}`;

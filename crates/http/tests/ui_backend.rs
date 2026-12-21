@@ -742,6 +742,53 @@ async fn rest_search_sees_notes_on_disk_without_a_write() {
     std::fs::write(e.vault.join("Plan/Copied.md"), "a copied quagga note\n").unwrap();
     let r = call(&mut e, Method::GET, "/api/search?q=quagga", None, o()).await;
     assert_eq!(r.body["count"], 1, "{}", r.body);
+    // `limit` caps the hits, `total` still counts them all; `folder` scopes.
+    std::fs::create_dir_all(e.vault.join("Other")).unwrap();
+    std::fs::write(e.vault.join("Other/Zebra two.md"), "zebra\n").unwrap();
+    let r = call(
+        &mut e,
+        Method::GET,
+        "/api/search?q=zebra&limit=1",
+        None,
+        o(),
+    )
+    .await;
+    assert_eq!(r.body["count"], 1, "{}", r.body);
+    assert_eq!(r.body["total"], 2, "{}", r.body);
+    assert_eq!(r.body["hits"][0]["path"], "Plan/Zebra.md", "{}", r.body);
+    assert_eq!(r.body["hits"][0]["matched"], "name", "{}", r.body);
+    let r = call(
+        &mut e,
+        Method::GET,
+        "/api/search?q=zebra&folder=Other",
+        None,
+        o(),
+    )
+    .await;
+    assert_eq!(r.body["total"], 1, "{}", r.body);
+    assert_eq!(
+        r.body["hits"][0]["path"], "Other/Zebra two.md",
+        "{}",
+        r.body
+    );
+    let r = call(
+        &mut e,
+        Method::GET,
+        "/api/search?q=zebra%20in%3Aother",
+        None,
+        o(),
+    )
+    .await;
+    assert_eq!(r.body["total"], 1, "{}", r.body);
+    let r = call(
+        &mut e,
+        Method::GET,
+        "/api/search?q=zebra&limit=0",
+        None,
+        o(),
+    )
+    .await;
+    assert_eq!(r.body["limit"], 1, "{}", r.body);
 }
 
 /// S256 PKCE challenge of `verifier`.

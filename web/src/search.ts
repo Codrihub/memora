@@ -1,15 +1,14 @@
 // Command palette (Ctrl/Cmd+K or "/"): notes, note text, pages and actions.
 
-import { apiGet } from './api';
 import { $, esc, safeSnip } from './dom';
-import { debounce } from './format';
+import { finder, localFind, noteRowHtml, type FindResult, type FoundNote } from './find';
 import { hooks } from './hooks';
 import { PAGE_META, PAGES } from './router';
-import { allNotes, isBoard, noteTitle, type Page } from './state';
+import { allNotes, noteTitle, type Page } from './state';
 import { icon } from './ui/icons';
 import { fadeScroll } from './ui/scroll-fade';
 import { score, similar, type Near } from './ui/match';
-import type { NoteRef, SearchHit, SearchResult } from './types';
+import type { NoteRef } from './types';
 import { t } from './i18n';
 
 interface Command {
@@ -26,6 +25,8 @@ interface Option {
   section: string;
   title: string;
   titleHtml?: string;
+  /** A note row from the shared search renderer (replaces title, sub and snippet). */
+  rowHtml?: string;
   sub?: string;
   snip?: string;
   /** Why a "maybe you meant" suggestion showed up. */
@@ -47,11 +48,12 @@ export function registerCommands(list: Command[]): void {
 
 let options: Option[] = [];
 let sel = 0;
-let fullText: SearchHit[] = [];
-let fullTextQ = '';
+/** The note search for the current query: local hits at once, then the server's. */
+let found: FindResult | null = null;
 let loading = false;
 let lastFocus: HTMLElement | null = null;
-let seq = 0;
+/** Notes the palette lists for a query. */
+const NOTE_LIMIT = 12;
 
 const isMac = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
 export const MOD_LABEL = isMac ? '⌘K' : 'Ctrl K';
@@ -75,13 +77,13 @@ function highlight(text: string, q: string): string {
   return esc(text);
 }
 
-function noteOption(n: NoteRef, q: string, section: string): Option {
+function noteOption(n: NoteRef | FoundNote, q: string, section: string): Option {
   return {
     section,
     title: noteTitle(n.path),
-    titleHtml: highlight(noteTitle(n.path), q),
-    sub: (n.folder || '') + (n.path ? ' · ' + n.path : ''),
-    icon: isBoard(n.path) ? 'kanban' : 'note',
+    rowHtml: noteRowHtml(n, q),
+    sub: n.path,
+    icon: 'note',
     run: () => hooks.openNote(n.path),
   };
 }
@@ -135,12 +137,10 @@ function build(raw: string): void {
     .filter((x) => x.s > 10)
     .sort((a, b) => b.s - a.s);
 
-  const notes = allNotes()
-    .map((n) => ({ n, s: Math.max(score(n.name, q), score(n.path, q) * 0.7) }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s || (b.n.mtime || 0) - (a.n.mtime || 0))
-    .slice(0, 8);
-  const exactPaths = new Set(notes.map((x) => x.n.path));
+  // The shared note search: the same order and rows as every other search box.
+  const res = found && found.q.trim() === raw.trim() ? found : localFind(raw.trim(), { limit: NOTE_LIMIT });
+  const hits = res.hits.slice(0, NOTE_LIMIT);
+  const exactPaths = new Set(hits.map((h) => h.path));
   const near = allNotes()
     .filter((n) => !exactPaths.has(n.path))
     .map((n) => ({ n, m: similar(n.name, q) }))
@@ -149,41 +149,27 @@ function build(raw: string): void {
     .slice(0, 5);
 
   // Best kind first: a strong page or action match outranks weak note hits.
-  const topNote = notes[0]?.s || 0;
+  const topNote = hits[0] ? Math.max(score(noteTitle(hits[0].path), q), score(hits[0].name, q)) : 0;
   const topNav = Math.max(pages[0]?.s || 0, cmds[0]?.s || 0);
   const navFirst = topNav >= 45 && topNav >= topNote;
   const navBlock: Option[] = [
     ...pages.slice(0, 4).map((x) => pageOption(x.p, q)),
     ...cmds.slice(0, 5).map((x) => cmdOption(x.c, q)),
   ];
-  const noteBlock = notes.map((x) => noteOption(x.n, q, 'Notes'));
+  const noteBlock = hits.map((h) => noteOption(h, raw.trim(), 'Notes'));
   out.push(...(navFirst ? navBlock : noteBlock), ...(navFirst ? noteBlock : navBlock));
 
-  if (fullTextQ === raw.trim()) {
-    const seen = new Set(notes.map((x) => x.n.path));
-    for (const h of fullText) {
-      if (seen.has(h.path)) {
-        const o = out.find((x) => x.section === 'Notes' && x.sub?.endsWith(' · ' + h.path));
-        if (o && h.snippet) o.snip = h.snippet;
-        continue;
-      }
-      out.push({
-        section: 'In note text',
-        title: noteTitle(h.path),
-        sub: (h.folder || '') + ' · ' + h.path,
-        snip: h.snippet,
-        icon: isBoard(h.path) ? 'kanban' : 'search',
-        run: () => hooks.openNote(h.path),
-      });
-    }
-  }
-  if (near.length) {
-    const none = !out.length && fullTextQ === raw.trim();
+  // Spelled close: only once the search has answered and found little.
+  if (near.length && res.final && hits.length < 3) {
+    const none = !out.length;
     suggestNote = none ? t('Nothing matches “{q}”. Maybe you meant one of these:', { q: raw.trim() }) : t('Maybe you meant:');
     const shown = new Set(out.map((o) => o.sub));
     for (const x of near) {
       const o = noteOption(x.n, '', 'suggest');
+      o.rowHtml = undefined;
+      o.icon = 'note';
       o.titleHtml = markWord(x.n.name, x.m.word);
+      o.sub = x.n.path;
       o.why = x.m.why;
       if (!shown.has(o.sub)) out.push(o);
     }
@@ -206,10 +192,13 @@ function render(): void {
         section === 'suggest'
           ? `<div class="pal-note" role="presentation">${esc(suggestNote)}</div>`
           : `<div class="pal-sec" role="presentation">${esc(t(section))}${
-              section === 'In note text' && loading ? '<span class="pal-spin"></span>' : ''
+              section === 'Notes' && loading ? '<span class="pal-spin"></span>' : ''
             }</div>`;
     }
-    html += `<div class="pal-opt" role="option" id="pal-o${i}" data-i="${i}" aria-selected="${i === sel}">
+    html += o.rowHtml
+      ? `<div class="pal-opt fd-row" role="option" id="pal-o${i}" data-i="${i}" aria-selected="${i === sel}">${o.rowHtml}
+      <span class="po-hint">`
+      : `<div class="pal-opt" role="option" id="pal-o${i}" data-i="${i}" aria-selected="${i === sel}">
       <span class="po-ico">${icon(o.icon)}</span>
       <span class="po-main"><div class="po-title">${o.titleHtml ?? esc(o.title)}</div>${
         o.sub ? `<div class="po-sub">${esc(o.sub)}</div>` : ''
@@ -219,12 +208,12 @@ function render(): void {
   const q = input.value.trim();
   if (!options.length) {
     html = loading
-      ? `<div class="pal-sec">${t('Searching note text')} <span class="pal-spin"></span></div>`
+      ? `<div class="pal-sec">${t('Searching notes')} <span class="pal-spin"></span></div>`
       : q
         ? `<div class="pal-empty"><span class="pe-ico">${icon('search')}</span><b>${t('No results for “{q}”', { q: esc(q) })}</b><span>${t('Nothing in note names, folders or text, and nothing spelled close to it. Try fewer letters, another spelling, or a word from inside a note.')}</span></div>`
         : `<div class="pal-empty">${t('Type to search.')}</div>`;
-  } else if (q && loading && !options.some((o) => o.section === 'In note text')) {
-    html += `<div class="pal-sec">${t('In note text')} <span class="pal-spin"></span></div>`;
+  } else if (q && loading && !options.some((o) => o.section === 'Notes')) {
+    html += `<div class="pal-sec">${t('Notes')} <span class="pal-spin"></span></div>`;
   }
   list.innerHTML = html;
   input.setAttribute('aria-activedescendant', options.length ? 'pal-o' + sel : '');
@@ -255,32 +244,26 @@ function runAt(i: number): void {
   o.run();
 }
 
-const runSearch = debounce(async (q: string) => {
-  const mine = ++seq;
-  try {
-    const d = await apiGet<SearchResult>('/api/search?q=' + encodeURIComponent(q));
-    if (mine !== seq) return;
-    fullText = (d.hits || []).slice(0, 12);
-    fullTextQ = q;
-  } catch {
-    if (mine !== seq) return;
-    fullText = [];
-    fullTextQ = q;
-  }
-  loading = false;
-  if (isOpen()) render();
-}, 200);
+const search = finder(
+  (r) => {
+    found = r;
+    loading = !r.final;
+    if (isOpen()) render();
+  },
+  { limit: NOTE_LIMIT },
+);
 
 function onInput(): void {
   const input = document.getElementById('palInput') as HTMLInputElement;
   const q = input.value.trim();
   sel = 0;
+  found = null;
   if (q && !q.startsWith('>') && q.length >= 2) {
     loading = true;
-    void runSearch(q);
+    search.run(q, false);
   } else {
     loading = false;
-    seq++;
+    search.cancel();
   }
   render();
 }
@@ -364,7 +347,7 @@ function finishClose(restore: boolean): void {
   host.style.removeProperty('--pal-h');
   window.visualViewport?.removeEventListener('resize', fitToViewport);
   window.visualViewport?.removeEventListener('scroll', fitToViewport);
-  seq++;
+  search.cancel();
   loading = false;
   if (restore && lastFocus && document.contains(lastFocus)) lastFocus.focus();
   lastFocus = null;
