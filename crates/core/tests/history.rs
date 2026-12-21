@@ -399,3 +399,23 @@ fn store_files_stay_out_of_the_history() {
     assert_eq!(git_out(&d, &["status", "--porcelain"]).trim(), "");
     fs::remove_dir_all(&d).ok();
 }
+
+/// A temp file left by an interrupted save, in any folder, never reaches the history.
+#[test]
+fn leftover_temp_files_stay_out_of_history() {
+    let d = vault("tmpfiles", true);
+    let s = MemoryStore::new(&d);
+    let stray = format!("{}1-2-3", memora_core::vault::TEMP_PREFIX);
+    fs::write(d.join("Notes/Sub").join(&stray), "half a note").unwrap();
+    fs::write(d.join(&stray), "half a note").unwrap();
+    s.save_impl("Notes/a.md", "saved").unwrap();
+    let out = Command::new("git")
+        .args(["ls-files"])
+        .current_dir(&d)
+        .output()
+        .unwrap();
+    let tracked = String::from_utf8_lossy(&out.stdout);
+    assert!(tracked.contains("Notes/a.md"), "{tracked}");
+    assert!(!tracked.contains(".memora-tmp-"), "{tracked}");
+    let _ = fs::remove_dir_all(&d);
+}

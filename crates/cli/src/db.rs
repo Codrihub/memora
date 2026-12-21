@@ -21,14 +21,19 @@ pub(crate) const BACKUP_DIR: &str = "backups";
 pub(crate) const DB_HELP: &str = "\
 Usage: memora-cli db <COMMAND> [OPTIONS]
 
-  backup [--to PATH] [--keep N]
-                 consistent copy of the database, safe while the server runs;
-                 default state/backups/memora-<UTC time>.db, mode 0600;
-                 keeps the newest N there (default 10)
+  backup [--to PATH] [--keep N] [--with-key-seal]
+                 consistent copy of the database and of Mnemo's database
+                 (<backup>.mnemo.sqlite3 beside it), safe while the server
+                 runs; default state/backups/memora-<UTC time>.db, mode 0600;
+                 keeps the newest N there (default 10). The key seal
+                 (key-seal.bin) is left out unless --with-key-seal: keep one
+                 copy of it apart from the backups
   restore FILE [--force]
-                 verify a backup and replace the database with it; the
-                 server must be stopped (--force skips that check); the
-                 current database is kept in state/backups/ first
+                 verify a backup and replace the database with it (and
+                 Mnemo's database and the key seal when their files sit
+                 beside it); the server must be stopped (--force skips that
+                 check); the files it replaces (databases and key seal)
+                 are kept in state/backups/ first
   check          integrity, foreign keys, schema version, permissions, sizes,
                  last backup age; exit status 1 on any problem
   vacuum         drop old rows, optimize, compact, truncate the WAL
@@ -401,17 +406,29 @@ fn db_holders(db: &Path) -> Vec<u32> {
 // backup
 // ---------------------------------------------------------------------------
 
-/// Consistent online copy via `VACUUM INTO`, integrity-checked, mode 0600.
-/// Runs as the owner; returns `{path, size, keep, removed}`.
-pub(crate) fn backup(ctx: &Ctx, to: Option<&Path>, keep: usize) -> Result<Value> {
+/// Consistent online copy via `VACUUM INTO`, integrity-checked, mode 0600, with Mnemo's
+/// database beside it and, with `with_seal`, the key seal (see [`sidecar`]). Runs as the
+/// owner; returns `{path, size, mnemo, key_seal, key_seal_exists, warnings, keep, removed}`.
+pub(crate) fn backup(ctx: &Ctx, to: Option<&Path>, keep: usize, with_seal: bool) -> Result<Value> {
     let state = ctx.state.clone();
     let to = to.map(|p| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()));
     as_owner(&ctx.state, move || {
-        backup_inner(&state, to.as_deref(), keep)
+        backup_inner(&state, to.as_deref(), keep, with_seal)
     })
 }
 
-fn backup_inner(state: &Path, to: Option<&Path>, keep: usize) -> Result<Value> {
+/// Mnemo's database beside a backup: `memora-<time>.db` -> `memora-<time>.mnemo.sqlite3`.
+pub(crate) const MNEMO_SUFFIX: &str = "mnemo.sqlite3";
+/// The key seal, in the state folder and (as a suffix) beside a backup that includes it.
+pub(crate) const SEAL_FILE: &str = "key-seal.bin";
+
+/// `dir/stem.suffix` for the backup at `db`: the files that travel with it.
+pub(crate) fn sidecar(db: &Path, suffix: &str) -> PathBuf {
+    let stem = db.file_stem().unwrap_or_default().to_string_lossy();
+    db.with_file_name(format!("{stem}.{suffix}"))
+}
+
+fn backup_inner(state: &Path, to: Option<&Path>, keep: usize, with_seal: bool) -> Result<Value> {
     let db = open_existing(state)?;
     let src = db.path().to_path_buf();
     drop(db);
@@ -433,6 +450,37 @@ fn backup_inner(state: &Path, to: Option<&Path>, keep: usize) -> Result<Value> {
     };
     copy_db(&src, &target)?;
     let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+    // The files beside the backup are extras: when one cannot be copied the backup of
+    // the main database still stands, and the reason is reported.
+    let mut warnings = Vec::new();
+    // Mnemo's chats, providers and models live in a database of their own.
+    let mnemo_src = state.join(memora_state::assistant::FILE);
+    let mnemo = mnemo_src
+        .is_file()
+        .then(|| sidecar(&target, MNEMO_SUFFIX))
+        .and_then(|to| match copy_db(&mnemo_src, &to) {
+            Ok(()) => Some(to.display().to_string()),
+            Err(e) => {
+                let _ = std::fs::remove_file(&to);
+                warnings.push(format!("Mnemo's database was not copied: {e:#}"));
+                None
+            }
+        });
+    let seal_src = state.join(SEAL_FILE);
+    let seal = (with_seal && seal_src.is_file())
+        .then(|| sidecar(&target, SEAL_FILE))
+        .and_then(|to| {
+            match std::fs::read(&seal_src)
+                .context("reading the key seal")
+                .and_then(|b| write_new_private(&to, &b))
+            {
+                Ok(()) => Some(to.display().to_string()),
+                Err(e) => {
+                    warnings.push(format!("the key seal was not copied: {e:#}"));
+                    None
+                }
+            }
+        });
     let mut removed = Vec::new();
     let rotated = target.parent() == Some(default_dir.as_path());
     if rotated {
@@ -448,28 +496,51 @@ fn backup_inner(state: &Path, to: Option<&Path>, keep: usize) -> Result<Value> {
             let old = all.remove(0);
             if std::fs::remove_file(&old).is_ok() {
                 removed.push(old.display().to_string());
+                // Its files beside it go with it, so no stray key seal is left behind.
+                for suffix in [MNEMO_SUFFIX, SEAL_FILE] {
+                    let _ = std::fs::remove_file(sidecar(&old, suffix));
+                }
             }
         }
     }
     Ok(json!({
         "path": target.display().to_string(),
         "size": size,
+        "mnemo": mnemo,
+        "key_seal": seal,
+        "key_seal_exists": seal_src.is_file(),
+        "warnings": warnings,
         "keep": rotated.then_some(keep),
         "removed": removed,
     }))
 }
 
-/// `path`, or `path` with `-2`, `-3`, ... before `.db` when it already exists.
+/// Write `bytes` to a new owner-only file (never over an existing one), synced.
+fn write_new_private(target: &Path, bytes: &[u8]) -> Result<()> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    o.mode(0o600);
+    let mut f = o
+        .open(target)
+        .with_context(|| format!("creating {}", target.display()))?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
+    if let Some(dir) = target.parent() {
+        fsync_dir(dir);
+    }
+    Ok(())
+}
+
+/// `path`, or `path` with `-2`, `-3`, ... before its extensions when it already exists
+/// (`memora-<time>.mnemo.sqlite3` -> `memora-<time>-2.mnemo.sqlite3`).
 fn unique(path: &Path) -> PathBuf {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let (base, ext) = name.split_once('.').unwrap_or((&name, ""));
     let mut p = path.to_path_buf();
-    let stem = path
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_string();
     let mut n = 2;
     while p.exists() {
-        p = path.with_file_name(format!("{stem}-{n}.db"));
+        p = path.with_file_name(format!("{base}-{n}.{ext}"));
         n += 1;
     }
     p
@@ -532,6 +603,23 @@ fn print_backup(v: &Value) {
         human_bytes(v["size"].as_u64().unwrap_or(0))
     );
     println!("  Consistent snapshot, checked with integrity_check, mode 0600.");
+    if let Some(p) = v["mnemo"].as_str() {
+        println!("  Mnemo's database: {p}");
+    }
+    match v["key_seal"].as_str() {
+        Some(p) => println!(
+            "  Key seal: {p}. Anyone with this folder can unseal the stored API keys:\n  \
+             keep it somewhere safe."
+        ),
+        None if v["key_seal_exists"].as_bool() == Some(true) => println!(
+            "  The key seal (state/key-seal.bin) is not in the backup. Keep one copy of it\n  \
+             apart from the backups (it never changes); --with-key-seal adds it."
+        ),
+        None => {}
+    }
+    for w in v["warnings"].as_array().into_iter().flatten() {
+        println!("  {} {}", mark(false), w.as_str().unwrap_or("?"));
+    }
     if let Some(k) = v["keep"].as_u64() {
         let removed = v["removed"].as_array().map(Vec::len).unwrap_or(0);
         print!("  The newest {k} backups in this folder are kept");
@@ -586,9 +674,25 @@ fn restore(ctx: &Ctx, file: &Path, force: bool) -> Result<i32> {
             who.join(", ")
         );
     }
+    // Mnemo's database and the key seal, when a backup left them beside the file.
+    let mnemo = std::fs::read(sidecar(file, MNEMO_SUFFIX)).ok();
+    let seal = std::fs::read(sidecar(file, SEAL_FILE)).ok();
     let state = ctx.state.clone();
     let src = file.display().to_string();
-    let v = as_owner(&ctx.state, move || restore_inner(&state, &src, &bytes))?;
+    let v = as_owner(&ctx.state, move || {
+        let mut v = restore_inner(&state, &src, &bytes)?;
+        let previous = v["previous"].as_str().map(PathBuf::from);
+        let extra = restore_sidecars(
+            &state,
+            previous.as_deref(),
+            mnemo.as_deref(),
+            seal.as_deref(),
+        );
+        if let (Some(o), Value::Object(e)) = (v.as_object_mut(), extra) {
+            o.extend(e);
+        }
+        Ok(v)
+    })?;
     println!(
         "{} Restored {} into {}",
         mark(true),
@@ -604,12 +708,159 @@ fn restore(ctx: &Ctx, file: &Path, force: bool) -> Result<i32> {
         Some(p) => println!("  The database it replaced is kept at {p}"),
         None => println!("  There was no previous database to keep."),
     }
+    match (&v["mnemo"], v["mnemo_previous"].as_str()) {
+        (Value::String(m), prev) => {
+            println!("  Mnemo's database restored too ({m}).");
+            if let Some(p) = prev {
+                println!("  The Mnemo database it replaced is kept at {p}");
+            }
+        }
+        (Value::Null, _) => {}
+        (other, _) => println!(
+            "  {} Mnemo's database beside the backup was NOT restored: {}",
+            mark(false),
+            other["error"].as_str().unwrap_or("unknown error")
+        ),
+    }
+    match v["key_seal"].as_str() {
+        Some("restored") => println!("  The key seal beside the backup was put in place."),
+        Some("same") => println!("  The key seal beside the backup matches the current one."),
+        Some("replaced") => println!(
+            "  The key seal beside the backup was put in place; the one it replaced is\n  \
+             kept at {}",
+            v["key_seal_previous"].as_str().unwrap_or("?")
+        ),
+        Some(e) => println!("  {} The key seal was NOT restored: {e}", mark(false)),
+        None => {}
+    }
     if ctx.server.is_some() {
         println!("  Restart the server now so it uses the restored database.");
     } else {
         println!("  Start the server when ready.");
     }
     Ok(0)
+}
+
+/// Put Mnemo's database and the key seal from a backup in place (runs as the owner,
+/// after the state database). Each file it replaces is kept beside `previous`, the copy
+/// of the state database that was replaced (in the backup folder), so the three stay a
+/// set. Mnemo's database is verified before it goes in. Returns
+/// `{mnemo, mnemo_previous, key_seal, key_seal_previous}`; `key_seal` is `"restored"`,
+/// `"same"`, `"replaced"` or an error.
+fn restore_sidecars(
+    state: &Path,
+    previous: Option<&Path>,
+    mnemo: Option<&[u8]>,
+    seal: Option<&[u8]>,
+) -> Value {
+    let mut out = serde_json::Map::new();
+    // Where a replaced file is kept: beside the kept state database, or on its own.
+    let keep_as = |suffix: &str| -> Result<PathBuf> {
+        let dir = state.join(BACKUP_DIR);
+        std::fs::create_dir_all(&dir)?;
+        sys::make_private_dir(&dir)?;
+        let base = match previous {
+            Some(p) => p.to_path_buf(),
+            None => dir.join(format!(
+                "memora-{}-pre-restore.db",
+                utc_stamp(memora_state::now())
+            )),
+        };
+        Ok(unique(&sidecar(&base, suffix)))
+    };
+    if let Some(bytes) = mnemo {
+        let db = state.join(memora_state::assistant::FILE);
+        let r = (|| -> Result<Option<String>> {
+            let tmp = with_suffix(&db, ".restore");
+            let clear = |p: &Path| {
+                for s in ["", "-wal", "-shm", "-journal"] {
+                    let _ = std::fs::remove_file(with_suffix(p, s));
+                }
+            };
+            clear(&tmp);
+            create_private(&tmp)?;
+            let check = (|| -> Result<()> {
+                let mut f = std::fs::OpenOptions::new().write(true).open(&tmp)?;
+                f.write_all(bytes)?;
+                f.sync_all()?;
+                drop(f);
+                let ic = integrity(&raw_conn(&tmp)?)?;
+                if ic != ["ok"] {
+                    bail!("integrity_check failed: {}", ic.join("; "));
+                }
+                Ok(())
+            })();
+            if let Err(e) = check {
+                clear(&tmp);
+                return Err(e);
+            }
+            let mut kept = None;
+            if db.exists() {
+                let keep = keep_as(MNEMO_SUFFIX)?;
+                copy_db(&db, &keep)?;
+                kept = Some(keep.display().to_string());
+            }
+            for s in ["-wal", "-shm"] {
+                let _ = std::fs::remove_file(with_suffix(&db, s));
+            }
+            std::fs::rename(&tmp, &db).context("putting Mnemo's database in place")?;
+            let _ = std::fs::remove_file(with_suffix(&tmp, "-journal"));
+            fsync_dir(state);
+            Ok(kept)
+        })();
+        match r {
+            Ok(kept) => {
+                out.insert("mnemo".into(), json!(db.display().to_string()));
+                out.insert("mnemo_previous".into(), json!(kept));
+            }
+            Err(e) => {
+                out.insert("mnemo".into(), json!({"error": format!("{e:#}")}));
+            }
+        }
+    }
+    if let Some(bytes) = seal {
+        // The restored database's stored keys were sealed with this seal, so it goes in;
+        // a different current seal is kept beside the database it belonged to.
+        let path = state.join(SEAL_FILE);
+        let r = (|| -> Result<(&str, Option<String>)> {
+            let current = match std::fs::read(&path) {
+                Ok(cur) if cur == bytes => return Ok(("same", None)),
+                Ok(cur) => Some(cur),
+                Err(_) => None,
+            };
+            let kept = match &current {
+                Some(cur) => {
+                    let keep = keep_as(SEAL_FILE)?;
+                    write_new_private(&keep, cur)?;
+                    Some(keep.display().to_string())
+                }
+                None => None,
+            };
+            let tmp = with_suffix(&path, ".restore");
+            let _ = std::fs::remove_file(&tmp);
+            write_new_private(&tmp, bytes)?;
+            std::fs::rename(&tmp, &path).context("putting the key seal in place")?;
+            fsync_dir(state);
+            Ok((
+                if kept.is_some() {
+                    "replaced"
+                } else {
+                    "restored"
+                },
+                kept,
+            ))
+        })();
+        match r {
+            Ok((status, kept)) => {
+                out.insert("key_seal".into(), json!(status));
+                out.insert("key_seal_previous".into(), json!(kept));
+            }
+            Err(e) => {
+                out.insert("key_seal".into(), json!(format!("{e:#}")));
+            }
+        }
+    }
+    Value::Object(out)
 }
 
 /// Verify a candidate database file: `Ok(user_version)` or a plain-language error.
@@ -1120,6 +1371,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
     };
     let mut pos: Vec<&str> = Vec::new();
     let (mut to, mut keep, mut force, mut write) = (None, DEFAULT_KEEP, false, false);
+    let mut with_seal = false;
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         let (flag, inline) = match a.split_once('=') {
@@ -1141,6 +1393,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
                     .filter(|n| *n > 0)
                     .unwrap_or_else(|| sub_usage("--keep expects a positive number"))
             }
+            ("backup", "--with-key-seal") if inline.is_none() => with_seal = true,
             ("restore", "--force") if inline.is_none() => force = true,
             ("shell", "--write") if inline.is_none() => write = true,
             (_, f) if f.starts_with('-') && f != "-" => {
@@ -1164,7 +1417,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
         "backup" => {
             // `db backup PATH` is the same as `--to PATH`
             let to = to.or_else(|| pos.first().map(PathBuf::from));
-            print_backup(&backup(ctx, to.as_deref(), keep)?);
+            print_backup(&backup(ctx, to.as_deref(), keep, with_seal)?);
             Ok(0)
         }
         "restore" => {
@@ -1190,7 +1443,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
 
 /// Console `/backup`.
 pub(crate) fn console_backup(ctx: &Ctx) -> Result<()> {
-    print_backup(&backup(ctx, None, DEFAULT_KEEP)?);
+    print_backup(&backup(ctx, None, DEFAULT_KEEP, false)?);
     Ok(())
 }
 
@@ -1216,4 +1469,143 @@ pub(crate) fn console(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fresh(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "memora-cli-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        drop(Db::open(&d).unwrap());
+        d
+    }
+
+    fn mnemo_db(state: &Path, x: i64) {
+        let c = Connection::open(state.join(memora_state::assistant::FILE)).unwrap();
+        c.execute_batch(&format!("CREATE TABLE t (x); INSERT INTO t VALUES ({x});"))
+            .unwrap();
+    }
+
+    fn mnemo_x(state: &Path) -> i64 {
+        let c = Connection::open(state.join(memora_state::assistant::FILE)).unwrap();
+        c.query_row("SELECT x FROM t", [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn backup_takes_mnemo_and_leaves_the_key_seal_out_unless_asked() {
+        let state = fresh("backup");
+        std::fs::write(state.join(SEAL_FILE), [7u8; 32]).unwrap();
+        mnemo_db(&state, 1);
+
+        let v = backup_inner(&state, None, 2, false).unwrap();
+        let p1 = PathBuf::from(v["path"].as_str().unwrap());
+        assert!(sidecar(&p1, MNEMO_SUFFIX).is_file());
+        assert!(
+            !sidecar(&p1, SEAL_FILE).exists(),
+            "key seal copied without asking"
+        );
+        assert_eq!(v["key_seal_exists"], json!(true));
+
+        let v = backup_inner(&state, None, 2, true).unwrap();
+        let p2 = PathBuf::from(v["path"].as_str().unwrap());
+        assert_eq!(std::fs::read(sidecar(&p2, SEAL_FILE)).unwrap(), [7u8; 32]);
+        #[cfg(unix)]
+        assert_eq!(
+            std::fs::metadata(sidecar(&p2, SEAL_FILE)).unwrap().mode() & 0o777,
+            0o600
+        );
+
+        // Rotation (keep 1) takes the files beside a removed backup with it, and the
+        // sidecars are never counted as backups themselves.
+        let v = backup_inner(&state, None, 1, false).unwrap();
+        let p3 = PathBuf::from(v["path"].as_str().unwrap());
+        for p in [&p1, &p2] {
+            assert!(!p.exists());
+            assert!(!sidecar(p, MNEMO_SUFFIX).exists() && !sidecar(p, SEAL_FILE).exists());
+        }
+        assert!(p3.is_file() && sidecar(&p3, MNEMO_SUFFIX).is_file());
+        assert_eq!(rotation_set(&state.join(BACKUP_DIR)).len(), 1);
+        std::fs::remove_dir_all(&state).ok();
+    }
+
+    #[test]
+    fn a_failed_side_copy_leaves_the_backup_standing() {
+        let state = fresh("side-fail");
+        std::fs::write(state.join(memora_state::assistant::FILE), b"not a database").unwrap();
+        let v = backup_inner(&state, None, 5, false).unwrap();
+        let p = PathBuf::from(v["path"].as_str().unwrap());
+        assert!(p.is_file(), "the main backup is kept");
+        assert!(
+            v["mnemo"].is_null() && !sidecar(&p, MNEMO_SUFFIX).exists(),
+            "{v}"
+        );
+        assert!(v["warnings"][0].as_str().unwrap().contains("Mnemo"), "{v}");
+        std::fs::remove_dir_all(&state).ok();
+    }
+
+    #[test]
+    fn unique_numbers_before_every_extension() {
+        let d = fresh("unique");
+        let a = d.join("memora-1.mnemo.sqlite3");
+        assert_eq!(unique(&a), a);
+        std::fs::write(&a, b"").unwrap();
+        assert_eq!(unique(&a), d.join("memora-1-2.mnemo.sqlite3"));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// A whole restore: the state database, Mnemo's and the key seal come back as a set,
+    /// and every file they replace is kept beside the replaced state database.
+    #[test]
+    fn restore_brings_back_the_set_and_keeps_what_it_replaced() {
+        let state = fresh("restore");
+        mnemo_db(&state, 1);
+        std::fs::write(state.join(SEAL_FILE), [1u8; 32]).unwrap();
+        let v = backup_inner(&state, None, 5, true).unwrap();
+        let p = PathBuf::from(v["path"].as_str().unwrap());
+        let mnemo = std::fs::read(sidecar(&p, MNEMO_SUFFIX)).unwrap();
+        let seal = std::fs::read(sidecar(&p, SEAL_FILE)).unwrap();
+
+        // Another state with its own Mnemo database and key seal.
+        let other = fresh("restore-into");
+        mnemo_db(&other, 2);
+        std::fs::write(other.join(SEAL_FILE), [9u8; 32]).unwrap();
+        let main = restore_inner(&other, "test", &std::fs::read(&p).unwrap()).unwrap();
+        let previous = PathBuf::from(main["previous"].as_str().unwrap());
+        let r = restore_sidecars(&other, Some(&previous), Some(&mnemo), Some(&seal));
+        assert_eq!(mnemo_x(&other), 1);
+        assert_eq!(r["key_seal"], json!("replaced"), "{r}");
+        assert_eq!(std::fs::read(other.join(SEAL_FILE)).unwrap(), [1u8; 32]);
+        let kept_mnemo = PathBuf::from(r["mnemo_previous"].as_str().unwrap());
+        let kept_seal = PathBuf::from(r["key_seal_previous"].as_str().unwrap());
+        assert_eq!(kept_mnemo, sidecar(&previous, MNEMO_SUFFIX));
+        assert_eq!(kept_seal, sidecar(&previous, SEAL_FILE));
+        assert_eq!(std::fs::read(&kept_seal).unwrap(), [9u8; 32]);
+        #[cfg(unix)]
+        assert_eq!(
+            std::fs::metadata(other.join(SEAL_FILE)).unwrap().mode() & 0o777,
+            0o600
+        );
+
+        // The same seal again changes nothing; into a state without one it is restored.
+        let r = restore_sidecars(&other, None, None, Some(&seal));
+        assert_eq!(r["key_seal"], json!("same"));
+        std::fs::remove_file(other.join(SEAL_FILE)).unwrap();
+        let r = restore_sidecars(&other, None, None, Some(&seal));
+        assert_eq!(r["key_seal"], json!("restored"));
+
+        // A damaged Mnemo file is refused and the current database stays.
+        let r = restore_sidecars(&other, None, Some(b"not a database"), None);
+        assert!(r["mnemo"]["error"].is_string(), "{r}");
+        assert_eq!(mnemo_x(&other), 1);
+        std::fs::remove_dir_all(&state).ok();
+        std::fs::remove_dir_all(&other).ok();
+    }
 }

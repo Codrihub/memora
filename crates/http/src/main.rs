@@ -295,7 +295,15 @@ async fn serve(state: String, db: Db) -> anyhow::Result<()> {
     if vault.is_some() {
         // Warm the note index so the first search is quick.
         let warm = store.clone();
+        let root = std::path::PathBuf::from(vault.clone().unwrap_or_default());
         std::thread::spawn(move || {
+            // Temp files of a save cut short by a crash or power loss (see write_atomic);
+            // a live save renames its temp file within milliseconds.
+            let n =
+                memora_core::vault::sweep_temp_files(&root, std::time::Duration::from_secs(600));
+            if n > 0 {
+                tracing::info!("removed {n} leftover temp file(s) from an interrupted save");
+            }
             let _ = warm.lock().unwrap_or_else(|e| e.into_inner()).reindex();
         });
     }

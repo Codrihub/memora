@@ -15,8 +15,16 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
 
+mod history;
 mod images;
 mod purge;
+mod trash;
+mod zip;
+use history::newest_first;
+#[cfg(test)]
+use history::{with_unversioned_excluded, UNVERSIONED_MARK};
+pub use history::{CommitAuthor, HISTORY_OFF};
+pub use trash::DeletedBy;
 #[cfg(test)]
 mod relink_tests;
 pub use images::{decode_base64, image_max_bytes, set_image_max_bytes, DEFAULT_IMAGE_MAX};
@@ -122,6 +130,147 @@ pub fn open_private(path: &Path, append: bool) -> std::io::Result<fs::File> {
 pub fn write_private(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     use std::io::Write;
     open_private(path, false)?.write_all(contents.as_ref())
+}
+
+/// Prefix of the hidden temp files [`write_atomic`] writes beside a note.
+pub const TEMP_PREFIX: &str = ".memora-tmp-";
+
+/// Write `contents` to `path` atomically: a hidden temp file beside it, synced, then
+/// renamed over the target, so a crash or a concurrent reader never sees half a note.
+///
+/// A note that a rename would change is written in place instead: a symlink (the link
+/// stays and its target is written), a file with other hard links, a read-only file
+/// (which then fails to save, as it always did), a file whose owner or group the temp
+/// file cannot take over, and any folder or mount where the temp file cannot be made or
+/// renamed. A failure while writing the temp file (a full disk) is returned as it is:
+/// writing in place then would cut the note short.
+pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let contents = contents.as_ref();
+    let existing = fs::symlink_metadata(path).ok();
+    if existing.as_ref().is_none_or(|m| !in_place_is_needed(m)) {
+        match write_via_temp(path, contents, existing.as_ref()) {
+            Ok(()) => return Ok(()),
+            Err(TempFailed::Writing(e)) => return Err(e),
+            Err(TempFailed::Route) => {}
+        }
+    }
+    fs::write(path, contents)
+}
+
+/// Why [`write_via_temp`] gave up: the temp-file route is not possible here (write in
+/// place instead), or writing the data itself failed (stop: the note is untouched).
+enum TempFailed {
+    Route,
+    Writing(std::io::Error),
+}
+
+/// Whether `meta` (from `symlink_metadata`) describes a file a rename must not replace.
+fn in_place_is_needed(meta: &fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() || meta.permissions().readonly() {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.nlink() > 1
+    }
+    #[cfg(not(unix))]
+    false
+}
+
+/// The temp-file route of [`write_atomic`]. The temp file is removed on any failure.
+fn write_via_temp(
+    path: &Path,
+    contents: &[u8],
+    existing: Option<&fs::Metadata>,
+) -> Result<(), TempFailed> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or(0);
+    // Short, so a note whose name is at the file-name limit still fits, and unique
+    // across processes sharing the vault (in a container the process id is often 1).
+    let tmp = dir.join(format!(
+        "{TEMP_PREFIX}{:x}-{nanos:x}-{:x}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(|_| TempFailed::Route)?;
+    let res = fill_and_swap(f, &tmp, path, contents, existing);
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res
+}
+
+/// Write and sync `f` (the temp file at `tmp`), then rename it over `path`.
+fn fill_and_swap(
+    mut f: fs::File,
+    tmp: &Path,
+    path: &Path,
+    contents: &[u8],
+    existing: Option<&fs::Metadata>,
+) -> Result<(), TempFailed> {
+    use std::io::Write;
+    #[cfg(unix)]
+    if let Some(meta) = existing {
+        use std::os::unix::fs::MetadataExt;
+        // The renamed file keeps the temp file's owner and group, so both must match.
+        let mine = f.metadata().map_err(|_| TempFailed::Route)?;
+        if mine.uid() != meta.uid() {
+            return Err(TempFailed::Route);
+        }
+        if mine.gid() != meta.gid() {
+            std::os::unix::fs::fchown(&f, None, Some(meta.gid())).map_err(|_| TempFailed::Route)?;
+        }
+    }
+    f.write_all(contents)
+        .and_then(|()| f.sync_all())
+        .map_err(TempFailed::Writing)?;
+    drop(f);
+    if let Some(meta) = existing {
+        fs::set_permissions(tmp, meta.permissions()).map_err(|_| TempFailed::Route)?;
+    }
+    fs::rename(tmp, path).map_err(|_| TempFailed::Route)?;
+    #[cfg(unix)]
+    if let Some(d) = path.parent().and_then(|d| fs::File::open(d).ok()) {
+        let _ = d.sync_all();
+    }
+    Ok(())
+}
+
+/// Remove [`write_atomic`] temp files older than `min_age` left under `root` by a crash
+/// (never the `.git` folder). Returns how many were removed.
+pub fn sweep_temp_files(root: &Path, min_age: std::time::Duration) -> usize {
+    let now = SystemTime::now();
+    let mut removed = 0;
+    for e in WalkDir::new(root)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || e.file_name() != ".git")
+        .flatten()
+    {
+        if !e.file_type().is_file() || !e.file_name().to_string_lossy().starts_with(TEMP_PREFIX) {
+            continue;
+        }
+        let old = e
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| now.duration_since(t).ok())
+            .is_some_and(|age| age >= min_age);
+        if old && fs::remove_file(e.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
 }
 
 /// Current local time with offset, second resolution.
@@ -2383,7 +2532,7 @@ impl MemoryStore {
             let nc = Self::retag(&c, &old, &new);
             if nc != c {
                 let ap = self.resolve(&rel)?;
-                fs::write(&ap, nc).ok();
+                write_atomic(&ap, nc).ok();
                 changed.push(rel);
             }
         }
@@ -3286,8 +3435,11 @@ impl MemoryStore {
                 relinked_target(raw, &old, &new, moves, old_dir, new_dir)
             });
             if let Some(out) = out {
-                if fs::write(fp, out).is_ok() && self.visible(rel) {
-                    changed += 1;
+                if write_atomic(fp, out).is_ok() {
+                    self.refresh_notes(&[fp]);
+                    if self.visible(rel) {
+                        changed += 1;
+                    }
                 }
             }
         }
@@ -3313,7 +3465,7 @@ impl MemoryStore {
             fs::create_dir_all(parent).ok();
         }
         let before = self.paths_before_new(&rel);
-        fs::write(&ap, body).map_err(|e| MemoryErr(e.to_string()))?;
+        write_atomic(&ap, body).map_err(|e| MemoryErr(e.to_string()))?;
         self.refresh_notes(&[&ap]);
         self.keep_links_after_create(before);
         self.git_commit(&format!("create: {rel}"));
@@ -3327,7 +3479,13 @@ impl MemoryStore {
             return err(format!("not found: {rel_path}"));
         }
         let content = self.localize_images(rel_path, content);
-        fs::write(&ap, content).map_err(|e| MemoryErr(e.to_string()))?;
+        // A save that changes nothing skips the write and the commit (the index is still
+        // refreshed, in case the file changed outside and back).
+        if fs::read_to_string(&ap).is_ok_and(|old| old == content) {
+            self.refresh_notes(&[&ap]);
+            return Ok(());
+        }
+        write_atomic(&ap, content).map_err(|e| MemoryErr(e.to_string()))?;
         self.refresh_notes(&[&ap]);
         self.git_commit(&format!("edit: {rel_path}"));
         Ok(())
@@ -3479,7 +3637,7 @@ impl MemoryStore {
         let index = self.resolve(&format!("{path}/Index.md"))?;
         let title = path.rsplit('/').next().unwrap_or(&path).replace('_', " ");
         let before = self.paths_before_new(&format!("{path}/Index.md"));
-        fs::write(&index, format!("# {title}\n\n"))
+        write_atomic(&index, format!("# {title}\n\n"))
             .map_err(|e| MemoryErr(format!("could not write {path}/Index.md: {e}")))?;
         let _ = self.reindex();
         self.keep_links_after_create(before);
@@ -4205,7 +4363,7 @@ impl MemoryStore {
         let changed: Vec<String> = edits.iter().map(|(rel, _)| rel.clone()).collect();
         if !dry_run {
             for (rel, nc) in edits {
-                fs::write(self.resolve(&rel)?, nc).ok();
+                write_atomic(&self.resolve(&rel)?, nc).ok();
             }
         }
         if !changed.is_empty() && !dry_run {
@@ -4550,13 +4708,6 @@ impl MemoryStore {
                   "hint": format!("pass \"{tag}\" as rev to get_note_at, diff or restore_memory")}))
     }
 
-    // ---- trash ----
-    /// `.Trash/.index.json`: trash file name -> `{path, deleted, by?}`, so a restore puts
-    /// the note back where it was.
-    fn trash_index_path(&self) -> PathBuf {
-        self.root().join(".Trash").join(".index.json")
-    }
-
     /// Where the trash entry `rel` (`.Trash/<name>` in any spelling) was deleted
     /// from, per the trash index; `None` for any other path.
     pub(crate) fn trash_original(&self, rel: &str) -> Option<String> {
@@ -4572,314 +4723,6 @@ impl MemoryStore {
             .and_then(|v| v.as_str())
             .map(String::from)
     }
-
-    fn trash_index(&self) -> Map<String, Value> {
-        fs::read_to_string(self.trash_index_path())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
-    }
-
-    fn save_trash_index(&self, index: &Map<String, Value>) {
-        let p = self.trash_index_path();
-        if let Some(dir) = p.parent() {
-            fs::create_dir_all(dir).ok();
-        }
-        if let Ok(s) = serde_json::to_string_pretty(index) {
-            write_private(&p, s).ok();
-        }
-    }
-
-    /// Move one checked note into `.Trash` under a free name and remember where it
-    /// came from. No reindex, no commit (the caller does both once).
-    fn move_to_trash(&self, rel: &str) -> MResult<String> {
-        let ap = self.resolve(rel)?;
-        let base = Path::new(rel)
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_default();
-        let mut dap = self.resolve(&format!(".Trash/{base}"))?;
-        if let Some(p) = dap.parent() {
-            fs::create_dir_all(p).ok();
-        }
-        let mut i = 1;
-        while dap.exists() {
-            let stem = Path::new(&base)
-                .file_stem()
-                .unwrap()
-                .to_string_lossy()
-                .to_string();
-            let ext = Path::new(&base)
-                .extension()
-                .map(|e| e.to_string_lossy().to_string())
-                .unwrap_or_default();
-            dap = self.resolve(&format!(".Trash/{stem}-{i}.{ext}"))?;
-            i += 1;
-        }
-        let content = self.read(&ap).unwrap_or_default();
-        let entry_name = self.rel_of(&dap).trim_start_matches(".Trash/").to_string();
-        let images = self.trash_images(rel, &content, &entry_name);
-        fs::rename(&ap, &dap).map_err(|e| MemoryErr(e.to_string()))?;
-        let to = self.rel_of(&dap);
-        // In the trash the note keeps the protection of the folder it left.
-        self.path_event(PathEvent::Moved {
-            from: rel.to_string(),
-            to: to.clone(),
-            carry: true,
-        });
-        let mut index = self.trash_index();
-        let name = to.trim_start_matches(".Trash/").to_string();
-        let mut entry = json!({"path": rel, "deleted": now_iso()});
-        if let Some(by) = DeletedBy::current() {
-            entry["by"] = by;
-        }
-        if !images.is_empty() {
-            entry["images"] = json!(images);
-        }
-        index.insert(name, entry);
-        self.save_trash_index(&index);
-        Ok(to)
-    }
-
-    pub fn soft_delete_impl(&self, path: &str) -> MResult<Value> {
-        let ap = self.resolve(path)?;
-        if !ap.is_file() {
-            return err(format!("not found: {path}"));
-        }
-        let rel = self.rel_of(&ap);
-        if rel.starts_with(".Trash/") {
-            return err(format!("already in the trash: {path}"));
-        }
-        let to = self.move_to_trash(&rel)?;
-        let _ = self.reindex();
-        self.git_commit(&format!("trash: {rel} -> {to}"));
-        Ok(json!({"ok": true, "trashed": path, "to": to}))
-    }
-
-    /// Notes in `.Trash` the caller may see, newest first: `{name, path, original,
-    /// deleted, by, title}`; `original`, `deleted` and `by` (`{id, name, kind}`) may be null.
-    pub fn list_trash_impl(&self) -> Vec<Value> {
-        let index = self.trash_index();
-        let mut out: Vec<Value> = Vec::new();
-        let Ok(dir) = fs::read_dir(self.root().join(".Trash")) else {
-            return out;
-        };
-        for entry in dir.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || !entry.path().is_file() {
-                continue;
-            }
-            let path = format!(".Trash/{name}");
-            let meta = index.get(&name);
-            let original = meta.and_then(|m| m.get("path")).and_then(|v| v.as_str());
-            if !self.view_visible(&path) || original.is_some_and(|o| !self.visible(o)) {
-                continue;
-            }
-            let deleted = meta.and_then(|m| m.get("deleted")).cloned();
-            let by = meta.and_then(|m| m.get("by")).cloned();
-            let stem = original
-                .and_then(|o| o.rsplit('/').next())
-                .unwrap_or(&name)
-                .trim_end_matches(".md");
-            let title = display_title(&self.read(&entry.path()).unwrap_or_default(), stem);
-            out.push(json!({"name": name, "path": path, "original": original,
-                            "deleted": deleted.unwrap_or(Value::Null),
-                            "by": by.unwrap_or(Value::Null), "title": title}));
-        }
-        out.sort_by(|a, b| {
-            let d = |v: &Value| v["deleted"].as_str().unwrap_or("").to_string();
-            d(b).cmp(&d(a))
-                .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
-        });
-        out
-    }
-
-    /// The file of the trash entry `name` (as list_trash shows it, `.Trash/` and
-    /// `.md` optional) and its name in the trash. A hidden entry answers exactly
-    /// like a missing one.
-    fn trash_entry(&self, name: &str) -> MResult<(PathBuf, String)> {
-        let raw = name.trim().replace('\\', "/");
-        let raw = raw.trim_start_matches('/');
-        let base = raw.strip_prefix(".Trash/").unwrap_or(raw);
-        if base.is_empty() || base.contains('/') || base.starts_with('.') {
-            return err(format!(
-                "give the name of a note in the trash as list_trash shows it (e.g. Plan.md), not {name}"
-            ));
-        }
-        for cand in [base.to_string(), format!("{base}.md")] {
-            match self.resolve(&format!(".Trash/{cand}")) {
-                Ok(p) if p.is_file() => return Ok((p, cand)),
-                Ok(_) => {}
-                Err(e) if e.0.starts_with("not found") => {}
-                Err(e) => return Err(e),
-            }
-            if base.to_lowercase().ends_with(".md") {
-                break;
-            }
-        }
-        err(format!(
-            "not in trash: {base} (list_trash shows what is there)"
-        ))
-    }
-
-    /// Delete one trash entry for good, erasing it from the version history when that is
-    /// on. Returns `{ok, deleted, name, history?}` (`history` = `{erased, ms, commits}`).
-    pub fn delete_trash_impl(&self, name: &str) -> MResult<Value> {
-        let (_, base) = self.trash_entry(name)?;
-        let (_, hist) = self.remove_trash_entries(std::slice::from_ref(&base), "delete forever")?;
-        let mut v = json!({"ok": true, "deleted": format!(".Trash/{base}"), "name": base});
-        if let Some(h) = hist {
-            v["history"] = h;
-        }
-        Ok(v)
-    }
-
-    /// Delete every trash entry the caller may see, for good. Returns
-    /// `{ok, count, names}`.
-    pub fn empty_trash_impl(&self) -> MResult<Value> {
-        let names: Vec<String> = self
-            .list_trash_impl()
-            .iter()
-            .filter_map(|v| v["name"].as_str().map(String::from))
-            .collect();
-        let (gone, hist) = self.remove_trash_entries(&names, "empty trash")?;
-        let mut v = json!({"ok": true, "count": gone.len(), "names": gone});
-        if let Some(h) = hist {
-            v["history"] = h;
-        }
-        Ok(v)
-    }
-
-    /// Remove trash entries (checked names) and their index records in one commit,
-    /// then (history on) erase them from the history in one rewrite.
-    fn remove_trash_entries(
-        &self,
-        names: &[String],
-        why: &str,
-    ) -> MResult<(Vec<String>, Option<Value>)> {
-        let mut index = self.trash_index();
-        let mut gone = Vec::new();
-        let mut image_paths: Vec<String> = Vec::new();
-        for n in names {
-            let ap = self.resolve(&format!(".Trash/{n}"))?;
-            if !ap.is_file() {
-                continue;
-            }
-            fs::remove_file(&ap).map_err(|e| MemoryErr(e.to_string()))?;
-            image_paths.extend(self.drop_trash_images(n));
-            self.path_event(PathEvent::Deleted {
-                path: format!(".Trash/{n}"),
-            });
-            index.remove(n);
-            gone.push(n.clone());
-        }
-        let mut hist = None;
-        if !gone.is_empty() {
-            self.save_trash_index(&index);
-            // The message names no note: it stays in the history.
-            self.git_commit(&match gone.len() {
-                1 => format!("{why} (1 note)"),
-                n => format!("{why} ({n} notes)"),
-            });
-            if self.history_enabled() {
-                let mut paths: Vec<String> = gone.iter().map(|n| format!(".Trash/{n}")).collect();
-                paths.extend(image_paths);
-                hist = Some(
-                    self.purge_history(&paths, &gone)
-                        .map_err(|e| erase_failed(&gone.join(", "), e))?,
-                );
-            }
-        }
-        Ok((gone, hist))
-    }
-
-    /// Bring a note back from `.Trash`: to the path it was trashed from (under its
-    /// original name), or into the folder `into` (`Root` = the top level).
-    pub fn restore_trash_impl(&self, name: &str, into: &str) -> MResult<Value> {
-        self.restore_trash_with(name, into, false)
-    }
-
-    /// [`Self::restore_trash_impl`]; with `free_name` a taken target path is not
-    /// refused: the note gets the first free name (`Plan-1.md` ...) and the reply
-    /// says `renamed: true`.
-    pub fn restore_trash_with(&self, name: &str, into: &str, free_name: bool) -> MResult<Value> {
-        let (tap, base) = self.trash_entry(name)?;
-        let rel = format!(".Trash/{base}");
-        let mut index = self.trash_index();
-        let original = index
-            .get(&base)
-            .and_then(|m| m.get("path"))
-            .and_then(|v| v.as_str())
-            .map(String::from);
-        let file = original
-            .as_deref()
-            .and_then(|o| o.rsplit('/').next())
-            .unwrap_or(&base)
-            .to_string();
-        // `into` is a folder like any move destination: checked and cleaned the
-        // same way (no `.`/`..`, no reserved or hidden names).
-        let into = into.trim();
-        let folder = if into.trim_matches('/').is_empty() {
-            None
-        } else {
-            Some(self.move_target(into)?.map(|(f, _)| f).unwrap_or_default())
-        };
-        let mut dest = match (folder, &original) {
-            (None, Some(o)) => o.clone(),
-            (None, None) => file,
-            (Some(f), _) if f.is_empty() => file,
-            (Some(f), _) => format!("{f}/{file}"),
-        };
-        let mut dap = self.resolve(&dest)?;
-        let mut renamed = false;
-        if free_name && dap.exists() {
-            let (dir, file) = match dest.rsplit_once('/') {
-                Some((d, f)) => (format!("{d}/"), f.to_string()),
-                None => (String::new(), dest.clone()),
-            };
-            let (stem, ext) = match file.rsplit_once('.') {
-                Some((s, e)) => (s.to_string(), format!(".{e}")),
-                None => (file.clone(), String::new()),
-            };
-            for i in 1..1000 {
-                let cand = format!("{dir}{stem}-{i}{ext}");
-                // A hidden name counts as taken.
-                if let Ok(p) = self.resolve(&cand) {
-                    if !p.exists() {
-                        (dest, dap, renamed) = (cand, p, true);
-                        break;
-                    }
-                }
-            }
-        }
-        if dap.exists() {
-            return err(if into.is_empty() {
-                format!("already exists: {dest}; pass `into` to restore it into another folder")
-            } else {
-                format!("already exists: {dest}; pass another `into` folder")
-            });
-        }
-        if let Some(p) = dap.parent() {
-            fs::create_dir_all(p).ok();
-        }
-        fs::rename(&tap, &dap).map_err(|e| MemoryErr(e.to_string()))?;
-        self.restore_images(&base, &dest);
-        self.path_event(PathEvent::Moved {
-            from: rel.clone(),
-            to: dest.clone(),
-            carry: false,
-        });
-        if index.remove(&base).is_some() {
-            self.save_trash_index(&index);
-        }
-        let _ = self.reindex();
-        self.git_commit(&format!("restore from trash: {rel} -> {dest}"));
-        let mut out = json!({"ok": true, "restored": dest, "path": dest, "from": rel});
-        if renamed {
-            out["renamed"] = json!(true);
-        }
-        Ok(out)
-    }
 }
 
 /// Error for a delete forever whose history rewrite failed (files gone, history unchanged).
@@ -4888,523 +4731,6 @@ fn erase_failed(what: &str, e: MemoryErr) -> MemoryErr {
         "{what} was deleted, but its earlier versions could not be erased from the version history ({}); the history was left unchanged",
         e.0
     ))
-}
-
-thread_local! {
-    static DELETED_BY: std::cell::RefCell<Option<Value>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Guard: while alive, notes trashed on this thread record `{id, name, kind}` (kind
-/// `agent` or `user`) as `by` in the trash index; the previous value returns on drop.
-pub struct DeletedBy(Option<Value>);
-
-impl DeletedBy {
-    pub fn set(id: &str, name: &str, kind: &str) -> Self {
-        let clip = |v: &str| {
-            v.chars()
-                .filter(|c| !c.is_control())
-                .take(80)
-                .collect::<String>()
-        };
-        let by = json!({"id": clip(id), "name": clip(name), "kind": clip(kind)});
-        DeletedBy(DELETED_BY.with(|a| a.replace(Some(by))))
-    }
-
-    fn current() -> Option<Value> {
-        DELETED_BY.with(|a| a.borrow().clone())
-    }
-}
-
-impl Drop for DeletedBy {
-    fn drop(&mut self) {
-        let prev = self.0.take();
-        DELETED_BY.with(|a| *a.borrow_mut() = prev);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Git time machine
-// ---------------------------------------------------------------------------
-
-/// What the versioning tools answer while the vault is not a git repository.
-pub const HISTORY_OFF: &str = "version history is off: the vault is not a git repository; \
-     run `git init` in the vault folder to turn it on (see docs/CONFIGURATION.md, \"Version history\")";
-
-thread_local! {
-    static COMMIT_AUTHOR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
-/// While alive, vault commits made on this thread name `name` (the calling agent)
-/// as their author. The previous author comes back when it drops.
-pub struct CommitAuthor(Option<String>);
-
-impl CommitAuthor {
-    pub fn set(name: &str) -> Self {
-        let clean: String = name
-            .chars()
-            .filter(|c| !c.is_control() && !matches!(c, '<' | '>'))
-            .collect();
-        let clean = clean.trim();
-        let next = (!clean.is_empty()).then(|| clean.to_string());
-        CommitAuthor(COMMIT_AUTHOR.with(|a| a.replace(next)))
-    }
-}
-
-impl Drop for CommitAuthor {
-    fn drop(&mut self) {
-        let prev = self.0.take();
-        COMMIT_AUTHOR.with(|a| *a.borrow_mut() = prev);
-    }
-}
-
-/// Sort events newest first (by `_ts`) and keep the first `cap`. Stable, so events with
-/// the same stamp keep their file order.
-fn newest_first(events: &mut Vec<Value>, cap: usize) {
-    let ts = |e: &Value| e.get("_ts").and_then(|v| v.as_f64()).unwrap_or(0.0);
-    events.sort_by(|a, b| {
-        ts(b)
-            .partial_cmp(&ts(a))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    events.truncate(cap);
-}
-
-/// The store's own scratch files at the vault root, kept out of the git history: the
-/// realtime event log (rewritten on every call, up to megabytes) and the note locks.
-/// Patterns for `info/exclude` (anchored to the vault root).
-const UNVERSIONED: [&str; 2] = ["/.events.jsonl", "/.locks.json"];
-
-/// Header line above [`UNVERSIONED`] in `info/exclude`.
-const UNVERSIONED_MARK: &str = "# memora: store files, not notes";
-
-/// `exclude` (the text of a repository's `info/exclude`) with every [`UNVERSIONED`]
-/// pattern listed, or `None` when it already lists them all.
-fn with_unversioned_excluded(exclude: &str) -> Option<String> {
-    let have: BTreeSet<&str> = exclude.lines().map(str::trim).collect();
-    let missing: Vec<&str> = UNVERSIONED
-        .iter()
-        .copied()
-        .filter(|p| !have.contains(p))
-        .collect();
-    if missing.is_empty() {
-        return None;
-    }
-    let mut out = exclude.to_string();
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
-    }
-    if !have.contains(UNVERSIONED_MARK) {
-        out.push_str(UNVERSIONED_MARK);
-        out.push('\n');
-    }
-    for p in missing {
-        out.push_str(p);
-        out.push('\n');
-    }
-    Some(out)
-}
-
-/// One commit of a note's history (see [`MemoryStore::note_log`]).
-struct LogEntry {
-    id: String,
-    short: String,
-    date: String,
-    author: String,
-    subject: String,
-    /// The note's path in this commit (differs from today's after a rename).
-    path: String,
-}
-
-impl MemoryStore {
-    /// A git command in the vault that never climbs into an enclosing repository.
-    fn git_cmd(&self) -> Command {
-        let mut cmd = Command::new("git");
-        if let Some(parent) = self.root().parent() {
-            cmd.env("GIT_CEILING_DIRECTORIES", parent);
-        }
-        cmd.args(["-c", "core.quotePath=false"])
-            .current_dir(self.root());
-        cmd
-    }
-
-    /// Run git in the vault, returning `(success, stdout, stderr)`; only a vault that is
-    /// its own repository (has `.git`) is versioned.
-    fn git_run(&self, args: &[&str], envs: &[(&str, String)]) -> (bool, String, String) {
-        if !self.history_enabled() {
-            return (false, String::new(), String::new());
-        }
-        let mut cmd = self.git_cmd();
-        for (k, v) in envs {
-            cmd.env(k, v);
-        }
-        match cmd.args(args).output() {
-            Ok(o) => (
-                o.status.success(),
-                String::from_utf8_lossy(&o.stdout).to_string(),
-                String::from_utf8_lossy(&o.stderr).to_string(),
-            ),
-            Err(_) => (false, String::new(), String::new()),
-        }
-    }
-
-    /// Run git in the vault, returning `(success, stdout)` (see [`MemoryStore::git_run`]).
-    pub fn git(&self, args: &[&str]) -> (bool, String) {
-        let (ok, out, _) = self.git_run(args, &[]);
-        (ok, out)
-    }
-
-    /// Whether the vault keeps a history (it is a git repository of its own).
-    pub fn history_enabled(&self) -> bool {
-        self.root().join(".git").exists()
-    }
-
-    fn history_on(&self) -> MResult<()> {
-        if self.history_enabled() {
-            Ok(())
-        } else {
-            err(HISTORY_OFF)
-        }
-    }
-
-    /// Keep the store's own scratch files ([`UNVERSIONED`]) out of the vault history: list
-    /// them in `info/exclude` and untrack them if an earlier commit picked them up.
-    fn exclude_unversioned(&self) {
-        let root = self.root();
-        let dot_git = root.join(".git");
-        let exclude = if dot_git.is_dir() {
-            dot_git.join("info").join("exclude")
-        } else {
-            // A worktree or submodule: `.git` is a file pointing elsewhere.
-            let (ok, out) = self.git(&["rev-parse", "--git-path", "info/exclude"]);
-            if !ok || out.trim().is_empty() {
-                return;
-            }
-            root.join(out.trim())
-        };
-        let current = fs::read_to_string(&exclude).unwrap_or_default();
-        let Some(updated) = with_unversioned_excluded(&current) else {
-            return;
-        };
-        if let Some(dir) = exclude.parent() {
-            let _ = fs::create_dir_all(dir);
-        }
-        if fs::write(&exclude, updated).is_err() {
-            return;
-        }
-        let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
-        args.extend(UNVERSIONED.iter().map(|f| f.trim_start_matches('/')));
-        self.git(&args);
-    }
-
-    /// Commit everything, authored by the [`CommitAuthor`] of this call when set.
-    pub fn git_commit(&self, message: &str) {
-        if !self.history_enabled() {
-            return;
-        }
-        self.exclude_unversioned();
-        self.git(&["add", "-A"]);
-        let mut args: Vec<&str> = Vec::new();
-        // git refuses to commit without an identity; a fresh `git init` has none.
-        if !self.git(&["config", "user.email"]).0 {
-            args.extend([
-                "-c",
-                "user.name=Memora",
-                "-c",
-                "user.email=memora@localhost",
-            ]);
-        }
-        args.extend(["commit", "-q", "-m", message]);
-        let envs: Vec<(&str, String)> = COMMIT_AUTHOR
-            .with(|a| a.borrow().clone())
-            .map(|n| vec![("GIT_AUTHOR_NAME", n)])
-            .unwrap_or_default();
-        let _ = self.git_run(&args, &envs);
-    }
-
-    /// For a restricted caller, git history is only available for one visible note
-    /// path (never a folder, the whole vault or a pathspec pattern).
-    fn history_path_ok(&self, path: &str) -> bool {
-        if !self.restricted() {
-            return true;
-        }
-        let p = path.trim();
-        !p.is_empty()
-            && p.to_lowercase().ends_with(".md")
-            && !p.starts_with(':')
-            && !p.contains(['*', '?', '[', ']'])
-            && !p.split(['/', '\\']).any(|seg| seg == "..")
-            && self.visible(p)
-            // A former path of a hidden note (renamed or moved into a hidden
-            // folder) is not hidden itself, but its history holds what was
-            // written there, so it stays out of reach like the note.
-            && !self.mentions_hidden(p)
-            && self.resolve(p).is_ok_and(|ap| !ap.is_dir())
-    }
-
-    /// A revision argument: never an option, never a `rev:path` lookup.
-    fn rev_ok(rev: &str) -> bool {
-        !rev.starts_with('-')
-            && !rev.contains(':')
-            && !rev.chars().any(|c| c.is_control() || c.is_whitespace())
-    }
-
-    /// Resolve one revision to its full commit id, with a clear refusal otherwise.
-    fn resolve_rev(&self, rev: &str) -> MResult<String> {
-        let rev = rev.trim();
-        if rev.is_empty() {
-            return err("rev is required: a revision from get_history, a snapshot tag (snap-<label>), HEAD~1, or HEAD@{<date>}");
-        }
-        if rev.contains("..") {
-            return err(format!("give one revision, not a range: {rev}"));
-        }
-        let unknown = || {
-            err(format!(
-                "unknown revision {rev}; use get_history to list revisions"
-            ))
-        };
-        if !Self::rev_ok(rev) {
-            return unknown();
-        }
-        let (ok, out, stderr) = self.git_run(
-            &["rev-parse", "--verify", &format!("{rev}^{{commit}}")],
-            &[],
-        );
-        if !ok || out.trim().is_empty() {
-            return unknown();
-        }
-        // `@{<date>}` before the first entry quietly answers the oldest one.
-        if rev.contains("@{") && stderr.contains("only goes back to") {
-            return err(format!("no revision at or before that date: {rev}"));
-        }
-        Ok(out.trim().to_string())
-    }
-
-    /// Validate the `path` of a versioning call: required, `.md` optional, and
-    /// either in the vault now or in its history (a hidden path is "not found").
-    fn history_target(&self, path: &str) -> MResult<String> {
-        if path.trim().is_empty() {
-            return err("path is required");
-        }
-        self.history_on()?;
-        let p = self.md_path_or_folder(path);
-        let exists = self.resolve(&p).is_ok_and(|ap| ap.exists());
-        if !self.history_path_ok(&p) || (!exists && self.note_log(&p, Some(1)).is_empty()) {
-            return err(format!("not found: {}", path.trim()));
-        }
-        Ok(p)
-    }
-
-    /// Commits touching `path`, newest first. A single note's history follows
-    /// renames (`git log --follow`).
-    fn note_log(&self, path: &str, limit: Option<usize>) -> Vec<LogEntry> {
-        let n = limit.map(|l| format!("-{l}"));
-        let mut args = vec!["--literal-pathspecs", "log"];
-        let follow = path.to_lowercase().ends_with(".md");
-        if follow {
-            args.extend(["--follow", "--name-only"]);
-        }
-        if let Some(n) = &n {
-            args.push(n);
-        }
-        args.extend(["--format=%x1e%H|%h|%ai|%an|%s", "--", path]);
-        let (ok, out) = self.git(&args);
-        if !ok {
-            return Vec::new();
-        }
-        out.split('\x1e')
-            .filter_map(|rec| {
-                let mut lines = rec.lines();
-                let p: Vec<&str> = lines.next()?.splitn(5, '|').collect();
-                if p.len() != 5 {
-                    return None;
-                }
-                let name = if follow {
-                    lines.map(str::trim).find(|l| !l.is_empty()).unwrap_or(path)
-                } else {
-                    path
-                };
-                Some(LogEntry {
-                    id: p[0].into(),
-                    short: p[1].into(),
-                    date: p[2].into(),
-                    author: p[3].into(),
-                    subject: p[4].into(),
-                    path: name.into(),
-                })
-            })
-            .collect()
-    }
-
-    /// A note's revisions, newest first: `{rev, date, author, message, version,
-    /// total}` (+ `path` under an earlier name). `version` counts from the oldest
-    /// revision (1) to the newest (`total`), so the same revision keeps its number
-    /// however many are listed.
-    pub fn get_history_impl(&self, path: &str, limit: usize) -> MResult<Vec<Value>> {
-        if limit < 1 {
-            return err("limit must be at least 1");
-        }
-        let p = self.history_target(path)?;
-        let log = self.note_log(&p, None);
-        let total = log.len();
-        Ok(log
-            .into_iter()
-            .take(limit)
-            .enumerate()
-            .map(|(i, e)| {
-                // Commit messages name paths; hide those naming hidden ones.
-                let msg = if self.mentions_hidden(&e.subject) {
-                    "(hidden)"
-                } else {
-                    e.subject.as_str()
-                };
-                let mut v = json!({"rev": e.short, "date": e.date, "author": e.author,
-                                   "message": msg, "version": total - i, "total": total});
-                if e.path != p && self.visible(&e.path) {
-                    v["path"] = json!(e.path);
-                }
-                v
-            })
-            .collect())
-    }
-
-    /// The path `path` had at commit `id`, following renames (None: not there).
-    fn path_at(&self, path: &str, id: &str) -> Option<String> {
-        let log = self.note_log(path, None);
-        if log.is_empty() {
-            return None;
-        }
-        let (ok, out) = self.git(&["rev-list", id]);
-        if !ok {
-            return None;
-        }
-        let ancestors: HashSet<&str> = out.lines().collect();
-        log.into_iter()
-            .find(|e| ancestors.contains(e.id.as_str()))
-            .map(|e| e.path)
-    }
-
-    /// A note's content at commit `id`, under the name it had then.
-    fn content_at(&self, path: &str, id: &str, rev: &str) -> MResult<String> {
-        let (ok, out) = self.git(&["show", &format!("{id}:{path}")]);
-        if ok {
-            return Ok(out);
-        }
-        if let Some(old) = self.path_at(path, id) {
-            if old != path && self.visible(&old) {
-                let (ok, out) = self.git(&["show", &format!("{id}:{old}")]);
-                if ok {
-                    return Ok(out);
-                }
-            }
-        }
-        err(format!(
-            "{path} did not exist at {rev}; use get_history to list its revisions"
-        ))
-    }
-
-    pub fn get_note_at_impl(&self, path: &str, rev: &str) -> MResult<String> {
-        let p = self.history_target(path)?;
-        let id = self.resolve_rev(rev)?;
-        self.content_at(&p, &id, rev.trim())
-    }
-
-    /// Where a note that is gone from `path` lives now, if it was renamed or moved
-    /// (following a chain of renames): `(today's path, commit of the first rename)`.
-    fn renamed_away(&self, path: &str) -> Option<(String, String)> {
-        let (ok, out) = self.git(&[
-            "log",
-            "-M",
-            "--diff-filter=R",
-            "--name-status",
-            "--format=%x1e%h",
-        ]);
-        if !ok {
-            return None;
-        }
-        let renames: Vec<(String, String, String)> = out
-            .split('\x1e')
-            .flat_map(|rec| {
-                let mut lines = rec.lines();
-                let short = lines.next().unwrap_or("").trim().to_string();
-                lines
-                    .filter_map(|l| {
-                        let f: Vec<&str> = l.split('\t').collect();
-                        (f.len() == 3 && f[0].starts_with('R'))
-                            .then(|| (short.clone(), f[1].to_string(), f[2].to_string()))
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        let mut cur = path.to_string();
-        let mut first = None;
-        for _ in 0..16 {
-            let Some((at, _, to)) = renames.iter().find(|(_, from, _)| *from == cur) else {
-                break;
-            };
-            first.get_or_insert_with(|| at.clone());
-            cur = to.clone();
-            if self.root().join(&cur).is_file() {
-                break;
-            }
-        }
-        (cur != path && self.root().join(&cur).is_file() && self.visible(&cur))
-            .then(|| (cur, first.unwrap_or_default()))
-    }
-
-    pub fn restore_impl(&self, path: &str, rev: &str) -> MResult<Value> {
-        let p = self.history_target(path)?;
-        let id = self.resolve_rev(rev)?;
-        let ap = self.resolve(&p)?;
-        if ap.is_dir() {
-            return err(format!("{p} is a folder; restore one note at a time"));
-        }
-        if !ap.exists() {
-            // Restoring the old name of a renamed note would make a silent duplicate.
-            if let Some((now, at)) = self.renamed_away(&p) {
-                if let Some(name) = now.strip_prefix(".Trash/") {
-                    return err(format!(
-                        "{p} was moved to the trash at {at}; use restore_trash with name {name}"
-                    ));
-                }
-                return err(format!(
-                    "{p} was renamed to {now} at {at}; restore {now} instead (its history follows the rename)"
-                ));
-            }
-        }
-        let content = self.content_at(&p, &id, rev.trim())?;
-        if let Some(parent) = ap.parent() {
-            fs::create_dir_all(parent).ok();
-        }
-        fs::write(&ap, content).map_err(|e| MemoryErr(e.to_string()))?;
-        let _ = self.reindex();
-        self.git_commit(&format!("restore: {p}@{}", rev.trim()));
-        Ok(json!({"ok": true, "path": p, "rev": rev.trim()}))
-    }
-
-    pub fn diff_impl(&self, path: &str, rev_a: &str, rev_b: &str) -> MResult<Value> {
-        let p = self.history_target(path)?;
-        if rev_a.trim().is_empty() {
-            return err("rev_a is required");
-        }
-        let a = self.resolve_rev(rev_a)?;
-        let b = if rev_b.trim().is_empty() {
-            None
-        } else {
-            Some(self.resolve_rev(rev_b)?)
-        };
-        let mut args = vec!["--literal-pathspecs", "diff", a.as_str()];
-        if let Some(b) = &b {
-            args.push(b);
-        }
-        args.extend(["--", p.as_str()]);
-        let (ok, out, stderr) = self.git_run(&args, &[]);
-        if !ok {
-            return err(format!("diff failed: {}", stderr.trim()));
-        }
-        Ok(json!({"path": p, "from": rev_a.trim(),
-                  "to": if b.is_none() { "working" } else { rev_b.trim() },
-                  "changed": !out.is_empty(), "diff": out}))
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -6468,196 +5794,6 @@ impl MemoryStore {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Export / import (zip markdown)
-// ---------------------------------------------------------------------------
-
-impl MemoryStore {
-    /// A zip of the notes and folders `paths` (`""` is the whole vault). Every
-    /// path must exist: nothing is exported when one is missing.
-    pub fn export_zip_impl(&self, paths: &[Value]) -> MResult<Vec<u8>> {
-        use std::io::Write;
-        let mut files: Vec<(String, PathBuf)> = Vec::new();
-        let mut seen: HashSet<String> = HashSet::new();
-        let mut missing = Vec::new();
-        for p in paths {
-            let Some(ps) = p.as_str() else {
-                return err(format!(
-                    "paths must be note or folder paths (strings); got {p}"
-                ));
-            };
-            let ps = norm_note_path(ps);
-            let ap = match self.resolve(&ps) {
-                Ok(ap) => ap,
-                Err(e) if e.0.starts_with("not found") => {
-                    missing.push(ps);
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-            if ap.is_dir() {
-                // Hidden entries below the exported folder (`.git`, `.Trash`) are skipped.
-                let walk = WalkDir::new(&ap).into_iter().filter_entry(|e| {
-                    e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.')
-                });
-                for entry in walk.filter_map(Result::ok) {
-                    let name = entry.file_name().to_string_lossy();
-                    if entry.file_type().is_file() && name.ends_with(".md") {
-                        let rel = self.rel_of(entry.path());
-                        if self.visible(&rel) && seen.insert(rel.clone()) {
-                            files.push((rel, entry.path().to_path_buf()));
-                        }
-                    }
-                }
-            } else if ap.is_file() {
-                let rel = self.rel_of(&ap);
-                if seen.insert(rel.clone()) {
-                    files.push((rel, ap));
-                }
-            } else {
-                missing.push(ps);
-            }
-        }
-        if !missing.is_empty() {
-            return err(format!(
-                "not found: {} (nothing was exported)",
-                missing.join(", ")
-            ));
-        }
-        let mut buf = Vec::new();
-        {
-            let mut zw = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-            let opts: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Deflated);
-            for (rel, fp) in files {
-                let data = fs::read(&fp).unwrap_or_default();
-                zw.start_file(rel, opts)
-                    .map_err(|e| MemoryErr(e.to_string()))?;
-                zw.write_all(&data).map_err(|e| MemoryErr(e.to_string()))?;
-            }
-            zw.finish().map_err(|e| MemoryErr(e.to_string()))?;
-        }
-        Ok(buf)
-    }
-
-    /// Import the `.md` entries of a zip. The reply lists `added` (new notes),
-    /// `overwritten` (existing notes replaced, only with `overwrite`), `skipped`
-    /// (existing notes kept), `unsafe` (entries whose path is absolute, leaves the
-    /// vault or is not allowed, with a reason) and `failed` (too large or
-    /// unreadable, with a reason).
-    pub fn import_zip_impl(&self, data: &[u8], overwrite: bool) -> MResult<Value> {
-        use std::io::Read;
-        let mut added = Vec::new();
-        let mut overwritten = Vec::new();
-        let mut skipped = Vec::new();
-        let mut unsafe_ = Vec::new();
-        let mut failed = Vec::new();
-        // Bounds against zip bombs: entries are decompressed with a hard cap
-        // each and in total, and absurd entry counts are refused up front.
-        const MAX_ENTRIES: usize = 20_000;
-        const MAX_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
-        const MAX_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
-        let cursor = std::io::Cursor::new(data);
-        let mut zr = zip::ZipArchive::new(cursor)
-            .map_err(|e| MemoryErr(format!("not a valid zip file ({e})")))?;
-        if zr.len() > MAX_ENTRIES {
-            return err(format!("zip has {} entries (max {MAX_ENTRIES})", zr.len()));
-        }
-        let mut total: u64 = 0;
-        for i in 0..zr.len() {
-            let mut f = zr.by_index(i).map_err(|e| MemoryErr(e.to_string()))?;
-            let name = match f.name() {
-                Ok(n) => n.into_owned(),
-                Err(_) => {
-                    failed
-                        .push(json!({"entry": format!("#{i}"), "reason": "unreadable entry name"}));
-                    continue;
-                }
-            };
-            if !name.ends_with(".md") || name.ends_with('/') {
-                continue;
-            }
-            if is_absolute_input(&name) {
-                unsafe_.push(json!({"entry": name, "reason": "absolute path"}));
-                continue;
-            }
-            let rel = name.replace('\\', "/");
-            let ap = match self.resolve(&rel) {
-                Ok(ap) => ap,
-                Err(e) => {
-                    // A path hidden from the caller reads as "not allowed", like
-                    // the store's own hidden files.
-                    let reason = if e.0.starts_with("path escapes") {
-                        "path leaves the vault"
-                    } else {
-                        "path not allowed"
-                    };
-                    // Nor is the hidden path echoed back: the zip may come from
-                    // someone who can see more (the exchange folder is shared).
-                    let entry = if self.restricted()
-                        && (!self.visible(&rel) || self.mentions_hidden(&rel))
-                    {
-                        "(hidden entry)".to_string()
-                    } else {
-                        name
-                    };
-                    unsafe_.push(json!({"entry": entry, "reason": reason}));
-                    continue;
-                }
-            };
-            let existed = ap.exists();
-            if existed && !overwrite {
-                skipped.push(json!(rel));
-                continue;
-            }
-            if ap.is_dir() {
-                failed.push(json!({"entry": name, "reason": "a folder has this name"}));
-                continue;
-            }
-            let mut buf = Vec::new();
-            if (&mut f)
-                .take(MAX_ENTRY_BYTES + 1)
-                .read_to_end(&mut buf)
-                .is_err()
-            {
-                failed.push(json!({"entry": name, "reason": "unreadable entry"}));
-                continue;
-            }
-            if buf.len() as u64 > MAX_ENTRY_BYTES {
-                failed.push(json!({"entry": name, "reason": "larger than 16 MiB"}));
-                continue;
-            }
-            total += buf.len() as u64;
-            if total > MAX_TOTAL_BYTES {
-                // Stop here, but still reindex/commit what was already written.
-                failed.push(json!({"entry": name, "reason": "the zip holds more than 512 MiB; the rest was not imported"}));
-                break;
-            }
-            if let Some(parent) = ap.parent() {
-                fs::create_dir_all(parent).ok();
-            }
-            if let Err(e) = fs::write(&ap, buf) {
-                failed.push(json!({"entry": name, "reason": e.to_string()}));
-                continue;
-            }
-            if existed {
-                overwritten.push(json!(rel));
-            } else {
-                added.push(json!(rel));
-            }
-        }
-        let written = added.len() + overwritten.len();
-        if written > 0 {
-            let _ = self.reindex();
-            self.git_commit(&format!("import: {written} notes"));
-        }
-        Ok(json!({
-            "ok": true, "added": added, "overwritten": overwritten, "skipped": skipped,
-            "unsafe": unsafe_, "failed": failed,
-        }))
-    }
-}
-
 #[cfg(test)]
 mod image_render_tests {
     use super::*;
@@ -7255,7 +6391,11 @@ mod leak_tests {
     #[test]
     fn exclude_lists_store_files_once() {
         let fresh = with_unversioned_excluded("").unwrap();
-        assert!(fresh.contains("/.events.jsonl\n") && fresh.contains("/.locks.json\n"));
+        assert!(
+            fresh.contains("/.events.jsonl\n")
+                && fresh.contains("/.locks.json\n")
+                && fresh.contains("\n.memora-tmp-*\n")
+        );
         assert!(with_unversioned_excluded(&fresh).is_none(), "idempotent");
         // git's sample exclude file without a trailing newline keeps its lines.
         let sample = "# git ls-files --others --exclude-from=.git/info/exclude\n*.tmp";
@@ -7267,7 +6407,7 @@ mod leak_tests {
         // Only the missing pattern is added.
         let one = format!("{UNVERSIONED_MARK}\n/.events.jsonl\n");
         let out = with_unversioned_excluded(&one).unwrap();
-        assert_eq!(out, format!("{one}/.locks.json\n"));
+        assert_eq!(out, format!("{one}/.locks.json\n.memora-tmp-*\n"));
     }
 }
 
@@ -7753,15 +6893,17 @@ mod note_ops_tests {
             .export_zip_impl(&[json!("Notes"), json!("Notes\\Ideas.md")])
             .unwrap();
         assert_eq!(
-            zip::ZipArchive::new(std::io::Cursor::new(z)).unwrap().len(),
+            ::zip::ZipArchive::new(std::io::Cursor::new(z))
+                .unwrap()
+                .len(),
             1
         );
 
         assert!(msg(s.import_zip_impl(b"not a zip", false)).starts_with("not a valid zip file"));
         let mut buf = Vec::new();
         {
-            let mut zw = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-            let o = zip::write::SimpleFileOptions::default();
+            let mut zw = ::zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+            let o = ::zip::write::SimpleFileOptions::default();
             for (name, body) in [
                 ("Notes/Ideas.md", "replaced"),
                 ("Notes/New.md", "new"),
@@ -7800,8 +6942,8 @@ mod note_ops_tests {
         let (d, s) = vault("zip-links");
         let mut buf = Vec::new();
         {
-            let mut zw = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-            let o = zip::write::SimpleFileOptions::default();
+            let mut zw = ::zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+            let o = ::zip::write::SimpleFileOptions::default();
             zw.add_symlink("Notes/Link.md", "/etc/passwd", o).unwrap();
             zw.start_file("Notes/Suid.md", o.unix_permissions(0o4755))
                 .unwrap();

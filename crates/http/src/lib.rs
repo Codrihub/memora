@@ -118,6 +118,17 @@ pub fn store_as<'a>(
     memora_core::privacy::lock_as(&st.store, view)
 }
 
+/// Run vault work for one caller (privacy view from `key`) on the blocking pool, so
+/// file and git work never stalls an async worker thread.
+pub async fn with_store<T: Send + 'static>(
+    st: &AppState,
+    key: Option<&ApiKeyCaller>,
+    f: impl FnOnce(&MemoryStore) -> T + Send + 'static,
+) -> T {
+    let (st, key) = (st.clone(), key.cloned());
+    blocking(move || f(&store_as(&st, key.as_ref()))).await
+}
+
 /// A snapshot of the store under the caller's view; the lock is held only for the copy,
 /// so long reads never queue behind writes.
 pub fn snapshot_as(st: &AppState, key: Option<&ApiKeyCaller>) -> MemoryStore {
@@ -791,7 +802,8 @@ async fn h_stats(
     State(st): State<AppState>,
     key: Option<axum::Extension<ApiKeyCaller>>,
 ) -> Json<Value> {
-    let s = store_as(&st, key.as_deref()).stats();
+    let key = key.map(|k| k.0);
+    let s = blocking(move || snapshot_as(&st, key.as_ref()).stats()).await;
     Json(json!({"notes": s.notes, "links": s.links, "folders": s.folders}))
 }
 

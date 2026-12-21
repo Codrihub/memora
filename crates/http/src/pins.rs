@@ -88,8 +88,12 @@ async fn h_list(State(st): State<AppState>, key: Option<Extension<ApiKeyCaller>>
     if key.is_some() {
         return browser_only();
     }
-    let store = crate::store_as(&st, None);
-    match memora_mcp::pins::list_json(&st.db, &store) {
+    let res = crate::blocking(move || {
+        let store = crate::store_as(&st, None);
+        memora_mcp::pins::list_json(&st.db, &store)
+    })
+    .await;
+    match res {
         Ok(v) => Json(v).into_response(),
         Err(e) => db_err(e, "not found"),
     }
@@ -118,8 +122,12 @@ async fn h_replace(
             Err(r) => return *r,
         }
     }
-    let store = crate::store_as(&st, None);
-    match memora_mcp::pins::replace(&st.db, &store, &items) {
+    let res = crate::blocking(move || {
+        let store = crate::store_as(&st, None);
+        memora_mcp::pins::replace(&st.db, &store, &items)
+    })
+    .await;
+    match res {
         Ok(v) => Json(v).into_response(),
         Err(e) => db_err(e, "not found"),
     }
@@ -147,8 +155,12 @@ async fn h_pin(
         },
     };
     // Keep the store locked so no rename slips between the existence check and the row.
-    let store = crate::store_as(&st, None);
-    match memora_mcp::pins::pin(&st.db, &store, kind, &path, position, None) {
+    let res = crate::blocking(move || {
+        let store = crate::store_as(&st, None);
+        memora_mcp::pins::pin(&st.db, &store, kind, &path, position, None)
+    })
+    .await;
+    match res {
         Ok(v) => Json(v).into_response(),
         Err(e) => db_err(e, "no such note or folder"),
     }
@@ -168,8 +180,12 @@ async fn h_unpin(
         Ok(it) => it,
         Err(r) => return *r,
     };
-    let store = crate::store_as(&st, None);
-    match memora_mcp::pins::unpin(&st.db, &store, kind, &path, None) {
+    let res = crate::blocking(move || {
+        let store = crate::store_as(&st, None);
+        memora_mcp::pins::unpin(&st.db, &store, kind, &path, None)
+    })
+    .await;
+    match res {
         Ok(v) => Json(v).into_response(),
         Err(e) => db_err(e, "not found"),
     }

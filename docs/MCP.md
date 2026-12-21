@@ -56,6 +56,13 @@ the scopes `mcp`, `read` and `write` and may call every tool. See
 [Tool switches and per-key permissions](contracts/tools-permissions.md) to
 narrow it.
 
+A key created with a preset starts with a smaller tool list, so the agent does not carry
+the whole tool catalog in its context: `reader` (read-only tools), `notes` (editing
+notes and boards), `kanban` (the cards and lanes of existing boards) or `full`
+(everything, the default). Send
+`{"name": "My agent", "preset": "notes"}` to `POST /api/keys`, or pick the same tool
+list by hand in the UI; `GET /api/keys/presets` lists them.
+
 Use `http://localhost:8400/mcp` for a local install, or your public URL such as
 `https://memora.example.com/mcp` behind a reverse proxy. When the server sets
 `MEMORA_DOMAIN` or `MEMORA_BASE_URL`, requests for any other host get `404`, so

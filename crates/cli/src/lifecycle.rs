@@ -1441,7 +1441,7 @@ fn final_backup(ctx: &Ctx, plan: &Plan, home: Option<&Path>) -> Result<PathBuf> 
     .flatten()
     .find(|d| d.is_dir() && !gone.iter().any(|g| d.starts_with(g)))
     .context("no folder outside the deleted ones to write it to (current or home folder)")?;
-    let made = crate::db::backup(ctx, None, usize::MAX)?;
+    let made = crate::db::backup(ctx, None, usize::MAX, false)?;
     let src = PathBuf::from(made["path"].as_str().context("the backup has no path")?);
     let name = src
         .file_name()
@@ -1494,7 +1494,7 @@ fn docker_uninstall(
             None => true,
         };
         if want {
-            match crate::db::backup(ctx, None, usize::MAX) {
+            match crate::db::backup(ctx, None, usize::MAX, false) {
                 Ok(v) => cp = v["path"].as_str().map(str::to_string),
                 Err(e) => println!("{} backup failed: {e:#}", style("!").yellow().bold()),
             }
