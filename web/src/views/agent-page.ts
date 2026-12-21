@@ -11,7 +11,7 @@ import { agentColor, avatarHTML } from '../control/agents';
 import { useActivityStyles, wireActRows } from '../control/activity';
 import { plainText, predicate, problemOf } from '../control/sentence';
 import { setAgentApp } from '../control/agent-apps';
-import { appById, appIconHTML, mountConnectWizard, snippets, type ClientSnippet, type Wizard } from '../control/connect';
+import { appById, appIconHTML, appSearchText, mountConnectWizard, snippets, type ClientSnippet, type Wizard } from '../control/connect';
 import { onLive, pushLive, type ActivityItem } from '../control/feed';
 import { loadCatalog, permsHTML, SCOPES, summarize, wirePerms, type PermEditor } from '../control/perms';
 import { ago, clock, ICO, openMenu, sparkSVG, whileVisible, wireCopy } from '../control/ui';
@@ -880,8 +880,8 @@ async function lockApp(k: KeyRowFull, clientId: string): Promise<void> {
 function paintPicker(panel: HTMLElement, k: KeyRowFull): void {
   const name = nameOf(k);
   const tile = (s: ClientSnippet): string =>
-    `<button type="button" class="ap-ptile" data-pick="${attr(s.id)}" data-q="${attr((s.label + ' ' + s.kind + ' ' + s.how).toLowerCase())}">${appIconHTML(
-      s.label,
+    `<button type="button" class="ap-ptile" data-pick="${attr(s.id)}" data-q="${attr(appSearchText(s))}">${appIconHTML(
+      s.id,
       32,
     )}<span class="tx"><b>${esc(s.label)}</b><small>${esc(s.kind)}</small></span></button>`;
   panel.innerHTML = `<div class="ap-card ap-ask"><h2 tabindex="-1">${t('Which app is {name} used with?', { name: esc(name) })}</h2>

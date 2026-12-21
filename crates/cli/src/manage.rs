@@ -1335,6 +1335,15 @@ pub fn mcp_guide(ctx: &Ctx) -> Result<()> {
     ));
     note("mcp-remote (npm) bridges stdio to the HTTP endpoint; it needs Node.js.");
     println!();
+    h("More apps");
+    note("New agent in the web app has the exact steps for each. Where they differ:");
+    note("Cline, Cherry Studio: \"type\": \"streamableHttp\" (Cherry Studio: baseUrl).");
+    note("Kilo Code, opencode: \"type\": \"remote\" and \"oauth\": false.");
+    note("Goose: YAML, type: streamable_http and uri. Hermes Agent: YAML mcp_servers.");
+    note("Antigravity: serverUrl. Qwen Code: httpUrl. Amp: amp.mcpServers.");
+    note("OpenClaw: \"transport\": \"streamable-http\". Kimi: kimi mcp add --transport http.");
+    note("OpenHands, n8n, Le Chat: set up in the app with the URL and the key (Le Chat: OAuth).");
+    println!();
     h("Test from a shell");
     code(&format!(
         "curl -s {url} -H \"Authorization: Bearer <API key>\" \\\n  -H 'Content-Type: application/json' \\\n  -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}}'"

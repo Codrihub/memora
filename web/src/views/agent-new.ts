@@ -3,7 +3,7 @@
 import { attr, esc, useStyles } from '../dom';
 import { setAgentApp } from '../control/agent-apps';
 import { appIconHTML, mountConnectWizard, type Wizard, type WizardInfo } from '../control/connect';
-import { loadCatalog } from '../control/perms';
+import { loadCatalog, loadPresets } from '../control/perms';
 import { ICO, whileVisible } from '../control/ui';
 import { avatarHTML } from '../control/agents';
 import { railCSS, useAgentPageStyles } from './agent-page';
@@ -108,7 +108,7 @@ export async function renderNewAgent(host: HTMLElement, client: string): Promise
   const page = host.firstElementChild as HTMLElement;
   shown = { page, client };
   // The suggested name must be unique and the same-app notice needs the agents.
-  await Promise.all([loadCatalog(), data.loaded ? null : loadAgents()]);
+  await Promise.all([loadCatalog(), loadPresets(), data.loaded ? null : loadAgents()]);
   if (!page.isConnected) return;
   const back = page.querySelector<HTMLButtonElement>('#anBack')!;
   const next = page.querySelector<HTMLButtonElement>('#anNext')!;

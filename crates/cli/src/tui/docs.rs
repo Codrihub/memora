@@ -542,6 +542,33 @@ fn connecting_agents(base: &str) -> Vec<Block> {
         code(format!(
             "{{\n  \"mcpServers\": {{\n    \"memora\": {{\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"mcp-remote\",\n        \"{url}\",\n        \"--header\",\n        \"Authorization:${{MEMORA_AUTH}}\"\n      ],\n      \"env\": {{\n        \"MEMORA_AUTH\": \"Bearer {KEY}\"\n      }}\n    }}\n  }}\n}}"
         )),
+        h("More apps"),
+        li("New agent in the web app has the exact steps for each of these. What differs from \
+            the configs above:"),
+        li("Cline: `cline_mcp_settings.json` with `\"type\": \"streamableHttp\"` (without it \
+            Cline uses the older SSE transport)."),
+        li("Kilo Code: `~/.config/kilo/kilo.jsonc`, under `mcp`, with `\"type\": \"remote\"` \
+            and `\"oauth\": false`."),
+        li("opencode: `~/.config/opencode/opencode.json`, under `mcp.servers`, with \
+            `\"type\": \"remote\"` and `\"oauth\": false`."),
+        li("Amp: `~/.config/amp/settings.json`, under `amp.mcpServers`."),
+        li("Goose: `~/.config/goose/config.yaml`, under `extensions`, with \
+            `type: streamable_http` and the address as `uri`."),
+        li("Kiro: `~/.kiro/settings/mcp.json`. Junie: `~/.junie/mcp/mcp.json`. Trae and LM \
+            Studio: their mcp.json in the app. All with plain `url` and `headers`."),
+        li("Antigravity: `~/.gemini/config/mcp_config.json` with `serverUrl`."),
+        li("Cherry Studio: `\"type\": \"streamableHttp\"` with the address as `baseUrl`."),
+        li("Hermes Agent: `~/.hermes/config.yaml`, under `mcp_servers`, with `url` and \
+            `headers`."),
+        li("OpenClaw: `openclaw mcp set memora '<json>'` with \
+            `\"transport\": \"streamable-http\"` (without it OpenClaw uses SSE)."),
+        li("Qwen Code: `qwen mcp add --scope user --transport http memora <url> --header ...` \
+            (`httpUrl` in `~/.qwen/settings.json`)."),
+        li("Kimi Code CLI: `kimi mcp add --transport http memora <url> --header ...`."),
+        li("OpenHands: Customize > MCP Servers > Add custom server, type SHTTP, Bearer token."),
+        li("n8n: an MCP Client Tool node, server transport HTTP Streamable, Bearer Auth."),
+        li("Le Chat: Connectors > Add Connector > Custom MCP Connector, with OAuth. Needs a \
+            public https address."),
         h("Any client: test with curl"),
         code(format!(
             "curl -s {url} \\\n  -H \"Authorization: Bearer {KEY}\" \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Accept: application/json, text/event-stream\" \\\n  -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}}'"
@@ -595,6 +622,9 @@ fn agent_instructions() -> Vec<Block> {
         li("Windsurf: Rules (`.windsurf/rules/` or `.windsurfrules` in a project, or global rules)."),
         li("Codex CLI: `AGENTS.md` in the project (or `~/.codex/AGENTS.md`)."),
         li("Gemini CLI: `GEMINI.md` in the project (or `~/.gemini/GEMINI.md`)."),
+        li("Most other coding agents (Cline, Kilo Code, opencode, Amp, Goose, Junie, Kimi Code \
+            CLI, OpenHands): `AGENTS.md` in the project. Qwen Code: `QWEN.md`. Kiro: \
+            `.kiro/steering/`."),
         li("Any other client or your own agent: its system prompt or custom instructions field."),
         note("The same text is on the Docs page of the web app, with a copy button."),
     ]

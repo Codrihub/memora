@@ -33,14 +33,41 @@ export function vscodeLink(url: string, key: string): string {
   return 'vscode:mcp/install?' + encodeURIComponent(JSON.stringify({ name: 'memora', type: 'http', url, headers: { Authorization: `Bearer ${key}` } }));
 }
 
+/** Trae's install link: the server entry as Base64, then URL-encoded. */
+export function traeLink(url: string, key: string): string {
+  const config = { url, headers: { Authorization: `Bearer ${key}` } };
+  return 'trae://trae.ai-ide/mcp-import?type=http&name=memora&config=' + encodeURIComponent(b64(JSON.stringify(config)));
+}
+
+/** LM Studio's install link (its own scheme, so the key never leaves this computer). */
+export function lmstudioLink(url: string, key: string): string {
+  const config = { url, headers: { Authorization: `Bearer ${key}` } };
+  return 'lmstudio://add_mcp?name=memora&config=' + encodeURIComponent(b64(JSON.stringify(config)));
+}
+
+/** Cherry Studio's install link; the server arrives turned off until it is confirmed there. */
+export function cherryLink(url: string, key: string): string {
+  const servers = { mcpServers: { memora: { type: 'streamableHttp', baseUrl: url, headers: { Authorization: `Bearer ${key}` } } } };
+  return 'cherrystudio://mcp/install?servers=' + encodeURIComponent(b64(JSON.stringify(servers)));
+}
+
 /** The install link of a one-click app, or '' for the others. */
 export function oneClickLink(app: string, url: string, key: string): string {
   if (app === 'cursor') return cursorLink(url, key);
   if (app === 'vscode') return vscodeLink(url, key);
+  if (app === 'trae') return traeLink(url, key);
+  if (app === 'lmstudio') return lmstudioLink(url, key);
+  if (app === 'cherrystudio') return cherryLink(url, key);
   return '';
 }
 
 const json = (v: unknown): string => JSON.stringify(v, null, 2);
+
+/** A value inside single quotes in a POSIX shell. */
+const shq = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** A double-quoted YAML string. */
+const yq = (s: string): string => JSON.stringify(s);
 
 /** The setup an app takes: one command for terminal apps, a config to paste for the rest. */
 export function setupText(app: string, url: string, key: string): string {
@@ -62,12 +89,85 @@ export function setupText(app: string, url: string, key: string): string {
       return json({
         mcpServers: { memora: { command: 'npx', args: ['-y', 'mcp-remote', url, '--header', 'Authorization:${MEMORA_AUTH}'], env: { MEMORA_AUTH: auth } } },
       });
+    case 'hermes':
+      return `mcp_servers:\n  memora:\n    url: ${yq(url)}\n    headers:\n      Authorization: ${yq(auth)}`;
+    case 'openclaw':
+      return `openclaw mcp set memora ${shq(JSON.stringify({ url, transport: 'streamable-http', headers: { Authorization: auth } }))}`;
+    case 'cline':
+      return json({ mcpServers: { memora: { type: 'streamableHttp', url, headers: { Authorization: auth }, disabled: false, autoApprove: [] } } });
+    case 'kilocode':
+      return json({ mcp: { memora: { type: 'remote', url, headers: { Authorization: auth }, oauth: false, enabled: true } } });
+    case 'opencode':
+      return json({ $schema: 'https://opencode.ai/config.json', mcp: { servers: { memora: { type: 'remote', url, oauth: false, headers: { Authorization: auth } } } } });
+    case 'amp':
+      return json({ 'amp.mcpServers': { memora: { url, headers: { Authorization: auth } } } });
+    case 'goose':
+      return `extensions:\n  memora:\n    name: memora\n    type: streamable_http\n    uri: ${yq(url)}\n    headers:\n      Authorization: ${yq(auth)}\n    enabled: true\n    timeout: 300`;
+    case 'kiro':
+      return json({ mcpServers: { memora: { url, headers: { Authorization: auth }, disabled: false, autoApprove: [] } } });
+    case 'antigravity':
+      return json({ mcpServers: { memora: { serverUrl: url, headers: { Authorization: auth } } } });
+    case 'qwen':
+      return `qwen mcp add --scope user --transport http memora ${url} --header "Authorization: ${auth}"`;
+    case 'kimi':
+      return `kimi mcp add --transport http memora ${url} --header "Authorization: ${auth}"`;
+    case 'cherrystudio':
+      return json({ mcpServers: { memora: { type: 'streamableHttp', baseUrl: url, headers: { Authorization: auth } } } });
+    case 'junie':
+    case 'trae':
+    case 'lmstudio':
+      return json({ mcpServers: { memora: { url, headers: { Authorization: auth } } } });
+    // Set up in the app's own screens: the address, with the key pasted beside it.
     case 'claude-ai':
     case 'chatgpt':
+    case 'lechat':
+    case 'openhands':
+    case 'n8n':
       return url;
     default:
       return json({ mcpServers: { memora: { url, headers: { Authorization: auth } } } });
   }
+}
+
+// Most specific first: "claude-code" must not land on "claude", nor "qwen code" on "gemini".
+const RULES: [RegExp, string][] = [
+  [/claude[\s._-]*code|^cc$/, 'claude-code'],
+  [/claude[\s._-]*desktop/, 'claude-desktop'],
+  [/kilo[\s._-]*code|^kilo\b/, 'kilocode'],
+  [/\bcline\b/, 'cline'],
+  [/open[\s._-]*code/, 'opencode'],
+  [/open[\s._-]*hands/, 'openhands'],
+  [/open[\s._-]*claw/, 'openclaw'],
+  [/hermes/, 'hermes'],
+  [/\bamp\b|ampcode/, 'amp'],
+  [/goose/, 'goose'],
+  [/\bkiro\b/, 'kiro'],
+  [/antigravity/, 'antigravity'],
+  [/junie/, 'junie'],
+  [/qwen/, 'qwen'],
+  [/kimi|moonshot/, 'kimi'],
+  [/\btrae\b/, 'trae'],
+  [/lm[\s._-]*studio/, 'lmstudio'],
+  [/cherry[\s._-]*studio/, 'cherrystudio'],
+  [/le[\s._-]*chat|mistral/, 'lechat'],
+  [/\bn8n\b/, 'n8n'],
+  [/cursor/, 'cursor'],
+  [/vs[\s._-]*code|copilot/, 'vscode'],
+  [/codex/, 'codex'],
+  [/gemini/, 'gemini'],
+  [/windsurf|codeium|cascade/, 'windsurf'],
+  [/chat[\s._-]*gpt|openai/, 'chatgpt'],
+  [/claude|anthropic/, 'claude-ai'],
+];
+
+/** A best guess at the app from a client or agent name ("cursor-laptop" -> cursor), or ''. */
+export function appFromName(...names: (string | null | undefined)[]): string {
+  for (const n of names) {
+    const s = String(n || '').toLowerCase();
+    if (!s) continue;
+    for (const [re, id] of RULES) if (re.test(s)) return id;
+  }
+  return '';
 }
 
 /** A request that proves a key works, for any app (technical details). */
@@ -99,9 +199,30 @@ export function isLocalAddress(url: string): boolean {
   );
 }
 
+const CODING_APPS = [
+  'claude-code',
+  'cursor',
+  'vscode',
+  'codex',
+  'gemini',
+  'windsurf',
+  'cline',
+  'kilocode',
+  'opencode',
+  'amp',
+  'goose',
+  'kiro',
+  'antigravity',
+  'junie',
+  'qwen',
+  'kimi',
+  'trae',
+  'openhands',
+];
+
 /** Apps that work inside a code folder, where "summarize this project" fits. */
-function isCodingApp(id: string): boolean {
-  return ['claude-code', 'cursor', 'vscode', 'codex', 'gemini', 'windsurf'].includes(id);
+export function isCodingApp(id: string): boolean {
+  return CODING_APPS.includes(id);
 }
 
 interface FirstPrompt {

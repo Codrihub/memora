@@ -5,6 +5,7 @@ import { apiGet, fetchTools } from '../api';
 import { attr, esc, useStyles } from '../dom';
 import { categoryDesc, categoryLabel, groupTools, riskChip, TOOL_ROW_CSS, toolMatches, toolRisk, toolTitle } from '../views/tools';
 import { checkboxHTML, radioCardHTML, useFormStyles, wireRadios } from '../ui/forms';
+import { dropMix, MIX_NAMES, mixOf, mixPerms, samePerms, toggleMix, type ToolPreset } from './preset-mix';
 import type { KeyScope, ToolAccess, ToolInfo } from '../types';
 
 export interface Permissions {
@@ -119,30 +120,110 @@ function readOnlyTools(tools: ToolInfo[]): string[] {
 }
 
 /** A ready-made tool list from the server (`GET /api/keys/presets`). */
-interface KeyPreset {
-  name: string;
-  tools: string[] | null;
-  scopes: KeyScope[];
+type KeyPreset = ToolPreset & { scopes: KeyScope[] };
+
+/** The ready-made lists that combine, by server name (`full` is "All tools"). */
+const MIX_TEXT: Record<string, { label: () => string; desc: () => string }> = {
+  reader: { label: () => t('Reader'), desc: () => t('Reads only') },
+  notes: { label: () => t('Notes'), desc: () => t('Reads and edits notes and boards') },
+  kanban: { label: () => t('Boards'), desc: () => t('Reads notes, works on board cards') },
+};
+
+/** A list's label: "Reader", "Notes", "Boards". */
+export function mixName(name: string): string {
+  return MIX_TEXT[name]?.label() || name;
 }
 
-/** The ready-made lists shown as "Start from", in this order (`full` is "All tools"). */
-const PRESETS: { name: string; label: () => string }[] = [
-  { name: 'reader', label: () => t('Reader') },
-  { name: 'notes', label: () => t('Notes') },
-  { name: 'kanban', label: () => t('Boards') },
-];
-
 let presetsLoad: Promise<KeyPreset[]> | null = null;
+let presetsGot: KeyPreset[] | null = null;
 
-/** The server's presets, fetched once per page; an empty list when they cannot be read. */
-function loadPresets(): Promise<KeyPreset[]> {
+/** The server's combinable lists, fetched once per page; an empty list when they cannot be read. */
+export function loadPresets(): Promise<KeyPreset[]> {
   presetsLoad ??= apiGet<{ presets?: KeyPreset[] }>('/api/keys/presets')
-    .then((r) => r.presets || [])
+    .then((r) => {
+      presetsGot = (r.presets || []).filter((p) => MIX_NAMES.includes(p.name) && Array.isArray(p.tools));
+      return presetsGot;
+    })
     .catch(() => {
       presetsLoad = null;
       return [];
     });
   return presetsLoad;
+}
+
+/** The lists once loaded, without a request; null before. */
+export function cachedPresets(): KeyPreset[] | null {
+  return presetsGot;
+}
+
+/** The chosen lists together as permissions, or null when none is chosen. */
+export function mixToPerms(defs: readonly KeyPreset[], chosen: readonly string[]): Permissions | null {
+  const m = mixPerms(defs, chosen);
+  return m ? { scopes: m.scopes as KeyScope[], tools: m.tools } : null;
+}
+
+const MIX_CSS = `
+.pm-mixs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+.pm-mc{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;min-width:0;border-radius:12px;text-align:left;color:var(--fg);
+  border:1px solid var(--line);background:transparent;transition:background .15s,border-color .15s}
+.pm-mc:hover{background:var(--hover);border-color:var(--line-strong)}
+.pm-mc:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent-line)}
+.pm-mc .ck{display:grid;place-items:center;flex:none;width:18px;height:18px;margin-top:1px;border-radius:6px;border:1.5px solid var(--line-strong);
+  color:var(--on-accent)}
+.pm-mc .ck .cc-i{width:12px;height:12px;stroke-width:3;opacity:0}
+.pm-mc[aria-pressed=true]{border-color:var(--accent-line);background:var(--accent-soft)}
+.pm-mc[aria-pressed=true] .ck{background:var(--accent);border-color:var(--accent)}
+.pm-mc[aria-pressed=true] .ck .cc-i{opacity:1}
+.pm-mc .tx{flex:1;min-width:0}
+.pm-mc b{display:block;font-size:13.5px;font-weight:600;line-height:1.3}
+.pm-mc small{display:block;margin-top:2px;font-size:12px;line-height:1.4;color:var(--muted)}
+.pm-mc[hidden]{display:none}
+@media (max-width:600px){.pm-mixs{grid-template-columns:minmax(0,1fr)}.pm-mc{padding:12px 14px}}
+@media (prefers-reduced-motion:reduce){.pm-mc{transition:none}}
+`;
+
+const TICK = '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg>';
+
+/** The Reader / Notes / Boards toggle buttons; `describedBy` names the line that explains them. */
+export function mixChipsHTML(chosen: readonly string[], labelledBy: string, describedBy: string): string {
+  useStyles('pm-mix-css', MIX_CSS);
+  return `<div class="pm-mixs" role="group" aria-labelledby="${labelledBy}" aria-describedby="${describedBy}">${MIX_NAMES.map(
+    (n) =>
+      `<button type="button" class="pm-mc" data-mix="${n}" aria-pressed="${chosen.includes(n)}"><span class="ck" aria-hidden="true">${TICK}</span><span class="tx"><b>${esc(
+        MIX_TEXT[n].label(),
+      )}</b><small>${esc(MIX_TEXT[n].desc())}</small></span></button>`,
+  ).join('')}</div>`;
+}
+
+/** Show which lists are on, and hide the ones the server does not offer. */
+export function paintMixChips(box: HTMLElement, chosen: readonly string[], defs: readonly KeyPreset[] | null): void {
+  box.querySelectorAll<HTMLButtonElement>('[data-mix]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(chosen.includes(b.dataset.mix!)));
+    if (defs) b.hidden = !defs.some((d) => d.name === b.dataset.mix);
+  });
+}
+
+/** Click toggles a list; right click, Delete or Backspace takes it off. */
+export function wireMixChips(box: HTMLElement, get: () => string[], set: (next: string[], name: string) => void): void {
+  box.querySelectorAll<HTMLButtonElement>('[data-mix]').forEach((b) => {
+    const n = b.dataset.mix!;
+    b.onclick = () => set(toggleMix(get(), n), n);
+    b.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (get().includes(n)) set(dropMix(get(), n), n);
+    };
+    b.onkeydown = (e) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      e.preventDefault();
+      if (get().includes(n)) set(dropMix(get(), n), n);
+    };
+  });
+}
+
+/** The lists `p` amounts to; [] for every tool or a mix no lists give. */
+export function mixFromPerms(defs: readonly KeyPreset[], p: Permissions, tools?: ToolInfo[] | null): string[] {
+  if (p.tools === '*') return [];
+  return mixOf(defs, p, tools ? (n) => tools.some((x) => x.name === n) : undefined);
 }
 
 /** The permissions of a preset. "Read only" leaves out `write`, so the server refuses every change. */
@@ -255,7 +336,6 @@ const PERMS_CSS = `
 .pm-pre{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
 .pm-pre>span{font-size:12.5px;font-weight:600;color:var(--text-2)}
 .pm-pre small{font-size:12px;line-height:1.45;color:var(--muted)}
-.pm-chip[aria-pressed=true]{background:var(--hover);color:var(--fg);border-color:var(--fg)}
 .pm-mode{grid-template-columns:1fr 1fr;margin:0 0 12px}
 .pm-pick{border:1px solid var(--line);border-radius:var(--r);min-width:0}
 .pm-ph{position:sticky;top:0;z-index:2;display:flex;flex-direction:column;gap:10px;padding:12px;border-bottom:1px solid var(--line);
@@ -388,11 +468,11 @@ export function permsHTML(initial: Permissions, tools: ToolInfo[] | null, o: { l
     <section class="pm-sec" data-tools><h3>${t('Which tools it may call')}</h3><p data-mcp-note></p>
       ${
         tools
-          ? `<div class="pm-pre" data-presets hidden><span id="${u}-pre">${t('Start from a ready-made list')}</span>
-        <div class="pm-bar" role="group" aria-labelledby="${u}-pre">${PRESETS.map(
-          (p) => `<button type="button" class="pm-chip" data-preset="${p.name}" aria-pressed="false">${esc(p.label())}</button>`,
-        ).join('')}</div>
-        <small>${t('Fills the switches and the tool list. You can still change them afterwards.')}</small></div>`
+          ? `<div class="pm-pre" data-presets hidden><span id="${u}-pre">${t('Ready-made lists')}</span>
+        ${mixChipsHTML([], `${u}-pre`, `${u}-pred`)}
+        <small id="${u}-pred">${t('Pick one or more: their tools add up, and all three together give All tools.')} ${t(
+          'Click again, right-click or press Delete to remove one.',
+        )}</small></div>`
           : ''
       }
       <div class="ui-rcs pm-mode" role="radiogroup" aria-label="${t('Tool access')}">
@@ -422,6 +502,11 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
   const selected = new Set<string>(Array.isArray(initial.tools) ? initial.tools : (tools || []).map((t) => t.name));
   const scopes = new Set<KeyScope>(initial.scopes);
   let mode: 'all' | 'some' = initial.tools === '*' || !tools ? 'all' : 'some';
+  const has = (n: string): boolean => !tools || tools.some((x) => x.name === n);
+  let presets: KeyPreset[] = [];
+  /** The lists pressed, and what was there before the first one. */
+  let chosen: string[] = [];
+  let before: Permissions | null = null;
   const namesOf = (cat: string): string[] => (tools || []).filter((t) => (t.category || 'other') === cat).map((t) => t.name);
   const read = (): Permissions => ({
     scopes: SCOPES.map((s) => s.id).filter((s) => scopes.has(s)),
@@ -455,18 +540,16 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
       : t('MCP is off above, so this only matters once you turn it on.');
     q('[data-tools]').classList.toggle('pm-dim', !mcp);
     q('[data-pick]').hidden = mode === 'all';
-    if (chosen) {
-      const p = presets.find((x) => x.name === chosen);
-      const same =
-        !!p &&
-        mode === 'some' &&
-        p.scopes.length === scopes.size &&
-        p.scopes.every((x) => scopes.has(x)) &&
-        (p.tools || []).filter((n) => (tools || []).some((x) => x.name === n)).length === selected.size &&
-        (p.tools || []).every((n) => selected.has(n) || !(tools || []).some((x) => x.name === n));
-      if (!same) chosen = '';
+    // A list stays pressed only while the switches and the tool list still match it.
+    if (chosen.length) {
+      const m = mixPerms(presets, chosen);
+      if (!m || !samePerms(m, p, has)) {
+        chosen = [];
+        before = null;
+      }
     }
-    qa('[data-preset]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.preset === chosen)));
+    const presetBox = b.querySelector<HTMLElement>('[data-presets]');
+    if (presetBox) paintMixChips(presetBox, chosen, presets.length ? presets : null);
     const total = tools ? tools.length : 0;
     q('[data-count]').innerHTML = t('{n} of {total} picked', { n: `<b>${selected.size}</b>`, total });
     qa('[data-t]').forEach((cb) => cb.setAttribute('aria-checked', String(selected.has(cb.dataset.t!))));
@@ -534,31 +617,43 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
         refresh();
       }),
   );
-  // Ready-made lists from the server: the switches and the tool list in one click.
-  let presets: KeyPreset[] = [];
-  let chosen = '';
+  // Ready-made lists from the server, combinable: the switches and the tool list follow their union.
   const presetBox = b.querySelector<HTMLElement>('[data-presets]');
+  const apply = (p: Permissions): void => {
+    scopes.clear();
+    p.scopes.forEach((x) => scopes.add(x));
+    if (p.tools === '*') mode = 'all';
+    else {
+      mode = 'some';
+      selected.clear();
+      p.tools.filter(has).forEach((n) => selected.add(n));
+    }
+  };
   if (presetBox && tools) {
-    void loadPresets().then((list) => {
-      presets = list.filter((p) => PRESETS.some((x) => x.name === p.name) && Array.isArray(p.tools));
+    const show = (list: KeyPreset[]): void => {
+      presets = list;
       presetBox.hidden = !presets.length;
-      presetBox.querySelectorAll<HTMLElement>('[data-preset]').forEach((btn) => {
-        btn.hidden = !presets.some((p) => p.name === btn.dataset.preset);
-      });
-    });
-    presetBox.querySelectorAll<HTMLElement>('[data-preset]').forEach(
-      (btn) =>
-        (btn.onclick = () => {
-          const p = presets.find((x) => x.name === btn.dataset.preset);
-          if (!p || !p.tools) return;
-          scopes.clear();
-          p.scopes.forEach((x) => scopes.add(x));
-          selected.clear();
-          p.tools.filter((n) => tools.some((x) => x.name === n)).forEach((n) => selected.add(n));
-          mode = 'some';
-          chosen = p.name;
-          refresh();
-        }),
+      if (!chosen.length) chosen = mixFromPerms(presets, read(), tools);
+      refresh();
+    };
+    const got = cachedPresets();
+    if (got) show(got);
+    else void loadPresets().then(show);
+    wireMixChips(
+      presetBox,
+      () => chosen,
+      (next) => {
+        // The first list remembers what was there, so taking the last one off puts it back.
+        if (!chosen.length && next.length) before = read();
+        const m = mixToPerms(presets, next);
+        if (m) apply(m);
+        else if (before) {
+          apply(before);
+          before = null;
+        }
+        chosen = next;
+        refresh();
+      },
     );
   }
   qa('[data-quick]').forEach(

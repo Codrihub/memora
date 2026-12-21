@@ -61,7 +61,9 @@ the whole tool catalog in its context: `reader` (read-only tools), `notes` (edit
 notes and boards), `kanban` (the cards and lanes of existing boards) or `full`
 (everything, the default). Send
 `{"name": "My agent", "preset": "notes"}` to `POST /api/keys`, or pick the same tool
-list by hand in the UI; `GET /api/keys/presets` lists them.
+list by hand in the UI; `GET /api/keys/presets` lists them. In the UI the lists
+combine: picking Reader and Boards gives the union of their tools and scopes, and
+all three together is every tool.
 
 Use `http://localhost:8400/mcp` for a local install, or your public URL such as
 `https://memora.example.com/mcp` behind a reverse proxy. When the server sets
@@ -121,9 +123,32 @@ file, can bridge with `mcp-remote` (needs Node.js):
 Some clients send the key as `X-API-Key: <key>` instead. Both headers are
 accepted.
 
+More apps have ready-made steps in **New agent**. Where their config differs
+from the `mcpServers` JSON above:
+
+| App | Where | Mind |
+|---|---|---|
+| Cline | `cline_mcp_settings.json` | `"type": "streamableHttp"`; without it Cline uses the older SSE transport |
+| Kilo Code | `~/.config/kilo/kilo.jsonc` | under `mcp`, with `"type": "remote"` and `"oauth": false` |
+| opencode | `~/.config/opencode/opencode.json` | under `mcp.servers`, with `"type": "remote"` and `"oauth": false` |
+| Amp | `~/.config/amp/settings.json` | under `amp.mcpServers` |
+| Goose | `~/.config/goose/config.yaml` | YAML under `extensions`: `type: streamable_http`, the address as `uri` |
+| Kiro | `~/.kiro/settings/mcp.json` | plain `url` and `headers` |
+| Antigravity | `~/.gemini/config/mcp_config.json` | the address as `serverUrl` |
+| Junie | `~/.junie/mcp/mcp.json` | plain `url` and `headers` |
+| Qwen Code | `qwen mcp add --scope user --transport http memora URL --header "Authorization: Bearer KEY"` | `httpUrl` in `~/.qwen/settings.json` |
+| Kimi Code CLI | `kimi mcp add --transport http memora URL --header "Authorization: Bearer KEY"` | |
+| Trae, LM Studio | one-click link, or their `mcp.json` in the app | plain `url` and `headers` |
+| Cherry Studio | one-click link, or Settings → MCP | `"type": "streamableHttp"`, the address as `baseUrl` |
+| Hermes Agent | `~/.hermes/config.yaml` | YAML under `mcp_servers`, with `url` and `headers` |
+| OpenClaw | `openclaw mcp set memora '<json>'` | `"transport": "streamable-http"`; without it OpenClaw uses SSE |
+| OpenHands | Customize → MCP Servers | type SHTTP, authentication Bearer token |
+| n8n | MCP Client Tool node | server transport HTTP Streamable, authentication Bearer Auth |
+| Le Chat | Connectors → Custom MCP Connector | signs in with OAuth; needs a public https address |
+
 ### With OAuth
 
-Clients that support MCP authorization (for example Claude and ChatGPT custom
+Clients that support MCP authorization (for example Claude, ChatGPT and Le Chat custom
 connectors, or Claude Code without a `--header`) can connect with only the URL:
 
 ```bash

@@ -1,6 +1,7 @@
 // Which app each agent (API key) is used with; stored server-side so it follows the owner to every browser.
 
 import { api, apiGet } from '../api';
+import { appFromName } from './connect-model';
 
 const LAYOUT = '/api/ui/layout/agent-apps';
 
@@ -35,32 +36,9 @@ export async function setAgentApp(keyId: string, clientId: string): Promise<void
   }
 }
 
-// Most specific first: "claude-code" must not land on "claude".
-const RULES: [RegExp, string][] = [
-  [/claude[\s._-]*code|^cc$/, 'claude-code'],
-  [/claude[\s._-]*desktop/, 'claude-desktop'],
-  [/cursor/, 'cursor'],
-  [/vs[\s._-]*code|copilot/, 'vscode'],
-  [/codex/, 'codex'],
-  [/gemini/, 'gemini'],
-  [/windsurf|codeium|cascade/, 'windsurf'],
-  [/chat[\s._-]*gpt|openai/, 'chatgpt'],
-  [/claude|anthropic/, 'claude-ai'],
-];
-
-/** A best guess from a name ("cursor-laptop" -> cursor), or ''. */
-function guessApp(...names: (string | null | undefined)[]): string {
-  for (const n of names) {
-    const s = String(n || '').toLowerCase();
-    if (!s) continue;
-    for (const [re, id] of RULES) if (re.test(s)) return id;
-  }
-  return '';
-}
-
 /** The app an agent is used with: the recorded choice, else a guess; '' when unknown. */
 export function appOf(key: { id: string; name?: string }, oauthClient?: string): { id: string; guessed: boolean } {
   const chosen = apps[key.id];
   if (chosen) return { id: chosen, guessed: false };
-  return { id: guessApp(oauthClient, key.name), guessed: true };
+  return { id: appFromName(oauthClient, key.name), guessed: true };
 }

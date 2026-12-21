@@ -273,7 +273,20 @@ function agentInstructions(c: PageCtx): string {
       `Customizations → <b>Rules</b>: a global rule, or a workspace rule in ${code('.windsurf/rules/')} (older versions read ${code('.windsurfrules')} in the project root).`,
       'Full',
     ],
-    ['Any other client', 'Its system prompt or custom instructions field.', 'Full, or short if space is tight'],
+    ['Cline', `${code('.clinerules/')} in the project, or ${code('~/Documents/Cline/Rules')} for every project.`, 'Full'],
+    ['Kilo Code, Kimi Code CLI, OpenHands', `${code('AGENTS.md')} in the project.`, 'Full'],
+    ['opencode', `${code('AGENTS.md')} in the project, or ${code('~/.config/opencode/AGENTS.md')} for every project.`, 'Full'],
+    ['Amp', `${code('AGENTS.md')} in the project, or ${code('~/.config/amp/AGENTS.md')} for every project.`, 'Full'],
+    ['Goose', `${code('AGENTS.md')} or ${code('.goosehints')} in the project, or ${code('~/.config/goose/.goosehints')} for every project.`, 'Full'],
+    ['Kiro', `Steering files in ${code('.kiro/steering/')}, or ${code('~/.kiro/steering/')} for every workspace.`, 'Full'],
+    ['Antigravity', `${code('AGENTS.md')} in the project, or ${code('~/.gemini/AGENTS.md')} for every project.`, 'Full'],
+    ['Junie', `${code('.junie/AGENTS.md')} in the project, or ${code('~/.junie/AGENTS.md')} for every project.`, 'Full'],
+    ['Qwen Code', `${code('QWEN.md')} in the project, or ${code('~/.qwen/QWEN.md')} for every project.`, 'Full'],
+    ['Trae', `Rules in ${code('.trae/rules/')} in the project.`, 'Full'],
+    ['Hermes Agent', `${code('HERMES.md')} or ${code('AGENTS.md')} in the project, or ${code('SOUL.md')} in the Hermes home folder.`, 'Full'],
+    ['OpenClaw', `${code('AGENTS.md')} in the OpenClaw workspace (${code('~/.openclaw/workspace')} by default).`, 'Full'],
+    ['n8n', 'The <b>System Message</b> of the AI Agent node.', 'Short'],
+    ['Any other client (LM Studio, Cherry Studio, Le Chat…)', 'Its system prompt or custom instructions field.', 'Full, or short if space is tight'],
   ];
   return (
     p(
@@ -364,7 +377,11 @@ function connect(c: PageCtx): string {
     c.h2('Steps') +
     steps([
       ['Open Agents & API keys', p(`Open ${connectLink('New agent')} on Agents & API keys (Agents in the sidebar).`)],
-      ['Pick the app', p('Claude, ChatGPT, Claude Code, Cursor, VS Code, Codex and others each get ready-made steps.')],
+      ['Pick the app', p('Claude, ChatGPT, Le Chat, Claude Code, Cursor, VS Code, Codex, Cline, opencode, Goose, Hermes Agent, n8n and others each get ready-made steps.')],
+      [
+        'Name it and choose its access',
+        p('Type the agent name (every app, sign-in apps too), then pick All tools, Can only read, one or more ready-made lists (Reader, Notes, Boards: their tools add up), or Custom for tool by tool.'),
+      ],
       ['Create the key and copy the config', p('The raw key is shown once. Give each agent its own key so you can see, limit and revoke it on its own.')],
       ['Add the instructions', p(`Paste the ${docLink('agent-instructions', 'agent instructions')} into the client.`)],
     ]) +
@@ -382,9 +399,33 @@ function connect(c: PageCtx): string {
       ),
       'json',
     ) +
+    c.h3('More apps') +
+    p('New agent has the exact steps for each. What differs from the config above:') +
+    table(
+      ['App', 'Where', 'Mind'],
+      [
+        ['Cline', code('cline_mcp_settings.json'), `${code('"type": "streamableHttp"')}; without it Cline uses the older SSE transport.`],
+        ['Kilo Code', code('~/.config/kilo/kilo.jsonc'), `Under ${code('mcp')}, with ${code('"type": "remote"')} and ${code('"oauth": false')}.`],
+        ['opencode', code('~/.config/opencode/opencode.json'), `Under ${code('mcp.servers')}, with ${code('"type": "remote"')} and ${code('"oauth": false')}.`],
+        ['Amp', code('~/.config/amp/settings.json'), `Under ${code('amp.mcpServers')}.`],
+        ['Goose', code('~/.config/goose/config.yaml'), `YAML under ${code('extensions')}: ${code('type: streamable_http')} and the address as ${code('uri')}.`],
+        ['Kiro', code('~/.kiro/settings/mcp.json'), `Plain ${code('url')} and ${code('headers')}.`],
+        ['Antigravity', code('~/.gemini/config/mcp_config.json'), `The address as ${code('serverUrl')}.`],
+        ['Junie', code('~/.junie/mcp/mcp.json'), `Plain ${code('url')} and ${code('headers')}.`],
+        ['Qwen Code', code('qwen mcp add --scope user --transport http'), `In ${code('~/.qwen/settings.json')} the address is ${code('httpUrl')}.`],
+        ['Kimi Code CLI', code('kimi mcp add --transport http'), `With ${code('--header "Authorization: Bearer …"')}.`],
+        ['Trae, LM Studio', 'One-click link, or their mcp.json in the app', `Plain ${code('url')} and ${code('headers')}.`],
+        ['Cherry Studio', 'One-click link, or Settings → MCP', `${code('"type": "streamableHttp"')} and the address as ${code('baseUrl')}.`],
+        ['Hermes Agent', code('~/.hermes/config.yaml'), `YAML under ${code('mcp_servers')}, with ${code('url')} and ${code('headers')}.`],
+        ['OpenClaw', code("openclaw mcp set memora '<json>'"), `${code('"transport": "streamable-http"')}; without it OpenClaw uses SSE.`],
+        ['OpenHands', 'Customize → MCP Servers', 'Type SHTTP, authentication Bearer token.'],
+        ['n8n', 'MCP Client Tool node', 'Server transport HTTP Streamable, authentication Bearer Auth.'],
+        ['Le Chat', 'Connectors → Custom MCP Connector', 'Signs in with OAuth; needs a public https address.'],
+      ],
+    ) +
     c.h3('OAuth') +
     p(
-      `Clients that support MCP authorization (Claude and ChatGPT custom connectors, or Claude Code without ${code(
+      `Clients that support MCP authorization (Claude, ChatGPT and Le Chat custom connectors, or Claude Code without ${code(
         '--header',
       )}) need only the URL. You approve them in the browser and they show up as keys you can restrict or revoke.`,
     ) +

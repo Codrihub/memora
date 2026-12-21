@@ -16,16 +16,24 @@ import { closeSheet, codeHTML, copyText, ICO, wireCopy } from './ui';
 import {
   accessSentence,
   cachedCatalog,
+  cachedPresets,
+  loadPresets,
+  mixChipsHTML,
+  mixFromPerms,
+  mixName,
+  mixToPerms,
+  paintMixChips,
   permsHTML,
   presetPerms,
   scopesOf,
   summaryText,
   toolsOf,
+  wireMixChips,
   wirePerms,
   type PermEditor,
   type Permissions,
-  type Preset,
 } from './perms';
+import { isAllMix, mixLabel } from './preset-mix';
 import {
   createdBy,
   firstPrompts,
@@ -47,6 +55,9 @@ import type { KeyRow, KeysResult, LogsResult } from '../types';
 
 const KEY_PLACEHOLDER = '<YOUR_MEMORA_KEY>';
 
+/** Where an app's tile sits in the app step. */
+export type AppGroup = 'signin' | 'code' | 'chat' | 'auto' | 'other';
+
 export interface ClientSnippet {
   id: string;
   label: string;
@@ -55,7 +66,8 @@ export interface ClientSnippet {
   /** The tile's plain label: "One click" or "Copy setup". */
   how: string;
   method: Method;
-  /** Numbered steps (trusted HTML); `{action}` marks where the step's button goes. */
+  group: AppGroup;
+  /** Numbered steps (trusted HTML); `{action}` marks where the step's button goes, `{key}` the key's box. */
   steps: string[];
   /** The setup text, with the key filled in when given. */
   code: string;
@@ -69,6 +81,12 @@ export interface ClientSnippet {
   short?: boolean;
   /** OAuth sign-in only: no key is pasted anywhere. */
   oauth?: boolean;
+  /** Set up in the app's own screens: the address and the key are pasted, no setup text. */
+  fields?: boolean;
+  /** It connects from the internet, so a local address cannot work. */
+  cloud?: boolean;
+  /** More words the search box finds it by. */
+  aka?: string;
 }
 
 /** An agent the key step can use. */
@@ -95,19 +113,46 @@ export function mcpUrl(): string {
   return publicOrigin() + '/mcp';
 }
 
+/** Inline code in a step (paths, keys, commands). */
+const cd = (s: string): string => `<code>${esc(s)}</code>`;
+
 export function snippets(secret?: string | null): ClientSnippet[] {
   const url = mcpUrl();
   const key = secret || KEY_PLACEHOLDER;
   const claudeRules = t('The instructions of a Claude <b>project</b>, or your personal preferences in Claude <b>Settings</b>.');
   const paste = t('Name it <b>Memora</b> and paste your Memora address as the server URL. {action}');
+  const copySetup = t('Copy the setup. {action}');
+  const copyCmd = t('Copy this command. {action}');
+  const promptRules = t("The app's system prompt or project instructions.");
   const app = (a: Omit<ClientSnippet, 'how' | 'code'>): ClientSnippet => ({ ...a, how: howLabel(a.method), code: setupText(a.id, url, key) });
+  // Shared step and note shapes for the apps that take a file or a command.
+  const open = (file: string, project?: string): string =>
+    project ? t('Open {file}, or {project} in a project. Create it when it is missing.', { file: cd(file), project: cd(project) }) : t('Open {file}. Create it when it is missing.', { file: cd(file) });
+  const saved = (name: string): string => t('Paste it into the file and save. Then start {app}, or restart it.', { app: esc(name) });
+  const ran = (name: string): string => t('Paste it in a terminal and press <kbd>Enter</kbd>. Then start {app}, or restart it.', { app: esc(name) });
+  const only = (block: string): string => t('Already set up other servers there? Add only the {entry} entry inside {block}.', { entry: cd('memora'), block: cd(block) });
+  const sse = (name: string, setting: string): string => t('Keep {setting}: without it {app} uses the older SSE transport.', { setting: cd(setting), app: esc(name) });
+  const noOauth = (name: string): string => t('{setting} stops {app} from trying to sign in, since the key already goes in the header.', { setting: cd('"oauth": false'), app: esc(name) });
+  const inFile = (file: string, block: string, field: string): string =>
+    t('Prefer a file? Add it to {file} under {block}, with {key} for the address and the same header.', { file: cd(file), block: cd(block), key: cd(field) });
+  const orRun = (cmd: string): string => t('Prefer the terminal? Run {cmd}.', { cmd: cd(cmd) });
+  const fieldName = (name: string, field: string): string => t('{app} takes the address as {key}, not {url}.', { app: esc(name), key: cd(field), url: cd('url') });
+  const oneClick = (name: string): string => t('Click the button to add Memora to {app}. {action}', { app: esc(name) });
+  const confirm = (name: string): string => t('{app} opens and asks you to confirm Memora. Confirm it.', { app: esc(name) });
+  const cloudNote = (name: string): string => t('{app} in the cloud connects from the internet, so Memora needs an internet address with https for it.', { app: esc(name) });
+  const rules = (file: string, global?: string): string =>
+    global ? t('{file} in the project, or {global} for every project.', { file: cd(file), global: cd(global) }) : t('{file} in the project.', { file: cd(file) });
+  const ph = { addr: url, key: '<key>' };
   return [
     app({
       id: 'claude-ai',
       label: 'Claude',
       kind: t('Web & desktop app'),
       method: 'signin',
+      group: 'signin',
       oauth: true,
+      cloud: true,
+      aka: 'anthropic',
       steps: [
         t('In Claude (web or desktop), open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.'),
         paste,
@@ -121,8 +166,11 @@ export function snippets(secret?: string | null): ClientSnippet[] {
       label: 'ChatGPT',
       kind: t('Web app'),
       method: 'signin',
+      group: 'signin',
       oauth: true,
+      cloud: true,
       short: true,
+      aka: 'openai',
       steps: [
         t('In ChatGPT, open <b>Settings → Apps &amp; Connectors → Advanced settings</b> and turn on <b>Developer mode</b>. Then choose <b>Create</b>.'),
         paste,
@@ -132,22 +180,68 @@ export function snippets(secret?: string | null): ClientSnippet[] {
       rules: t('Your <b>custom instructions</b> (Settings → Personalization), or the instructions of a ChatGPT <b>project</b>.'),
     }),
     app({
+      id: 'lechat',
+      label: 'Le Chat',
+      kind: t('Web app'),
+      method: 'signin',
+      group: 'signin',
+      oauth: true,
+      cloud: true,
+      short: true,
+      aka: 'mistral vibe',
+      steps: [
+        t('In Le Chat, open <b>Connectors</b>, choose <b>+ Add Connector</b> and the <b>Custom MCP Connector</b> tab. Only an admin of the workspace can add one.'),
+        paste,
+        t('Click <b>Connect</b>. A Memora page opens: sign in if asked and press <b>Allow</b>.'),
+      ],
+      tech: t('Le Chat connects from Mistral’s servers, so Memora needs an internet address with https and a valid certificate. If it asks for a token instead of opening a Memora page, connect it as <b>Other app</b> to get a key.'),
+      rules: promptRules,
+    }),
+    app({
       id: 'claude-code',
       label: 'Claude Code',
       kind: t('Runs in your terminal'),
       method: 'command',
+      group: 'code',
       steps: [
-        t('Copy this command. {action}'),
+        copyCmd,
         t('Paste it in a terminal and press <kbd>Enter</kbd>. Then start Claude Code, or restart it: Memora loads by itself.'),
       ],
       tech: t('The command adds Memora for every project (<code>--scope user</code>); leave that out to add it to the current project only. Check it with <code>claude mcp list</code>.'),
       rules: t('<code>CLAUDE.md</code> in the project, or <code>~/.claude/CLAUDE.md</code> for every project.'),
     }),
     app({
+      id: 'codex',
+      label: 'Codex CLI',
+      kind: t('Runs in your terminal'),
+      method: 'command',
+      group: 'code',
+      aka: 'openai',
+      file: '~/.codex/config.toml',
+      steps: [copyCmd, t('Paste it in a terminal and press <kbd>Enter</kbd>, then start Codex in that same terminal.')],
+      tech: t('Codex reads the key from <code>MEMORA_KEY</code>. Add the <code>export</code> line to your shell profile (like <code>~/.bashrc</code>) so new terminals have it too. Check it with <code>codex mcp list</code>.'),
+      rules: t('<code>AGENTS.md</code> in the project, or <code>~/.codex/AGENTS.md</code> for every project.'),
+    }),
+    app({
+      id: 'gemini',
+      label: 'Gemini CLI',
+      kind: t('Runs in your terminal'),
+      method: 'command',
+      group: 'code',
+      aka: 'google',
+      steps: [
+        copyCmd,
+        t('Paste it in a terminal and press <kbd>Enter</kbd>. Then start Gemini CLI, or restart it, and type <code>/mcp</code> to see Memora.'),
+      ],
+      tech: t('Older Gemini CLI without <code>gemini mcp add</code>: add the server to <code>~/.gemini/settings.json</code> under <code>mcpServers</code>, with <code>httpUrl</code> and the same header.'),
+      rules: t('<code>GEMINI.md</code> in the project, or <code>~/.gemini/GEMINI.md</code> for every project.'),
+    }),
+    app({
       id: 'cursor',
       label: 'Cursor',
       kind: t('Code editor'),
       method: 'deeplink',
+      group: 'code',
       file: '~/.cursor/mcp.json',
       steps: [
         t('Click the button to add Memora to Cursor. {action}'),
@@ -161,6 +255,8 @@ export function snippets(secret?: string | null): ClientSnippet[] {
       label: 'VS Code / Copilot',
       kind: t('Code editor'),
       method: 'deeplink',
+      group: 'code',
+      aka: 'github visual studio',
       file: '.vscode/mcp.json',
       steps: [
         t('Click the button to add Memora to VS Code. {action}'),
@@ -170,69 +266,274 @@ export function snippets(secret?: string | null): ClientSnippet[] {
       rules: t('<code>.github/copilot-instructions.md</code> in the repository.'),
     }),
     app({
-      id: 'codex',
-      label: 'Codex CLI',
-      kind: t('Runs in your terminal'),
-      method: 'command',
-      file: '~/.codex/config.toml',
-      steps: [t('Copy this command. {action}'), t('Paste it in a terminal and press <kbd>Enter</kbd>, then start Codex in that same terminal.')],
-      tech: t('Codex reads the key from <code>MEMORA_KEY</code>. Add the <code>export</code> line to your shell profile (like <code>~/.bashrc</code>) so new terminals have it too. Check it with <code>codex mcp list</code>.'),
-      rules: t('<code>AGENTS.md</code> in the project, or <code>~/.codex/AGENTS.md</code> for every project.'),
-    }),
-    app({
-      id: 'gemini',
-      label: 'Gemini CLI',
-      kind: t('Runs in your terminal'),
-      method: 'command',
-      steps: [
-        t('Copy this command. {action}'),
-        t('Paste it in a terminal and press <kbd>Enter</kbd>. Then start Gemini CLI, or restart it, and type <code>/mcp</code> to see Memora.'),
-      ],
-      tech: t('Older Gemini CLI without <code>gemini mcp add</code>: add the server to <code>~/.gemini/settings.json</code> under <code>mcpServers</code>, with <code>httpUrl</code> and the same header.'),
-      rules: t('<code>GEMINI.md</code> in the project, or <code>~/.gemini/GEMINI.md</code> for every project.'),
-    }),
-    app({
       id: 'windsurf',
       label: 'Windsurf',
       kind: t('Code editor'),
       method: 'copy',
+      group: 'code',
+      aka: 'codeium cascade',
       file: '~/.codeium/windsurf/mcp_config.json',
       steps: [
         t('In Windsurf, open <b>Settings → Cascade → MCP servers</b> and choose <b>View raw config</b>.'),
-        t('Copy the setup. {action}'),
+        copySetup,
         t('Paste it into the file and save, then press <b>Refresh</b>. Memora shows up in the list.'),
       ],
       tech: t('Other servers in the file already? Add only the <code>memora</code> entry inside <code>mcpServers</code>.'),
       rules: t("Windsurf's <b>rules</b>: a global rule, or a workspace rule for one project."),
     }),
     app({
+      id: 'cline',
+      label: 'Cline',
+      kind: t('Code editor extension'),
+      method: 'copy',
+      group: 'code',
+      file: 'cline_mcp_settings.json',
+      steps: [t('In Cline, click the <b>MCP Servers</b> icon, open <b>Configure</b> and choose <b>Configure MCP Servers</b>.'), copySetup, saved('Cline')],
+      tech: [
+        only('mcpServers'),
+        sse('Cline', '"type": "streamableHttp"'),
+        orRun(`cline mcp add memora ${ph.addr} --transport http --header "Authorization: Bearer ${ph.key}" --yes`),
+      ].join(' '),
+      rules: rules('.clinerules/', '~/Documents/Cline/Rules'),
+    }),
+    app({
+      id: 'kilocode',
+      label: 'Kilo Code',
+      kind: t('Code editor extension'),
+      method: 'copy',
+      group: 'code',
+      file: '~/.config/kilo/kilo.jsonc',
+      steps: [open('~/.config/kilo/kilo.jsonc', 'kilo.jsonc'), copySetup, saved('Kilo Code')],
+      tech: [only('mcp'), noOauth('Kilo Code')].join(' '),
+      rules: rules('AGENTS.md'),
+    }),
+    app({
+      id: 'opencode',
+      label: 'opencode',
+      kind: t('Runs in your terminal'),
+      method: 'copy',
+      group: 'code',
+      file: '~/.config/opencode/opencode.json',
+      steps: [open('~/.config/opencode/opencode.json', 'opencode.json'), copySetup, saved('opencode')],
+      tech: [only('mcp.servers'), noOauth('opencode'), t('Older versions of {app} take the entry directly under {block}.', { app: 'opencode', block: cd('mcp') })].join(' '),
+      rules: rules('AGENTS.md', '~/.config/opencode/AGENTS.md'),
+    }),
+    app({
+      id: 'amp',
+      label: 'Amp',
+      kind: t('Runs in your terminal'),
+      method: 'copy',
+      group: 'code',
+      aka: 'ampcode',
+      file: '~/.config/amp/settings.json',
+      steps: [open('~/.config/amp/settings.json'), copySetup, saved('Amp')],
+      tech: [only('amp.mcpServers'), t('On Windows the file is {file}.', { file: cd('%USERPROFILE%\\.config\\amp\\settings.json') })].join(' '),
+      rules: rules('AGENTS.md', '~/.config/amp/AGENTS.md'),
+    }),
+    app({
+      id: 'goose',
+      label: 'Goose',
+      kind: t('Desktop app & terminal'),
+      method: 'copy',
+      group: 'code',
+      file: '~/.config/goose/config.yaml',
+      steps: [open('~/.config/goose/config.yaml'), copySetup, saved('Goose')],
+      tech: [only('extensions'), fieldName('Goose', 'uri'), t('In Goose Desktop: <b>Extensions → Add custom extension</b>, with the address and the same header.')].join(' '),
+      rules: rules('AGENTS.md', '~/.config/goose/.goosehints'),
+    }),
+    app({
+      id: 'kiro',
+      label: 'Kiro',
+      kind: t('Code editor'),
+      method: 'copy',
+      group: 'code',
+      file: '~/.kiro/settings/mcp.json',
+      steps: [open('~/.kiro/settings/mcp.json', '.kiro/settings/mcp.json'), copySetup, saved('Kiro')],
+      tech: only('mcpServers'),
+      rules: rules('.kiro/steering/', '~/.kiro/steering/'),
+    }),
+    app({
+      id: 'antigravity',
+      label: 'Antigravity',
+      kind: t('Code editor'),
+      method: 'copy',
+      group: 'code',
+      aka: 'google',
+      file: '~/.gemini/config/mcp_config.json',
+      steps: [
+        t('In Antigravity, open the agent panel menu <b>…</b> and choose <b>MCP Servers → Manage MCP Servers → View raw config</b>.'),
+        copySetup,
+        saved('Antigravity'),
+      ],
+      tech: [only('mcpServers'), orRun(`agy mcp add --type http -H "Authorization: Bearer ${ph.key}" memora ${ph.addr}`)].join(' '),
+      rules: rules('AGENTS.md', '~/.gemini/AGENTS.md'),
+    }),
+    app({
+      id: 'junie',
+      label: 'Junie',
+      kind: t('Runs in your terminal'),
+      method: 'copy',
+      group: 'code',
+      aka: 'jetbrains',
+      file: '~/.junie/mcp/mcp.json',
+      steps: [open('~/.junie/mcp/mcp.json', '.junie/mcp/mcp.json'), copySetup, saved('Junie')],
+      tech: only('mcpServers'),
+      rules: rules('.junie/AGENTS.md', '~/.junie/AGENTS.md'),
+    }),
+    app({
+      id: 'qwen',
+      label: 'Qwen Code',
+      kind: t('Runs in your terminal'),
+      method: 'command',
+      group: 'code',
+      aka: 'alibaba',
+      file: '~/.qwen/settings.json',
+      steps: [copyCmd, ran('Qwen Code')],
+      tech: [inFile('~/.qwen/settings.json', 'mcpServers', 'httpUrl'), t('Qwen Code skips MCP servers in folders it does not trust.')].join(' '),
+      rules: rules('QWEN.md', '~/.qwen/QWEN.md'),
+    }),
+    app({
+      id: 'kimi',
+      label: 'Kimi Code CLI',
+      kind: t('Runs in your terminal'),
+      method: 'command',
+      group: 'code',
+      aka: 'moonshot',
+      file: '~/.kimi/mcp.json',
+      steps: [copyCmd, t('Paste it in a terminal and press <kbd>Enter</kbd>. Check it with {check}.', { check: cd('kimi mcp test memora') })],
+      tech: inFile('~/.kimi/mcp.json', 'mcpServers', 'url'),
+      rules: rules('AGENTS.md'),
+    }),
+    app({
+      id: 'trae',
+      label: 'Trae',
+      kind: t('Code editor'),
+      method: 'deeplink',
+      group: 'code',
+      steps: [oneClick('Trae'), confirm('Trae')],
+      tech: t('Button does nothing? Choose <b>Copy setup instead</b>, then in Trae open <b>Settings → MCP → Add → Create Manually</b>, paste it and click <b>Confirm</b>.'),
+      rules: rules('.trae/rules/'),
+    }),
+    app({
+      id: 'openhands',
+      label: 'OpenHands',
+      kind: t('Web app'),
+      method: 'copy',
+      group: 'code',
+      fields: true,
+      steps: [
+        t('In OpenHands, open <b>Customize → MCP Servers</b> and choose <b>Add custom server</b>. Set the server type to <b>SHTTP</b> and name it <b>memora</b>.'),
+        t('Copy your Memora address and paste it as the URL. {action}'),
+        t('For authentication choose <b>Bearer token</b> and paste the key as the API key. {key}'),
+        t('Click <b>Test connection</b>, then save. It works in new conversations.'),
+      ],
+      tech: cloudNote('OpenHands'),
+      rules: rules('AGENTS.md'),
+    }),
+    app({
       id: 'claude-desktop',
       label: t('Claude Desktop (older)'),
       kind: t('Versions without Connectors'),
       method: 'copy',
+      group: 'chat',
       file: 'claude_desktop_config.json',
       steps: [
         t('In Claude Desktop, open <b>Settings → Developer → Edit Config</b>. On newer versions, pick <b>Claude</b> instead.'),
-        t('Copy the setup. {action}'),
+        copySetup,
         t('Paste it into the file, save, and restart Claude Desktop. It needs Node.js on this computer.'),
       ],
       tech: t('Other servers in the file already? Add only the <code>memora</code> entry inside <code>mcpServers</code>.'),
       rules: claudeRules,
     }),
     app({
+      id: 'lmstudio',
+      label: 'LM Studio',
+      kind: t('Desktop app for local models'),
+      method: 'deeplink',
+      group: 'chat',
+      steps: [oneClick('LM Studio'), confirm('LM Studio')],
+      tech: t('Button does nothing? Choose <b>Copy setup instead</b>, then in LM Studio open the <b>Program</b> tab in the right sidebar, choose <b>Install → Edit mcp.json</b> and paste it.'),
+      rules: promptRules,
+    }),
+    app({
+      id: 'cherrystudio',
+      label: 'Cherry Studio',
+      kind: t('Desktop chat app'),
+      method: 'deeplink',
+      group: 'chat',
+      steps: [
+        oneClick('Cherry Studio'),
+        confirm('Cherry Studio'),
+        t('Turn Memora on under <b>Settings → MCP</b>. For an agent, also turn it on under <b>Edit → MCP</b> in the agent menu.'),
+      ],
+      tech: [
+        t('Button does nothing? Choose <b>Copy setup instead</b> and use <b>Settings → MCP → MCP Servers → Add → Import from JSON</b>.'),
+        sse('Cherry Studio', '"type": "streamableHttp"'),
+        fieldName('Cherry Studio', 'baseUrl'),
+      ].join(' '),
+      rules: promptRules,
+    }),
+    app({
+      id: 'hermes',
+      label: 'Hermes Agent',
+      kind: t('Agent on your computer or server'),
+      method: 'copy',
+      group: 'auto',
+      aka: 'nous research',
+      file: '~/.hermes/config.yaml',
+      steps: [open('~/.hermes/config.yaml'), copySetup, saved('Hermes Agent')],
+      tech: [only('mcp_servers'), t('In a running session, type {cmd} to load it.', { cmd: cd('/reload mcp') })].join(' '),
+      rules: rules('HERMES.md', '~/.hermes/SOUL.md'),
+    }),
+    app({
+      id: 'openclaw',
+      label: 'OpenClaw',
+      kind: t('Agent on your computer or server'),
+      method: 'command',
+      group: 'auto',
+      file: '~/.openclaw/openclaw.json',
+      steps: [copyCmd, t('Paste it in a terminal and press <kbd>Enter</kbd>. Check it with {check}.', { check: cd('openclaw mcp doctor memora --probe') })],
+      tech: [inFile('~/.openclaw/openclaw.json', 'mcp.servers', 'url'), sse('OpenClaw', 'transport: "streamable-http"')].join(' '),
+      rules: t('{file} in the OpenClaw workspace ({folder} by default).', { file: cd('AGENTS.md'), folder: cd('~/.openclaw/workspace') }),
+    }),
+    app({
+      id: 'n8n',
+      label: 'n8n',
+      kind: t('Workflow automation'),
+      method: 'copy',
+      group: 'auto',
+      fields: true,
+      steps: [
+        t('In a workflow with an <b>AI Agent</b> node, add the tool <b>MCP Client Tool</b>.'),
+        t('Paste your Memora address as the <b>Endpoint</b> and choose <b>HTTP Streamable</b> as the server transport. {action}'),
+        t('For authentication choose <b>Bearer Auth</b> and make a credential with the key as its token. {key}'),
+        t('Set <b>Tools to Include</b> to <b>All</b>, then save the workflow.'),
+      ],
+      tech: [cloudNote('n8n'), t('Older versions of the node call the field <b>SSE Endpoint</b> and only use the older SSE transport.')].join(' '),
+      rules: t("The AI Agent node's system message."),
+    }),
+    app({
       id: 'http',
       label: t('Other app'),
       kind: t('Any app that takes a server address'),
       method: 'copy',
+      group: 'other',
+      fields: true,
+      aka: 'mcp custom',
       steps: [
         t('Copy your Memora address. {action}'),
         t('Copy the key. The app takes it where it asks for a key, token or password. {key}'),
         t('Paste both into the app and save. Does it take a JSON setup instead? The ready-made one is under <b>Technical details</b>.'),
       ],
       tech: t('Memora speaks MCP over streamable HTTP. Apps send the key in the header <code>Authorization: Bearer &lt;key&gt;</code>.'),
-      rules: t("The app's system prompt or project instructions."),
+      rules: promptRules,
     }),
   ];
+}
+
+/** What the search box matches for an app. */
+export function appSearchText(s: ClientSnippet): string {
+  return [s.label, s.kind, t(s.how), s.aka || ''].join(' ').toLowerCase();
 }
 
 /** The app with this id, filled in with `secret` when given. */
@@ -258,6 +559,24 @@ const APP_LOOK: Record<string, { logo?: string; c?: string }> = {
   gemini: { logo: 'geminicli' },
   windsurf: { logo: 'windsurf' },
   'claude-desktop': { logo: 'claude' },
+  lechat: { logo: 'mistral' },
+  cline: { logo: 'cline' },
+  kilocode: { logo: 'kilocode' },
+  opencode: { logo: 'opencode' },
+  amp: { logo: 'amp' },
+  goose: { logo: 'goose' },
+  kiro: { logo: 'kiro' },
+  antigravity: { logo: 'antigravity' },
+  junie: { logo: 'junie' },
+  qwen: { logo: 'qwen' },
+  kimi: { logo: 'kimi' },
+  trae: { logo: 'trae' },
+  openhands: { logo: 'openhands' },
+  lmstudio: { logo: 'lmstudio' },
+  cherrystudio: { logo: 'cherrystudio' },
+  hermes: { logo: 'hermes' },
+  openclaw: { logo: 'openclaw' },
+  n8n: { logo: 'n8n' },
   http: { c: 'var(--text-2)' },
 };
 
@@ -367,7 +686,24 @@ const CSS = `
 .cn-empty{padding:18px 4px;text-align:center;color:var(--muted);font-size:13px}
 
 .cn-acc{grid-template-columns:1fr}
+.cn-mix{margin:16px 0 0}
+.cn-mix[hidden]{display:none}
+.cn-mixh{margin:0 0 10px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.cn-mixh b{display:block;margin-bottom:2px;font-size:13px;font-weight:650;color:var(--fg)}
+.cn-mixs{margin:8px 0 0;font-size:12.5px;line-height:1.5;color:var(--text-2)}
+.cn-mixs:empty{display:none}
+.cn-cust{display:flex;align-items:center;gap:12px;width:100%;margin:16px 0 0;padding:12px 14px;border-radius:12px;text-align:left;min-width:0;
+  color:var(--fg);border:1px dashed var(--line-strong);background:transparent;transition:background .15s,border-color .15s}
+.cn-cust:hover{background:var(--hover)}
+.cn-cust:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent-line)}
+.cn-cust[aria-pressed=true]{border-style:solid;border-color:var(--accent-line);background:var(--accent-soft)}
+.cn-cust .ic{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:9px;color:var(--muted);background:var(--surface-2)}
+.cn-cust[aria-pressed=true] .ic{color:var(--accent);background:var(--surface-1)}
+.cn-cust .tx{flex:1;min-width:0}
+.cn-cust b{display:block;font-size:14px;font-weight:600}
+.cn-cust small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted);line-height:1.45}
 .cn-custom{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.cn-custom[hidden]{display:none}
 .cn-done{display:flex;align-items:center;gap:12px;padding:14px;border-radius:var(--r-sm);border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line));
   background:var(--ok-soft)}
 .cn-done .tx{flex:1;min-width:0}
@@ -579,7 +915,7 @@ const CSS = `
 @media (max-width:360px){.cn-grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){
   .cn-live .pulse::after,.cn-count .n.bump,.cn-count li.new,.cn-count .wr i{animation:none}
-  .cn-q>summary .cc-i,.cn-tech>summary .cc-i,.cn-more>summary .cc-i{transition:none}
+  .cn-q>summary .cc-i,.cn-tech>summary .cc-i,.cn-more>summary .cc-i,.cn-cust{transition:none}
 }
 `;
 
@@ -647,7 +983,20 @@ const ICON = {
   chev: '<svg class="cc-i go" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--muted)"><path d="m9 6 6 6-6 6"/></svg>',
   right: '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   bolt: '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>',
+  sliders: '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
 };
+
+/** How much an agent may do in the access step: a whole level, ready-made lists, or tool by tool. */
+type Access = 'rw' | 'ro' | 'mix' | 'custom';
+
+const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
+
+/** The same scopes and tools. */
+function samePerms(a: Permissions, b: Permissions): boolean {
+  if (!sameSet(a.scopes, b.scopes)) return false;
+  if (a.tools === '*' || b.tools === '*') return a.tools === b.tools;
+  return sameSet(a.tools, b.tools);
+}
 
 /** After this long without a note the "did you send it?" hint shows (ms). */
 const NO_NOTE_HINT = 180_000;
@@ -666,12 +1015,19 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   let client = o.client && appById(o.client) ? o.client : '';
   /** The app step is part of this run: always for a new agent, never once an agent has its app. */
   const picking = !forAgent || !client;
-  let step: StepId = forAgent ? (picking ? 'app' : 'setup') : client ? (appById(client)!.oauth ? 'setup' : 'access') : 'app';
+  // A new agent always passes the name step, whatever the app (sign-in apps too).
+  let step: StepId = forAgent ? (picking ? 'app' : 'setup') : client ? 'access' : 'app';
   let name = '';
   let nameEdited = false;
-  let preset: Preset = 'rw';
+  let access: Access = 'rw';
+  /** The ready-made lists pressed; all of them is the same as All tools. */
+  let mix: string[] = [];
   let custom: Permissions | null = null;
   let editor: PermEditor | null = null;
+  /** A sign-in app: the name and access it gets once it connects. */
+  let pending: { name: string; perms: Permissions } | null = null;
+  /** The agent whose permissions the access step shows. */
+  let accessOf = '';
   let shown = false;
   let promptKind: 'full' | 'short' | '' = '';
   let promptStyle = savedPromptStyle();
@@ -683,14 +1039,38 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   const cur = (): ClientSnippet | undefined => (client ? appById(client, secret()) : undefined);
   const steps = (): StepId[] => {
     if (forAgent) return picking ? ['app', 'setup', 'prompt'] : ['setup', 'prompt'];
-    return cur()?.oauth && !agent ? ['app', 'setup', 'prompt'] : ['app', 'access', 'setup', 'prompt'];
+    return ['app', 'access', 'setup', 'prompt'];
   };
   const reachable = (id: StepId): boolean => {
     if (id === 'app') return true;
     const c = cur();
     if (!c) return false;
     if (id === 'access') return !forAgent;
-    return forAgent || !!agent || !!c.oauth;
+    return forAgent || !!agent || (!!c.oauth && !!pending);
+  };
+  /** The permissions picked in the access step so far. */
+  const permsNow = (): Permissions | null => {
+    if (access === 'custom') return editor ? editor.read() : custom;
+    if (access === 'mix') return mixToPerms(cachedPresets() || [], mix);
+    return presetPerms(access);
+  };
+  /** The access step shows these permissions: a level, the lists that give them, or tool by tool. */
+  const showAccess = (p: Permissions): void => {
+    mix = [];
+    custom = null;
+    if (p.tools === '*' && sameSet(p.scopes, ['mcp', 'read', 'write'])) access = 'rw';
+    else if (p.tools === '*' && sameSet(p.scopes, ['mcp', 'read'])) access = 'ro';
+    else {
+      mix = mixFromPerms(cachedPresets() || [], p, cachedCatalog());
+      access = mix.length ? 'mix' : 'custom';
+      if (!mix.length) custom = p;
+    }
+  };
+  /** "Reader + Boards · Can read and change · Only 52 chosen tools", or the plain summary. */
+  const accessText = (p: Permissions): string => {
+    if (!mix.length) return summaryText(p);
+    const all = isAllMix(cachedPresets() || [], mix);
+    return `${mixLabel(mix, mixName)} · ${all ? t('All tools') : summaryText(p)}`;
   };
   const defaultName = (): string => {
     const c = cur();
@@ -731,7 +1111,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   };
 
   const primaryLabel = (c: ClientSnippet, again = false): string => {
-    if (c.method === 'signin' || c.id === 'http') return ICO.copy + t('Copy address');
+    if (c.method === 'signin' || c.fields) return ICO.copy + t('Copy address');
     if (c.method === 'deeplink') return ICO.arrow + (again ? t('Open {app} again', { app: esc(appAgentName(c)) }) : t('Open in {app}', { app: esc(appAgentName(c)) }));
     return ICO.copy + (c.method === 'command' ? (again ? t('Copy command again') : t('Copy command')) : again ? t('Copy setup again') : t('Copy setup'));
   };
@@ -744,7 +1124,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     const reach =
       `<p>${t('Apps connect to {url}.', { url: `<code>${esc(url)}</code>` })}</p>` +
       (isLocalAddress(url)
-        ? c.oauth
+        ? c.cloud
           ? `<p>${t('That address only opens on this computer or its network. {app} connects from the internet, so Memora needs an internet address with https. Ask whoever runs Memora to give it one.', { app })}</p>`
           : `<p>${t('That address only opens on this computer or its network, which is fine when {app} runs here too.', { app })}</p>`
         : `<p>${t('Open it in a browser on the device where {app} runs: it should answer, not time out.', { app })}</p>`) +
@@ -931,8 +1311,23 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
         if (!added) return;
         const k = await apiGet<KeysResult | KeyRow[]>('/api/keys').catch(() => null);
         const row = k ? (Array.isArray(k) ? k : k.keys || []).find((r) => r.id === added) : undefined;
+        if (watchFor !== tg || connected) return;
+        let who = row?.name || c.label;
+        let perms = row ? { scopes: scopesOf(row), tools: toolsOf(row) } : undefined;
+        // The sign-in made the agent under the app's own name: it gets the name and access chosen here.
+        const want = pending;
+        if (row && want && !forAgent) {
+          try {
+            await apiPost('/api/keys/update', { id: row.id, name: want.name, scopes: want.perms.scopes, tools: want.perms.tools });
+            who = want.name;
+            perms = want.perms;
+          } catch (err) {
+            toast(t('{app} is connected, but its name and access were not saved: {error}', { app: c.label, error: (err as Error).message }), 'err', 6000);
+          }
+        }
         if (row) o.onAppChosen?.(row.id, c.id);
-        hit(row?.name || c.label, '', row?.id || '', row ? { scopes: scopesOf(row), tools: toolsOf(row) } : undefined);
+        if (row && !forAgent) agent = { id: row.id, name: who, oauth: true, perms };
+        hit(who, '', row?.id || '', perms);
       };
       void poll();
       timer = window.setInterval(() => void poll(), 4000);
@@ -1098,9 +1493,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     const used = forAgent ? [] : sameApp(s.id);
     const usedNote = used.length ? (used.length === 1 ? t('{name} already uses it', { name: used[0] }) : t('{n} agents already use it', { n: used.length })) : '';
     const one = s.how === 'One click';
-    return `<button type="button" class="cn-tile" data-client="${attr(s.id)}" data-q="${attr(
-      (s.label + ' ' + s.kind + ' ' + s.how).toLowerCase(),
-    )}" aria-pressed="${s.id === client}"${usedNote ? ` aria-description="${attr(usedNote)}"` : ''}>${appIconHTML(s.label, 34)}<span class="tx"><b>${esc(
+    return `<button type="button" class="cn-tile" data-client="${attr(s.id)}" data-q="${attr(appSearchText(s))}" aria-pressed="${s.id === client}"${usedNote ? ` aria-description="${attr(usedNote)}"` : ''}>${appIconHTML(s.id, 34)}<span class="tx"><b>${esc(
       s.label,
     )}</b><small>${used.length ? `<span class="cn-in">${ICO.check}${used.length === 1 ? t('Already added') : t('{n} already added', { n: used.length })}</span>` : esc(s.kind)}</small><span class="cn-how${one ? ' one' : ''}">${one ? ICON.bolt : ICO.copy}${esc(t(s.how))}</span></span>${ICON.chev}</button>`;
   };
@@ -1128,39 +1521,65 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     const sub = forAgent
       ? t("The setup is shown for that app, with {name}'s key filled in.", { name: esc(agent!.name) })
       : t('Give each app or device its own agent. Activity then shows exactly who did what, and you can turn one off without touching the others.');
-    const oauth = all.filter((s) => s.oauth);
-    const keyed = all.filter((s) => !s.oauth);
+    const groups: [AppGroup, string, string][] = [
+      ['signin', t('Sign in'), t('These apps sign in with your Memora account. Nothing to copy.')],
+      ['code', t('Coding agents'), t('Editors and terminal agents. Each one gets its own key from Memora.')],
+      ['chat', t('Chat and desktop apps'), t('Chat apps on your computer, each with its own key.')],
+      ['auto', t('Automation'), t('Agents and workflows that run on their own, each with its own key.')],
+      ['other', t('Other app'), t('Any app that takes a server address')],
+    ];
+    const section = ([g, title, note]: [AppGroup, string, string]): string => {
+      const list = all.filter((s) => s.group === g);
+      if (!list.length) return '';
+      const id = `cnG-${g}`;
+      return `<section class="cn-group" data-group aria-labelledby="${id}"><h4 id="${id}">${title} <span>${note}</span></h4>
+        <div class="cn-grid">${list.map(tile).join('')}</div></section>`;
+    };
     return `<h3 class="cn-h" tabindex="-1" data-autofocus>${head}</h3><p class="cn-sub">${sub}</p>
       <label class="cn-search">${ICO.search}<span class="sr-only">${t('Search apps')}</span><input class="ui-input" type="search" id="cnQ" placeholder="${t('Search apps')}" autocomplete="off"></label>
-      <section class="cn-group" data-group><h4>${t('Sign in')} <span>${t('Claude and ChatGPT sign in with your Memora account. Nothing to copy.')}</span></h4>
-        <div class="cn-grid">${oauth.map(tile).join('')}</div></section>
-      <section class="cn-group" data-group><h4>${t('Apps on your computer')} <span>${t('Each one gets its own key from Memora.')}</span></h4>
-        <div class="cn-grid">${keyed.map(tile).join('')}</div></section>
-      <p class="cn-empty" id="cnNone" hidden>${t('No app matches. {other} works with any app that takes a server address.', { other: `<b>${t('Other app')}</b>` })}</p>`;
+      ${groups.map(section).join('')}
+      <p class="cn-empty" id="cnNone" role="status" hidden>${t('No app matches. {other} works with any app that takes a server address.', { other: `<b>${t('Other app')}</b>` })}</p>`;
   };
 
   const accessHTML = (): string => {
     const c = cur()!;
-    if (agent) {
-      return `<h3 class="cn-h" tabindex="-1" data-autofocus>${esc(t('Name & access'))}</h3><p class="cn-sub">${t('The agent for {app} is made.', { app: esc(c.label) })}</p>
-        <div class="cn-done">${avatarHTML(agent.name, 40, '', agent.id)}<span class="tx"><b>${t('{name} is ready', { name: esc(agent.name) })}</b><small>${esc(
-          agent.perms ? summaryText(agent.perms) : t('Its key is filled in on the next step'),
-        )}. ${t('Change its permissions any time from its page.')}</small></span></div>`;
+    const made = agent;
+    // Back on this step after the agent is made: it shows the agent as it is now.
+    if (made && accessOf !== made.id) {
+      accessOf = made.id;
+      if (made.perms) showAccess(made.perms);
     }
+    const value = nameEdited ? name : made ? made.name : pending ? pending.name : defaultName();
+    const app = esc(c.label);
+    const sub = made
+      ? t('{name} is made. Changes here are saved when you continue.', { name: esc(made.name) })
+      : c.oauth
+        ? t('{app} signs in with your Memora account; this name and access are given to it when it connects.', { app })
+        : t('{app} gets its own agent and key. The key is made when you continue.', { app });
+    const defs = cachedPresets();
     return `<h3 class="cn-h" tabindex="-1" data-autofocus>${t('Name it and choose what it may do')}</h3>
-      <p class="cn-sub">${t('{app} gets its own agent and key. The key is made when you continue.', { app: esc(c.label) })}</p>
-      ${sameAppNote()}<div class="ui-fld"><label for="cnName">${t('Agent name')}</label>
-        <input class="ui-input" id="cnName" type="text" autocomplete="off" spellcheck="false" maxlength="64" value="${attr(nameEdited ? name : defaultName())}">
+      <p class="cn-sub">${sub}</p>
+      ${made ? '' : sameAppNote()}<div class="ui-fld"><label for="cnName">${t('Agent name')}</label>
+        <input class="ui-input" id="cnName" type="text" autocomplete="off" spellcheck="false" maxlength="64" value="${attr(value)}">
         <span class="ui-help">${t('It shows up under this name in Activity, the brain and the graph. Name it after the device when you use {app} in more than one place, like "{example}".', {
-          app: esc(c.label),
+          app,
           example: t('{app} laptop', { app: esc(appAgentName(c)) }),
         })}</span></div>
       <div class="ui-fld" style="margin:0"><span class="ui-lbl" id="cnAccL">${t('Access')}</span>
         <div class="ui-rcs cn-acc" role="radiogroup" aria-labelledby="cnAccL">
-          ${radioCardHTML('rw', preset === 'rw', t('Can read and change'), t('Searches, reads and saves notes. It cannot manage Memora or other agents.'), t('Recommended'))}
-          ${radioCardHTML('ro', preset === 'ro', t('Can only read'), t('Searches and reads notes. Any change it tries is refused.'))}
-          ${radioCardHTML('custom', preset === 'custom', t('Custom…'), t('Pick exactly what it may do, tool by tool.'))}
-        </div></div>
+          ${radioCardHTML('rw', access === 'rw', t('All tools'), t('Searches, reads and saves notes with every tool, new ones included. It cannot manage Memora or other agents.'), t('Recommended'))}
+          ${radioCardHTML('ro', access === 'ro', t('Can only read'), t('Searches and reads notes. Any change it tries is refused.'))}
+        </div>
+        <div class="cn-mix" data-mixbox${defs && !defs.length ? ' hidden' : ''}>
+          <p class="cn-mixh"><b id="cnMixL">${t('Ready-made lists')}</b><span id="cnMixD">${t('Pick one or more: their tools add up, and all three together give All tools.')} ${t(
+            'Click again, right-click or press Delete to remove one.',
+          )}</span></p>
+          ${mixChipsHTML(mix, 'cnMixL', 'cnMixD')}
+          <p class="cn-mixs" data-mixsum role="status" aria-live="polite"></p>
+        </div>
+        <button type="button" class="cn-cust" id="cnCust" aria-pressed="${access === 'custom'}" aria-controls="cnCustom"><span class="ic">${ICON.sliders}</span><span class="tx"><b>${t(
+          'Custom…',
+        )}</b><small>${t('Pick exactly what it may do, tool by tool.')}</small></span></button></div>
       <div class="cn-custom" id="cnCustom" hidden></div>`;
   };
 
@@ -1169,9 +1588,11 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     const a = agent;
     if (!a || (c.oauth && a.oauth)) {
       return c.oauth
-        ? `<div class="cn-note"><span class="ic">${ICO.check}</span><span class="tx"><b>${t('No key needed.')}</b> ${t('{app} signs in with your Memora account and shows up as its own agent.', { app: esc(
-            c.label,
-          ) })}</span></div>`
+        ? `<div class="cn-note"><span class="ic">${ICO.check}</span><span class="tx"><b>${t('No key needed.')}</b> ${
+            pending
+              ? t('{app} signs in with your Memora account and shows up as {name}.', { app: esc(c.label), name: `<b>${esc(pending.name)}</b>` })
+              : t('{app} signs in with your Memora account and shows up as its own agent.', { app: esc(c.label) })
+          }</span></div>`
         : '';
     }
     if (secrets.get(a.id)) return '';
@@ -1201,7 +1622,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     if (!a || !s || c.oauth) return '';
     const once = fresh.has(a.id);
     const note =
-      c.id === 'http'
+      c.fields
         ? t('Paste it into the app where it asks for a key.')
         : t('The button above already puts it in; copy it only if you need it somewhere else.');
     return `<div class="cn-key${once ? ' once' : ''}">${avatarHTML(a.name, 32, '', a.id)}<span class="kt"><b>${t("{name}'s key", { name: esc(a.name) })}${
@@ -1218,7 +1639,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
 
   /** The button (and what it copies, with dots for the key) inside a step. */
   const actionHTML = (c: ClientSnippet): string => {
-    if (c.method === 'signin' || c.id === 'http')
+    if (c.method === 'signin' || c.fields)
       return `<pre class="cc-code cn-pre">${esc(mcpUrl())}</pre><div class="cn-copy"><span>${
         c.oauth ? t('Paste it into {app}', { app: esc(c.label) }) : t('Your Memora address')
       }</span><button type="button" class="btn primary" data-primary>${primaryLabel(c)}</button></div>`;
@@ -1245,7 +1666,8 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     const masked = s && !shown ? maskKey(s) : key;
     const block = (title: string, text: string, label: string): string =>
       `<h5>${title}</h5>${codeHTML(s && !shown ? text.split(s).join(masked) : text, label, text)}`;
-    const conf = c.oauth
+    const conf =
+      c.oauth || (c.fields && c.id !== 'http')
       ? ''
       : c.method === 'deeplink' || c.method === 'copy'
         ? block(
@@ -1276,8 +1698,13 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     const steps = c.steps
       .map((st) => `<li>${st.includes('{action}') ? st.replace('{action}', '') + actionHTML(c) : st.includes('{key}') ? st.replace('{key}', '') + (keyBoxHTML(c) || keyLaterHTML()) : st}</li>`)
       .join('');
+    // An app that connects from the internet cannot reach a local address: said before the steps, not after.
+    const away =
+      c.cloud && isLocalAddress(mcpUrl())
+        ? `<div class="cn-once" role="note">${ICON.info}<span>${t('That address only opens on this computer or its network. {app} connects from the internet, so Memora needs an internet address with https. Ask whoever runs Memora to give it one.', { app: esc(c.label) })}</span></div>`
+        : '';
     return `<h3 class="cn-h" tabindex="-1" data-autofocus>${t('Connect {app}', { app: esc(c.label) })}</h3>
-      <p class="cn-sub cn-kind">${esc(c.kind)}</p>${agent ? '' : sameAppNote()}${keyFirstHTML(c)}
+      <p class="cn-sub cn-kind">${esc(c.kind)}</p>${away}${keyFirstHTML(c)}
       <ol class="cn-steps">${steps}</ol>${inStep ? '' : keyBoxHTML(c)}
       <section class="cn-test" aria-label="${t('Connection check')}"><p class="sr-only" role="status" aria-live="polite" data-say></p><div data-live="full"></div></section>
       ${techHTML(c)}`;
@@ -1329,7 +1756,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
 
   const nav = (): void => {
     const first = steps().indexOf(step) <= 0;
-    const next = step === 'prompt' ? t('Done') : step === 'access' && !agent ? t('Create key') : t('Continue');
+    const next = step === 'prompt' ? t('Done') : step === 'access' && !agent && !cur()?.oauth ? t('Create key') : t('Continue');
     o.setNav({ back: !first, next });
   };
 
@@ -1358,19 +1785,20 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
 
   const info = (): WizardInfo => {
     const input = host.querySelector<HTMLInputElement>('#cnName');
-    const typed = input ? input.value.trim() : nameEdited ? name : defaultName();
-    let access = '';
-    if (agent?.perms) access = summaryText(agent.perms);
-    else if (!agent && cur() && !cur()!.oauth) {
-      const p = preset === 'custom' ? (editor ? editor.read() : custom) : presetPerms(preset, cachedCatalog());
-      access = p ? summaryText(p) : preset === 'custom' ? t('Custom') : '';
-    } else if (cur()?.oauth && !agent) access = t('Chosen when it signs in');
-    return { step, client: cur() || null, agent, name: agent ? agent.name : typed, access, connectedId, connected: !!connected };
+    const typed = input ? input.value.trim() : nameEdited ? name : pending ? pending.name : defaultName();
+    let text = '';
+    if (agent?.perms && step !== 'access') text = summaryText(agent.perms);
+    else if (cur()) {
+      const p = permsNow();
+      text = p ? accessText(p) : access === 'custom' ? t('Custom') : '';
+    }
+    const shown = step === 'access' || !agent ? typed : agent.name;
+    return { step, client: cur() || null, agent, name: shown, access: text, connectedId, connected: !!connected };
   };
 
   /** Keep the custom permissions when leaving the access step. */
   const keepAccess = (): void => {
-    if (step !== 'access' || agent) return;
+    if (step !== 'access') return;
     const input = host.querySelector<HTMLInputElement>('#cnName');
     if (input && nameEdited) name = input.value;
     if (editor) custom = editor.read();
@@ -1393,22 +1821,63 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
       go('setup');
       return;
     }
-    go(cur()?.oauth ? 'setup' : 'access');
+    go('access');
   };
 
-  const showCustom = (): void => {
-    const box = host.querySelector<HTMLElement>('#cnCustom');
+  /** Bring the access controls in line with the choice, without a repaint (focus stays). */
+  const syncAccess = (): void => {
+    const box = host.querySelector<HTMLElement>('.cn-acc');
     if (!box) return;
-    box.hidden = preset !== 'custom';
-    if (preset !== 'custom' || editor) return;
-    const tools = cachedCatalog();
-    const start = custom || presetPerms('rw');
-    box.innerHTML = permsHTML(start, tools);
-    editor = wirePerms(box, start, tools);
+    const radios = Array.from(box.querySelectorAll<HTMLElement>('.ui-rc'));
+    radios.forEach((r) => {
+      const on = r.dataset.v === access;
+      r.setAttribute('aria-checked', String(on));
+      r.tabIndex = on ? 0 : -1;
+    });
+    if (!radios.some((r) => r.tabIndex === 0) && radios[0]) radios[0].tabIndex = 0;
+    const defs = cachedPresets();
+    const mixBox = host.querySelector<HTMLElement>('[data-mixbox]');
+    if (mixBox) {
+      mixBox.hidden = !!defs && !defs.length;
+      paintMixChips(mixBox, mix, defs);
+      const p = permsNow();
+      mixBox.querySelector<HTMLElement>('[data-mixsum]')!.textContent = mix.length && p ? accessText(p) : '';
+    }
+    const cust = host.querySelector<HTMLElement>('#cnCust');
+    cust?.setAttribute('aria-pressed', String(access === 'custom'));
+    const ed = host.querySelector<HTMLElement>('#cnCustom');
+    if (ed) {
+      ed.hidden = access !== 'custom';
+      if (access === 'custom' && !editor) {
+        const tools = cachedCatalog();
+        const start = custom || presetPerms('rw');
+        ed.innerHTML = permsHTML(start, tools);
+        editor = wirePerms(ed, start, tools);
+      } else if (access !== 'custom' && editor) {
+        custom = editor.read();
+        editor = null;
+        ed.innerHTML = '';
+      }
+    }
+    o.onInfo?.(info());
+  };
+
+  /** Custom starts from what is picked now; leaving it keeps the closest plain choice. */
+  const toggleCustom = (): void => {
+    if (access === 'custom') {
+      showAccess(editor ? editor.read() : custom || presetPerms('rw'));
+      if (access === 'custom') access = 'rw';
+    } else {
+      custom = permsNow() || presetPerms('rw');
+      access = 'custom';
+      mix = [];
+    }
+    syncAccess();
   };
 
   const create = async (): Promise<void> => {
-    if (agent) return go('setup');
+    const c = cur();
+    if (!c) return;
     const input = host.querySelector<HTMLInputElement>('#cnName')!;
     const n = input.value.trim();
     if (!n) {
@@ -1416,19 +1885,45 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
       input.focus();
       return;
     }
-    let perms: Permissions | null;
-    if (preset === 'custom') {
+    if (access === 'custom') {
       const why = editor?.problem();
       if (why) {
         toast(why, 'warn');
         return;
       }
-      perms = editor ? editor.read() : custom;
-    } else perms = presetPerms(preset);
-    if (!perms) perms = presetPerms('rw');
+    }
+    const perms = permsNow() || presetPerms('rw');
+    // Made in this run already: the name and access typed here replace what it has.
+    if (agent) {
+      const a = agent;
+      if (n !== a.name || !a.perms || !samePerms(a.perms, perms)) {
+        try {
+          await apiPost('/api/keys/update', { id: a.id, name: n, scopes: perms.scopes, tools: perms.tools });
+        } catch (err) {
+          toast(t('Could not save: {error}', { error: (err as Error).message }), 'err');
+          return;
+        }
+        if (destroyed) return;
+        agent = { ...a, name: n, perms };
+        toast(t('Saved'), 'ok');
+        o.onChange?.();
+      }
+      nameEdited = false;
+      go('setup');
+      return;
+    }
+    // A sign-in app makes its own agent when it connects; it gets this name and access then.
+    if (c.oauth) {
+      pending = { name: n, perms };
+      nameEdited = false;
+      go('setup');
+      return;
+    }
     const r = await o.createAgent(n, perms);
     if (!r || destroyed) return;
-    agent = { ...r.key, perms };
+    agent = { ...r.key, name: n, perms };
+    accessOf = agent.id;
+    nameEdited = false;
     secrets.set(agent.id, r.secret);
     fresh.add(agent.id);
     o.onAppChosen?.(agent.id, client);
@@ -1440,7 +1935,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   const primary = async (alt = false): Promise<void> => {
     const c = cur();
     if (!c) return;
-    if (c.method === 'signin' || c.id === 'http') {
+    if (c.method === 'signin' || c.fields) {
       await copyText(mcpUrl(), t('Address copied'));
     } else {
       const s = secret();
@@ -1533,10 +2028,25 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     const acc = host.querySelector<HTMLElement>('.cn-acc');
     if (acc) {
       wireRadios(acc, (v) => {
-        preset = v as Preset;
-        showCustom();
+        access = v === 'ro' ? 'ro' : 'rw';
+        mix = [];
+        syncAccess();
       });
-      showCustom();
+      const mixBox = host.querySelector<HTMLElement>('[data-mixbox]');
+      if (mixBox)
+        wireMixChips(
+          mixBox,
+          () => mix,
+          (next) => {
+            mix = next;
+            // No list left: back to the recommended whole access. All of them: the same as All tools.
+            access = !next.length || isAllMix(cachedPresets() || [], next) ? 'rw' : 'mix';
+            syncAccess();
+          },
+        );
+      const cust = host.querySelector<HTMLButtonElement>('#cnCust');
+      if (cust) cust.onclick = toggleCustom;
+      syncAccess();
     }
     wireActions(host.querySelector<HTMLElement>('.cn-step')!);
     host.querySelectorAll<HTMLButtonElement>('#cnKeyEye,[data-keyeye]').forEach((eye) => {
@@ -1613,6 +2123,11 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   };
 
   paint();
+  // The ready-made lists come from the server; the access step shows them once they are in.
+  if (!cachedPresets())
+    void loadPresets().then(() => {
+      if (!destroyed && step === 'access') syncAccess();
+    });
 
   return {
     info,
