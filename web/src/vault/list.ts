@@ -221,8 +221,9 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     folder ? t('Search notes in {folder}', { folder: baseName(folder) }) : t('Search notes'),
   )}" value="${attr(query)}" spellcheck="false" autocomplete="off"><button type="button" class="vx-search-x" aria-label="${attr(t('Clear the search'))}" title="${attr(t('Clear'))}">${I.close}</button></label>`;
 
-  // A folder with sub folders: two tabs, so each list gets the whole page.
-  const tabbed = subs.length > 0;
+  // Every folder, the deepest included, gets the three tabs: Structure always shows the
+  // hierarchy from this folder down, even when it holds only notes.
+  const tabbed = !!f;
   const showTab = tabbed && !query ? tab : 'nodes';
   if (tabbed) {
     const tabs = el('div', 'vx-tabs n3');
@@ -292,7 +293,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     page.appendChild(act);
   }
 
-  if (subs.length && showTab === 'structure' && f) {
+  if (showTab === 'structure' && f) {
     page.appendChild(
       structureSection(f, {
         anim: tabAnim,
@@ -305,13 +306,15 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     );
   }
 
-  if (subs.length && showTab === 'folders') {
+  if (showTab === 'folders') {
     const sec = el('section', 'vx-bsec vx-tabbody');
     if (tabAnim) sec.classList.add('in-' + tabAnim);
     sec.setAttribute('aria-label', t('Folders'));
-    const tiles = el('div', 'vx-tiles');
-    for (const c of subs) tiles.appendChild(folderTile(c));
-    sec.appendChild(tiles);
+    if (subs.length) {
+      const tiles = el('div', 'vx-tiles');
+      for (const c of subs) tiles.appendChild(folderTile(c));
+      sec.appendChild(tiles);
+    } else sec.innerHTML = emptyState(I.folder, t('No subfolders'), '');
     page.appendChild(sec);
   }
 

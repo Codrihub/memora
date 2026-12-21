@@ -194,7 +194,9 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
   sec.setAttribute('aria-label', t('Structure'));
   const card = el('div', 'vx-lcard vx-st-card');
   const head = el('div', 'vx-ltools');
-  head.innerHTML = `<h2 class="vx-label">${t('Structure')}</h2><span class="vx-grow"></span>
+  // The tree starts at the open folder: name it, so it is clear where the hierarchy hangs from.
+  const from = base.path ? `<span class="vx-st-from" title="${attr(base.path)}">${esc(base.path)}</span>` : '';
+  head.innerHTML = `<h2 class="vx-label">${t('Structure')}</h2>${from}<span class="vx-grow"></span>
     <button type="button" class="btn sm ghost vx-st-fold" data-fold title="${attr(t('Close all subfolders'))}">${I.foldUp}<span>${t('Close all')}</span></button>`;
   card.appendChild(head);
   const tree = el('ul', 'vx-st');
@@ -356,6 +358,7 @@ const STYLES = `
   .vx-st-morebtn,.vx-st-empty span{padding-left:calc(6px + min(var(--lv,0),6) * 16px + 28px)}
   .vx-st-item[aria-expanded=true]>.vx-st-kids>.vx-st-group::before{left:calc(15px + min(var(--glv,0),6) * 16px)}
   .vx-st-item.is-folder .vx-st-meta{display:none}
+.vx-st-from{min-width:0;margin-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}
 }
 @media (max-width:360px){.vx-st-item.is-note .vx-st-meta{display:none}}
 @media (prefers-reduced-motion:reduce){.vx-st-kids.anim,.vx-st-tw .vx-i{transition:none}}
