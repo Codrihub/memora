@@ -3,20 +3,20 @@
 //! As root, database work runs in a forked child dropped to the state dir owner
 //! ([`as_owner`]), so SQLite never creates root-owned files; the CLI is single-threaded.
 
-use crate::sys::{self, MetadataExt, OpenOptionsExt};
+use crate::sys::{self, MetadataExt};
 use crate::{fmt_secs, mark, store, Ctx};
 use anyhow::{anyhow, bail, Context, Result};
+use memora_state::backup::{
+    copy_db, create_private, fsync_dir, integrity, raw_conn, unique, with_suffix,
+    write_new_private, BACKUP_DIR,
+};
+pub(crate) use memora_state::backup::{sidecar, utc_stamp, DEFAULT_KEEP, MNEMO_SUFFIX, SEAL_FILE};
 use memora_state::{Connection, Db, APPLICATION_ID, DB_FILE, SCHEMA_VERSION};
 use serde_json::{json, Value};
 #[cfg(unix)]
 use std::io::Read;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// Backups kept in `state/backups/` by default.
-pub(crate) const DEFAULT_KEEP: usize = 10;
-/// Backup folder inside the state dir.
-pub(crate) const BACKUP_DIR: &str = "backups";
 
 pub(crate) const DB_HELP: &str = "\
 Usage: memora-cli db <COMMAND> [OPTIONS]
@@ -264,14 +264,6 @@ fn require_db(state: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// A plain connection, for statements that cannot run inside the transactions
-/// [`Db`] uses (VACUUM, VACUUM INTO, some pragmas).
-fn raw_conn(path: &Path) -> Result<Connection> {
-    let c = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
-    c.busy_timeout(memora_state::db::BUSY_TIMEOUT)?;
-    Ok(c)
-}
-
 /// The message of a caught panic.
 #[cfg(unix)]
 fn panic_text(p: &Box<dyn std::any::Any + Send>) -> String {
@@ -284,28 +276,6 @@ fn panic_text(p: &Box<dyn std::any::Any + Send>) -> String {
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
-
-/// `YYYYMMDD-HHMMSS` in UTC.
-pub(crate) fn utc_stamp(secs: i64) -> String {
-    let days = secs.div_euclid(86_400);
-    let sod = secs.rem_euclid(86_400);
-    // civil_from_days (H. Hinnant)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!(
-        "{y:04}{m:02}{d:02}-{:02}{:02}{:02}",
-        sod / 3600,
-        sod % 3600 / 60,
-        sod % 60
-    )
-}
 
 /// `512 B`, `1.5 KiB`, ...
 fn human_bytes(n: u64) -> String {
@@ -330,30 +300,6 @@ fn human_age(secs: i64) -> String {
         s if s < 2 * 86_400 => format!("{}h {:02}m", s / 3600, s % 3600 / 60),
         s => format!("{} days", s / 86_400),
     }
-}
-
-/// `path` with `suffix` appended to the file name.
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut p = path.as_os_str().to_owned();
-    p.push(suffix);
-    PathBuf::from(p)
-}
-
-fn fsync_dir(dir: &Path) {
-    if let Ok(f) = std::fs::File::open(dir) {
-        let _ = f.sync_all();
-    }
-}
-
-/// Create an empty 0600 file (VACUUM INTO accepts an existing empty file and keeps its mode).
-fn create_private(path: &Path) -> Result<()> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-        .with_context(|| format!("creating {}", path.display()))?;
-    Ok(())
 }
 
 /// Windows has no /proc: the pid of the server `memora-cli start` launched.
@@ -413,185 +359,8 @@ pub(crate) fn backup(ctx: &Ctx, to: Option<&Path>, keep: usize, with_seal: bool)
     let state = ctx.state.clone();
     let to = to.map(|p| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()));
     as_owner(&ctx.state, move || {
-        backup_inner(&state, to.as_deref(), keep, with_seal)
+        memora_state::backup::create(&state, to.as_deref(), keep, with_seal)
     })
-}
-
-/// Mnemo's database beside a backup: `memora-<time>.db` -> `memora-<time>.mnemo.sqlite3`.
-pub(crate) const MNEMO_SUFFIX: &str = "mnemo.sqlite3";
-/// The key seal, in the state folder and (as a suffix) beside a backup that includes it.
-pub(crate) const SEAL_FILE: &str = "key-seal.bin";
-
-/// `dir/stem.suffix` for the backup at `db`: the files that travel with it.
-pub(crate) fn sidecar(db: &Path, suffix: &str) -> PathBuf {
-    let stem = db.file_stem().unwrap_or_default().to_string_lossy();
-    db.with_file_name(format!("{stem}.{suffix}"))
-}
-
-fn backup_inner(state: &Path, to: Option<&Path>, keep: usize, with_seal: bool) -> Result<Value> {
-    let db = open_existing(state)?;
-    let src = db.path().to_path_buf();
-    drop(db);
-    let default_dir = state.join(BACKUP_DIR);
-    let stamp = utc_stamp(memora_state::now());
-    let target = match to {
-        Some(p) if p.is_dir() => unique(&p.join(format!("memora-{stamp}.db"))),
-        Some(p) => {
-            if p.exists() {
-                bail!("{} already exists; choose another name", p.display());
-            }
-            p.to_path_buf()
-        }
-        None => {
-            std::fs::create_dir_all(&default_dir)?;
-            sys::make_private_dir(&default_dir)?;
-            unique(&default_dir.join(format!("memora-{stamp}.db")))
-        }
-    };
-    copy_db(&src, &target)?;
-    let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
-    // The files beside the backup are extras: when one cannot be copied the backup of
-    // the main database still stands, and the reason is reported.
-    let mut warnings = Vec::new();
-    // Mnemo's chats, providers and models live in a database of their own.
-    let mnemo_src = state.join(memora_state::assistant::FILE);
-    let mnemo = mnemo_src
-        .is_file()
-        .then(|| sidecar(&target, MNEMO_SUFFIX))
-        .and_then(|to| match copy_db(&mnemo_src, &to) {
-            Ok(()) => Some(to.display().to_string()),
-            Err(e) => {
-                let _ = std::fs::remove_file(&to);
-                warnings.push(format!("Mnemo's database was not copied: {e:#}"));
-                None
-            }
-        });
-    let seal_src = state.join(SEAL_FILE);
-    let seal = (with_seal && seal_src.is_file())
-        .then(|| sidecar(&target, SEAL_FILE))
-        .and_then(|to| {
-            match std::fs::read(&seal_src)
-                .context("reading the key seal")
-                .and_then(|b| write_new_private(&to, &b))
-            {
-                Ok(()) => Some(to.display().to_string()),
-                Err(e) => {
-                    warnings.push(format!("the key seal was not copied: {e:#}"));
-                    None
-                }
-            }
-        });
-    let mut removed = Vec::new();
-    let rotated = target.parent() == Some(default_dir.as_path());
-    if rotated {
-        let mut all = rotation_set(&default_dir);
-        // oldest first: by modification time, then name
-        all.sort_by_key(|p| {
-            (
-                std::fs::metadata(p).and_then(|m| m.modified()).ok(),
-                p.clone(),
-            )
-        });
-        while all.len() > keep.max(1) {
-            let old = all.remove(0);
-            if std::fs::remove_file(&old).is_ok() {
-                removed.push(old.display().to_string());
-                // Its files beside it go with it, so no stray key seal is left behind.
-                for suffix in [MNEMO_SUFFIX, SEAL_FILE] {
-                    let _ = std::fs::remove_file(sidecar(&old, suffix));
-                }
-            }
-        }
-    }
-    Ok(json!({
-        "path": target.display().to_string(),
-        "size": size,
-        "mnemo": mnemo,
-        "key_seal": seal,
-        "key_seal_exists": seal_src.is_file(),
-        "warnings": warnings,
-        "keep": rotated.then_some(keep),
-        "removed": removed,
-    }))
-}
-
-/// Write `bytes` to a new owner-only file (never over an existing one), synced.
-fn write_new_private(target: &Path, bytes: &[u8]) -> Result<()> {
-    let mut o = std::fs::OpenOptions::new();
-    o.write(true).create_new(true);
-    o.mode(0o600);
-    let mut f = o
-        .open(target)
-        .with_context(|| format!("creating {}", target.display()))?;
-    f.write_all(bytes)?;
-    f.sync_all()?;
-    drop(f);
-    if let Some(dir) = target.parent() {
-        fsync_dir(dir);
-    }
-    Ok(())
-}
-
-/// `path`, or `path` with `-2`, `-3`, ... before its extensions when it already exists
-/// (`memora-<time>.mnemo.sqlite3` -> `memora-<time>-2.mnemo.sqlite3`).
-fn unique(path: &Path) -> PathBuf {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let (base, ext) = name.split_once('.').unwrap_or((&name, ""));
-    let mut p = path.to_path_buf();
-    let mut n = 2;
-    while p.exists() {
-        p = path.with_file_name(format!("{base}-{n}.{ext}"));
-        n += 1;
-    }
-    p
-}
-
-/// Backups subject to rotation: `memora-<stamp>.db` (pre-restore copies are kept).
-fn rotation_set(dir: &Path) -> Vec<PathBuf> {
-    std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    let n = p.file_name().unwrap_or_default().to_string_lossy();
-                    n.starts_with("memora-") && n.ends_with(".db") && !n.contains("pre-restore")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// `VACUUM INTO target` (0600), switch the copy to rollback journal mode so it
-/// is self-contained, then `integrity_check` it. Removes the target on failure.
-fn copy_db(src: &Path, target: &Path) -> Result<()> {
-    create_private(target)?;
-    let res = (|| -> Result<()> {
-        let conn = raw_conn(src)?;
-        conn.execute("VACUUM INTO ?1", [target.to_string_lossy()])
-            .context("VACUUM INTO")?;
-        drop(conn);
-        let copy = raw_conn(target)?;
-        let _: String = copy.query_row("PRAGMA journal_mode=DELETE", [], |r| r.get(0))?;
-        let ic: String = copy.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
-        if ic != "ok" {
-            bail!("integrity_check of the copy failed: {ic}");
-        }
-        drop(copy);
-        // Opened for writing: Windows refuses to flush a read-only handle.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(target)?
-            .sync_all()?;
-        Ok(())
-    })();
-    if res.is_err() {
-        let _ = std::fs::remove_file(target);
-        let _ = std::fs::remove_file(with_suffix(target, "-journal"));
-    }
-    if let Some(dir) = target.parent() {
-        fsync_dir(dir);
-    }
-    res
 }
 
 /// Report of a finished backup.
@@ -973,13 +742,6 @@ fn restore_inner(state: &Path, src: &str, bytes: &[u8]) -> Result<Value> {
 // check
 // ---------------------------------------------------------------------------
 
-/// `integrity_check` rows (`["ok"]` when healthy).
-fn integrity(c: &Connection) -> Result<Vec<String>> {
-    let mut st = c.prepare("PRAGMA integrity_check(20)")?;
-    let rows = st.query_map([], |r| r.get::<_, String>(0))?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
 /// Number of `foreign_key_check` violations.
 fn fk_errors(c: &Connection) -> Result<usize> {
     let mut st = c.prepare("PRAGMA foreign_key_check")?;
@@ -989,18 +751,6 @@ fn fk_errors(c: &Connection) -> Result<usize> {
         n += 1;
     }
     Ok(n)
-}
-
-/// Newest `*.db` in `state/backups/` and its age in seconds.
-fn last_backup(state: &Path) -> Option<(PathBuf, i64)> {
-    let newest = std::fs::read_dir(state.join(BACKUP_DIR))
-        .ok()?
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "db"))
-        .filter_map(|e| Some((e.path(), e.metadata().ok()?.modified().ok()?)))
-        .max_by_key(|(_, t)| *t)?;
-    let age = newest.1.elapsed().map(|d| d.as_secs() as i64).unwrap_or(0);
-    Some((newest.0, age))
 }
 
 /// Print the health report. Runs as the owner; returns `{problems, warnings}`.
@@ -1184,7 +934,7 @@ fn check_inner(state: &Path) -> Result<Value> {
         }
         Err(e) => line(Some(false), "rows", format!("could not count: {e:#}")),
     }
-    match last_backup(state) {
+    match memora_state::backup::last(state) {
         Some((p, age)) if age <= 7 * 86_400 => line(
             Some(true),
             "last backup",
@@ -1474,6 +1224,7 @@ pub(crate) fn console(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use memora_state::backup::rotation_set;
 
     fn fresh(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!(
@@ -1505,7 +1256,7 @@ mod tests {
         std::fs::write(state.join(SEAL_FILE), [7u8; 32]).unwrap();
         mnemo_db(&state, 1);
 
-        let v = backup_inner(&state, None, 2, false).unwrap();
+        let v = memora_state::backup::create(&state, None, 2, false).unwrap();
         let p1 = PathBuf::from(v["path"].as_str().unwrap());
         assert!(sidecar(&p1, MNEMO_SUFFIX).is_file());
         assert!(
@@ -1514,7 +1265,7 @@ mod tests {
         );
         assert_eq!(v["key_seal_exists"], json!(true));
 
-        let v = backup_inner(&state, None, 2, true).unwrap();
+        let v = memora_state::backup::create(&state, None, 2, true).unwrap();
         let p2 = PathBuf::from(v["path"].as_str().unwrap());
         assert_eq!(std::fs::read(sidecar(&p2, SEAL_FILE)).unwrap(), [7u8; 32]);
         #[cfg(unix)]
@@ -1525,7 +1276,7 @@ mod tests {
 
         // Rotation (keep 1) takes the files beside a removed backup with it, and the
         // sidecars are never counted as backups themselves.
-        let v = backup_inner(&state, None, 1, false).unwrap();
+        let v = memora_state::backup::create(&state, None, 1, false).unwrap();
         let p3 = PathBuf::from(v["path"].as_str().unwrap());
         for p in [&p1, &p2] {
             assert!(!p.exists());
@@ -1540,7 +1291,7 @@ mod tests {
     fn a_failed_side_copy_leaves_the_backup_standing() {
         let state = fresh("side-fail");
         std::fs::write(state.join(memora_state::assistant::FILE), b"not a database").unwrap();
-        let v = backup_inner(&state, None, 5, false).unwrap();
+        let v = memora_state::backup::create(&state, None, 5, false).unwrap();
         let p = PathBuf::from(v["path"].as_str().unwrap());
         assert!(p.is_file(), "the main backup is kept");
         assert!(
@@ -1568,7 +1319,7 @@ mod tests {
         let state = fresh("restore");
         mnemo_db(&state, 1);
         std::fs::write(state.join(SEAL_FILE), [1u8; 32]).unwrap();
-        let v = backup_inner(&state, None, 5, true).unwrap();
+        let v = memora_state::backup::create(&state, None, 5, true).unwrap();
         let p = PathBuf::from(v["path"].as_str().unwrap());
         let mnemo = std::fs::read(sidecar(&p, MNEMO_SUFFIX)).unwrap();
         let seal = std::fs::read(sidecar(&p, SEAL_FILE)).unwrap();

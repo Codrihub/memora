@@ -77,6 +77,10 @@ fn presets_match_their_scopes() {
     ] {
         assert!(!tools("kanban").contains(&t), "kanban: {t}");
     }
+    // The notes preset can do everything the reader can.
+    for t in tools("reader") {
+        assert!(tools("notes").contains(&t), "notes lacks reader tool {t}");
+    }
     // What the board preset leaves out, the notes preset has.
     for t in ["kanban_board", "kanban_embed"] {
         assert!(tools("notes").contains(&t), "notes: {t}");

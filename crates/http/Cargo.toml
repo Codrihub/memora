@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+# zip for downloading a backup from the web UI (same version as memora-core).
+zip = { version = "9", default-features = false, features = ["deflate"] }
 memora-core = { path = "../core" }
 memora-mcp = { path = "../mcp" }
 memora-gateway = { path = "../gateway" }

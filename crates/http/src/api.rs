@@ -123,7 +123,7 @@ fn now_secs() -> f64 {
 }
 
 /// The owner, when `name` is its username (case-insensitive).
-fn find_user(st: &AppState, name: &str) -> Option<Owner> {
+pub(crate) fn find_user(st: &AppState, name: &str) -> Option<Owner> {
     rd(&st.cache.owner)
         .as_ref()
         .filter(|o| o.username == name || o.username.eq_ignore_ascii_case(name))
@@ -134,7 +134,7 @@ pub(crate) fn client_ip(headers: &HeaderMap) -> Option<String> {
     crate::guard::header_ip(headers).map(|ip| ip.to_string())
 }
 
-fn unauthorized() -> Response {
+pub(crate) fn unauthorized() -> Response {
     (
         StatusCode::UNAUTHORIZED,
         Json(json!({"error": "not authenticated"})),
@@ -146,7 +146,7 @@ pub(crate) fn bad(msg: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({"error": msg}))).into_response()
 }
 
-fn forbidden(msg: &str) -> Response {
+pub(crate) fn forbidden(msg: &str) -> Response {
     (StatusCode::FORBIDDEN, Json(json!({"error": msg}))).into_response()
 }
 
@@ -671,7 +671,13 @@ fn failed_attempt(st: &AppState, headers: &HeaderMap, status: StatusCode, msg: &
 }
 
 /// Record a security event in the `activity` table (read by `memora-cli /activity`).
-fn act(st: &AppState, headers: &HeaderMap, event: &str, user: Option<&str>, detail: &str) {
+pub(crate) fn act(
+    st: &AppState,
+    headers: &HeaderMap,
+    event: &str,
+    user: Option<&str>,
+    detail: &str,
+) {
     let ip = client_ip(headers);
     memora_state::activity::log_activity(&st.db, event, ip.as_deref(), user, detail);
 }
@@ -1730,7 +1736,7 @@ async fn h_api_key_create(
 
 /// Wrong-password limit for showing key secrets: 5 misses per user and IP, then a
 /// 5 minute pause. In memory only; separate from the login cooldown.
-mod reveal_limit {
+pub(crate) mod reveal_limit {
     use std::collections::HashMap;
     use std::sync::Mutex;
 

@@ -21,6 +21,15 @@ Parts of this release build on Codrihub/memora#59.
   existing boards). Over the API, `POST /api/keys` accepts `preset`
   (`reader`, `notes`, `kanban` or `full`) and `GET /api/keys/presets` lists
   them.
+- **Backups from Settings:** a new **Backups** section in Settings makes a
+  backup of the server database and Mnemo in one click (the same backup as
+  `memora-cli db backup`, kept in `state/backups/` with the newest 10 kept),
+  lists the backups on the server and downloads one as a zip after you enter
+  your password. A backup made here never includes the key seal, so a
+  downloaded copy cannot unseal stored API keys. Over the API:
+  `GET /api/backups`, `POST /api/backups` (session or `admin` key) and
+  `POST /api/backups/download` (signed-in owner, with the password). A
+  restore still runs on the server with `memora-cli db restore`.
 - **`db backup` covers Mnemo:** Mnemo's chats, providers and models
   (`assistant.sqlite3`) are saved beside the backup as
   `<backup>.mnemo.sqlite3`, and `db restore` puts them back (the replaced
@@ -43,6 +52,9 @@ Parts of this release build on Codrihub/memora#59.
   files left by a crash are removed at the next start and never reach the
   vault history. A save that changes nothing no longer makes an empty
   history commit.
+- **The Notes agent list includes everything Reader has:** the logs,
+  events, presence, digest and folder details that Reader could use are now
+  part of **Notes** too.
 - **Vault work runs off the async workers:** note, folder, trash, history,
   board, image, pin, event and log requests run on the blocking pool, so a
   slow disk or a long git commit no longer stalls other requests. Writes still

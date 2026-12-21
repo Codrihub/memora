@@ -26,6 +26,7 @@ use tower_http::compression::Predicate as _;
 pub mod api;
 mod assets;
 pub mod assistant;
+pub mod backups;
 pub mod cache;
 pub mod guard;
 pub mod images;
@@ -172,6 +173,7 @@ pub fn required_scope(method: &axum::http::Method, path: &str) -> Option<&'stati
     let admin = [
         "tools",
         "keys",
+        "backups",
         "access",
         "logs/settings",
         "settings/server",
@@ -1705,6 +1707,7 @@ pub fn build_router(st: AppState) -> Router {
         .merge(api::api_router())
         .merge(privacy::router())
         .merge(pins::router())
+        .merge(backups::router())
         .merge(outside::router())
         .merge(images::router())
         .merge(storage::router())

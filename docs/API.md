@@ -255,6 +255,9 @@ realtime event.
 | POST | `/api/keys/delete` | Session or key (`admin`, +CSRF) | `{ok, id, persisted}`. Moves the key to the trash. Body: `{id}`. |
 | POST | `/api/keys/restore` | Session or key (`admin`, +CSRF) | `{ok, id, persisted}`. Restores a deleted key. Body: `{id}`. `404` when no deleted key has that id. |
 | POST | `/api/keys/purge` | Session or key (`admin`, +CSRF) | `{ok, id, persisted}`. Deletes a deleted (trashed) key for good, now, instead of at the retention cut-off. Body: `{id}`. `404` for a live or unknown id. |
+| GET | `/api/backups` | Session or key (`admin`) | `{keep, backups:[{name, size, modified, kind, mnemo, mnemo_size, key_seal}]}`: the backups in `state/backups/`, newest first. `kind` is `backup` or `pre-restore` (the copy a restore keeps). |
+| POST | `/api/backups` | Session or key (`admin`, +CSRF) | Makes a backup now, as `memora-cli db backup` does (database and Mnemo; never the key seal; the newest 10 kept). Returns `{ok, name, size, mnemo, warnings, removed, keep, backups}`. `warnings` says why Mnemo's copy was skipped, if it was. |
+| POST | `/api/backups/download` | Session only (+CSRF) | A zip of one backup and its Mnemo copy (`application/zip`). Body: `{name, current}` where `current` is the owner's password. `403` for a wrong password; `429` after 5 wrong passwords (5 minute pause); `404` for an unknown name. The key seal is never included. |
 | GET | `/api/tools` | Session or key (`admin`) | `{tools:[{name, category, description, enabled}]}`: the MCP tool catalog with the global on/off switch of each tool. |
 | POST | `/api/tools` | Session or key (`admin`, +CSRF) | Switches a tool on or off for every caller. Body: `{name, enabled}`. Returns `{ok, name, enabled}`. `400` for an unknown tool. |
 | GET | `/api/access` | Session or key (`admin`) | `{default_allow, rules, count}`. |

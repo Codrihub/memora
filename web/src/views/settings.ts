@@ -38,6 +38,7 @@ import type { AuthState, Config, KeyRow, KeysResult, OkResult, SettingsInfo } fr
 import { SYS_PAGE_CSS } from './tools';
 import { mnemoSectionHTML, wireMnemo } from '../assistant/settings';
 import { galleryHTML, storageSectionHTML, wireGallery, wireStorageSection } from './storage';
+import { backupSectionHTML, wireBackups } from './backups';
 
 /** The window listener that keeps the theme cards in step is added once. */
 let themeSync = false;
@@ -497,6 +498,7 @@ const SECTIONS: Section[] = [
   { id: 'stToasts', slug: 'notifications', label: t('Notifications'), icon: 'bell', desc: t('Pop-ups when an agent works in your notes'), group: 'personal' },
   { id: 'stVault', slug: 'notes-folder', label: t('Notes folder'), icon: 'folder', desc: t('Where every note is kept on the server'), group: 'server' },
   { id: 'stStorage', slug: 'storage', label: t('Storage'), icon: 'vault', desc: t('How full notes, images and chats are, and their limits'), group: 'server' },
+  { id: 'stBackups', slug: 'backups', label: t('Backups'), icon: 'archive', desc: t('Back up the server database and Mnemo, and download a copy'), group: 'server' },
   { id: 'stImages', slug: 'images', label: t('Images'), icon: 'image', desc: t('How large an image may be, and what images take'), group: 'server' },
   { id: 'stMnemo', slug: 'mnemo', label: t('Mnemo (AI agent)'), icon: 'mnemo', desc: t('Models, API keys and what the notes agent may do'), group: 'server' },
   { id: 'stLogs', slug: 'activity-log', label: t('Activity log'), icon: 'activity', desc: t('How much history the server keeps'), group: 'server' },
@@ -1009,6 +1011,12 @@ export async function renderSettings(): Promise<void> {
       'stStorage',
       t('How much room notes, images and Mnemo chats take, each against its own room. A banner warns when one is almost full.'),
       storageSectionHTML(),
+    )}
+
+    ${section(
+      'stBackups',
+      t('Copies of the server database and of Mnemo, kept on the server. Notes are plain files in the notes folder: back that folder up as well.'),
+      backupSectionHTML(),
     )}
 
     ${section('stMnemo', t('The notes agent built into Memora: connect a model with your own API key, choose models and set how it works.'), mnemoSectionHTML())}
@@ -1876,6 +1884,7 @@ export async function renderSettings(): Promise<void> {
   void wireLogLimits(host);
   void wireImages(host);
   void wireStorageSection(host);
+  void wireBackups(host);
   wireGallery(host);
   void wireMnemo(host);
 }

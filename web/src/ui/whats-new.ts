@@ -30,7 +30,7 @@ const RELEASES: Release[] = [
   {
     version: '3.4.1',
     title: t('Safer saves and ready-made agent lists'),
-    lead: t('Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.'),
+    lead: t('Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo and can be made from Settings.'),
     groups: [
       {
         kind: 'new',
@@ -48,6 +48,7 @@ const RELEASES: Release[] = [
       {
         kind: 'admin',
         items: [
+          { icon: 'archive', title: t('Backups from Settings'), text: t('Settings, Backups makes a backup of the server database and Mnemo in one click, lists the ones on the server and downloads one after your password.') },
           { icon: 'download', title: t('Backups include Mnemo'), text: t('memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.') },
         ],
       },

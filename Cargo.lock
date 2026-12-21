@@ -887,6 +887,7 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "walkdir",
+ "zip",
 ]
 
 [[package]]
@@ -910,6 +911,7 @@ dependencies = [
 name = "memora-state"
 version = "3.4.1"
 dependencies = [
+ "anyhow",
  "rusqlite",
  "serde",
  "serde_json",
