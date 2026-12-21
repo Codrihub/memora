@@ -487,3 +487,27 @@ test('links over a range', () => {
   const bold = parseInline('a **bold** b');
   assert.equal(serializeInline(setLink(bold, 2, 6, 'https://x.io')), 'a [**bold**](https://x.io) b');
 });
+
+test('a shortcut typed into a paragraph turns it into that block', () => {
+  for (const [typed, kind] of [
+    ['## ', 'heading'],
+    ['- ', 'item'],
+    ['- [ ] ', 'item'],
+    ['> ', 'quote'],
+    ['1. ', 'item'],
+  ] as const) {
+    const doc = parseDoc('Intro\n\nx\n');
+    const b = doc.blocks[1];
+    // The editor writes the new text into the block first, then asks for it again.
+    b.src = typed;
+    const out = replaceBlock(doc, 1, typed);
+    assert.equal(out.length, 1, typed);
+    assert.equal(out[0].kind, kind, typed);
+    assert.equal(doc.blocks[1].kind, kind, typed);
+    assert.equal(serializeDoc(doc), 'Intro\n\n' + typed + '\n', typed);
+  }
+  // Same text, same kind: the block itself is kept.
+  const doc = parseDoc('Intro\n\nplain\n');
+  const b = doc.blocks[1];
+  assert.equal(replaceBlock(doc, 1, 'plain')[0], b);
+});

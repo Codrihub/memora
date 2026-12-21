@@ -26,6 +26,8 @@ export const COMPONENTS_CSS = `
   font-size:13.5px;font-weight:550;letter-spacing:-.005em;white-space:nowrap;line-height:1;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
   transition:background var(--dur-1),border-color var(--dur-1),color var(--dur-1),box-shadow var(--dur-1),transform .1s}
+/* A hidden button stays hidden: [hidden] alone loses to .btn's display */
+.btn[hidden]{display:none}
 :root[data-theme=light] .btn{background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05)}
 .btn:hover{background:var(--surface-3);border-color:var(--line-strong)}
 .btn:active{background:var(--press);transform:translateY(.5px)}

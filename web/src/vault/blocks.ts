@@ -557,9 +557,12 @@ export function parseBlocks(md: string, eol = '\n'): Block[] {
 export function replaceBlock(doc: Doc, i: number, src: string): Block[] {
   const old = doc.blocks[i];
   if (!old) return [];
-  if (src === old.src) return [old];
   const inner = parseDoc(src);
   let bs = inner.blocks;
+  // Same text and still the same kind of block: nothing to redo. The caller may have set
+  // `old.src` already (a typed shortcut), so the text alone does not tell.
+  const same = bs.length === 1 ? bs[0].kind === old.kind : !bs.length && old.kind === 'paragraph';
+  if (src === old.src && same) return [old];
   // Blank lines typed before the text are dropped; nothing at all leaves an empty paragraph.
   if (!bs.length) bs = [make('paragraph', '', '')];
   // The parts keep the old block's place: its line break and the blank lines after it.
