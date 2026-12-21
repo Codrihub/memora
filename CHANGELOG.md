@@ -194,8 +194,15 @@ Parts of this release build on Codrihub/memora#59.
 - **A calmer dark mode:** dark mode moves to warm, neutral blacks. Buttons,
   the sidebar, Settings, the Mnemo button and the sign-in page are solid,
   without the lit gradients and coloured halos that read as a glow on a dark
-  screen. The **Your AIs today** panel on the Overview keeps a soft gradient.
-  Light mode is unchanged.
+  screen. Light mode is unchanged.
+- **A mind at work in Your AIs today:** the panel on the Overview has a quiet
+  ASCII picture behind the numbers, a head with a drifting cloud of thought,
+  ripples of memory and ideas leaving it. It moves only while the panel is on
+  screen and the tab is open, and stands still when the device asks for
+  reduced motion. The chart and numbers are unchanged.
+- **Needs you, plainer:** each item is a simple card with what happened, one
+  clear button and **Later**, which puts it away like the old close button.
+  The first item's button is the highlighted one.
 - **Pick the look on Welcome:** the first step of the welcome has
   **Appearance** (Light, Dark or System) beside the language and server
   name. It applies at once, on this device, like Settings, Appearance.

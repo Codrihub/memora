@@ -25,6 +25,7 @@ import { openWelcome } from './welcome';
 import { rowsSkeleton } from '../ui/skeleton';
 import { firstSetupHTML, vaultEmpty, wireFirstSetup } from '../ui/first-setup';
 import { t, tn } from '../i18n';
+import { mountMindBackdrop } from './mind-bg';
 
 // One 12-column grid driven by container queries, so the layout follows the space the view really gets.
 const CSS = `
@@ -208,8 +209,9 @@ button.ov-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ov-copy .cc-i{width:15px;height:15px}
 .ov-top{container:top/inline-size}
 .ov-hero{--hf:#f1f5f9;--hm:rgba(226,232,240,.62);position:relative;padding:22px 22px 18px;color:var(--hf);isolation:isolate;
-  background:radial-gradient(520px 220px at 100% 0%,rgba(94,234,212,.16),transparent 70%),linear-gradient(180deg,#17202e,#0b0f17)}
-:root:not([data-theme=light]) .ov-hero{background:radial-gradient(560px 240px at 100% 0%,rgba(10,194,207,.14),transparent 68%),radial-gradient(420px 220px at 0% 100%,rgba(236,235,230,.035),transparent 70%),linear-gradient(180deg,#1c1c19,#0f0f0e);box-shadow:inset 0 0 0 1px rgba(255,255,245,.09),inset 0 1px 0 rgba(255,255,245,.07)}
+  background:radial-gradient(70% 90% at 100% 0%,rgba(10,194,207,.10),transparent 60%),linear-gradient(180deg,#0c0f12,#07080a);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.ov-mind{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;border-radius:inherit}
+.ov-mind canvas{position:absolute;inset:0;width:100%;height:100%}
 .ov-hero-top{display:flex;align-items:flex-start;gap:12px}
 .ov-hero-top .t{flex:1;min-width:0}
 .ov-hero h2{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:600;color:var(--hf)}
@@ -248,27 +250,23 @@ button.ov-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .ov-top:not(.two)>.ov-today .ov-list{flex:1}
 }
 .ov-needs .ov-card-h h2{display:flex;align-items:center;gap:9px}
-.ov-needs .ov-card-h h2 .cc-dot{width:7px;height:7px;background:var(--warn);box-shadow:0 0 0 4px var(--warn-soft)}
+.ov-needs .ov-card-h h2 .cc-dot{width:7px;height:7px;background:var(--warn);box-shadow:none}
 .ov-needs-sub{margin-left:6px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ov-needs .ov-card-h{padding-bottom:12px}
 #ovNeeds{display:flex;flex-direction:column;gap:10px;padding:0 16px 16px}
-.ov-need{--tone:var(--warn);position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:14px 40px 14px 14px;border-radius:12px;
-  background:color-mix(in srgb,var(--tone) 6%,var(--surface-1));border:1px solid color-mix(in srgb,var(--tone) 22%,var(--line))}
-.ov-need[data-kind=refused]{--tone:var(--danger)}
-.ov-need[data-kind=update]{--tone:var(--accent)}
-.ov-need-ic{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent)}
-.ov-need-ic .cc-i{width:18px;height:18px}
-.ov-need-b{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
-.ov-need-k{font-size:12px;font-weight:600;color:var(--tone)}
-.ov-need .tx{margin:0;font-size:13.5px;line-height:1.5;color:var(--text-2);overflow-wrap:anywhere}
+.ov-need{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:16px 18px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);transition:border-color .15s}
+.ov-need:hover{border-color:var(--line-strong)}
+:root[data-theme=light] .ov-need{background:var(--surface-1)}
+.ov-need-k{font-size:14px;font-weight:600;letter-spacing:-.01em;color:var(--fg)}
+.ov-need .tx{margin:4px 0 0;font-size:13.5px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .ov-need .tx b{font-weight:600;color:var(--fg)}
 .ov-need .tx small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
-.ov-need-go{margin-top:6px;height:32px;gap:6px;border-radius:9px}
+.ov-need-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
+.ov-need-go{height:32px;gap:6px;border-radius:8px}
 .ov-need-go .cc-i{width:14px;height:14px}
-.ov-need .ov-x{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:8px;color:var(--muted)}
-.ov-need .ov-x .cc-i{width:14px;height:14px}
-.ov-need .ov-x:hover{color:var(--fg);background:var(--hover)}
-.ov-need .ov-x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ov-later{height:32px;padding:0 10px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer}
+.ov-later:hover{color:var(--fg);background:var(--hover)}
+.ov-later:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ov-needs-f{margin:0;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .ov-needs-f:empty{display:none}
 .ov-needs-f .ov-lnk{font-size:12px;font-weight:600}
@@ -442,6 +440,8 @@ export async function renderHome(): Promise<void> {
       </div>
     </div>`;
     mountDueSection($('#ovDue'));
+    const hero = host.querySelector<HTMLElement>('.ov-hero');
+    if (hero) mountMindBackdrop(hero);
     $('#ovBrain').onclick = () => hooks.go('brain');
     $('#ovNew').onclick = (e) => openNewMenu(e.currentTarget as HTMLElement, '');
     $('#ovNodes').onclick = () => hooks.go('vault');
@@ -1209,9 +1209,8 @@ function todayArea(hours: { read: number; write: number; refused: number }[]): s
 interface Need {
   /** Dismissed under this key (a refusal comes back when a newer one happens). */
   id: string;
-  /** What kind of thing needs you: sets the label and the colour. */
+  /** What kind of thing needs you: sets the label. */
   kind: 'refused' | 'waiting' | 'update';
-  icon: string;
   html: string;
   action: string;
   run: () => void;
@@ -1271,7 +1270,6 @@ function needs(): { shown: Need[]; hidden: number } {
     out.push({
       id: `refused:${k}@${Math.round(last.ts)}`,
       kind: 'refused',
-      icon: ICO.shield,
       html:
         list.length === 1
           ? `<b>${who}</b> ${predicate(last)}.`
@@ -1288,7 +1286,6 @@ function needs(): { shown: Need[]; hidden: number } {
     out.push({
       id: `nc:${k.id}`,
       kind: 'waiting',
-      icon: ICO.plug,
       html: t('{name} is set up but has not connected yet.', { name: `<b>${esc(k.name || k.id)}</b>` }),
       action: t('Finish connecting'),
       run: () => openAgentPage(k.id, 'setup'),
@@ -1299,7 +1296,6 @@ function needs(): { shown: Need[]; hidden: number } {
     out.push({
       id: 'nc:' + waiting.map((k) => k.id).sort().join(','),
       kind: 'waiting',
-      icon: ICO.plug,
       html: t('{n} AIs are set up but have not connected yet: {names}.', { n: waiting.length, names: `<b>${esc(list)}</b>` }),
       action: t('See your agents'),
       run: () => hooks.go('keys'),
@@ -1309,7 +1305,6 @@ function needs(): { shown: Need[]; hidden: number } {
     out.push({
       id: `update:${update.latest}`,
       kind: 'update',
-      icon: ICO.download,
       html: t('A new version of Memora is available: {version}.', { version: `<b>v${esc(update.latest)}</b>` }),
       action: t('See what is new'),
       run: () => {
@@ -1371,10 +1366,9 @@ function paintNeeds(): void {
   const html = list.length
     ? list
     .map(
-      (x, i) => `<div class="ov-need" data-kind="${x.kind}" data-id="${attr(x.id)}"><span class="ov-need-ic">${x.icon}</span>
-        <div class="ov-need-b"><span class="ov-need-k">${NEED_LABEL[x.kind]}</span><p class="tx">${x.html}</p>
-          <button type="button" class="btn sm ov-need-go" data-need="${i}">${esc(x.action)}${ICO.arrow}</button></div>
-        <button type="button" class="ov-x" data-dismiss="${attr(x.id)}" title="${t('Dismiss')}" aria-label="${attr(t('Dismiss: {what}', { what: plainText(x.html) }))}">${ICO.x}</button></div>`,
+      (x, i) => `<div class="ov-need" data-kind="${x.kind}" data-id="${attr(x.id)}"><span class="ov-need-k">${NEED_LABEL[x.kind]}</span><p class="tx">${x.html}</p>
+        <div class="ov-need-f"><button type="button" class="btn sm${i === 0 ? ' primary' : ''} ov-need-go" data-need="${i}">${esc(x.action)}${ICO.arrow}</button>
+          <button type="button" class="ov-later" data-dismiss="${attr(x.id)}" aria-label="${attr(t('Dismiss: {what}', { what: plainText(x.html) }))}">${t('Later')}</button></div></div>`,
     )
     .join('')
     : `<p class="ov-needs-none">${t('Nothing needs you right now.')}</p>`;
