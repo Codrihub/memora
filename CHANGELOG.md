@@ -196,6 +196,13 @@ Parts of this release build on Codrihub/memora#59.
   without the lit gradients and coloured halos that read as a glow on a dark
   screen. The **Your AIs today** panel on the Overview keeps a soft gradient.
   Light mode is unchanged.
+- **Pick the look on Welcome:** the first step of the welcome has
+  **Appearance** (Light, Dark or System) beside the language and server
+  name. It applies at once, on this device, like Settings, Appearance.
+- **A searchable language list:** the language button on Welcome and in
+  Settings opens a drop-down with a search box instead of a grid of tiles.
+  Type a language's own name, its English name or its code; arrow keys and
+  Enter pick, Esc closes.
 
 ### Fixed
 

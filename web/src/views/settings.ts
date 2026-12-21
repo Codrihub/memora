@@ -19,7 +19,7 @@ import { onNavigate } from '../router';
 import { setThemePref, themePref, type ThemePref } from '../theme';
 import { LANGS, langPref, setLangPref, t, tn, type LangPref } from '../i18n';
 import { ts } from '../i18n/server';
-import { langButtonHTML, openLangPicker } from '../ui/lang-picker';
+import { langButtonHTML, openLangMenu } from '../ui/lang-picker';
 import { toast } from '../toast';
 import { fadeScroll } from '../ui/scroll-fade';
 import { fetchSettings, mountVaultForm, notesLabel, reloadVaultData } from '../vault';
@@ -1434,7 +1434,7 @@ export async function renderSettings(): Promise<void> {
 
   // Language: kept on this device; the page is drawn again in it.
   const langBtn = host.querySelector<HTMLButtonElement>('#stLang');
-  if (langBtn) langBtn.onclick = () => openLangPicker(langPref(), (code) => setLangPref(code as LangPref));
+  if (langBtn) langBtn.onclick = () => openLangMenu(langBtn, langPref(), (code) => setLangPref(code as LangPref));
 
   // Account: username
   const uForm = host.querySelector<HTMLFormElement>('#sUserForm')!;

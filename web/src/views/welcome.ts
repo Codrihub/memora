@@ -6,7 +6,8 @@ import { markSvg } from '../brand';
 import { BRAND_FONT } from '../brand-font';
 import { icon } from '../ui/icons';
 import { langPref, setLangPref, t } from '../i18n';
-import { langButtonHTML, openLangPicker } from '../ui/lang-picker';
+import { langButtonHTML, openLangMenu } from '../ui/lang-picker';
+import { setThemePref, themePref, THEME_ICON, THEME_LABEL, type ThemePref } from '../theme';
 import { useStyles } from '../dom';
 
 const FLAG = '/api/ui/layout/welcome';
@@ -86,6 +87,12 @@ const CSS = `
 .wl-setup-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .wl-f{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:12.5px;font-weight:600;line-height:1.35;color:var(--text-2)}
 .wl-f .lp-btn{width:100%;height:42px}
+.wl-look{grid-column:1/-1}
+.wl-look .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%;padding:4px;border-radius:999px;background:var(--surface-0);border:1px solid var(--line-strong)}
+.wl-look .seg button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:13.5px;font-weight:600;
+  transition:background .2s,color .2s}
+.wl-look .seg button:hover{color:var(--fg)}
+.wl-look .seg button[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:transparent;box-shadow:0 1px 0 rgba(0,0,0,.3)}
 .wl-f input{height:42px;min-width:0;width:100%;padding-inline:12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-0);color:var(--fg);
   font:inherit;font-size:14px;font-weight:400;transition:border-color .15s,box-shadow .15s}
 .wl-f input::placeholder{color:var(--text-3)}
@@ -552,8 +559,11 @@ function stepsHTML(names: string[]): string[] {
         <div class="wl-setup-g">
           <div class="wl-f"><span id="wlLangL">${t('Select your language')}</span><button type="button" class="lp-btn" id="wlLang" aria-haspopup="dialog" aria-labelledby="wlLangL wlLang">${langButtonHTML()}</button></div>
           <label class="wl-f"><span>${t('Name your server')}</span><input id="wlName" type="text" maxlength="64" spellcheck="false" autocomplete="off" placeholder="${t('e.g. Home notes')}"></label>
+          <div class="wl-f wl-look"><span id="wlLookL">${t('Appearance')}</span><div class="seg" id="wlLook" role="group" aria-labelledby="wlLookL">${(['light', 'dark', 'system'] as ThemePref[])
+            .map((p) => `<button type="button" data-look="${p}" aria-pressed="${themePref() === p}">${icon(THEME_ICON[p])}${THEME_LABEL[p]}</button>`)
+            .join('')}</div></div>
         </div>
-        <div class="wl-setup-st">${icon('info')}<small role="status" aria-live="polite">${t('Both can be changed later in Settings.')}</small></div>
+        <div class="wl-setup-st">${icon('info')}<small role="status" aria-live="polite">${t('All of these can be changed later in Settings.')}</small></div>
       </div>
       <p class="wl-note">${t('Five short steps. You can skip at any time.')}</p>
     </div>${notesScene()}</div>`,
@@ -729,11 +739,19 @@ export function openWelcome(): void {
   };
   if (langSel)
     langSel.onclick = () =>
-      openLangPicker(langPref(), (v) => {
+      openLangMenu(langSel, langPref(), (v) => {
         void apiPost('/api/settings/server', { language: v })
           .catch(() => undefined)
           .finally(() => setLangPref(v));
       });
+  // Appearance applies at once, on this device (the same choice as Settings > Appearance).
+  const look = root.querySelector<HTMLElement>('#wlLook');
+  look?.querySelectorAll<HTMLButtonElement>('button[data-look]').forEach((b) => {
+    b.onclick = () => {
+      setThemePref(b.dataset.look as ThemePref);
+      look.querySelectorAll('button[data-look]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    };
+  });
   if (nameIn) {
     // Shows the name already given (here or in Settings); the stock default stays out so the
     // first visit still asks for a real name.
