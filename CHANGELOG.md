@@ -191,6 +191,11 @@ Parts of this release build on Codrihub/memora#59.
 - A backslash before a Markdown character (`\*`, `\_`, `\[`, `\#`, `\~`, …)
   now shows just the character when a note is read, instead of showing the
   backslash too.
+- **A calmer dark mode:** dark mode moves to warm, neutral blacks. Buttons,
+  the sidebar, Settings, the Mnemo button and the sign-in page are solid,
+  without the lit gradients and coloured halos that read as a glow on a dark
+  screen. The **Your AIs today** panel on the Overview keeps a soft gradient.
+  Light mode is unchanged.
 
 ### Fixed
 
@@ -201,6 +206,10 @@ Parts of this release build on Codrihub/memora#59.
   from the search, opens the search box with the name, and offers **Ask
   Mnemo** with a ready question when Mnemo is set up. Other unknown addresses
   show their "page not found" inside the app's layout.
+- **Welcome shows the server name you set:** opening the welcome again left
+  **Name your server** empty even when the server already had a name. It now
+  shows the current name; a server still on the default name keeps the field
+  empty so the first visit asks for one.
 - **Mnemo's thinking time no longer starts over:** leaving a chat while
   Mnemo is thinking (for the chat list or another page) and coming back, or
   reloading the page, showed the time from 0, and the finished reply showed

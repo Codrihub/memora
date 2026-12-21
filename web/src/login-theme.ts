@@ -11,23 +11,23 @@ try{var v=localStorage.getItem('${THEME_KEY}');if(v==='dark'||v==='light'||v==='
 if(q==='dark'||q==='light'||q==='system')p=q;
 var m=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
 function a(){var t=p==='system'?(m&&m.matches?'light':'dark'):p;d.setAttribute('data-theme',t);d.style.colorScheme=t;
-var c=document.querySelector('meta[name=theme-color]');if(c)c.setAttribute('content',t==='light'?'#f3f5f9':'#0b0e14')}
+var c=document.querySelector('meta[name=theme-color]');if(c)c.setAttribute('content',t==='light'?'#f3f5f9':'#0b0b0a')}
 a();document.addEventListener('DOMContentLoaded',a);if(p==='system'&&m){try{m.addEventListener('change',a)}catch(e){m.addListener&&m.addListener(a)}}})();`;
 
 const DARK = `
-  --bg:#0b0e14; --bg-glow:rgba(94,234,212,.08);
-  --panel:#12161f; --panel-2:#171c27; --line:#232a38; --line-2:#2c3546;
-  --fg:#e6e9ef; --muted:#8b98ad; --faint:#5d6a80;
+  --bg:#0b0b0a; --bg-glow:transparent;
+  --panel:#121211; --panel-2:#191917; --line:#262622; --line-2:#31312d;
+  --fg:#ecebe6; --muted:#92918a; --faint:#66655f;
   --accent:#5eead4; --accent-2:#7dd3fc; --accent-hover:#7dd3fc; --on-accent:#0b0e14;
   --accent-soft:rgba(94,234,212,.10); --accent-line:rgba(94,234,212,.32);
   ${PRIMARY_DARK}
   --warn:#fbbf24; --warn-soft:rgba(251,191,36,.10); --warn-line:rgba(251,191,36,.32); --warn-fg:#fcd34d;
   --danger:#f87171; --danger-soft:rgba(248,113,113,.12); --danger-line:rgba(248,113,113,.32); --danger-fg:#fca5a5;
   --ok:#4ade80; --ok-soft:rgba(74,222,128,.10); --ok-line:rgba(74,222,128,.30); --ok-fg:#86efac;
-  --code-bg:#0d1118; --code-fg:#e6e9ef; --chip:rgba(255,255,255,.05); --chip-hover:rgba(255,255,255,.10);
-  --input-bg:#171c27; --input-focus:#12161f;
+  --code-bg:#0e0e0d; --code-fg:#e6e9ef; --chip:rgba(255,255,255,.05); --chip-hover:rgba(255,255,255,.10);
+  --input-bg:#191917; --input-focus:#121211;
   --shadow:0 24px 60px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.03) inset;
-  --sweep:rgba(94,234,212,.95); --sweep-2:rgba(125,211,252,.9); --track:rgba(94,234,212,.16);
+  --sweep:rgba(236,235,230,.5); --sweep-2:rgba(236,235,230,.35); --track:rgba(255,255,245,.08);
 `;
 
 const LIGHT = `
@@ -287,6 +287,12 @@ body{display:block;padding:0;background-image:none}
 .lx-net .l line{stroke:rgba(94,234,212,.16);stroke-width:1}
 .lx-net .d circle{fill:#5eead4;stroke:none;opacity:.55}
 .lx-net .d circle:nth-child(5n+1){fill:#22d3ee;opacity:.9}
+/* Dark mode: a flat panel, no glow behind it. */
+:root:not([data-theme=light]) .lx-side{background:#121211;box-shadow:inset 0 0 0 1px rgba(255,255,245,.08)}
+:root:not([data-theme=light]) .lx-side::before{display:none}
+:root:not([data-theme=light]) .lx-net .l line{stroke:rgba(255,255,245,.1)}
+:root:not([data-theme=light]) .lx-net .d circle{fill:rgba(236,235,230,.5)}
+:root:not([data-theme=light]) .lx-net .d circle:nth-child(5n+1){fill:#0ac2cf}
 .lx-top{display:flex;align-items:center;gap:14px}
 .lx-top .brand-mark{width:44px;height:44px}
 .lx-copy h2{font-size:clamp(28px,3.2vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.12;max-width:440px}

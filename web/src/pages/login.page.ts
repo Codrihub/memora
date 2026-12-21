@@ -88,7 +88,7 @@ export function loginPage(css: string, js: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0b0e14">
+<meta name="theme-color" content="#0b0b0a">
 <title>Sign in - Memora</title>
 <link rel="icon" type="image/svg+xml" href="${faviconDataUri()}">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">

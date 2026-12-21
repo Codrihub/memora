@@ -8,20 +8,20 @@ try{var v=localStorage.getItem('memora.theme');if(v==='dark'||v==='light'||v==='
 if(q==='dark'||q==='light'||q==='system')p=q;
 var m=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
 function a(){var t=p==='system'?(m&&m.matches?'light':'dark'):p;d.setAttribute('data-theme',t);d.style.colorScheme=t;
-var c=document.querySelector('meta[name=theme-color]');if(c)c.setAttribute('content',t==='light'?'#f3f5f9':'#0b0e14')}
+var c=document.querySelector('meta[name=theme-color]');if(c)c.setAttribute('content',t==='light'?'#f3f5f9':'#0b0b0a')}
 a();document.addEventListener('DOMContentLoaded',a);if(p==='system'&&m){try{m.addEventListener('change',a)}catch(e){m.addListener&&m.addListener(a)}}})();</script>
 <meta charset="utf-8">
 <meta name="memora-lang" content="">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0b0e14">
+<meta name="theme-color" content="#0b0b0a">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
 <noscript><meta http-equiv="refresh" content="15"></noscript>
 <title>Offline · Memora</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
-  :root{ --bg:#07090e; --panel:#0d1118; --line:#1f2633; --fg:#e6e9ef; --muted:#8b98ad; --primary:#22d3ee; --on-primary:#04221e; --dotc:rgba(148,163,184,.10) }
+  :root{ --bg:#0b0b0a; --panel:#121211; --line:#262622; --fg:#ecebe6; --muted:#92918a; --primary:#0ac2cf; --on-primary:#03252a; --dotc:rgba(255,255,245,.07) }
   :root[data-theme="light"]{ --bg:#f4f6fa; --panel:#ffffff; --line:#e1e6ee; --fg:#111827; --muted:#5b6678; --primary:#0e7490; --on-primary:#ffffff; --dotc:rgba(15,23,42,.07) }
   *{box-sizing:border-box}
   body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;color:var(--fg);padding:24px 16px;

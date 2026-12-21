@@ -8,14 +8,14 @@ try{var v=localStorage.getItem('memora.theme');if(v==='dark'||v==='light'||v==='
 if(q==='dark'||q==='light'||q==='system')p=q;
 var m=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
 function a(){var t=p==='system'?(m&&m.matches?'light':'dark'):p;d.setAttribute('data-theme',t);d.style.colorScheme=t;
-var c=document.querySelector('meta[name=theme-color]');if(c)c.setAttribute('content',t==='light'?'#f3f5f9':'#0b0e14')}
+var c=document.querySelector('meta[name=theme-color]');if(c)c.setAttribute('content',t==='light'?'#f3f5f9':'#0b0b0a')}
 a();document.addEventListener('DOMContentLoaded',a);if(p==='system'&&m){try{m.addEventListener('change',a)}catch(e){m.addListener&&m.addListener(a)}}})();</script>
 <meta charset="UTF-8">
 <meta name="memora-lang" content="">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0b0e14">
+<meta name="theme-color" content="#0b0b0a">
 <title>Sign in - Memora</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%221%201%2022%2022%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22mmgs3%22%20x1%3D%223%22%20y1%3D%223%22%20x2%3D%2221%22%20y2%3D%2221%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%235eead4%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2322d3ee%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22mmts3%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%2224%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2317202e%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230b0f17%22%2F%3E%3C%2FlinearGradient%3E%3CradialGradient%20id%3D%22mmcs3%22%20cx%3D%2250%25%22%20cy%3D%2250%25%22%20r%3D%2250%25%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ffffff%22%2F%3E%3Cstop%20offset%3D%22.55%22%20stop-color%3D%22%23a5f3fc%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2322d3ee%22%2F%3E%3C%2FradialGradient%3E%3C%2Fdefs%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22none%22%3E%3Crect%20x%3D%221.5%22%20y%3D%221.5%22%20width%3D%2221%22%20height%3D%2221%22%20rx%3D%226.2%22%20fill%3D%22url(%23mmts3)%22%2F%3E%3Crect%20x%3D%221.5%22%20y%3D%221.5%22%20width%3D%2221%22%20height%3D%2221%22%20rx%3D%226.2%22%20fill%3D%22none%22%20stroke%3D%22url(%23mmgs3)%22%20stroke-opacity%3D%22.55%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M7.2%2016.8V7.4l4.8%205.1%204.8-5.1v9.4%22%20fill%3D%22none%22%20stroke%3D%22url(%23mmgs3)%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%227.2%22%20cy%3D%2216.8%22%20r%3D%221.7%22%20fill%3D%22%235eead4%22%2F%3E%3Ccircle%20cx%3D%227.2%22%20cy%3D%227.4%22%20r%3D%221.7%22%20fill%3D%22%235eead4%22%2F%3E%3Ccircle%20cx%3D%2216.8%22%20cy%3D%227.4%22%20r%3D%221.7%22%20fill%3D%22%2322d3ee%22%2F%3E%3Ccircle%20cx%3D%2216.8%22%20cy%3D%2216.8%22%20r%3D%221.7%22%20fill%3D%22%2322d3ee%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212.5%22%20r%3D%223%22%20fill%3D%22%2322d3ee%22%20opacity%3D%22.22%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212.5%22%20r%3D%222%22%20fill%3D%22url(%23mmcs3)%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -28,19 +28,19 @@ a();document.addEventListener('DOMContentLoaded',a);if(p==='system'&&m){try{m.ad
 
 
 :root{
-  --bg:#0b0e14; --bg-glow:rgba(94,234,212,.08);
-  --panel:#12161f; --panel-2:#171c27; --line:#232a38; --line-2:#2c3546;
-  --fg:#e6e9ef; --muted:#8b98ad; --faint:#5d6a80;
+  --bg:#0b0b0a; --bg-glow:transparent;
+  --panel:#121211; --panel-2:#191917; --line:#262622; --line-2:#31312d;
+  --fg:#ecebe6; --muted:#92918a; --faint:#66655f;
   --accent:#5eead4; --accent-2:#7dd3fc; --accent-hover:#7dd3fc; --on-accent:#0b0e14;
   --accent-soft:rgba(94,234,212,.10); --accent-line:rgba(94,234,212,.32);
-  --primary:#08c6d4; --primary-hover:#2dd8e4; --on-primary:#03252a; --primary-soft:rgba(8,198,212,.16);
+  --primary:#0ac2cf; --primary-hover:#25d0dc; --on-primary:#03252a; --primary-soft:rgba(8,198,212,.14);
   --warn:#fbbf24; --warn-soft:rgba(251,191,36,.10); --warn-line:rgba(251,191,36,.32); --warn-fg:#fcd34d;
   --danger:#f87171; --danger-soft:rgba(248,113,113,.12); --danger-line:rgba(248,113,113,.32); --danger-fg:#fca5a5;
   --ok:#4ade80; --ok-soft:rgba(74,222,128,.10); --ok-line:rgba(74,222,128,.30); --ok-fg:#86efac;
-  --code-bg:#0d1118; --code-fg:#e6e9ef; --chip:rgba(255,255,255,.05); --chip-hover:rgba(255,255,255,.10);
-  --input-bg:#171c27; --input-focus:#12161f;
+  --code-bg:#0e0e0d; --code-fg:#e6e9ef; --chip:rgba(255,255,255,.05); --chip-hover:rgba(255,255,255,.10);
+  --input-bg:#191917; --input-focus:#121211;
   --shadow:0 24px 60px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.03) inset;
-  --sweep:rgba(94,234,212,.95); --sweep-2:rgba(125,211,252,.9); --track:rgba(94,234,212,.16);
+  --sweep:rgba(236,235,230,.5); --sweep-2:rgba(236,235,230,.35); --track:rgba(255,255,245,.08);
 }
 :root[data-theme="light"]{
   --bg:#f3f5f9; --bg-glow:rgba(13,148,136,.07);
@@ -293,6 +293,12 @@ body{display:block;padding:0;background-image:none}
 .lx-net .l line{stroke:rgba(94,234,212,.16);stroke-width:1}
 .lx-net .d circle{fill:#5eead4;stroke:none;opacity:.55}
 .lx-net .d circle:nth-child(5n+1){fill:#22d3ee;opacity:.9}
+/* Dark mode: a flat panel, no glow behind it. */
+:root:not([data-theme=light]) .lx-side{background:#121211;box-shadow:inset 0 0 0 1px rgba(255,255,245,.08)}
+:root:not([data-theme=light]) .lx-side::before{display:none}
+:root:not([data-theme=light]) .lx-net .l line{stroke:rgba(255,255,245,.1)}
+:root:not([data-theme=light]) .lx-net .d circle{fill:rgba(236,235,230,.5)}
+:root:not([data-theme=light]) .lx-net .d circle:nth-child(5n+1){fill:#0ac2cf}
 .lx-top{display:flex;align-items:center;gap:14px}
 .lx-top .brand-mark{width:44px;height:44px}
 .lx-copy h2{font-size:clamp(28px,3.2vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.12;max-width:440px}

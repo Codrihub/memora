@@ -33,7 +33,7 @@ export function applyTheme(): void {
   const theme = pref === 'system' ? systemTheme() : pref;
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f6fa' : '#07090e');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f6fa' : '#070706');
   if (!watching) {
     watching = true;
     try {

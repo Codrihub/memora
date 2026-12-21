@@ -88,6 +88,8 @@ export const SHELL_CSS = `
 .nav-item.active{color:#f1f5f9;background:linear-gradient(180deg,#1b2433,#0d121b);border-color:transparent;font-weight:600;
   box-shadow:inset 0 0 0 1px rgba(94,234,212,.22)}
 .nav-item.active .ni-tile{color:#5eead4}
+:root:not([data-theme=light]) .nav-item.active{color:var(--fg);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
+:root:not([data-theme=light]) .nav-item.active .ni-tile{color:var(--fg)}
 #app{--brand-mark:linear-gradient(180deg,#5eead4,#22d3ee)}
 :root[data-theme=light] #app{--brand-mark:linear-gradient(180deg,#14b8a6,#0891b2)}
 .nav-item .ni-kbd{font-size:10.5px;color:var(--text-3);font-weight:500;opacity:0;transition:opacity var(--dur-1)}
@@ -197,6 +199,7 @@ export const SHELL_CSS = `
 .side-mnemo .ni-tile .i{color:var(--accent)}
 #app.side-collapsed .nav-item .ni-new{display:none}
 .side-foot .user-avatar,.pm-head .user-avatar{background:linear-gradient(180deg,#3b82f6,#2563eb);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+:root:not([data-theme=light]) :is(.side-foot,.pm-head) .user-avatar{background:var(--surface-3);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .side-foot .user-avatar{width:36px;height:36px;border-radius:10px;font-size:14px;font-weight:650}
 .profile-btn{display:flex;align-items:center;gap:11px;width:100%;min-width:0;height:58px;padding:0 10px 0 10px;border:1px solid var(--line);background:var(--side-active);border-radius:12px;text-align:left;
   transition:background var(--dur-1)}
@@ -335,6 +338,8 @@ export const SHELL_CSS = `
   #app.side-collapsed #sidebar .nav-item .ni-tile .i{width:20px;height:20px}
   #app.side-collapsed #sidebar .nav-item.active{color:#f1f5f9;font-weight:600;background:linear-gradient(180deg,#1b2433,#0d121b);box-shadow:inset 0 0 0 1px rgba(94,234,212,.22)}
   #app.side-collapsed #sidebar .nav-item.active .ni-tile{color:#5eead4}
+  :root:not([data-theme=light]) #app.side-collapsed #sidebar .nav-item.active{color:var(--fg);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
+  :root:not([data-theme=light]) #app.side-collapsed #sidebar .nav-item.active .ni-tile{color:var(--fg)}
   #app.side-collapsed .nav-item .ni-kbd{display:none}
   #app.side-collapsed .nav-glabel{display:none}
   #app.side-collapsed #sidebar .nav-group .nav-item{margin-top:0;opacity:1;visibility:visible}
@@ -674,6 +679,7 @@ export const SHELL_CSS = `
 @media (min-width:761px){
   #app{padding:8px;gap:8px;background:radial-gradient(1100px 700px at -8% -18%,rgba(94,234,212,.09),transparent 62%),
     radial-gradient(900px 620px at 108% 118%,rgba(129,140,248,.08),transparent 60%),var(--canvas)}
+  :root:not([data-theme=light]) #app{background:var(--canvas)}
   :root[data-theme=light] #app{background:radial-gradient(1100px 700px at -8% -18%,rgba(13,148,136,.09),transparent 62%),
     radial-gradient(900px 620px at 108% 118%,rgba(79,70,229,.07),transparent 60%),var(--canvas)}
   #sidebar,#main{box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}

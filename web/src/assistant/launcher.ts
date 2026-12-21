@@ -290,6 +290,7 @@ const CSS = `
   box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 28px -8px rgba(79,70,229,.55),0 4px 12px -4px rgba(20,184,166,.5);
   transition:transform .25s var(--ease-out,ease-out),box-shadow .25s}
 .mnf-fab:hover{transform:translateY(-2px) scale(1.03);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 14px 34px -8px rgba(79,70,229,.6),0 6px 16px -4px rgba(20,184,166,.55)}
+:root:not([data-theme=light]) .mnf-fab,:root:not([data-theme=light]) .mnf-fab:hover{background:var(--primary);color:var(--on-primary);box-shadow:0 1px 0 rgba(0,0,0,.45),0 8px 20px -10px rgba(0,0,0,.8)}
 .mnf-fab:active{transform:scale(.96)}
 .mnf-fab:focus-visible{outline:3px solid var(--accent-soft);outline-offset:3px}
 .mnf-fab .i{width:24px;height:24px;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

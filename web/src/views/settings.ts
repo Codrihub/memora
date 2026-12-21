@@ -275,6 +275,8 @@ const CSS = `
   .st-nav .dz .tx b{color:inherit}
   .st-nav a[aria-current=true]{color:#f1f5f9;background:linear-gradient(180deg,#1b2433,#0d121b);box-shadow:inset 0 0 0 1px rgba(94,234,212,.22)}
   .st-nav a[aria-current=true] .ic{color:#5eead4}
+  :root:not([data-theme=light]) .st-nav a[aria-current=true]{color:var(--fg);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
+  :root:not([data-theme=light]) .st-nav a[aria-current=true] .ic{color:var(--fg)}
   .st-nav .dz a[aria-current=true] .ic{color:#fda4af}
   .st-nav a[aria-current=true] .tx b{font-weight:600}
   .st-up{display:none}

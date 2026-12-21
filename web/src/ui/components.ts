@@ -28,6 +28,7 @@ export const COMPONENTS_CSS = `
   transition:background var(--dur-1),border-color var(--dur-1),color var(--dur-1),box-shadow var(--dur-1),transform .1s}
 /* A hidden button stays hidden: [hidden] alone loses to .btn's display */
 .btn[hidden]{display:none}
+:where(:root:not([data-theme=light])) .btn{box-shadow:0 1px 0 rgba(0,0,0,.4)}
 :root[data-theme=light] .btn{background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05)}
 .btn:hover{background:var(--surface-3);border-color:var(--line-strong)}
 .btn:active{background:var(--press);transform:translateY(.5px)}
@@ -36,6 +37,10 @@ export const COMPONENTS_CSS = `
   border-color:transparent;color:var(--on-primary);font-weight:600;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 2px rgba(3,37,42,.18),0 6px 16px -8px color-mix(in srgb,var(--primary) 70%,transparent)}
 .btn.primary:hover,:root[data-theme=light] .btn.primary:hover{background:linear-gradient(180deg,color-mix(in srgb,var(--primary-hover) 72%,#fff),var(--primary-hover) 60%);border-color:transparent}
+/* Dark mode: solid buttons, no lit gradient or coloured halo (they read as a glow on dark). */
+:root:not([data-theme=light]) .btn.primary{background:var(--primary);border-color:transparent;box-shadow:0 1px 0 rgba(0,0,0,.45)}
+:root:not([data-theme=light]) .btn.primary:hover{background:var(--primary-hover);border-color:transparent}
+:root:not([data-theme=light]) .ag-av.ag-mn{background:var(--primary);color:var(--on-primary);box-shadow:none}
 .btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,transparent);background:var(--danger-soft)}
 .btn.danger:hover{background:color-mix(in srgb,var(--danger) 18%,transparent)}
 .btn.ghost,:root[data-theme=light] .btn.ghost{background:transparent;border-color:transparent;color:var(--text-2);box-shadow:none}

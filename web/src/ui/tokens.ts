@@ -5,27 +5,26 @@ import { PRIMARY_DARK, PRIMARY_LIGHT } from './primary';
 export const TOKENS_CSS = `
 :root{
   color-scheme:dark;
-  --bg:#07090e; --bg-grad:radial-gradient(1200px 700px at 12% -10%,rgba(94,234,212,.07),transparent 60%),
-    radial-gradient(900px 600px at 100% 0%,rgba(129,140,248,.07),transparent 55%);
-  --surface-0:#07090e; --surface-1:#0d1118; --surface-2:#131823; --surface-3:#1a2030; --canvas:#030407;
+  --bg:#0b0b0a; --bg-grad:none;
+  --surface-0:#0b0b0a; --surface-1:#121211; --surface-2:#191917; --surface-3:#22221f; --canvas:#070706;
   /* Solid on purpose: see-through menus read as confusing. */
-  --glass:#0d1118; --glass-strong:#11161f;
+  --glass:#121211; --glass-strong:#161614;
   --panel:var(--surface-1); --panel-2:var(--surface-2);
-  --line:rgba(148,163,184,.13); --line-strong:rgba(148,163,184,.22);
-  --fg:#e8ecf3; --text-1:#e8ecf3; --text-2:#a3afc2; --muted:#8592a8; --text-3:#5f6b80;
-  --accent:#5eead4; --accent-2:#818cf8; --accent-3:#7dd3fc;
+  --line:rgba(255,255,245,.075); --line-strong:rgba(255,255,245,.13);
+  --fg:#ecebe6; --text-1:#ecebe6; --text-2:#b9b8b1; --muted:#92918a; --text-3:#66655f;
+  --accent:#4fdbe3; --accent-2:#818cf8; --accent-3:#7dd3fc;
   ${PRIMARY_DARK}
   --avatar-bg:var(--primary); --avatar-fg:var(--on-primary);
-  --accent-soft:rgba(94,234,212,.11); --accent-line:rgba(94,234,212,.38); --on-accent:#04221e;
+  --accent-soft:rgba(8,198,212,.11); --accent-line:rgba(8,198,212,.38); --on-accent:#03252a;
   --ok:#4ade80; --warn:#fbbf24; --danger:#f87171; --info:#7dd3fc;
   --ok-soft:rgba(74,222,128,.12); --warn-soft:rgba(251,191,36,.12); --danger-soft:rgba(248,113,113,.12);
-  --hover:rgba(148,163,184,.08); --press:rgba(148,163,184,.14);
-  --ring:0 0 0 2px var(--surface-0),0 0 0 4px rgba(94,234,212,.75);
+  --hover:rgba(255,255,245,.05); --press:rgba(255,255,245,.09);
+  --ring:0 0 0 2px var(--surface-0),0 0 0 3px var(--fg);
   --r-xs:6px; --r-sm:8px; --r:12px; --r-lg:12px; --r-xl:12px; --r-pill:999px;
   --side-bg:var(--surface-0); --side-active:var(--surface-2);
   --seg-track:var(--surface-2); --seg-thumb:var(--surface-3);
-  --ovl-bg:color-mix(in srgb,var(--surface-2) 86%,transparent); --ovl-edge:rgba(148,163,184,.3);
-  --ovl-filter:blur(16px) saturate(1.2); --scrim:rgba(3,5,9,.5); --scrim-filter:blur(4px);
+  --ovl-bg:color-mix(in srgb,var(--surface-2) 86%,transparent); --ovl-edge:rgba(255,255,245,.16);
+  --ovl-filter:none; --scrim:rgba(4,4,3,.55); --scrim-filter:none;
   --shadow-sm:none;
   --shadow:none;
   --shadow-lg:none;

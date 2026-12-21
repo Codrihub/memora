@@ -209,6 +209,7 @@ button.ov-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ov-top{container:top/inline-size}
 .ov-hero{--hf:#f1f5f9;--hm:rgba(226,232,240,.62);position:relative;padding:22px 22px 18px;color:var(--hf);isolation:isolate;
   background:radial-gradient(520px 220px at 100% 0%,rgba(94,234,212,.16),transparent 70%),linear-gradient(180deg,#17202e,#0b0f17)}
+:root:not([data-theme=light]) .ov-hero{background:radial-gradient(560px 240px at 100% 0%,rgba(10,194,207,.14),transparent 68%),radial-gradient(420px 220px at 0% 100%,rgba(236,235,230,.035),transparent 70%),linear-gradient(180deg,#1c1c19,#0f0f0e);box-shadow:inset 0 0 0 1px rgba(255,255,245,.09),inset 0 1px 0 rgba(255,255,245,.07)}
 .ov-hero-top{display:flex;align-items:flex-start;gap:12px}
 .ov-hero-top .t{flex:1;min-width:0}
 .ov-hero h2{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:600;color:var(--hf)}

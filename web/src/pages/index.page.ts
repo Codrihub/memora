@@ -20,12 +20,12 @@ const THEME_BOOT = `(function(){var p='system';try{var v=localStorage.getItem('m
 // Splash colours copy the app tokens (ui/tokens.ts), which arrive with app.js; the system face avoids a font swap mid-boot.
 const SYS = `system-ui,-apple-system,'Segoe UI',Roboto,sans-serif`;
 const CRITICAL_CSS = `
-html,body{margin:0;height:100%;background:#07090e;color:#e8ecf3;overflow:hidden;
+html,body{margin:0;height:100%;background:#070706;color:#ecebe6;overflow:hidden;
   font:14px/1.55 "Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=light] body{background:#f4f6fa;color:#0f172a}
 .hidden{display:none !important}
 #appShell{display:contents}
-.splash{--sp-bg:#07090e;--sp-fg:#e8ecf3;--sp-muted:#8592a8;--sp-track:rgba(148,163,184,.16);--sp-bar:#08c6d4;
+.splash{--sp-bg:#070706;--sp-fg:#ecebe6;--sp-muted:#92918a;--sp-track:rgba(255,255,245,.1);--sp-bar:#08c6d4;
   position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px 16px;
   background:var(--sp-bg);color:var(--sp-fg);transition:opacity .18s ease-out;will-change:opacity}
 :root[data-theme=light] .splash{--sp-bg:#f4f6fa;--sp-fg:#0f172a;--sp-muted:#5b6880;--sp-track:rgba(15,23,42,.09)}
@@ -66,7 +66,7 @@ export function indexPage(css: string, splashJs: string): string {
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <!-- PWA: installable to home screen or desktop, and remains available offline -->
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#07090e">
+<meta name="theme-color" content="#070706">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
