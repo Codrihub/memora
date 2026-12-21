@@ -215,6 +215,16 @@ curl -fsSL https://raw.githubusercontent.com/Codrihub/memora/main/scripts/instal
       <li><b>Phones</b>: the bottom bar has Overview, Notes, Brain, Activity and <b>More</b>, a sheet with every other page in the same groups.</li>
       <li><b>New note</b> and <b>New board</b> sit at the top of the sidebar; Overview and the folder view have one <b>New</b> button, and ${keys('N')} and ${keys('B')} work in the open folder. ${docLink('shortcuts', 'Keyboard shortcuts')} lists every key.</li>
     </ul>` +
+    c.h2('Write notes') +
+    p(
+      `Press ${keys('E')} or <b>Edit</b> on a note. The <b>Canvas editor</b> edits the note the way it looks: headings, lists, tasks, quotes, code, tables, pictures and boards appear as they do when you read, and the note is still saved as plain Markdown. Only the parts you change are written again, so the rest of the file stays exactly as it was.`,
+    ) +
+    `<ul>
+      <li>Type ${keys('/')} for a list of blocks (headings, lists, tasks, quote, code, table, divider, picture, a link to a note, a board, Ask Mnemo), or use the ${code('+')} beside a block. Drag the handle beside a block to move it; click it to turn the block into another kind, duplicate, delete or edit that block as Markdown.</li>
+      <li>Markdown you know still works as you type: ${code('#')} and a space for a heading, ${code('-')} for a list, ${code('[]')} for a task, ${code('>')} for a quote, ${code('```')} for code, ${code('---')} for a divider, and ${code('**bold**')}, ${code('*italic*')}, ${code('~~strike~~')}, ${code('`code`')} inside a line.</li>
+      <li>${code('[[')} links a note and ${code('@')} mentions Mnemo. Links, tags, mentions and pictures in the text are chips: click one to open, edit or remove it (${keys(isMac() ? '⌘' : 'Ctrl')} + click opens it right away).</li>
+      <li><b>Markdown</b> in the editor bar shows the note's text as it is saved; <b>Canvas</b> goes back. The choice is remembered on this device. A board's own Markdown always opens as text.</li>
+    </ul>` +
     c.h2('Where to next') +
     cards([
       ['agent-instructions', 'Agent instructions', 'The recommended prompt and where to paste it.'],
@@ -515,6 +525,19 @@ function shortcuts(c: PageCtx): string {
       [keys(mod, 'Shift', '9'), 'Task list'],
       [keys('Tab') + keys('Shift', 'Tab'), 'Indent or outdent'],
       [keys('Esc'), 'Back to reading (asks first when there are unsaved changes)'],
+    ]) +
+    c.h2('Canvas editor') +
+    p('These add to the editor keys above.') +
+    rows([
+      [keys('/'), 'Blocks: headings, lists, tasks, quote, code, table, divider, picture, note link, board, Ask Mnemo'],
+      [keys('[[') + keys('@'), 'Link a note, mention Mnemo'],
+      [keys(mod, 'E'), 'Inline code'],
+      [keys(mod, 'Shift', 'X'), 'Strikethrough'],
+      [keys(mod, alt, '1') + keys(mod, alt, '2') + keys(mod, alt, '3'), 'Heading 1, 2 or 3 (' + keys(mod, alt, '0') + ' back to text)'],
+      [keys(mod, 'Shift', '7'), 'Numbered list'],
+      [keys(mod, 'Enter'), 'Tick or untick a task'],
+      [keys('Enter') + keys('Backspace'), 'Split a block, or join it to the one above'],
+      [keys(mod, 'Z') + keys(mod, 'Shift', 'Z'), 'Undo, redo'],
     ]) +
     c.h2('Graph') +
     rows([

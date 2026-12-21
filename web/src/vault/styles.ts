@@ -831,6 +831,11 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-toolbar button:hover{background:var(--hover);color:var(--fg)}
 .vx-toolbar button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .vx-edit-hint{font-size:12px;color:var(--muted);padding-right:8px}
+.vx-emode{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:color-mix(in srgb,var(--fg) 5%,transparent);flex:none}
+.vx-toolbar .vx-emode button{width:auto;height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:7px;font:inherit;font-size:12.5px;color:var(--muted)}
+.vx-toolbar .vx-emode button .vx-i{width:14px;height:14px}
+.vx-toolbar .vx-emode button[aria-pressed=true]{background:var(--paper,var(--panel));color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+@container vxnote (max-width:760px){.vx-edit-hint{display:none}.vx-toolbar .vx-emode button span{display:none}.vx-toolbar .vx-emode button{padding:0 8px}}
 .vx-edit-hint kbd{font-size:10px}
 .vx-editor.note-editor{display:block;width:100%;min-height:360px;border:0;border-radius:0;resize:none;background:transparent;color:var(--fg);
   font-family:var(--mono);font-size:14px;line-height:1.75;padding:24px 0;outline:none;tab-size:2;overflow:hidden;box-sizing:border-box}

@@ -31,6 +31,7 @@ import { noteFooter } from './note-footer';
 import { pickNote } from './pick-note';
 import { isSelfTarget } from './self-ref';
 import { CHIP_ICONS } from '../ui/chips';
+import { mountCanvas, type CanvasApi, type CanvasHost } from './canvas-editor';
 import {
   askRestoreVersion,
   diffView,
@@ -63,6 +64,8 @@ const ed = {
 };
 
 let host: HTMLElement | null = null;
+/** The Canvas editor while it is open (null: the Markdown editor, or not editing). */
+let cv: CanvasApi | null = null;
 
 /** The version history preview in the reader. */
 const hist = {
@@ -84,8 +87,7 @@ let boardNote = false;
 let loadSeq = 0;
 
 function editorDirty(): boolean {
-  const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-  return !!(state.editing && ta && ta.value !== ed.base);
+  return state.editing && hasEditor() && editorText() !== ed.base;
 }
 
 // Edits are saved on demand, so closing the tab with unsaved changes asks first.
@@ -103,8 +105,35 @@ export async function flushEditor(): Promise<void> {
   undoToast(t('Your changes could not be saved. They are kept on this device: open the note again to restore them.'), null, 'err', 9000);
 }
 
+const markdownBox = (): HTMLTextAreaElement | null => host?.querySelector<HTMLTextAreaElement>('.vx-editor') || null;
+
+/** An editor (Canvas or Markdown) is open. */
+function hasEditor(): boolean {
+  return !!(cv && cv.root.isConnected) || !!markdownBox();
+}
+
+/** The text in the open editor (the note as loaded when none is open). */
 function editorText(): string {
-  return host?.querySelector<HTMLTextAreaElement>('.vx-editor')?.value ?? ed.base;
+  if (cv && cv.root.isConnected) return cv.text();
+  return markdownBox()?.value ?? ed.base;
+}
+
+/** Replace the text in the open editor (`edited`: it counts as the person's change). */
+function putEditorText(text: string, edited = false): void {
+  if (cv && cv.root.isConnected) {
+    cv.setText(text);
+    if (edited) editorChanged(text);
+    return;
+  }
+  const ta = markdownBox();
+  if (!ta) return;
+  ta.value = text;
+  if (edited) ta.dispatchEvent(new Event('input'));
+}
+
+function focusEditor(): void {
+  if (cv && cv.root.isConnected) cv.focus();
+  else markdownBox()?.focus();
 }
 
 // Leaving the Notes page while editing: save first; if that fails, ask.
@@ -231,6 +260,8 @@ function draw(): void {
   // Boards embedded in the note are drawn again with it (or not at all while editing).
 
   c.style.setProperty('--fc', folderColor(folder));
+  cv?.destroy();
+  cv = null;
   c.innerHTML = '';
   sweepEmbeds();
 
@@ -882,7 +913,7 @@ function setMode(edit: boolean): void {
   clearPreview();
   state.editing = true;
   draw();
-  host?.querySelector<HTMLTextAreaElement>('.vx-editor')?.focus();
+  focusEditor();
 }
 
 /** Save, and go back to reading once the save went through. */
@@ -942,11 +973,9 @@ function cancelEdit(): void {
 function editWith(text: string): void {
   state.editing = true;
   draw();
-  const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-  if (!ta) return;
-  ta.value = text;
-  ta.dispatchEvent(new Event('input'));
-  ta.focus();
+  if (!hasEditor()) return;
+  putEditorText(text, true);
+  focusEditor();
 }
 
 /** Offer unsaved text left on this device (a closed tab, a failed save, a discard undone). */
@@ -1025,7 +1054,7 @@ function onPaneKey(e: KeyboardEvent): void {
   }
   // Keys on a board (the note's own or one embedded in it) are the board's.
   if ((e.target as HTMLElement).closest?.('.kb')) return;
-  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || typingIn(e.target);
   // A board is edited in place: its Markdown opens only from the ⋯ menu.
   const board = boardNote && !state.editing;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
@@ -1081,10 +1110,38 @@ const TOOLS: { k: string; icon: string; label: string; key?: string }[] = [
   { k: 'board', icon: BOARD_ICON, label: t('Add board') },
 ];
 
-function editorEl(board: boolean): HTMLElement {
+/** How notes are edited: drawn the way they look (Canvas), or as Markdown. Remembered on this device. */
+const EDIT_MODE_KEY = 'memora.editor.mode';
+type EditMode = 'canvas' | 'markdown';
+
+function editMode(): EditMode {
+  try {
+    return localStorage.getItem(EDIT_MODE_KEY) === 'markdown' ? 'markdown' : 'canvas';
+  } catch {
+    return 'canvas';
+  }
+}
+
+/** The Markdown editor's text when the person last switched to it from the Canvas, both ways
+ *  (the text box writes line ends as LF; switching back unchanged keeps the note's own). */
+let mdSwitch: { lf: string; text: string } | null = null;
+
+/** The editor. A board's own Markdown is always edited as Markdown; other notes as the person chose. */
+function editorEl(board: boolean, text = ed.base, at: number | null = null): HTMLElement {
   const wrap = el('div', 'vx-edit');
+  const mode: EditMode = board ? 'markdown' : editMode();
   // A board's own Markdown gets no "Add board" (a board inside a board is not a thing).
   const tools = board ? TOOLS.filter((x) => x.k !== 'board') : TOOLS;
+  const modes = board
+    ? ''
+    : `<span class="vx-emode" role="group" aria-label="${attr(t('Editor'))}">${(['canvas', 'markdown'] as EditMode[])
+        .map(
+          (m) =>
+            `<button type="button" data-emode="${m}" aria-pressed="${m === mode}" aria-label="${attr(m === 'canvas' ? t('Canvas') : t('Markdown'))}" title="${attr(m === 'canvas' ? t('Show as canvas') : t('Show as Markdown'))}">${
+              m === 'canvas' ? I.edit : I.code
+            }<span>${m === 'canvas' ? t('Canvas') : t('Markdown')}</span></button>`,
+        )
+        .join('')}</span>`;
   wrap.innerHTML = `<div class="vx-toolbar" role="toolbar" aria-label="${attr(t('Formatting'))}">${tools.map(
     (x) =>
       `${x.k === 'ul' || x.k === 'link' || x.k === 'img' || x.k === 'board' ? '<span class="vx-tsep" aria-hidden="true"></span>' : ''}<button data-t="${x.k}" title="${attr(
@@ -1093,25 +1150,49 @@ function editorEl(board: boolean): HTMLElement {
   ).join('')}<span class="vx-grow"></span><span class="vx-edit-hint">${t('{save} save · {close} close', {
     save: '<kbd>Ctrl</kbd><kbd>S</kbd>',
     close: '<kbd>Esc</kbd>',
-  })}</span></div>
-  <textarea class="vx-editor note-editor" spellcheck="true" aria-label="${attr(t('Note text'))}"></textarea>
+  })}</span>${modes}</div>
+  ${mode === 'markdown' ? `<textarea class="vx-editor note-editor" spellcheck="true" aria-label="${attr(t('Note text'))}"></textarea>` : '<div class="vx-canvas-host"></div>'}
   <div class="vx-edit-foot"><span class="vx-wc"></span><span class="vx-grow"></span>
     <span class="vx-edit-acts"><button class="btn ghost" type="button" data-cancel>${t('Close')}</button><button class="btn primary" type="button" data-save>${I.check}<span>${t('Save')}</span></button></span></div>`;
+  const count = (v: string): void => {
+    const w = v.split(/\s+/).filter(Boolean).length;
+    wrap.querySelector('.vx-wc')!.textContent = `${tn(w, '{n} word', '{n} words')} · ${tn(v.length, '{n} character', '{n} characters')}`;
+  };
+  count(text);
+  wrap.querySelector<HTMLElement>('.vx-edit-acts [data-save]')!.onclick = () => void saveAndClose();
+  wrap.querySelector<HTMLElement>('.vx-edit-acts [data-cancel]')!.onclick = () => cancelEdit();
+  wrap.querySelectorAll<HTMLElement>('[data-emode]').forEach((b) => {
+    b.onclick = () => switchEditMode(wrap, board, b.dataset.emode as EditMode);
+  });
+
+  if (mode === 'canvas') {
+    const box = wrap.querySelector<HTMLElement>('.vx-canvas-host')!;
+    cv?.destroy();
+    cv = mountCanvas(box, text, canvasHost(count));
+    const api = cv;
+    wrap.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
+      b.onmousedown = (e) => e.preventDefault();
+      b.onclick = () => api.format(b.dataset.t || '');
+    });
+    if (at !== null) requestAnimationFrame(() => api.focusSource(at));
+    return wrap;
+  }
+
   const ta = wrap.querySelector<HTMLTextAreaElement>('.vx-editor')!;
-  ta.value = ed.base;
+  ta.value = text;
   const autosize = (): void => {
     ta.style.height = 'auto';
     ta.style.height = Math.max(320, ta.scrollHeight + 4) + 'px';
   };
-  const count = (): void => {
-    const w = ta.value.split(/\s+/).filter(Boolean).length;
-    wrap.querySelector('.vx-wc')!.textContent = `${tn(w, '{n} word', '{n} words')} · ${tn(ta.value.length, '{n} character', '{n} characters')}`;
-  };
   requestAnimationFrame(autosize);
-  count();
+  if (at !== null)
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(at, at);
+    });
   ta.oninput = () => {
     autosize();
-    count();
+    count(ta.value);
     markDirty();
     if (ed.path) saveDraft(ed.path, ta.value, ed.base);
     suggest(ta);
@@ -1132,8 +1213,6 @@ function editorEl(board: boolean): HTMLElement {
     e.preventDefault();
     void insertImages(ta, files);
   });
-  wrap.querySelector<HTMLElement>('.vx-edit-acts [data-save]')!.onclick = () => void saveAndClose();
-  wrap.querySelector<HTMLElement>('.vx-edit-acts [data-cancel]')!.onclick = () => cancelEdit();
   ta.onblur = () => setTimeout(() => closeSuggest(), 150);
   wrap.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
     b.onmousedown = (e) => e.preventDefault();
@@ -1143,6 +1222,79 @@ function editorEl(board: boolean): HTMLElement {
     };
   });
   return wrap;
+}
+
+/** Switch between the Canvas and the Markdown editor, keeping the text and about where the caret was. */
+function switchEditMode(wrap: HTMLElement, board: boolean, to: EditMode): void {
+  if (board || to === editMode()) return;
+  let text = editorText();
+  let at: number;
+  if (cv && cv.root.isConnected) {
+    at = cv.sourceOffset();
+    // The text box writes line ends as LF: count the caret the same way.
+    at -= (text.slice(0, at).match(/\r\n/g) || []).length;
+    mdSwitch = { lf: text.replace(/\r\n/g, '\n'), text };
+  } else {
+    const ta = markdownBox();
+    at = ta ? ta.selectionStart : 0;
+    // Back unchanged: the note keeps its own line ends.
+    if (mdSwitch && text === mdSwitch.lf) {
+      const crlf = (text.slice(0, at).match(/\n/g) || []).length;
+      text = mdSwitch.text;
+      if (text.includes('\r\n')) at += crlf;
+    }
+    mdSwitch = null;
+  }
+  try {
+    localStorage.setItem(EDIT_MODE_KEY, to);
+  } catch {
+    /* private mode: not remembered */
+  }
+  closeSuggest();
+  if (cv) {
+    cv.destroy();
+    cv = null;
+  }
+  wrap.replaceWith(editorEl(board, text, at));
+}
+
+/** What the Canvas editor needs from the note pane. */
+function canvasHost(count: (text: string) => void): CanvasHost {
+  return {
+    path: () => ed.path,
+    changed: (md) => {
+      count(md);
+      editorChanged(md);
+    },
+    save: () => void saveNow(),
+    close: () => cancelEdit(),
+    openNote: (p) => void flushEditor().then(() => nav.openNote(p)),
+    openTag: (tag) => {
+      state.tags.active = tag || null;
+      void flushEditor().then(() => hooks.go('tags'));
+    },
+    offerCreate: (name, at) => offerCreate(name, at),
+    linkText: (p) => linkTextFor(p, dirOf(ed.path || '')),
+    uploadImages: (files) => uploadImages(files),
+    addBoard: (at, put) => {
+      const note = ed.path;
+      if (!note) return;
+      boardMenu(at, (p, made) => {
+        if (ed.path !== note || !cv) {
+          if (made) undoToast(t('Board created: {name}', { name: noteTitle(p) }), null, 'info', 4000);
+          return;
+        }
+        put(`![[${linkTextFor(p, dirOf(note))}]]`);
+        undoToast(made ? t('Board created and linked: {name}', { name: noteTitle(p) }) : t('Board embedded: {name}', { name: noteTitle(p) }), null, 'info', 4000);
+      });
+    },
+  };
+}
+
+/** The person changed the text in the editor. */
+function editorChanged(text: string): void {
+  markDirty();
+  if (ed.path) saveDraft(ed.path, text, ed.base);
 }
 
 function markDirty(): void {
@@ -1168,11 +1320,10 @@ function paintSave(): void {
 
 /** Write the editor to the server; true once the vault has this text. */
 async function saveNow(): Promise<boolean> {
-  const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
   const path = ed.path;
-  if (!ta || !path) return false;
+  if (!hasEditor() || !path) return false;
   if (ed.status === 'conflict') return false;
-  const mine = ta.value;
+  const mine = editorText();
   if (mine === ed.base) {
     ed.status = 'saved';
     paintSave();
@@ -1191,8 +1342,7 @@ async function saveNow(): Promise<boolean> {
     ed.base = mine;
     clearDraft(path);
     ed.lastSavedAt = Date.now();
-    const now = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-    ed.status = now && now.value !== mine ? 'dirty' : 'saved';
+    ed.status = hasEditor() && editorText() !== mine ? 'dirty' : 'saved';
     paintSave();
     return true;
   } catch (e) {
@@ -1207,11 +1357,9 @@ function raiseConflict(theirs: string, by: string): void {
   ed.theirs = theirs;
   ed.theirsBy = by;
   ed.status = 'conflict';
-  const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-  const mine = ta ? ta.value : ed.base;
+  const mine = hasEditor() ? editorText() : ed.base;
   draw();
-  const nta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-  if (nta) nta.value = mine;
+  putEditorText(mine);
 }
 
 function conflictBanner(): HTMLElement {
@@ -1227,12 +1375,10 @@ function conflictBanner(): HTMLElement {
   b.querySelector<HTMLElement>('[data-c=diff]')!.onclick = () => {
     const pre = b.querySelector<HTMLElement>('.vx-theirs')!;
     pre.classList.toggle('hidden');
-    const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-    pre.innerHTML = lineDiff(ta ? ta.value : '', ed.theirs || '');
+    pre.innerHTML = lineDiff(hasEditor() ? editorText() : '', ed.theirs || '');
   };
   b.querySelector<HTMLElement>('[data-c=theirs]')!.onclick = () => {
-    const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-    const mine = ta ? ta.value : '';
+    const mine = hasEditor() ? editorText() : '';
     void navigator.clipboard?.writeText(mine).catch(() => {});
     ed.base = ed.theirs || '';
     ed.theirs = null;
@@ -1242,15 +1388,13 @@ function conflictBanner(): HTMLElement {
     undoToast(t('Loaded their version. Your text was copied to the clipboard.'), null, 'info');
   };
   b.querySelector<HTMLElement>('[data-c=mine]')!.onclick = async () => {
-    const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-    if (!ta || !ed.path) return;
+    if (!hasEditor() || !ed.path) return;
     ed.base = ed.theirs || ed.base; // accept theirs as the base, then write mine
     ed.theirs = null;
     ed.status = 'dirty';
-    const mine = ta.value;
+    const mine = editorText();
     draw();
-    const nta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-    if (nta) nta.value = mine;
+    putEditorText(mine);
     await saveNow();
   };
   return b;
@@ -1359,7 +1503,13 @@ function addBoard(ta: HTMLTextAreaElement): void {
     now.dispatchEvent(new Event('input'));
     undoToast(made ? t('Board created and linked: {name}', { name: noteTitle(p) }) : t('Board embedded: {name}', { name: noteTitle(p) }), null, 'info', 4000);
   };
-  const btn = host?.querySelector<HTMLElement>('.vx-toolbar [data-t=board]') || ta;
+  boardMenu(host?.querySelector<HTMLElement>('.vx-toolbar [data-t=board]') || ta, put);
+}
+
+/** "Add board": a new board in this note's folder, or one picked; `put` gets its path. */
+function boardMenu(at: HTMLElement, put: (path: string, made: boolean) => void): void {
+  const note = ed.path;
+  if (!note) return;
   openMenu(
     [
       { label: t('New board'), icon: BOARD_ICON, run: () => nav.newBoard(dirOf(note), (p) => put(p, true)) },
@@ -1367,7 +1517,7 @@ function addBoard(ta: HTMLTextAreaElement): void {
             if (p) put(p, false);
           }) },
     ],
-    btn,
+    at,
   );
 }
 
@@ -1387,11 +1537,23 @@ async function embedInto(note: string, board: string): Promise<void> {
 
 /** Upload images beside the note being edited and put their lines at the cursor. */
 async function insertImages(ta: HTMLTextAreaElement, files: File[]): Promise<void> {
+  const lines = await uploadImages(files);
+  if (!lines.length) return;
+  const s = ta.selectionStart;
+  const before = ta.value.slice(0, s);
+  const lead = before && !before.endsWith('\n') ? '\n' : '';
+  ta.setRangeText(`${lead}${lines.join('\n')}\n`, s, ta.selectionEnd, 'end');
+  ta.dispatchEvent(new Event('input'));
+  ta.focus();
+}
+
+/** Upload images beside the note being edited; the Markdown line of each one that went up. */
+async function uploadImages(files: File[]): Promise<string[]> {
   const note = ed.path;
   const imgs = files.filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
   if (!note || !imgs.length) {
     if (files.length) toast(t('Only PNG, JPEG, WebP and GIF images can be added'), 'err');
-    return;
+    return [];
   }
   toast(imgs.length === 1 ? t('Adding the image…') : t('Adding {n} images…', { n: imgs.length }), 'info', 2200);
   const lines: string[] = [];
@@ -1402,13 +1564,7 @@ async function insertImages(ta: HTMLTextAreaElement, files: File[]): Promise<voi
       toast(`${f.name || t('Image')}: ${(e as Error).message}`, 'err', 6000);
     }
   }
-  if (!lines.length) return;
-  const s = ta.selectionStart;
-  const before = ta.value.slice(0, s);
-  const lead = before && !before.endsWith('\n') ? '\n' : '';
-  ta.setRangeText(`${lead}${lines.join('\n')}\n`, s, ta.selectionEnd, 'end');
-  ta.dispatchEvent(new Event('input'));
-  ta.focus();
+  return lines;
 }
 
 /** Scroll the reader to an image of the note (from a gallery) and mark it briefly. */
@@ -1700,12 +1856,11 @@ function wireBus(): void {
         .then((d) => {
           if (ed.path !== cur || !state.editing) return;
           const theirs = d.content || '';
-          const ta = host?.querySelector<HTMLTextAreaElement>('.vx-editor');
-          const mine = ta ? ta.value : ed.base;
+          const mine = hasEditor() ? editorText() : ed.base;
           if (theirs === ed.base || theirs === mine) return;
           if (mine === ed.base) {
             ed.base = theirs;
-            if (ta) ta.value = theirs;
+            putEditorText(theirs);
             if (ed.doc) ed.doc.content = theirs;
             undoToast(t('{who} updated this note', { who: m.actor || t('An agent') }), null, 'info', 3000);
             return;

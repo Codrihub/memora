@@ -265,6 +265,11 @@ suggestion) and stored in the `settings` table.
   note does not break links. A bare name prefers the linking note's own folder,
   then the shallowest path; `[[Folder/Note]]` matches that path. The graph is
   keyed by path, so same-named notes in different folders stay apart.
+- A backslash before a Markdown character (`\*`, `\_`, `\[`, `\#`, `\~` and
+  the like) shows that character as plain text when the note is read. The web
+  UI's Canvas editor writes these escapes when typed text would otherwise read
+  as Markdown, and saves only the blocks that were changed, so the rest of a
+  note keeps its exact bytes (line ends included).
 - `.git/` is the vault history. Changes commit automatically.
 - `.events.jsonl` is the append-only event log.
 - `.folders.json` stores folder color, icon, and description.

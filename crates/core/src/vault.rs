@@ -1435,24 +1435,21 @@ fn standalone_image(line: &str, ctx: &RenderCtx) -> Option<String> {
 
 fn inline_md(s: &str, ctx: &RenderCtx) -> String {
     let resolve = ctx.note;
-    let mut out = esc_text(s);
-
-    // Protect inline code spans from further inline processing.
-    let code_re = static_re!(r"`([^`]+)`");
-    let mut codes: Vec<String> = Vec::new();
-    out = code_re
-        .replace_all(&out, |c: &regex::Captures| {
-            codes.push(c.get(1).unwrap().as_str().to_string());
-            format!("\u{0}C{}\u{0}", codes.len() - 1)
-        })
-        .to_string();
-    // Code placeholders inside an attribute value turn back into their text.
-    let code_ph = static_re!("\u{0}C(\\d+)\u{0}");
+    // Protect inline code spans from further inline processing, and read backslash
+    // escapes (`\*` is a literal `*`) outside them, left to right.
+    let (mut out, codes, escs) = park_code_and_escapes(&esc_text(s));
+    // Code and escape placeholders inside an attribute value or a link target turn
+    // back into the text they stood for.
+    let code_ph = static_re!("\u{0}([CE])(\\d+)\u{0}");
     let detok = |t: &str| -> String {
         code_ph
             .replace_all(t, |c: &regex::Captures| {
-                let i: usize = c[1].parse().unwrap_or(0);
-                format!("`{}`", codes.get(i).cloned().unwrap_or_default())
+                let i: usize = c[2].parse().unwrap_or(0);
+                if &c[1] == "E" {
+                    format!("\\{}", escs.get(i).cloned().unwrap_or_default())
+                } else {
+                    format!("`{}`", codes.get(i).cloned().unwrap_or_default())
+                }
             })
             .into_owned()
     };
@@ -1520,7 +1517,8 @@ fn inline_md(s: &str, ctx: &RenderCtx) -> String {
 
     out = re_wikilink()
         .replace_all(&out, |c: &regex::Captures| {
-            let target = c.get(1).map(|m| m.as_str()).unwrap_or("");
+            let target = detok(c.get(1).map(|m| m.as_str()).unwrap_or(""));
+            let target = target.as_str();
             let display = c
                 .get(2)
                 .map(|m| m.as_str().to_string())
@@ -1549,13 +1547,60 @@ fn inline_md(s: &str, ctx: &RenderCtx) -> String {
 
     out = code_ph
         .replace_all(&out, |c: &regex::Captures| {
-            let i: usize = c[1].parse().unwrap_or(0);
+            let i: usize = c[2].parse().unwrap_or(0);
+            if &c[1] == "E" {
+                // The escaped character itself (already `&<>`-escaped).
+                return escs.get(i).cloned().unwrap_or_default();
+            }
             let raw = codes.get(i).cloned().unwrap_or_default();
             // Already `&<>`-escaped when the span was captured.
             format!("<code>{raw}</code>")
         })
         .to_string();
     out
+}
+
+/// Characters a backslash escapes in note text (the editor writes `\*` for a literal `*`).
+const ESCAPABLE: &str = "\\`*_[]#~-+.)!";
+
+/// `s` (already `&<>`-escaped) with every code span replaced by `\0C<n>\0` and every
+/// backslash escape by `\0E<n>\0`, scanning left to right so a backslash inside code
+/// stays literal. Returns the text, the code spans and the escaped characters.
+fn park_code_and_escapes(s: &str) -> (String, Vec<String>, Vec<String>) {
+    let mut out = String::with_capacity(s.len());
+    let mut codes: Vec<String> = Vec::new();
+    let mut escs: Vec<String> = Vec::new();
+    let mut rest = s;
+    while let Some(ch) = rest.chars().next() {
+        if ch == '\\' {
+            let after = &rest[1..];
+            let esc = match after.chars().next() {
+                Some(c) if ESCAPABLE.contains(c) => Some(c.to_string()),
+                // `>` arrives as `&gt;`.
+                _ if after.starts_with("&gt;") => Some("&gt;".to_string()),
+                _ => None,
+            };
+            if let Some(e) = esc {
+                out.push_str(&format!("\u{0}E{}\u{0}", escs.len()));
+                rest = &after[e.len()..];
+                escs.push(e);
+                continue;
+            }
+        }
+        if ch == '`' {
+            if let Some(j) = rest[1..].find('`') {
+                if j > 0 {
+                    codes.push(rest[1..1 + j].to_string());
+                    out.push_str(&format!("\u{0}C{}\u{0}", codes.len() - 1));
+                    rest = &rest[j + 2..];
+                    continue;
+                }
+            }
+        }
+        out.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    (out, codes, escs)
 }
 
 /// Emit `<em>...</em>` for single-asterisk emphasis (a manual scan: the regex crate
@@ -5936,6 +5981,37 @@ mod image_render_tests {
             assert!(h.contains("path=deep/x/c%20d.png"), "{md}: {h}");
         }
         assert!(render("![c](deep/x/c d.png \"Title\")", "").contains(r#"title="Title""#));
+    }
+
+    #[test]
+    fn backslash_escapes_show_the_character() {
+        let h = render(
+            r"\*\*not bold\*\* and \_x\_ and \[\[Note\]\] and \`tick\`",
+            "",
+        );
+        assert_eq!(
+            h, "<p>**not bold** and _x_ and [[Note]] and `tick`</p>",
+            "{h}"
+        );
+        // Escapes at a line start keep a line a paragraph; `\>` too.
+        assert_eq!(render(r"\# not a heading", ""), "<p># not a heading</p>");
+        assert_eq!(render(r"\- not a list", ""), "<p>- not a list</p>");
+        assert_eq!(render(r"3\. not numbered", ""), "<p>3. not numbered</p>");
+        assert_eq!(render(r"\> not a quote", ""), "<p>&gt; not a quote</p>");
+        // A backslash in code, before other characters, or doubled stays as written.
+        assert_eq!(
+            render(r"`a\*b` c:\dir \\*x", ""),
+            r"<p><code>a\*b</code> c:\dir \*x</p>"
+        );
+        // Escaped stars inside bold and italic do not end them.
+        assert_eq!(
+            render(r"**a\*b** *c\*d*", ""),
+            "<p><strong>a*b</strong> <em>c*d</em></p>"
+        );
+        // Wikilinks keep their target as written; `\|` in a table cell still splits nothing.
+        assert!(render(r"[[Note]] \!", "").contains(r#"data-path="Note.md">Note</a> !"#));
+        let t = render("| a | b |\n|---|---|\n| [[Note\\|x]] | y |", "");
+        assert!(t.contains(r#"data-path="Note.md">x</a>"#), "{t}");
     }
 
     #[test]

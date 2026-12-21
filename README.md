@@ -98,7 +98,9 @@ Screenshots use a demo vault.
 - **Web UI.** Overview, notes, boards, tags, and brain, graph and canvas views
   (a note or board opens in the brain with **Show in brain**, and a selected note
   stays selected across the three, in the address too);
-  the vault editor with reading settings (sixteen page colours, nine fonts,
+  the vault editor (the Canvas editor edits a note the way it looks and saves
+  plain Markdown, or switch to the Markdown text) with reading settings
+  (sixteen page colours, nine fonts,
   size, spacing and width, for every note or one note), live agent activity,
   agents and keys, tools, access rules and settings. The same pages on every
   screen: a sidebar on desktops and tablets, a bottom bar with More on phones.
