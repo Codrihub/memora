@@ -4705,5 +4705,6 @@ const lines: Record<string, string> = {
   "Deleted {n} backups": "已删除 {n} 份备份",
   "send either name or all: true": "请发送 name 或 all: true 其中之一",
   "could not delete the backup: {error}": "无法删除备份：{error}",
+  "The studio that makes Memora: its other work and how to get in touch.": "打造 Memora 的工作室：其他作品与联系方式。",
 };
 export default lines;

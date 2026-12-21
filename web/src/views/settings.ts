@@ -1103,6 +1103,10 @@ export async function renderSettings(): Promise<void> {
             ctl: 'end',
             cls: 'inl',
           })}
+      ${row('Codrihub Tech', t('The studio that makes Memora: its other work and how to get in touch.'), `<a class="btn" id="sStudio" href="https://codrihub.tech" target="_blank" rel="noopener noreferrer">codrihub.tech</a>`, {
+            ctl: 'end',
+            cls: 'inl',
+          })}
       ${row(
         t('How to update'),
         t('Updates run on the server, not in this page. Installed directly: run {cli} and type {cmd}. With Docker: {docker}.', {

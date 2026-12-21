@@ -4705,5 +4705,6 @@ const lines: Record<string, string> = {
   "Deleted {n} backups": "Poistettiin {n} varmuuskopiota",
   "send either name or all: true": "lähetä joko name tai all: true",
   "could not delete the backup: {error}": "varmuuskopion poistaminen ei onnistunut: {error}",
+  "The studio that makes Memora: its other work and how to get in touch.": "Memoran tekevä studio: sen muut työt ja yhteystiedot.",
 };
 export default lines;

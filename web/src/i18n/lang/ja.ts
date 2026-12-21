@@ -4705,5 +4705,6 @@ const lines: Record<string, string> = {
   "Deleted {n} backups": "バックアップを {n} 件削除しました",
   "send either name or all: true": "name か all: true のどちらかを送信してください",
   "could not delete the backup: {error}": "バックアップを削除できませんでした: {error}",
+  "The studio that makes Memora: its other work and how to get in touch.": "Memora を作っているスタジオ：ほかの制作物と連絡先。",
 };
 export default lines;

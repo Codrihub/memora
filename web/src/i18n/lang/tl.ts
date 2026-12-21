@@ -4705,5 +4705,6 @@ const lines: Record<string, string> = {
   "Deleted {n} backups": "Nagbura ng {n} backup",
   "send either name or all: true": "magpadala ng name o all: true",
   "could not delete the backup: {error}": "hindi nabura ang backup: {error}",
+  "The studio that makes Memora: its other work and how to get in touch.": "Ang studio na gumagawa ng Memora: iba pa nitong gawa at paano ito makontak.",
 };
 export default lines;

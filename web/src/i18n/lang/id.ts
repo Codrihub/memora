@@ -4705,5 +4705,6 @@ const lines: Record<string, string> = {
   "Deleted {n} backups": "{n} backup dihapus",
   "send either name or all: true": "kirim name atau all: true",
   "could not delete the backup: {error}": "backup tidak bisa dihapus: {error}",
+  "The studio that makes Memora: its other work and how to get in touch.": "Studio pembuat Memora: karya lainnya dan cara menghubunginya.",
 };
 export default lines;

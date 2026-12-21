@@ -4705,5 +4705,6 @@ const lines: Record<string, string> = {
   "Deleted {n} backups": "ลบการสำรองข้อมูล {n} รายการแล้ว",
   "send either name or all: true": "ส่ง name หรือ all: true อย่างใดอย่างหนึ่ง",
   "could not delete the backup: {error}": "ลบการสำรองข้อมูลไม่ได้: {error}",
+  "The studio that makes Memora: its other work and how to get in touch.": "สตูดิโอผู้สร้าง Memora: ผลงานอื่น ๆ และช่องทางติดต่อ",
 };
 export default lines;
