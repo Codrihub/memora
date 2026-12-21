@@ -236,29 +236,32 @@ const CSS = `
 .mf-try{all:unset;cursor:pointer;height:24px;padding:0 8px;border-radius:6px;font:600 12px var(--mono,monospace);color:var(--fg,#e6e9ef);
   background:var(--vc-tint,rgba(148,163,184,.08))}
 .mf-try:hover,.mf-try:focus-visible{border-color:var(--accent,#5eead4);color:var(--accent,#5eead4)}
-.mf-list{overflow:auto;padding:4px;scrollbar-width:thin;overscroll-behavior:contain}
-.mf-sec{margin:10px 10px 4px;font-size:12px;font-weight:650;color:var(--text-2,#a3afc2);display:flex;gap:6px}
-.mf-sec span{font-weight:500;color:var(--muted,#8b98ad)}
-.mf-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:7px 10px;border-radius:8px;cursor:pointer}
-.mf-row:hover{background:var(--vc-tint,rgba(148,163,184,.08))}
-.mf-row[aria-selected=true]{background:var(--accent-soft,rgba(94,234,212,.11))}
-.mf-row>i{width:9px;height:9px;border-radius:50%;background:var(--c,var(--accent));box-shadow:none}
+.mf-list{overflow:auto;padding:2px 6px 6px;scrollbar-width:thin;overscroll-behavior:contain}
+.mf-sec{margin:14px 10px 4px;font-size:11.5px;font-weight:600;color:var(--muted,#8b98ad);display:flex;gap:6px}
+.mf-sec:first-child{margin-top:8px}
+.mf-sec span{margin-left:auto;font-weight:500;opacity:.8}
+.mf-row{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:4px 10px;min-height:36px;box-sizing:border-box;padding:6px 10px;border-radius:8px;cursor:pointer}
+.mf-row:hover{background:color-mix(in srgb,var(--fg,#e6e9ef) 5%,transparent)}
+.mf-row[aria-selected=true]{background:color-mix(in srgb,var(--fg,#e6e9ef) 9%,transparent)}
+.mf-row>i{justify-self:center;width:8px;height:8px;border-radius:50%;background:var(--c,var(--accent));box-shadow:none}
 .mf-row>i.sq{border-radius:3px;box-shadow:none}
-.mf-row>i.tg{background:none;box-shadow:none;width:auto;height:auto;font-style:normal;font-weight:700;color:var(--accent,#5eead4);font-size:13px}
+.mf-row>i.tg{background:none;box-shadow:none;width:auto;height:auto;font-style:normal;font-weight:500;color:var(--muted,#8b98ad);font-size:14px;line-height:1}
 .mf-main{min-width:0}
-.mf-row.fd-row{padding:8px 10px}
-.mf-row.fd-row>i{flex:none;margin:6px 1px 0}
+.mf-row.fd-row{display:flex;gap:10px;padding:8px 10px}
+.mf-row.fd-row>i{flex:none;margin:6px 4px 0}
+.mf .fd-snip{-webkit-line-clamp:1;font-size:12px;color:var(--muted,#8b98ad)}
+.mf .fd-title{font-size:13.5px}
 .mf-row.fd-row>.mf-n,.mf-row.fd-row>.mf-why{flex:none;align-self:center}
 .mf-tags{display:flex;gap:4px;min-width:0;overflow:hidden}
-.mf-tags .t{flex:none;padding:0 6px;border-radius:999px;background:var(--surface-2,#151a24);color:var(--text-2,#a3afc2)}
+.mf-tags .t{flex:none;padding:0 6px;border-radius:999px;font-size:11px;line-height:17px;background:color-mix(in srgb,var(--fg,#e6e9ef) 7%,transparent);color:var(--text-2,#a3afc2)}
 .mf-name{display:block;font-size:13.5px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mf-sub{display:flex;gap:6px;align-items:center;margin-top:2px;font-size:11.5px;color:var(--muted,#8b98ad);min-width:0;overflow:hidden;white-space:nowrap}
 .mf-sub>span{overflow:hidden;text-overflow:ellipsis}
 .mf-sub .t{flex:none;padding:0 6px;border-radius:999px;background:var(--surface-2,#151a24);color:var(--text-2,#a3afc2)}
-.mf mark{background:color-mix(in srgb,var(--accent,#5eead4) 26%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+.mf mark,.mf .fd-row.fd-row mark{background:none;color:var(--accent,#5eead4);font-weight:650;border-radius:0;padding:0}
 .mf-why{font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;color:var(--text-2,#a3afc2);border:1px solid var(--line,#232a38)}
 .mf-why.top{color:var(--accent,#5eead4);border-color:color-mix(in srgb,var(--accent,#5eead4) 35%,transparent)}
-.mf-n{font-size:11.5px;color:var(--muted,#8b98ad);white-space:nowrap}
+.mf-n{font-size:11.5px;color:var(--muted,#8b98ad);white-space:nowrap;font-variant-numeric:tabular-nums}
 .mf-more{margin:6px 10px 4px;font-size:11.5px;color:var(--muted,#8b98ad)}
 .mf-empty{padding:14px 12px 6px;font-size:13px;color:var(--muted,#8b98ad);line-height:1.5}
 .mf-empty b{color:var(--fg,#e6e9ef)}

@@ -196,8 +196,7 @@ function render(): void {
             }</div>`;
     }
     html += o.rowHtml
-      ? `<div class="pal-opt fd-row" role="option" id="pal-o${i}" data-i="${i}" aria-selected="${i === sel}">${o.rowHtml}
-      <span class="po-hint">`
+      ? `<div class="pal-opt fd-row" role="option" id="pal-o${i}" data-i="${i}" aria-selected="${i === sel}">${o.rowHtml}<span class="po-hint"><span class="ret">${icon('enter', 'i')}</span></span></div>`
       : `<div class="pal-opt" role="option" id="pal-o${i}" data-i="${i}" aria-selected="${i === sel}">
       <span class="po-ico">${icon(o.icon)}</span>
       <span class="po-main"><div class="po-title">${o.titleHtml ?? esc(o.title)}</div>${

@@ -1,5 +1,5 @@
-// A quiet note shown once, on the first visit after updating to 3.0.0: if Memora has been
-// useful, a star on GitHub or telling someone helps. Any tap puts it away for good.
+// A short note shown once, on the first visit after updating to 3.4.1 (and from the account
+// menu's Share Memora): if Memora is useful, please star it on GitHub. Any tap puts it away.
 
 import { esc, useStyles } from '../dom';
 import { t } from '../i18n';
@@ -9,7 +9,8 @@ import { toast } from '../toast';
 export const REPO_URL = 'https://github.com/Codrihub/memora';
 export const SITE_URL = 'https://memora.codrihub.tech';
 
-const KEY = 'memora.promo.v1';
+// v2: everyone sees the note once more after updating to 3.4.1.
+const KEY = 'memora.promo.v2';
 
 function seen(): boolean {
   try {
@@ -76,10 +77,10 @@ function render(auto: boolean): void {
   box.setAttribute('aria-label', t('A note from Memora'));
   box.classList.toggle('auto', auto);
   box.innerHTML = `${auto ? '<i class="mpr-tm" aria-hidden="true"></i>' : ''}<button type="button" class="mpr-x" data-later aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}">${icon('close')}</button>
-    <b>${esc(t('Memora is free and open source'))}</b>
-    <p>${esc(t("If it's been useful to you, a star on GitHub or telling a friend helps others find it. No worries if not."))}</p>
+    <b>${esc(t('Enjoying Memora?'))}</b>
+    <p>${esc(t('If Memora is useful to you, please support the project with a star on GitHub. It only takes a second and helps more people find it.'))}</p>
     <div class="mpr-a">
-      <a class="btn sm" href="${REPO_URL}" target="_blank" rel="noopener" data-star>${icon('star')}<span>${esc(t('Star on GitHub'))}</span></a>
+      <a class="btn sm primary" href="${REPO_URL}" target="_blank" rel="noopener" data-star>${icon('star')}<span>${esc(t('Star on GitHub'))}</span></a>
       <button type="button" class="btn ghost sm" data-share>${icon('send')}<span>${esc(t('Share'))}</span></button>
       <button type="button" class="mpr-no" data-off>${esc(t('No thanks'))}</button>
     </div>`;

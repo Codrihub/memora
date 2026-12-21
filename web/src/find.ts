@@ -168,7 +168,8 @@ const CSS = `
 .fd-why{flex:none;padding:0 6px;border:1px solid var(--line);border-radius:6px;font-size:11px;line-height:17px;font-weight:600;color:var(--text-2,var(--muted))}
 .fd-snip{font-size:12.5px;line-height:1.45;color:var(--text-2,var(--muted));overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .fd-row .fd-snip b,.fd-line .fd-snip b{color:var(--fg);font-weight:650}
-.fd-row.fd-row mark,.fd-line mark{background:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+/* A match is the accent colour, not a filled box, so a one-letter match does not look like a smudge. */
+.fd-row.fd-row mark,.fd-line mark{background:none;color:var(--accent);font-weight:650;border-radius:0;padding:0}
 .fd-line{display:flex;align-items:baseline;gap:8px;min-width:0;margin-top:2px;font-size:12px;color:var(--muted)}
 .fd-line .fd-snip{flex:1;min-width:0;-webkit-line-clamp:1}
 .fd-row>:last-child:not(.fd-main){align-self:center}

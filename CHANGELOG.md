@@ -231,9 +231,18 @@ Parts of this release build on Codrihub/memora#59.
   **Rose**) or a fine pattern in the text colour (**Dot grid**, **Lines**,
   **Graph**); each choice shows as a small chat. A background picked before
   this version opens as **Plain**.
+- **Calmer search lists:** in the map search on Brain, Graph and Canvas, and in
+  every shared note list, the matched letters are coloured instead of boxed,
+  the picked row is grey instead of tinted, and rows line up on one grid.
+- **A clearer ask for a star:** the Memora note (shown once after this update,
+  and from **Share Memora** in the account menu) asks, in your language, to
+  support the project with a star on GitHub if it is useful to you, with
+  **Star on GitHub** as the main button.
 
 ### Fixed
 
+- **Recent notes in the search box:** with nothing typed, the Ctrl K search
+  lists recent notes one per row again instead of squeezing them side by side.
 - **Searching in the Folders tab finds folders:** typing in the search box
   while on **Folders** no longer jumps to the Notes tab. It lists the folders
   at any depth whose name holds the text, and the box says **Search folders**.
