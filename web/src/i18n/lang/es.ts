@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Cada app muestra su propio logo, la clave sigue oculta hasta pulsar Mostrar y Detalles técnicos ofrece una configuración lista para copiar.",
   "Codex sign-in works": "El inicio de sesión de Codex funciona",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Las apps nativas como Codex pueden iniciar sesión con OAuth en cualquier puerto local que abran.",
+  "Reader": "Lector",
+  "Start from a ready-made list": "Empezar con una lista lista para usar",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Rellena los interruptores y la lista de herramientas. Puedes cambiarlos después.",
+  "Safer saves and ready-made agent lists": "Guardado más seguro y listas de agentes listas para usar",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Las notas se guardan completas incluso ante un fallo, los agentes pueden empezar desde una lista de herramientas lista para usar y las copias de seguridad incluyen Mnemo.",
+  "Ready-made tool lists": "Listas de herramientas listas para usar",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Cuando eliges qué herramientas puede llamar un agente, Lector, Notas o Tableros rellena los interruptores y la lista de herramientas con un clic.",
+  "Saves that never stop halfway": "Guardados que nunca se quedan a medias",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Una nota se escribe completa junto a la anterior y luego la reemplaza, así que un fallo o un corte de luz nunca deja una nota a medias.",
+  "Steadier under many agents": "Más estable con muchos agentes",
+  "A slow disk or a long history save no longer holds up other requests.": "Un disco lento o guardar un historial largo ya no retrasa otras solicitudes.",
+  "Backups include Mnemo": "Las copias de seguridad incluyen Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup ahora también guarda los chats, proveedores y modelos de Mnemo, y db restore los devuelve.",
 };
 export default lines;

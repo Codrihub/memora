@@ -28,6 +28,32 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.4.1',
+    title: t('Safer saves and ready-made agent lists'),
+    lead: t('Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.'),
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { icon: 'key', title: t('Ready-made tool lists'), text: t('When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.') },
+        ],
+      },
+      {
+        kind: 'better',
+        items: [
+          { icon: 'shield', title: t('Saves that never stop halfway'), text: t('A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.') },
+          { icon: 'bolt', title: t('Steadier under many agents'), text: t('A slow disk or a long history save no longer holds up other requests.') },
+        ],
+      },
+      {
+        kind: 'admin',
+        items: [
+          { icon: 'download', title: t('Backups include Mnemo'), text: t('memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.4.0',
     title: t('Changes from outside, seen'),
     lead: t('See what changed in your vault outside Memora, a calmer map preview, real app logos in agent setup, and Codex sign-in that works.'),

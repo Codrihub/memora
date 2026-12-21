@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Varje app visar sin egen logotyp, nyckeln är dold tills du trycker på Visa, och Tekniska detaljer ger en inställning som är klar att kopiera.",
   "Codex sign-in works": "Codex-inloggning fungerar",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Inbyggda appar som Codex kan logga in med OAuth på vilken lokal port de än öppnar.",
+  "Reader": "Läsare",
+  "Start from a ready-made list": "Börja från en färdig lista",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Fyller i reglagen och verktygslistan. Du kan fortfarande ändra dem efteråt.",
+  "Safer saves and ready-made agent lists": "Säkrare sparande och färdiga agentlistor",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Anteckningar sparas hela även vid krasch, agenter kan starta från en färdig verktygslista och säkerhetskopior innehåller Mnemo.",
+  "Ready-made tool lists": "Färdiga verktygslistor",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "När du väljer vilka verktyg en agent får anropa fyller Läsare, Anteckningar eller Tavlor i reglagen och verktygslistan med ett klick.",
+  "Saves that never stop halfway": "Sparande som aldrig stannar halvvägs",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "En anteckning skrivs i sin helhet bredvid den gamla och byts sedan in, så en krasch eller ett strömavbrott lämnar aldrig en halv anteckning.",
+  "Steadier under many agents": "Stabilare med många agenter",
+  "A slow disk or a long history save no longer holds up other requests.": "En långsam disk eller en lång historik som sparas håller inte längre upp andra förfrågningar.",
+  "Backups include Mnemo": "Säkerhetskopior innehåller Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup sparar nu även Mnemo-chattar, leverantörer och modeller, och db restore återställer dem.",
 };
 export default lines;

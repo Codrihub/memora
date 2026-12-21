@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.1] - Unreleased
+
+Safer saves, ready-made agent permissions, and backups that cover Mnemo.
+Parts of this release build on Codrihub/memora#59.
+
+### Added
+
+- **Ready-made tool lists for agents:** when you pick which tools an agent
+  may call, **Start from a ready-made list** fills the switches and the tool
+  list in one click: **Reader** (reads only), **Notes** (reads and edits notes
+  and boards) or **Boards** (reads notes, works on the cards and lanes of
+  existing boards). Over the API, `POST /api/keys` accepts `preset`
+  (`reader`, `notes`, `kanban` or `full`) and `GET /api/keys/presets` lists
+  them.
+- **`db backup` covers Mnemo:** Mnemo's chats, providers and models
+  (`assistant.sqlite3`) are saved beside the backup as
+  `<backup>.mnemo.sqlite3`, and `db restore` puts them back (the replaced
+  database is kept in `state/backups/`). The key seal (`key-seal.bin`) stays
+  out of backups unless `--with-key-seal`, so a copied backup folder cannot
+  unseal stored API keys; the final backup before an uninstall always
+  includes it, and the uninstall stops if it could not be made. A restore
+  puts the backup's key seal back with its database and keeps the one it
+  replaces beside the replaced database. If Mnemo's database or the key seal
+  cannot be copied, the backup of the main database still stands and the
+  reason is shown. Rotation removes the files beside a removed backup.
+
+### Changed
+
+- **Atomic saves:** notes, images and boards are written to a hidden temp
+  file, synced, then swapped in, so a crash or power cut never leaves half a
+  note. Symlinked, hard-linked and read-only notes, notes owned by another
+  user, and folders Memora may not create files in are written in place as
+  before. A full disk fails the save and leaves the note as it was. Temp
+  files left by a crash are removed at the next start and never reach the
+  vault history. A save that changes nothing no longer makes an empty
+  history commit.
+- **Vault work runs off the async workers:** note, folder, trash, history,
+  board, image, pin, event and log requests run on the blocking pool, so a
+  slow disk or a long git commit no longer stalls other requests. Writes still
+  go one at a time, as before.
+- **Failed history commits are logged** instead of being ignored (a commit
+  with nothing to record is not a failure).
+
+### Developer
+
+- `vault.rs` is split into `history`, `trash` and `zip`; Mnemo's chat
+  handlers move to `assistant/sessions.rs`.
+- CI runs the web UI checks (typecheck, `web/scripts` tests, and a check that
+  the committed assets match a fresh build) and `tests/e2e.sh`.
+
 ## [3.4.0] - 2026-12-05
 
 See what changed in your vault outside Memora, a calmer map preview, real app

@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Fiecare aplicație își arată propriul logo, cheia rămâne ascunsă până la Afișează, iar Detalii tehnice oferă o configurare gata de copiat.",
   "Codex sign-in works": "Autentificarea Codex funcționează",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Aplicațiile native precum Codex se pot autentifica cu OAuth pe orice port local pe care îl deschid.",
+  "Reader": "Cititor",
+  "Start from a ready-made list": "Pornește de la o listă gata făcută",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Completează comutatoarele și lista de instrumente. Le poți schimba și după aceea.",
+  "Safer saves and ready-made agent lists": "Salvări mai sigure și liste de agenți gata făcute",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Notițele se salvează întregi chiar și la o cădere, agenții pot porni de la o listă de instrumente gata făcută, iar copiile de rezervă includ Mnemo.",
+  "Ready-made tool lists": "Liste de instrumente gata făcute",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Când alegi ce instrumente poate apela un agent, Cititor, Notițe sau Table completează comutatoarele și lista de instrumente dintr-un clic.",
+  "Saves that never stop halfway": "Salvări care nu se opresc niciodată la jumătate",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "O notiță este scrisă integral lângă cea veche și apoi o înlocuiește, așa că o cădere sau o pană de curent nu lasă niciodată o notiță pe jumătate.",
+  "Steadier under many agents": "Mai stabil cu mulți agenți",
+  "A slow disk or a long history save no longer holds up other requests.": "Un disc lent sau salvarea unui istoric lung nu mai întârzie celelalte cereri.",
+  "Backups include Mnemo": "Copiile de rezervă includ Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup salvează acum și conversațiile, furnizorii și modelele Mnemo, iar db restore le readuce.",
 };
 export default lines;

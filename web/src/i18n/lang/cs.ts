@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Každá aplikace ukazuje své vlastní logo, klíč zůstane skrytý až do Zobrazit a Technické podrobnosti nabídnou nastavení připravené ke zkopírování.",
   "Codex sign-in works": "Přihlašování z Codexu funguje",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Nativní aplikace jako Codex se mohou přihlásit přes OAuth na jakémkoli místním portu, který otevřou.",
+  "Reader": "Čtenář",
+  "Start from a ready-made list": "Začít z připraveného seznamu",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Vyplní přepínače a seznam nástrojů. Potom je můžete dál měnit.",
+  "Safer saves and ready-made agent lists": "Bezpečnější ukládání a hotové seznamy pro agenty",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Poznámky se uloží celé i při pádu, agenti mohou začít z hotového seznamu nástrojů a zálohy zahrnují Mnemo.",
+  "Ready-made tool lists": "Hotové seznamy nástrojů",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Když vybíráte, které nástroje smí agent volat, Čtenář, Poznámky nebo Tabule jedním kliknutím vyplní přepínače i seznam nástrojů.",
+  "Saves that never stop halfway": "Ukládání, které se nezastaví v půlce",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Poznámka se celá zapíše vedle staré a pak ji nahradí, takže pád ani výpadek proudu nezanechá poloviční poznámku.",
+  "Steadier under many agents": "Stabilnější při mnoha agentech",
+  "A slow disk or a long history save no longer holds up other requests.": "Pomalý disk nebo uložení dlouhé historie už nezdržuje ostatní požadavky.",
+  "Backups include Mnemo": "Zálohy zahrnují Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup nově ukládá i chaty, poskytovatele a modely Mnemo a db restore je vrátí zpět.",
 };
 export default lines;

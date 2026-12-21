@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Her uygulama kendi logosunu gösterir, anahtar Göster’e basana kadar gizli kalır ve Teknik ayrıntılar kopyalanmaya hazır kurulum sunar.",
   "Codex sign-in works": "Codex girişi çalışıyor",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Codex gibi yerel uygulamalar, açtıkları her yerel portta OAuth ile giriş yapabilir.",
+  "Reader": "Okuyucu",
+  "Start from a ready-made list": "Hazır bir listeyle başla",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Anahtarları ve araç listesini doldurur. Sonradan yine değiştirebilirsin.",
+  "Safer saves and ready-made agent lists": "Daha güvenli kayıt ve hazır ajan listeleri",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Notlar çökme olsa bile bütün olarak kaydedilir, ajanlar hazır bir araç listesiyle başlayabilir ve yedekler Mnemo'yu da içerir.",
+  "Ready-made tool lists": "Hazır araç listeleri",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Bir ajanın hangi araçları çağırabileceğini seçerken Okuyucu, Notlar veya Panolar tek tıkla anahtarları ve araç listesini doldurur.",
+  "Saves that never stop halfway": "Yarıda kalmayan kayıtlar",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Bir not eskisinin yanına bütünüyle yazılır ve sonra onun yerine geçer; böylece çökme ya da elektrik kesintisi asla yarım not bırakmaz.",
+  "Steadier under many agents": "Çok sayıda ajanla daha kararlı",
+  "A slow disk or a long history save no longer holds up other requests.": "Yavaş bir disk veya uzun bir geçmişin kaydedilmesi artık diğer istekleri bekletmiyor.",
+  "Backups include Mnemo": "Yedekler Mnemo'yu içerir",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup artık Mnemo sohbetlerini, sağlayıcılarını ve modellerini de kaydeder, db restore ise onları geri getirir.",
 };
 export default lines;

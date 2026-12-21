@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "כל אפליקציה מציגה את הלוגו שלה, המפתח נשאר מוסתר עד „הצג”, ו„פרטים טכניים” נותנים הגדרה מוכנה להעתקה.",
   "Codex sign-in works": "הכניסה של Codex עובדת",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "אפליקציות מקוריות כמו Codex יכולות להיכנס עם OAuth בכל פורט מקומי שהן פותחות.",
+  "Reader": "קורא",
+  "Start from a ready-made list": "להתחיל מרשימה מוכנה",
+  "Fills the switches and the tool list. You can still change them afterwards.": "ממלא את המתגים ואת רשימת הכלים. אפשר לשנות אותם אחר כך.",
+  "Safer saves and ready-made agent lists": "שמירה בטוחה יותר ורשימות סוכנים מוכנות",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "הערות נשמרות במלואן גם בעת קריסה, סוכנים יכולים להתחיל מרשימת כלים מוכנה, והגיבויים כוללים את Mnemo.",
+  "Ready-made tool lists": "רשימות כלים מוכנות",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "כשבוחרים אילו כלים סוכן רשאי להפעיל, ״קורא״, ״הערות״ או ״לוחות״ ממלאים את המתגים ואת רשימת הכלים בלחיצה אחת.",
+  "Saves that never stop halfway": "שמירות שלא נעצרות באמצע",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "הערה נכתבת במלואה לצד הישנה ואז מחליפה אותה, כך שקריסה או הפסקת חשמל לא משאירות הערה חלקית.",
+  "Steadier under many agents": "יציב יותר עם הרבה סוכנים",
+  "A slow disk or a long history save no longer holds up other requests.": "דיסק איטי או שמירת היסטוריה ארוכה כבר לא מעכבים בקשות אחרות.",
+  "Backups include Mnemo": "גיבויים כוללים את Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup שומר עכשיו גם את השיחות, הספקים והמודלים של Mnemo, ו-db restore מחזיר אותם.",
 };
 export default lines;

@@ -25,7 +25,7 @@ const BINARIES: Binary[] = ['memora', 'memora-cli'];
 const common = {
   license: 'AGPL-3.0-or-later',
   author: 'Codrihub',
-  homepage: 'https://github.com/Codrihub/memora#readme',
+  homepage: 'https://memora.codrihub.tech',
   bugs: { url: 'https://github.com/Codrihub/memora/issues' },
   repository: { type: 'git', url: 'git+https://github.com/Codrihub/memora.git', directory: 'npm' },
 };

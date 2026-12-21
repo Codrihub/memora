@@ -1441,7 +1441,16 @@ fn final_backup(ctx: &Ctx, plan: &Plan, home: Option<&Path>) -> Result<PathBuf> 
     .flatten()
     .find(|d| d.is_dir() && !gone.iter().any(|g| d.starts_with(g)))
     .context("no folder outside the deleted ones to write it to (current or home folder)")?;
-    let made = crate::db::backup(ctx, None, usize::MAX, false)?;
+    // The state folder is about to go, so the key seal goes into this backup too.
+    let made = crate::db::backup(ctx, None, usize::MAX, true)?;
+    // Nothing is deleted on an incomplete backup: Mnemo's database and the key seal
+    // exist nowhere else once the state folder is gone.
+    if let Some(w) = made["warnings"].as_array().and_then(|w| w.first()) {
+        anyhow::bail!(
+            "the final backup is incomplete ({}); nothing was deleted",
+            w.as_str().unwrap_or("?")
+        );
+    }
     let src = PathBuf::from(made["path"].as_str().context("the backup has no path")?);
     let name = src
         .file_name()
@@ -1455,6 +1464,14 @@ fn final_backup(ctx: &Ctx, plan: &Plan, home: Option<&Path>) -> Result<PathBuf> 
     }
     std::fs::copy(&src, &target).with_context(|| format!("copying to {}", target.display()))?;
     ok(&format!("Final backup written to {}", target.display()));
+    for suffix in [crate::db::MNEMO_SUFFIX, crate::db::SEAL_FILE] {
+        let from = crate::db::sidecar(&src, suffix);
+        if from.is_file() {
+            let to = crate::db::sidecar(&target, suffix);
+            std::fs::copy(&from, &to).with_context(|| format!("copying to {}", to.display()))?;
+            ok(&format!("  with {}", to.display()));
+        }
+    }
     Ok(target)
 }
 
@@ -1494,8 +1511,17 @@ fn docker_uninstall(
             None => true,
         };
         if want {
-            match crate::db::backup(ctx, None, usize::MAX, false) {
-                Ok(v) => cp = v["path"].as_str().map(str::to_string),
+            match crate::db::backup(ctx, None, usize::MAX, true) {
+                Ok(v) => {
+                    for w in v["warnings"].as_array().into_iter().flatten() {
+                        println!(
+                            "{} {}",
+                            style("!").yellow().bold(),
+                            w.as_str().unwrap_or("?")
+                        );
+                    }
+                    cp = v["path"].as_str().map(str::to_string);
+                }
                 Err(e) => println!("{} backup failed: {e:#}", style("!").yellow().bold()),
             }
         }
@@ -1507,6 +1533,19 @@ fn docker_uninstall(
             "  {}",
             style(format!("docker cp memora:{p} ./memora-final.db")).cyan()
         );
+        for suffix in [crate::db::MNEMO_SUFFIX, crate::db::SEAL_FILE] {
+            let side = crate::db::sidecar(Path::new(p), suffix);
+            if side.is_file() {
+                println!(
+                    "  {}",
+                    style(format!(
+                        "docker cp memora:{} ./memora-final.{suffix}",
+                        side.display()
+                    ))
+                    .cyan()
+                );
+            }
+        }
     }
     for c in &plan.after {
         println!("  {}", style(c).cyan());

@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Ipinapakita ng bawat app ang sarili nitong logo, nakatago ang key hanggang Ipakita, at nagbibigay ang Mga teknikal na detalye ng setup na handang kopyahin.",
   "Codex sign-in works": "Gumagana na ang Codex sign-in",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Makakapag-sign in gamit ang OAuth ang mga native app gaya ng Codex sa anumang local port na buksan nila.",
+  "Reader": "Tagabasa",
+  "Start from a ready-made list": "Magsimula sa handang listahan",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Pinupunan ang mga switch at ang listahan ng tool. Mababago mo pa rin ang mga ito pagkatapos.",
+  "Safer saves and ready-made agent lists": "Mas ligtas na pag-save at mga handang listahan ng agent",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Buo pa ring nase-save ang mga note kahit may crash, puwedeng magsimula ang mga agent sa handang listahan ng tool, at kasama ang Mnemo sa mga backup.",
+  "Ready-made tool lists": "Mga handang listahan ng tool",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Kapag pinipili mo kung aling mga tool ang puwedeng tawagin ng isang agent, pinupunan ng Tagabasa, Mga note, o Mga board ang mga switch at ang listahan ng tool sa isang click.",
+  "Saves that never stop halfway": "Mga pag-save na hindi humihinto sa kalagitnaan",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Buong isinusulat ang isang note sa tabi ng luma at saka ito ipinapalit, kaya hindi nag-iiwan ng kalahating note ang crash o pagkawala ng kuryente.",
+  "Steadier under many agents": "Mas steady kahit maraming agent",
+  "A slow disk or a long history save no longer holds up other requests.": "Hindi na nakakaantala sa ibang request ang mabagal na disk o ang pag-save ng mahabang history.",
+  "Backups include Mnemo": "Kasama ang Mnemo sa mga backup",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "Sine-save na rin ng memora-cli db backup ang mga chat, provider, at model ng Mnemo, at ibinabalik ang mga ito ng db restore.",
 };
 export default lines;

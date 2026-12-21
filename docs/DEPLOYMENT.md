@@ -266,8 +266,12 @@ sudo memora-cli db check            # exit status 1 on any problem
 ```
 
 Without `--to`, backups go to `state/backups/` and the newest 10 are kept
-(`--keep N`). A daily systemd timer or cron job running `memora-cli db backup`
-is enough; encrypt copies that leave the host. See
+(`--keep N`). Mnemo's database is saved beside each backup as
+`<backup>.mnemo.sqlite3`. `key-seal.bin` is left out unless you add
+`--with-key-seal`: it never changes, so keep one copy of it somewhere apart
+from the backups (a password manager, say), and a copied backup folder alone
+cannot unseal stored API keys. A daily systemd timer or cron job running
+`memora-cli db backup` is enough; encrypt copies that leave the host. See
 [DATABASE.md](DATABASE.md#operations) for details.
 
 Vault: the markdown notes and their git history. Copy the directory, or use
@@ -292,8 +296,10 @@ docker compose start gateway
 ### Restore
 
 Stop the service, restore the database with `memora-cli db restore FILE` (it
-verifies the file and keeps the replaced database in `state/backups/`), put
-back `key-seal.bin` and the vault, then start the service again.
+verifies the file, keeps the files it replaces in `state/backups/`, and also
+puts back Mnemo's database and the key seal when their files sit beside the
+backup), put back `key-seal.bin` if it was not beside it, and the vault, then
+start the service again.
 
 If you restore only the vault and start with an empty state directory, Memora
 has no account and expects a new first-run setup; the notes are intact.

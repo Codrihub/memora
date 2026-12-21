@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Κάθε εφαρμογή δείχνει το δικό της λογότυπο, το κλειδί μένει κρυφό μέχρι το «Εμφάνιση», και οι «Τεχνικές λεπτομέρειες» δίνουν ρύθμιση έτοιμη για αντιγραφή.",
   "Codex sign-in works": "Η σύνδεση Codex λειτουργεί",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Εγγενείς εφαρμογές όπως το Codex μπορούν να συνδεθούν με OAuth σε όποια τοπική θύρα ανοίξουν.",
+  "Reader": "Αναγνώστης",
+  "Start from a ready-made list": "Ξεκινήστε από έτοιμη λίστα",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Συμπληρώνει τους διακόπτες και τη λίστα εργαλείων. Μπορείτε να τα αλλάξετε μετά.",
+  "Safer saves and ready-made agent lists": "Ασφαλέστερη αποθήκευση και έτοιμες λίστες πρακτόρων",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Οι σημειώσεις αποθηκεύονται ολόκληρες ακόμη και σε κατάρρευση, οι πράκτορες μπορούν να ξεκινούν από έτοιμη λίστα εργαλείων και τα αντίγραφα ασφαλείας περιλαμβάνουν το Mnemo.",
+  "Ready-made tool lists": "Έτοιμες λίστες εργαλείων",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Όταν επιλέγετε ποια εργαλεία μπορεί να καλεί ένας πράκτορας, ο Αναγνώστης, οι Σημειώσεις ή οι Πίνακες γεμίζουν τους διακόπτες και τη λίστα εργαλείων με ένα κλικ.",
+  "Saves that never stop halfway": "Αποθηκεύσεις που δεν σταματούν ποτέ στη μέση",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Μια σημείωση γράφεται ολόκληρη δίπλα στην παλιά και μετά την αντικαθιστά, ώστε μια κατάρρευση ή διακοπή ρεύματος να μην αφήνει ποτέ μισή σημείωση.",
+  "Steadier under many agents": "Πιο σταθερό με πολλούς πράκτορες",
+  "A slow disk or a long history save no longer holds up other requests.": "Ένας αργός δίσκος ή η αποθήκευση μεγάλου ιστορικού δεν καθυστερεί πια τα άλλα αιτήματα.",
+  "Backups include Mnemo": "Τα αντίγραφα ασφαλείας περιλαμβάνουν το Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "Η εντολή memora-cli db backup αποθηκεύει πλέον και τις συνομιλίες, τους παρόχους και τα μοντέλα του Mnemo, και η db restore τα επαναφέρει.",
 };
 export default lines;

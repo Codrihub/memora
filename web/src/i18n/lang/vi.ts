@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Mỗi ứng dụng hiện logo riêng, khóa được ẩn cho đến khi bấm Hiện, và Chi tiết kỹ thuật cung cấp thiết lập sẵn để sao chép.",
   "Codex sign-in works": "Đăng nhập Codex đã hoạt động",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Ứng dụng gốc như Codex có thể đăng nhập bằng OAuth trên bất kỳ cổng cục bộ nào chúng mở.",
+  "Reader": "Người đọc",
+  "Start from a ready-made list": "Bắt đầu từ danh sách có sẵn",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Điền sẵn các công tắc và danh sách công cụ. Bạn vẫn có thể đổi chúng sau đó.",
+  "Safer saves and ready-made agent lists": "Lưu an toàn hơn và danh sách tác nhân dựng sẵn",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Ghi chú được lưu trọn vẹn kể cả khi gặp sự cố, tác nhân có thể bắt đầu từ danh sách công cụ dựng sẵn, và bản sao lưu đã bao gồm Mnemo.",
+  "Ready-made tool lists": "Danh sách công cụ dựng sẵn",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Khi bạn chọn công cụ nào một tác nhân được gọi, Người đọc, Ghi chú hoặc Bảng sẽ điền các công tắc và danh sách công cụ chỉ với một cú nhấp.",
+  "Saves that never stop halfway": "Lưu không bao giờ dừng giữa chừng",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Một ghi chú được ghi đầy đủ bên cạnh bản cũ rồi mới thay vào, nên sự cố hay mất điện không bao giờ để lại ghi chú dở dang.",
+  "Steadier under many agents": "Ổn định hơn khi có nhiều tác nhân",
+  "A slow disk or a long history save no longer holds up other requests.": "Ổ đĩa chậm hay việc lưu lịch sử dài không còn làm chậm các yêu cầu khác nữa.",
+  "Backups include Mnemo": "Bản sao lưu bao gồm Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup giờ cũng lưu các cuộc trò chuyện, nhà cung cấp và mô hình của Mnemo, còn db restore sẽ khôi phục chúng.",
 };
 export default lines;

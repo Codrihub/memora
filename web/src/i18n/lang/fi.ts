@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Jokainen sovellus näyttää oman logonsa, avain pysyy piilossa, kunnes painat Näytä, ja Tekniset tiedot antavat kopiointivalmiit asetukset.",
   "Codex sign-in works": "Codex-kirjautuminen toimii",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Natiivisovellukset, kuten Codex, voivat kirjautua sisään OAuthilla millä tahansa avaamallaan paikallisella portilla.",
+  "Reader": "Lukija",
+  "Start from a ready-made list": "Aloita valmiista listasta",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Täyttää kytkimet ja työkalulistan. Voit muuttaa niitä vielä jälkikäteen.",
+  "Safer saves and ready-made agent lists": "Turvallisempi tallennus ja valmiit agenttilistat",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Muistiinpanot tallentuvat kokonaisina kaatumisessakin, agentit voivat aloittaa valmiista työkalulistasta, ja varmuuskopiot sisältävät Mnemon.",
+  "Ready-made tool lists": "Valmiit työkalulistat",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Kun valitset, mitä työkaluja agentti saa kutsua, Lukija, Muistiinpanot tai Taulut täyttää kytkimet ja työkalulistan yhdellä napsautuksella.",
+  "Saves that never stop halfway": "Tallennukset, jotka eivät jää puoliväliin",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Muistiinpano kirjoitetaan kokonaan vanhan viereen ja vaihdetaan sitten tilalle, joten kaatuminen tai sähkökatko ei koskaan jätä puolikasta muistiinpanoa.",
+  "Steadier under many agents": "Vakaampi, kun agentteja on paljon",
+  "A slow disk or a long history save no longer holds up other requests.": "Hidas levy tai pitkän historian tallennus ei enää viivästytä muita pyyntöjä.",
+  "Backups include Mnemo": "Varmuuskopiot sisältävät Mnemon",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup tallentaa nyt myös Mnemon keskustelut, palveluntarjoajat ja mallit, ja db restore palauttaa ne.",
 };
 export default lines;

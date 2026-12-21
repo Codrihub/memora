@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "各アプリに専用のロゴが表示され、キーは「表示」を押すまで隠れたままです。「技術的な詳細」ではそのままコピーできる設定を確認できます。",
   "Codex sign-in works": "Codex のログインが動作",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Codex などのネイティブアプリは、どのローカルポートを開いても OAuth でログインできます。",
+  "Reader": "閲覧のみ",
+  "Start from a ready-made list": "用意されたリストから始める",
+  "Fills the switches and the tool list. You can still change them afterwards.": "スイッチとツール一覧を埋めます。あとから変更することもできます。",
+  "Safer saves and ready-made agent lists": "より安全な保存と、すぐ使えるエージェント用リスト",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "ノートはクラッシュしても丸ごと保存され、エージェントはすぐ使えるツールリストから始められ、バックアップには Mnemo も含まれます。",
+  "Ready-made tool lists": "すぐ使えるツールリスト",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "エージェントが呼び出せるツールを選ぶとき、閲覧のみ、ノート、ボードのどれかを選ぶと、スイッチとツールリストが 1 クリックで埋まります。",
+  "Saves that never stop halfway": "途中で止まらない保存",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "ノートは古いものの隣に丸ごと書き込まれてから入れ替わるので、クラッシュや停電でノートが半分だけ残ることはありません。",
+  "Steadier under many agents": "エージェントが多くても安定",
+  "A slow disk or a long history save no longer holds up other requests.": "ディスクが遅くても、長い履歴を保存しても、他のリクエストが止まらなくなりました。",
+  "Backups include Mnemo": "バックアップに Mnemo を含む",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup が Mnemo のチャット、プロバイダー、モデルも保存し、db restore で元に戻せます。",
 };
 export default lines;

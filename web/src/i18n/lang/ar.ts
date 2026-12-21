@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "يعرض كل تطبيق شعاره الخاص، ويبقى المفتاح مخفيًا حتى تضغط «إظهار»، وتقدّم «التفاصيل التقنية» إعدادًا جاهزًا للنسخ.",
   "Codex sign-in works": "تسجيل الدخول إلى Codex يعمل",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "يمكن للتطبيقات الأصلية مثل Codex تسجيل الدخول عبر OAuth على أي منفذ محلي تفتحه.",
+  "Reader": "قارئ",
+  "Start from a ready-made list": "ابدأ من قائمة جاهزة",
+  "Fills the switches and the tool list. You can still change them afterwards.": "تملأ المفاتيح وقائمة الأدوات. يمكنك تغييرها بعد ذلك.",
+  "Safer saves and ready-made agent lists": "حفظ أكثر أماناً وقوائم وكلاء جاهزة",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "تُحفظ الملاحظات كاملة حتى عند حدوث عطل، ويمكن للوكلاء البدء من قائمة أدوات جاهزة، وتشمل النسخ الاحتياطية Mnemo.",
+  "Ready-made tool lists": "قوائم أدوات جاهزة",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "عند اختيار الأدوات التي يمكن للوكيل استدعاؤها، يملأ «قارئ» أو «الملاحظات» أو «اللوحات» المفاتيح وقائمة الأدوات بنقرة واحدة.",
+  "Saves that never stop halfway": "حفظ لا يتوقف في منتصف الطريق",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "تُكتب الملاحظة كاملة بجانب القديمة ثم تحل محلها، فلا يترك العطل أو انقطاع الكهرباء ملاحظة ناقصة.",
+  "Steadier under many agents": "أكثر ثباتاً مع كثرة الوكلاء",
+  "A slow disk or a long history save no longer holds up other requests.": "لم يعد القرص البطيء أو حفظ السجل الطويل يعطّل الطلبات الأخرى.",
+  "Backups include Mnemo": "النسخ الاحتياطية تشمل Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "يحفظ memora-cli db backup أيضاً محادثات Mnemo والمزوّدين والنماذج، ويعيدها db restore.",
 };
 export default lines;

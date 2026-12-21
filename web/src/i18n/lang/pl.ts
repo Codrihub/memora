@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Każda aplikacja pokazuje własne logo, klucz pozostaje ukryty do kliknięcia Pokaż, a Szczegóły techniczne dają konfigurację gotową do skopiowania.",
   "Codex sign-in works": "Logowanie z Codex działa",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Aplikacje natywne, takie jak Codex, mogą logować się przez OAuth na dowolnym lokalnym porcie, który otworzą.",
+  "Reader": "Czytelnik",
+  "Start from a ready-made list": "Zacznij od gotowej listy",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Wypełnia przełączniki i listę narzędzi. Później nadal możesz je zmienić.",
+  "Safer saves and ready-made agent lists": "Bezpieczniejszy zapis i gotowe listy dla agentów",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Notatki są zapisywane w całości nawet przy awarii, agenci mogą zacząć od gotowej listy narzędzi, a kopie zapasowe obejmują Mnemo.",
+  "Ready-made tool lists": "Gotowe listy narzędzi",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Gdy wybierasz, które narzędzia może wywoływać agent, Czytelnik, Notatki lub Tablice wypełniają przełączniki i listę narzędzi jednym kliknięciem.",
+  "Saves that never stop halfway": "Zapisy, które nigdy nie urywają się w połowie",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Notatka jest zapisywana w całości obok starej, a potem ją zastępuje, więc awaria lub zanik prądu nigdy nie zostawia połowy notatki.",
+  "Steadier under many agents": "Stabilniej przy wielu agentach",
+  "A slow disk or a long history save no longer holds up other requests.": "Wolny dysk ani zapis długiej historii nie wstrzymują już innych żądań.",
+  "Backups include Mnemo": "Kopie zapasowe obejmują Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup zapisuje teraz także czaty, dostawców i modele Mnemo, a db restore je przywraca.",
 };
 export default lines;

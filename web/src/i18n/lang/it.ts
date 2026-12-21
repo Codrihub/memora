@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Ogni app mostra il proprio logo, la chiave resta nascosta fino a Mostra, e Dettagli tecnici offre una configurazione pronta da copiare.",
   "Codex sign-in works": "L'accesso da Codex funziona",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Le app native come Codex possono accedere con OAuth su qualsiasi porta locale aprano.",
+  "Reader": "Lettore",
+  "Start from a ready-made list": "Parti da un elenco pronto",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Compila gli interruttori e l'elenco degli strumenti. Puoi comunque modificarli dopo.",
+  "Safer saves and ready-made agent lists": "Salvataggi più sicuri ed elenchi di agenti già pronti",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Le note vengono salvate per intero anche in caso di crash, gli agenti possono partire da un elenco di strumenti già pronto e i backup includono Mnemo.",
+  "Ready-made tool lists": "Elenchi di strumenti già pronti",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Quando scegli quali strumenti può chiamare un agente, Lettore, Note o Bacheche riempie gli interruttori e l'elenco degli strumenti con un clic.",
+  "Saves that never stop halfway": "Salvataggi che non si fermano mai a metà",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Una nota viene scritta per intero accanto alla vecchia e poi la sostituisce, così un crash o un'interruzione di corrente non lascia mai una nota a metà.",
+  "Steadier under many agents": "Più stabile con molti agenti",
+  "A slow disk or a long history save no longer holds up other requests.": "Un disco lento o il salvataggio di una cronologia lunga non rallentano più le altre richieste.",
+  "Backups include Mnemo": "I backup includono Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup ora salva anche le chat, i provider e i modelli di Mnemo, e db restore li ripristina.",
 };
 export default lines;

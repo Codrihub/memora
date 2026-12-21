@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Elke app toont zijn eigen logo, de sleutel blijft verborgen tot Tonen, en Technische details geven een instelling die klaar is om te kopiëren.",
   "Codex sign-in works": "Inloggen vanuit Codex werkt",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Native apps zoals Codex kunnen inloggen met OAuth op elke lokale poort die ze openen.",
+  "Reader": "Lezer",
+  "Start from a ready-made list": "Begin met een kant-en-klare lijst",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Vult de schakelaars en de lijst met tools in. Je kunt ze daarna nog aanpassen.",
+  "Safer saves and ready-made agent lists": "Veiliger opslaan en kant-en-klare agentlijsten",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Notities worden ook bij een crash volledig opgeslagen, agenten kunnen starten met een kant-en-klare gereedschapslijst en back-ups bevatten Mnemo.",
+  "Ready-made tool lists": "Kant-en-klare gereedschapslijsten",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Als je kiest welke gereedschappen een agent mag aanroepen, vullen Lezer, Notities of Borden de schakelaars en de gereedschapslijst met één klik.",
+  "Saves that never stop halfway": "Opslaan dat nooit halverwege stopt",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Een notitie wordt volledig naast de oude geschreven en daarna ingewisseld, zodat een crash of stroomuitval nooit een halve notitie achterlaat.",
+  "Steadier under many agents": "Stabieler met veel agenten",
+  "A slow disk or a long history save no longer holds up other requests.": "Een trage schijf of het opslaan van een lange geschiedenis houdt andere verzoeken niet meer op.",
+  "Backups include Mnemo": "Back-ups bevatten Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup slaat nu ook Mnemo-chats, providers en modellen op, en db restore zet ze terug.",
 };
 export default lines;

@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Minden alkalmazás a saját logóját mutatja, a kulcs a Megjelenítés gombig rejtve marad, a Műszaki részletek pedig másolásra kész beállítást adnak.",
   "Codex sign-in works": "Működik a Codex-bejelentkezés",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "A natív alkalmazások, például a Codex, OAuth-tal bármelyik általuk megnyitott helyi porton bejelentkezhetnek.",
+  "Reader": "Olvasó",
+  "Start from a ready-made list": "Kezdés kész listából",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Kitölti a kapcsolókat és az eszközlistát. Utána is módosíthatod őket.",
+  "Safer saves and ready-made agent lists": "Biztonságosabb mentés és kész ügynöklisták",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "A jegyzetek összeomlás esetén is egészben mentődnek, az ügynökök kész eszközlistából indulhatnak, és a biztonsági mentések tartalmazzák a Mnemót.",
+  "Ready-made tool lists": "Kész eszközlisták",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Amikor kiválasztod, mely eszközöket hívhatja meg egy ügynök, az Olvasó, a Jegyzetek vagy a Táblák egy kattintással kitölti a kapcsolókat és az eszközlistát.",
+  "Saves that never stop halfway": "Mentések, amelyek sosem állnak meg félúton",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "A jegyzet a réginek a mellé íródik meg teljesen, majd lecseréli azt, így összeomlás vagy áramszünet sosem hagy félbemaradt jegyzetet.",
+  "Steadier under many agents": "Stabilabb sok ügynök mellett",
+  "A slow disk or a long history save no longer holds up other requests.": "A lassú lemez vagy egy hosszú előzmény mentése már nem tartja fel a többi kérést.",
+  "Backups include Mnemo": "A biztonsági mentések tartalmazzák a Mnemót",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "A memora-cli db backup mostantól a Mnemo csevegéseit, szolgáltatóit és modelljeit is menti, a db restore pedig visszaállítja őket.",
 };
 export default lines;

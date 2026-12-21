@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Jede App zeigt ihr eigenes Logo, der Schlüssel bleibt bis „Zeigen“ verborgen, und „Technische Details“ liefern eine Einrichtung zum Kopieren.",
   "Codex sign-in works": "Codex-Anmeldung funktioniert",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Native Apps wie Codex können sich mit OAuth an jedem lokalen Port anmelden, den sie öffnen.",
+  "Reader": "Leser",
+  "Start from a ready-made list": "Mit einer fertigen Liste beginnen",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Füllt die Schalter und die Werkzeugliste aus. Du kannst sie danach noch ändern.",
+  "Safer saves and ready-made agent lists": "Sichereres Speichern und fertige Agent-Listen",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Notizen werden auch bei einem Absturz vollständig gespeichert, Agents können mit einer fertigen Werkzeugliste starten, und Backups enthalten Mnemo.",
+  "Ready-made tool lists": "Fertige Werkzeuglisten",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Wenn du wählst, welche Werkzeuge ein Agent aufrufen darf, füllt Leser, Notizen oder Boards die Schalter und die Werkzeugliste mit einem Klick.",
+  "Saves that never stop halfway": "Speichern, das nie auf halbem Weg stehen bleibt",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Eine Notiz wird vollständig neben der alten geschrieben und dann ausgetauscht, sodass ein Absturz oder Stromausfall nie eine halbe Notiz hinterlässt.",
+  "Steadier under many agents": "Stabiler bei vielen Agents",
+  "A slow disk or a long history save no longer holds up other requests.": "Eine langsame Festplatte oder das Speichern eines langen Verlaufs hält andere Anfragen nicht mehr auf.",
+  "Backups include Mnemo": "Backups enthalten Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup sichert jetzt auch Mnemo-Chats, Anbieter und Modelle, und db restore stellt sie wieder her.",
 };
 export default lines;

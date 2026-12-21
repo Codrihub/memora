@@ -1,7 +1,7 @@
 // What an agent may do (scopes and callable tools); contract: docs/contracts/tools-permissions.md.
 
 import { t, tn } from '../i18n';
-import { fetchTools } from '../api';
+import { apiGet, fetchTools } from '../api';
 import { attr, esc, useStyles } from '../dom';
 import { categoryDesc, categoryLabel, groupTools, riskChip, TOOL_ROW_CSS, toolMatches, toolRisk, toolTitle } from '../views/tools';
 import { checkboxHTML, radioCardHTML, useFormStyles, wireRadios } from '../ui/forms';
@@ -118,6 +118,33 @@ function readOnlyTools(tools: ToolInfo[]): string[] {
     .sort();
 }
 
+/** A ready-made tool list from the server (`GET /api/keys/presets`). */
+interface KeyPreset {
+  name: string;
+  tools: string[] | null;
+  scopes: KeyScope[];
+}
+
+/** The ready-made lists shown as "Start from", in this order (`full` is "All tools"). */
+const PRESETS: { name: string; label: () => string }[] = [
+  { name: 'reader', label: () => t('Reader') },
+  { name: 'notes', label: () => t('Notes') },
+  { name: 'kanban', label: () => t('Boards') },
+];
+
+let presetsLoad: Promise<KeyPreset[]> | null = null;
+
+/** The server's presets, fetched once per page; an empty list when they cannot be read. */
+function loadPresets(): Promise<KeyPreset[]> {
+  presetsLoad ??= apiGet<{ presets?: KeyPreset[] }>('/api/keys/presets')
+    .then((r) => r.presets || [])
+    .catch(() => {
+      presetsLoad = null;
+      return [];
+    });
+  return presetsLoad;
+}
+
 /** The permissions of a preset. "Read only" leaves out `write`, so the server refuses every change. */
 export function presetPerms(p: Exclude<Preset, 'custom'>, _tools?: ToolInfo[] | null): Permissions {
   return p === 'rw' ? { scopes: [...DEFAULT_SCOPES], tools: '*' } : { scopes: ['mcp', 'read'], tools: '*' };
@@ -224,7 +251,11 @@ const PERMS_CSS = `
 .pm-cap.admin.on .ic{color:var(--warn);background:var(--warn-soft)}
 .pm-warn{margin:8px 0 0;font-size:12.5px;line-height:1.5;padding:10px 12px;border-radius:var(--r-sm);
   background:var(--warn-soft)}
-.pm-dim .pm-mode,.pm-dim .pm-pick{opacity:.5}
+.pm-dim .pm-mode,.pm-dim .pm-pick,.pm-dim .pm-pre{opacity:.5}
+.pm-pre{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
+.pm-pre>span{font-size:12.5px;font-weight:600;color:var(--text-2)}
+.pm-pre small{font-size:12px;line-height:1.45;color:var(--muted)}
+.pm-chip[aria-pressed=true]{background:var(--hover);color:var(--fg);border-color:var(--fg)}
 .pm-mode{grid-template-columns:1fr 1fr;margin:0 0 12px}
 .pm-pick{border:1px solid var(--line);border-radius:var(--r);min-width:0}
 .pm-ph{position:sticky;top:0;z-index:2;display:flex;flex-direction:column;gap:10px;padding:12px;border-bottom:1px solid var(--line);
@@ -355,6 +386,15 @@ export function permsHTML(initial: Permissions, tools: ToolInfo[] | null, o: { l
       <div class="pm-caps">${caps}</div>${o.levels ? '' : warn}
     </section>
     <section class="pm-sec" data-tools><h3>${t('Which tools it may call')}</h3><p data-mcp-note></p>
+      ${
+        tools
+          ? `<div class="pm-pre" data-presets hidden><span id="${u}-pre">${t('Start from a ready-made list')}</span>
+        <div class="pm-bar" role="group" aria-labelledby="${u}-pre">${PRESETS.map(
+          (p) => `<button type="button" class="pm-chip" data-preset="${p.name}" aria-pressed="false">${esc(p.label())}</button>`,
+        ).join('')}</div>
+        <small>${t('Fills the switches and the tool list. You can still change them afterwards.')}</small></div>`
+          : ''
+      }
       <div class="ui-rcs pm-mode" role="radiogroup" aria-label="${t('Tool access')}">
         ${radioCardHTML('all', all, t('All tools'), t('Every tool that is on for the server, including new ones.'))}
         ${radioCardHTML(
@@ -415,6 +455,18 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
       : t('MCP is off above, so this only matters once you turn it on.');
     q('[data-tools]').classList.toggle('pm-dim', !mcp);
     q('[data-pick]').hidden = mode === 'all';
+    if (chosen) {
+      const p = presets.find((x) => x.name === chosen);
+      const same =
+        !!p &&
+        mode === 'some' &&
+        p.scopes.length === scopes.size &&
+        p.scopes.every((x) => scopes.has(x)) &&
+        (p.tools || []).filter((n) => (tools || []).some((x) => x.name === n)).length === selected.size &&
+        (p.tools || []).every((n) => selected.has(n) || !(tools || []).some((x) => x.name === n));
+      if (!same) chosen = '';
+    }
+    qa('[data-preset]').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.preset === chosen)));
     const total = tools ? tools.length : 0;
     q('[data-count]').innerHTML = t('{n} of {total} picked', { n: `<b>${selected.size}</b>`, total });
     qa('[data-t]').forEach((cb) => cb.setAttribute('aria-checked', String(selected.has(cb.dataset.t!))));
@@ -482,6 +534,33 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
         refresh();
       }),
   );
+  // Ready-made lists from the server: the switches and the tool list in one click.
+  let presets: KeyPreset[] = [];
+  let chosen = '';
+  const presetBox = b.querySelector<HTMLElement>('[data-presets]');
+  if (presetBox && tools) {
+    void loadPresets().then((list) => {
+      presets = list.filter((p) => PRESETS.some((x) => x.name === p.name) && Array.isArray(p.tools));
+      presetBox.hidden = !presets.length;
+      presetBox.querySelectorAll<HTMLElement>('[data-preset]').forEach((btn) => {
+        btn.hidden = !presets.some((p) => p.name === btn.dataset.preset);
+      });
+    });
+    presetBox.querySelectorAll<HTMLElement>('[data-preset]').forEach(
+      (btn) =>
+        (btn.onclick = () => {
+          const p = presets.find((x) => x.name === btn.dataset.preset);
+          if (!p || !p.tools) return;
+          scopes.clear();
+          p.scopes.forEach((x) => scopes.add(x));
+          selected.clear();
+          p.tools.filter((n) => tools.some((x) => x.name === n)).forEach((n) => selected.add(n));
+          mode = 'some';
+          chosen = p.name;
+          refresh();
+        }),
+    );
+  }
   qa('[data-quick]').forEach(
     (btn) =>
       (btn.onclick = () => {

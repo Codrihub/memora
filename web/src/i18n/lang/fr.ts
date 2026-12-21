@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Chaque app affiche son propre logo, la clé reste masquée jusqu'à Afficher, et Détails techniques donne une configuration prête à copier.",
   "Codex sign-in works": "La connexion Codex fonctionne",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Les apps natives comme Codex peuvent se connecter avec OAuth sur n'importe quel port local qu'elles ouvrent.",
+  "Reader": "Lecteur",
+  "Start from a ready-made list": "Partir d'une liste toute prête",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Remplit les interrupteurs et la liste d'outils. Vous pouvez encore les modifier ensuite.",
+  "Safer saves and ready-made agent lists": "Enregistrements plus sûrs et listes d'agents prêtes à l'emploi",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Les notes sont enregistrées en entier même en cas de plantage, les agents peuvent partir d'une liste d'outils prête à l'emploi et les sauvegardes incluent Mnemo.",
+  "Ready-made tool lists": "Listes d'outils prêtes à l'emploi",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Quand vous choisissez les outils qu'un agent peut appeler, Lecteur, Notes ou Tableaux remplit les interrupteurs et la liste d'outils en un clic.",
+  "Saves that never stop halfway": "Des enregistrements qui ne s'arrêtent jamais à mi-chemin",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Une note est écrite en entier à côté de l'ancienne puis la remplace, si bien qu'un plantage ou une coupure de courant ne laisse jamais une note à moitié écrite.",
+  "Steadier under many agents": "Plus stable avec de nombreux agents",
+  "A slow disk or a long history save no longer holds up other requests.": "Un disque lent ou l'enregistrement d'un long historique ne retarde plus les autres requêtes.",
+  "Backups include Mnemo": "Les sauvegardes incluent Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup enregistre désormais aussi les discussions, fournisseurs et modèles de Mnemo, et db restore les remet en place.",
 };
 export default lines;

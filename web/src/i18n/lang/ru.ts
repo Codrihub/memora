@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Каждое приложение показывает свой логотип, ключ скрыт до нажатия «Показать», а «Технические подробности» дают готовую к копированию настройку.",
   "Codex sign-in works": "Вход для Codex работает",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Нативные приложения, такие как Codex, могут входить через OAuth на любом локальном порту, который они открывают.",
+  "Reader": "Читатель",
+  "Start from a ready-made list": "Начать с готового списка",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Заполняет переключатели и список инструментов. Потом их можно изменить.",
+  "Safer saves and ready-made agent lists": "Более надёжное сохранение и готовые списки для агентов",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Заметки сохраняются целиком даже при сбое, агенты могут начать с готового списка инструментов, а резервные копии включают Mnemo.",
+  "Ready-made tool lists": "Готовые списки инструментов",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Когда вы выбираете, какие инструменты может вызывать агент, Читатель, Заметки или Доски заполняют переключатели и список инструментов одним щелчком.",
+  "Saves that never stop halfway": "Сохранение, которое не обрывается на полпути",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Заметка целиком записывается рядом со старой и затем заменяет её, поэтому сбой или отключение питания никогда не оставит половину заметки.",
+  "Steadier under many agents": "Стабильнее при многих агентах",
+  "A slow disk or a long history save no longer holds up other requests.": "Медленный диск или сохранение длинной истории больше не задерживают другие запросы.",
+  "Backups include Mnemo": "Резервные копии включают Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup теперь сохраняет и чаты Mnemo, провайдеров и модели, а db restore возвращает их обратно.",
 };
 export default lines;

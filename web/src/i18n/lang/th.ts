@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "แต่ละแอปแสดงโลโก้ของตัวเอง คีย์จะซ่อนอยู่จนกว่าจะกด แสดง และ รายละเอียดทางเทคนิค ให้การตั้งค่าที่พร้อมคัดลอก",
   "Codex sign-in works": "ลงชื่อเข้าใช้ Codex ได้แล้ว",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "แอปเนทีฟอย่าง Codex ลงชื่อเข้าใช้ด้วย OAuth ได้บนพอร์ตภายในเครื่องใดก็ได้ที่แอปเปิด",
+  "Reader": "ผู้อ่าน",
+  "Start from a ready-made list": "เริ่มจากรายการสำเร็จรูป",
+  "Fills the switches and the tool list. You can still change them afterwards.": "กรอกสวิตช์และรายการเครื่องมือให้ คุณยังเปลี่ยนได้ภายหลัง",
+  "Safer saves and ready-made agent lists": "บันทึกปลอดภัยขึ้นและรายการเอเจนต์ที่พร้อมใช้",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "โน้ตจะถูกบันทึกครบถ้วนแม้เกิดการแครช เอเจนต์เริ่มจากรายการเครื่องมือที่พร้อมใช้ได้ และการสำรองข้อมูลรวม Mnemo ด้วย",
+  "Ready-made tool lists": "รายการเครื่องมือที่พร้อมใช้",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "เมื่อคุณเลือกว่าเอเจนต์เรียกใช้เครื่องมือใดได้ ผู้อ่าน โน้ต หรือบอร์ดจะเติมสวิตช์และรายการเครื่องมือให้ในคลิกเดียว",
+  "Saves that never stop halfway": "การบันทึกที่ไม่หยุดกลางคัน",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "โน้ตจะถูกเขียนให้ครบข้างโน้ตเดิมแล้วจึงสลับเข้ามา ดังนั้นแครชหรือไฟดับจะไม่ทิ้งโน้ตค้างครึ่งเดียว",
+  "Steadier under many agents": "เสถียรขึ้นเมื่อมีเอเจนต์จำนวนมาก",
+  "A slow disk or a long history save no longer holds up other requests.": "ดิสก์ช้าหรือการบันทึกประวัติยาว ๆ ไม่หน่วงคำขออื่นอีกต่อไป",
+  "Backups include Mnemo": "การสำรองข้อมูลรวม Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup บันทึกแชต ผู้ให้บริการ และโมเดลของ Mnemo ด้วยแล้ว และ db restore จะนำกลับมาให้",
 };
 export default lines;

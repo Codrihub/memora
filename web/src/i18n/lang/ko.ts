@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "앱마다 자체 로고가 표시되고, 키는 ‘표시’를 누를 때까지 숨겨지며, ‘기술 정보’에서 바로 복사할 수 있는 설정을 제공합니다.",
   "Codex sign-in works": "Codex 로그인 작동",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Codex 같은 네이티브 앱이 어떤 로컬 포트를 열든 OAuth로 로그인할 수 있습니다.",
+  "Reader": "읽기 전용",
+  "Start from a ready-made list": "준비된 목록으로 시작",
+  "Fills the switches and the tool list. You can still change them afterwards.": "스위치와 도구 목록을 채웁니다. 나중에 얼마든지 바꿀 수 있습니다.",
+  "Safer saves and ready-made agent lists": "더 안전한 저장과 바로 쓸 수 있는 에이전트 목록",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "노트는 충돌이 나도 온전히 저장되고, 에이전트는 미리 만들어진 도구 목록에서 시작할 수 있으며, 백업에는 Mnemo도 포함됩니다.",
+  "Ready-made tool lists": "바로 쓸 수 있는 도구 목록",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "에이전트가 호출할 수 있는 도구를 고를 때 읽기 전용, 노트, 보드 중 하나를 선택하면 스위치와 도구 목록이 한 번에 채워집니다.",
+  "Saves that never stop halfway": "중간에 멈추지 않는 저장",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "노트는 이전 노트 옆에 통째로 쓰인 뒤 교체되므로, 충돌이나 정전이 나도 반쪽짜리 노트가 남지 않습니다.",
+  "Steadier under many agents": "에이전트가 많아도 더 안정적",
+  "A slow disk or a long history save no longer holds up other requests.": "느린 디스크나 긴 기록 저장이 더는 다른 요청을 붙잡지 않습니다.",
+  "Backups include Mnemo": "백업에 Mnemo 포함",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup가 이제 Mnemo 채팅, 제공자, 모델도 저장하며, db restore로 되돌릴 수 있습니다.",
 };
 export default lines;

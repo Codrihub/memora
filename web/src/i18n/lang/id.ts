@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Tiap aplikasi menampilkan logonya sendiri, key tetap tersembunyi sampai Tampilkan, dan Detail teknis memberi penyiapan yang siap disalin.",
   "Codex sign-in works": "Masuk Codex berfungsi",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Aplikasi native seperti Codex bisa masuk dengan OAuth di port lokal mana pun yang dibukanya.",
+  "Reader": "Pembaca",
+  "Start from a ready-made list": "Mulai dari daftar siap pakai",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Mengisi sakelar dan daftar alat. Kamu tetap bisa mengubahnya setelah itu.",
+  "Safer saves and ready-made agent lists": "Penyimpanan lebih aman dan daftar agen siap pakai",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Catatan tersimpan utuh meski terjadi crash, agen bisa mulai dari daftar alat siap pakai, dan backup sudah termasuk Mnemo.",
+  "Ready-made tool lists": "Daftar alat siap pakai",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Saat kamu memilih alat mana yang boleh dipanggil agen, Pembaca, Catatan, atau Papan mengisi sakelar dan daftar alat dengan sekali klik.",
+  "Saves that never stop halfway": "Penyimpanan yang tidak pernah berhenti di tengah jalan",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Catatan ditulis utuh di samping yang lama lalu menggantikannya, jadi crash atau listrik mati tidak akan meninggalkan catatan yang setengah-setengah.",
+  "Steadier under many agents": "Lebih stabil saat banyak agen",
+  "A slow disk or a long history save no longer holds up other requests.": "Disk yang lambat atau penyimpanan riwayat yang panjang tidak lagi menahan permintaan lain.",
+  "Backups include Mnemo": "Backup termasuk Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup sekarang juga menyimpan obrolan, penyedia, dan model Mnemo, dan db restore mengembalikannya.",
 };
 export default lines;

@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "每个应用都显示自己的标志，密钥在点击“显示”前保持隐藏，“技术细节”提供可直接复制的设置。",
   "Codex sign-in works": "Codex 登录正常可用",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Codex 等原生应用可在其打开的任意本地端口上通过 OAuth 登录。",
+  "Reader": "只读",
+  "Start from a ready-made list": "从现成列表开始",
+  "Fills the switches and the tool list. You can still change them afterwards.": "会填好开关和工具列表，之后仍可修改。",
+  "Safer saves and ready-made agent lists": "更安全的保存与现成的智能体列表",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "笔记即使遇到崩溃也会完整保存，智能体可以从现成的工具列表开始，备份也包含 Mnemo。",
+  "Ready-made tool lists": "现成的工具列表",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "选择智能体可以调用哪些工具时，只读、笔记或看板能一键填好开关和工具列表。",
+  "Saves that never stop halfway": "不会中途停下的保存",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "笔记会完整写在旧笔记旁边，再整份换上，所以崩溃或断电都不会留下写到一半的笔记。",
+  "Steadier under many agents": "智能体很多时更稳定",
+  "A slow disk or a long history save no longer holds up other requests.": "磁盘变慢或保存很长的历史记录，不会再拖住其他请求。",
+  "Backups include Mnemo": "备份包含 Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup 现在也会保存 Mnemo 的聊天、提供商和模型，db restore 则会把它们恢复。",
 };
 export default lines;

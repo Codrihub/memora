@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "هر برنامه لوگوی خودش را نشان می‌دهد، کلید تا زدن «نمایش» پنهان می‌ماند، و «جزئیات فنی» راه‌اندازی آمادهٔ کپی می‌دهد.",
   "Codex sign-in works": "ورود Codex کار می‌کند",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "برنامه‌های بومی مانند Codex می‌توانند با OAuth روی هر درگاه محلی که باز کنند وارد شوند.",
+  "Reader": "خواننده",
+  "Start from a ready-made list": "شروع از یک فهرست آماده",
+  "Fills the switches and the tool list. You can still change them afterwards.": "کلیدها و فهرست ابزارها را پر می‌کند. بعداً هم می‌توانید تغییرشان دهید.",
+  "Safer saves and ready-made agent lists": "ذخیره‌سازی ایمن‌تر و فهرست‌های آماده برای عامل‌ها",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "یادداشت‌ها حتی هنگام خرابی کامل ذخیره می‌شوند، عامل‌ها می‌توانند از یک فهرست ابزار آماده شروع کنند و پشتیبان‌ها شامل Mnemo هستند.",
+  "Ready-made tool lists": "فهرست‌های ابزار آماده",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "وقتی انتخاب می‌کنید یک عامل مجاز به فراخوانی کدام ابزارها باشد، خواننده، یادداشت‌ها یا بردها با یک کلیک کلیدها و فهرست ابزار را پر می‌کنند.",
+  "Saves that never stop halfway": "ذخیره‌هایی که هرگز نیمه‌کاره نمی‌مانند",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "یادداشت به‌طور کامل کنار نسخهٔ قدیمی نوشته و سپس جایگزین می‌شود، پس خرابی یا قطع برق هرگز یادداشت نیمه‌کاره باقی نمی‌گذارد.",
+  "Steadier under many agents": "پایدارتر در حضور عامل‌های زیاد",
+  "A slow disk or a long history save no longer holds up other requests.": "دیسک کند یا ذخیرهٔ یک تاریخچهٔ طولانی دیگر درخواست‌های دیگر را معطل نمی‌کند.",
+  "Backups include Mnemo": "پشتیبان‌ها شامل Mnemo هستند",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup حالا گفتگوها، ارائه‌دهندگان و مدل‌های Mnemo را هم ذخیره می‌کند و db restore آن‌ها را برمی‌گرداند.",
 };
 export default lines;

@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "প্রতিটি অ্যাপ নিজের লোগো দেখায়, «দেখান» চাপার আগে পর্যন্ত কী লুকানো থাকে, আর «প্রযুক্তিগত বিবরণ» কপি করার মতো তৈরি সেটআপ দেয়।",
   "Codex sign-in works": "Codex সাইন-ইন কাজ করে",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Codex-এর মতো নেটিভ অ্যাপ যে লোকাল পোর্টই খুলুক, সেখানে OAuth দিয়ে সাইন ইন করতে পারে।",
+  "Reader": "পাঠক",
+  "Start from a ready-made list": "তৈরি তালিকা থেকে শুরু করুন",
+  "Fills the switches and the tool list. You can still change them afterwards.": "সুইচ আর টুলের তালিকা পূরণ করে দেয়। পরে এগুলো বদলাতে পারবেন।",
+  "Safer saves and ready-made agent lists": "আরও নিরাপদ সংরক্ষণ ও তৈরি এজেন্ট তালিকা",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "ক্র্যাশ হলেও নোট পুরোপুরি সংরক্ষিত থাকে, এজেন্ট তৈরি টুল তালিকা থেকে শুরু করতে পারে, আর ব্যাকআপে Mnemo থাকে।",
+  "Ready-made tool lists": "তৈরি টুল তালিকা",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "এজেন্ট কোন টুল কল করতে পারবে তা বেছে নেওয়ার সময় পাঠক, নোট বা বোর্ড এক ক্লিকে সুইচ ও টুল তালিকা ভরে দেয়।",
+  "Saves that never stop halfway": "যে সংরক্ষণ কখনও মাঝপথে থামে না",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "নোট পুরোনোটির পাশে সম্পূর্ণ লেখা হয় এবং তারপর বদলে দেওয়া হয়, তাই ক্র্যাশ বা বিদ্যুৎ চলে গেলেও আধখানা নোট থাকে না।",
+  "Steadier under many agents": "অনেক এজেন্টের মধ্যেও আরও স্থিতিশীল",
+  "A slow disk or a long history save no longer holds up other requests.": "ধীর ডিস্ক বা দীর্ঘ ইতিহাস সংরক্ষণ আর অন্য অনুরোধ আটকে রাখে না।",
+  "Backups include Mnemo": "ব্যাকআপে Mnemo থাকে",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup এখন Mnemo-র চ্যাট, প্রদানকারী ও মডেলও সংরক্ষণ করে, আর db restore সেগুলো ফিরিয়ে আনে।",
 };
 export default lines;

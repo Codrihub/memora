@@ -10,13 +10,13 @@ members = [
 ]
 
 [workspace.package]
-version = "3.4.0"
+version = "3.4.1"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 authors = ["Codrihub Tech"]
 description = "Long-term memory for AI agents: a git-backed markdown vault served over MCP and a single HTTP front door."
 repository = "https://github.com/Codrihub/memora"
-homepage = "https://github.com/Codrihub/memora"
+homepage = "https://memora.codrihub.tech"
 readme = "README.md"
 keywords = ["memory", "mcp", "ai-agents", "markdown", "knowledge-base"]
 categories = ["command-line-utilities", "web-programming::http-server"]

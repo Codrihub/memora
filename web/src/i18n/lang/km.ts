@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "កម្មវិធីនីមួយៗបង្ហាញឡូហ្គោផ្ទាល់ខ្លួន កូនសោនៅលាក់រហូតដល់ «បង្ហាញ» ហើយ «ព័ត៌មានបច្ចេកទេស» ផ្តល់ការរៀបចំដែលរួចរាល់សម្រាប់ចម្លង។",
   "Codex sign-in works": "ការចូល Codex ដំណើរការ",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "កម្មវិធីដើមដូចជា Codex អាចចូលដោយ OAuth លើច្រកមូលដ្ឋានណាមួយដែលវាបើក។",
+  "Reader": "អ្នកអាន",
+  "Start from a ready-made list": "ចាប់ផ្ដើមពីបញ្ជីដែលរៀបចំរួច",
+  "Fills the switches and the tool list. You can still change them afterwards.": "បំពេញកុងតាក់ និងបញ្ជីឧបករណ៍។ អ្នកនៅតែអាចប្ដូរវាបាននៅពេលក្រោយ។",
+  "Safer saves and ready-made agent lists": "ការរក្សាទុកកាន់តែមានសុវត្ថិភាព និងបញ្ជីភ្នាក់ងារដែលរៀបចំជាស្រេច",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "កំណត់ចំណាំត្រូវបានរក្សាទុកទាំងស្រុងទោះមានការគាំង ភ្នាក់ងារអាចចាប់ផ្តើមពីបញ្ជីឧបករណ៍ដែលរៀបចំជាស្រេច ហើយការបម្រុងទុកមាន Mnemo ផង។",
+  "Ready-made tool lists": "បញ្ជីឧបករណ៍ដែលរៀបចំជាស្រេច",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "នៅពេលអ្នកជ្រើសរើសឧបករណ៍ដែលភ្នាក់ងារអាចហៅ អ្នកអាន កំណត់ចំណាំ ឬ ក្ដារ នឹងបំពេញកុងតាក់ និងបញ្ជីឧបករណ៍ដោយចុចតែម្តង។",
+  "Saves that never stop halfway": "ការរក្សាទុកដែលមិនដែលឈប់ពាក់កណ្តាលទី",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "កំណត់ចំណាំត្រូវបានសរសេរពេញលេញនៅក្បែរកំណត់ចំណាំចាស់ ហើយបន្ទាប់មកជំនួសវា ដូច្នេះការគាំង ឬដាច់ភ្លើងមិនដែលទុកកំណត់ចំណាំពាក់កណ្តាលឡើយ។",
+  "Steadier under many agents": "ស្ថិរភាពជាងមុនពេលមានភ្នាក់ងារច្រើន",
+  "A slow disk or a long history save no longer holds up other requests.": "ថាសយឺត ឬការរក្សាទុកប្រវត្តិវែងលែងធ្វើឱ្យសំណើផ្សេងទៀតត្រូវរង់ចាំទៀតហើយ។",
+  "Backups include Mnemo": "ការបម្រុងទុកមាន Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup ឥឡូវរក្សាទុកការជជែក អ្នកផ្តល់សេវា និងម៉ូដែលរបស់ Mnemo ផង ហើយ db restore នាំពួកវាត្រឡប់មកវិញ។",
 };
 export default lines;

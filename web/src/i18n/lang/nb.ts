@@ -4651,5 +4651,18 @@ const lines: Record<string, string> = {
   "Each app shows its own logo, the key stays hidden until Show, and Technical details give copy-ready setup.": "Hver app viser sin egen logo, nøkkelen holdes skjult til Vis, og Tekniske detaljer gir oppsett klart til å kopieres.",
   "Codex sign-in works": "Codex-innlogging virker",
   "Native apps such as Codex can sign in with OAuth on whatever local port they open.": "Native apper som Codex kan logge inn med OAuth på hvilken som helst lokal port de åpner.",
+  "Reader": "Leser",
+  "Start from a ready-made list": "Start fra en ferdig liste",
+  "Fills the switches and the tool list. You can still change them afterwards.": "Fyller ut bryterne og verktøylisten. Du kan fortsatt endre dem etterpå.",
+  "Safer saves and ready-made agent lists": "Tryggere lagring og ferdige agentlister",
+  "Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo.": "Notater lagres hele selv ved krasj, agenter kan starte fra en ferdig verktøyliste, og sikkerhetskopiene inkluderer Mnemo.",
+  "Ready-made tool lists": "Ferdige verktøylister",
+  "When you choose which tools an agent may call, Reader, Notes or Boards fills the switches and the tool list in one click.": "Når du velger hvilke verktøy en agent kan kalle, fyller Leser, Notater eller Tavler bryterne og verktøylisten med ett klikk.",
+  "Saves that never stop halfway": "Lagring som aldri stopper halvveis",
+  "A note is written in full beside the old one and then swapped in, so a crash or power cut never leaves half a note.": "Et notat skrives helt ved siden av det gamle og byttes deretter inn, slik at krasj eller strømbrudd aldri etterlater et halvt notat.",
+  "Steadier under many agents": "Stabilere med mange agenter",
+  "A slow disk or a long history save no longer holds up other requests.": "En treg disk eller en lang historikk som lagres, holder ikke lenger tilbake andre forespørsler.",
+  "Backups include Mnemo": "Sikkerhetskopier inkluderer Mnemo",
+  "memora-cli db backup also saves Mnemo chats, providers and models, and db restore puts them back.": "memora-cli db backup lagrer nå også Mnemo-chatter, leverandører og modeller, og db restore setter dem tilbake.",
 };
 export default lines;
