@@ -97,6 +97,14 @@ pub fn now_secs() -> f64 {
 /// Open one of the store's own files (`.events.jsonl`, `.locks.json`, ...) owner-only
 /// (0600 on Unix), tightening a wider existing mode: they hold agent names and paths.
 pub fn open_private(path: &Path, append: bool) -> std::io::Result<fs::File> {
+    // A synced/cloned vault can carry a symlink where an internal file belongs;
+    // following it would write (and chmod) a file outside the vault.
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "internal store file is a symlink",
+        ));
+    }
     let mut o = fs::OpenOptions::new();
     o.create(true);
     if append {
@@ -107,6 +115,11 @@ pub fn open_private(path: &Path, append: bool) -> std::io::Result<fs::File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // O_NOFOLLOW, closing the race between the check above and the open.
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        o.custom_flags(0o400000);
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        o.custom_flags(0x0100);
         o.mode(0o600);
         let f = o.open(path)?;
         if f.metadata()?.permissions().mode() & 0o077 != 0 {
@@ -118,10 +131,44 @@ pub fn open_private(path: &Path, append: bool) -> std::io::Result<fs::File> {
     o.open(path)
 }
 
-/// Write one of the store's own files owner-only (see [`open_private`]).
+/// Write one of the store's own files owner-only (see [`open_private`]),
+/// atomically: a synced temp file beside it, renamed over the target, so a
+/// crash never leaves a torn internal file and a symlink at `path` is
+/// replaced itself instead of its target being written.
 pub fn write_private(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     use std::io::Write;
-    open_private(path, false)?.write_all(contents.as_ref())
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp = dir.join(format!(
+        ".memora-private-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let write = |tmp: &Path| -> std::io::Result<()> {
+        let mut o = fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            o.mode(0o600);
+        }
+        let mut f = o.open(tmp)?;
+        f.write_all(contents.as_ref())?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(tmp, path)?;
+        #[cfg(unix)]
+        if let Ok(d) = fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+        Ok(())
+    };
+    let res = write(&tmp);
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res
 }
 
 /// Current local time with offset, second resolution.
@@ -7748,6 +7795,25 @@ mod note_ops_tests {
         assert_eq!(v["issues"], json!(["broken link(s): [[Nowhere]]"]));
         assert_eq!(v["broken_links"], json!(["Nowhere"]));
         assert_eq!(v["path"], "Notes/V.md");
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_writes_never_follow_a_symlink_out_of_the_vault() {
+        let d = std::env::temp_dir().join(format!("memora-private-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let victim = d.join("victim.txt");
+        fs::write(&victim, "keep me").unwrap();
+        let link = d.join(".locks.json");
+        std::os::unix::fs::symlink(&victim, &link).unwrap();
+        // Append refuses the link; a full write replaces the link itself.
+        assert!(open_private(&link, true).is_err());
+        write_private(&link, "{}").unwrap();
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep me");
+        assert_eq!(fs::read_to_string(&link).unwrap(), "{}");
+        assert!(!fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         fs::remove_dir_all(&d).ok();
     }
 
