@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The buttons back to the top** (and down to the latest message in a chat) are
   solid and easy to see in light and dark mode, the same on every page. A ring
   around the one to the top shows how far down the page you are.
+- **Needs you** on the Overview keeps its size: it shows two things and **Show all**
+  opens the rest in a panel that scrolls.
 - **The chat list** of Mnemo keeps a roomier width on desktops: it no longer gets
   narrower than 412 px, can be dragged up to 600 px, and its edge can be dragged
   in a fleeting chat too.
@@ -47,8 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Images in Notes** shows every image of a folder and its sub folders, and all of
   them in **All notes**. It only looked at the folder itself, so All notes was
   nearly empty while Settings listed them all.
-- The layout switch in Notes marks one choice: with images shown, the list was
-  marked as well.
+- The layout switch in Notes always marks one choice, clearly in dark mode too, and
+  every folder and tab starts on the notes: once images were picked, other folders
+  opened without their list of notes, as if they were empty.
+- Clicking a tab in Notes no longer leaves a keyboard focus ring around it.
 - **The clock of a reply** in Mnemo no longer vanishes while the model thinks and
   comes back at 0: one clock runs from the start of the reply to its end, whatever
   the step, also after you leave the chat and come back. It says **Writing** while

@@ -25,6 +25,7 @@ import { openWelcome } from './welcome';
 import { rowsSkeleton } from '../ui/skeleton';
 import { firstSetupHTML, vaultEmpty, wireFirstSetup } from '../ui/first-setup';
 import { t, tn } from '../i18n';
+import { Modal } from '../modal';
 import { mountMindBackdrop } from './mind-bg';
 
 // One 12-column grid driven by container queries, so the layout follows the space the view really gets.
@@ -261,6 +262,10 @@ button.ov-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ov-need .tx{margin:4px 0 0;font-size:13.5px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .ov-need .tx b{font-weight:600;color:var(--fg)}
 .ov-need .tx small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
+/* On the Overview a long text keeps to three lines; the dialog shows it whole. */
+#ovNeeds .ov-need .tx{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ov-needs-more{align-self:stretch;justify-content:center;height:36px}
+.ov-needs-all{display:flex;flex-direction:column;gap:10px}
 .ov-need-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
 .ov-need-go{height:32px;gap:6px;border-radius:8px}
 .ov-need-go .cc-i{width:14px;height:14px}
@@ -1326,6 +1331,47 @@ function needs(): { shown: Need[]; hidden: number } {
 
 const NEED_LABEL: Record<Need['kind'], string> = { refused: t('Access refused today'), waiting: t('Not connected yet'), update: t('Update available') };
 
+/** How many items the Overview shows; the rest wait behind Show all, so the card never outgrows its row. */
+const NEEDS_MAX = 2;
+
+/** The list in the Show all dialog while it is open. */
+let needsAll: HTMLElement | null = null;
+
+function needsHTML(list: Need[]): string {
+  return list
+    .map(
+      (x, i) => `<div class="ov-need" data-kind="${x.kind}" data-id="${attr(x.id)}"><span class="ov-need-k">${NEED_LABEL[x.kind]}</span><p class="tx">${x.html}</p>
+        <div class="ov-need-f"><button type="button" class="btn sm${i === 0 ? ' primary' : ''} ov-need-go" data-need="${attr(x.id)}">${esc(x.action)}${ICO.arrow}</button>
+          <button type="button" class="ov-later" data-dismiss="${attr(x.id)}" aria-label="${attr(t('Dismiss: {what}', { what: plainText(x.html) }))}">${t('Later')}</button></div></div>`,
+    )
+    .join('');
+}
+
+function wireNeeds(box: HTMLElement, list: Need[]): void {
+  box.querySelectorAll<HTMLElement>('[data-need]').forEach((b) => {
+    b.onclick = () => {
+      if (box === needsAll) Modal.close(true);
+      list.find((x) => x.id === b.dataset.need)?.run();
+    };
+  });
+  box.querySelectorAll<HTMLButtonElement>('[data-dismiss]').forEach((b) => {
+    b.onclick = () => {
+      const el = b.closest<HTMLElement>('.ov-need')!;
+      b.disabled = true;
+      slide(el, false).then(() => dismiss(b.dataset.dismiss!));
+    };
+  });
+}
+
+/** Everything that needs you, in a dialog of its own (a sheet on phones) that scrolls. */
+function openNeeds(): void {
+  const body = document.createElement('div');
+  body.className = 'ov ov-needs-all';
+  Modal.open({ title: t('Needs you'), sub: t('Things only you can decide'), body });
+  needsAll = body;
+  paintNeeds();
+}
+
 /** The Needs you items on screen, so the next paint knows which ones are new; null before the first paint. */
 let needsShown: Set<string> | null = null;
 
@@ -1370,32 +1416,26 @@ function paintNeeds(): void {
   document.getElementById('ovTop')?.classList.toggle('two', !card.hidden);
   const n = document.getElementById('ovNeedsN');
   if (n) n.textContent = list.length > 1 ? String(list.length) : '';
+  // The dialog follows along: an item put off there leaves both.
+  if (needsAll && !needsAll.isConnected) needsAll = null;
+  if (needsAll) {
+    if (!list.length) Modal.close(true);
+    else if (setHTML(needsAll, needsHTML(list))) wireNeeds(needsAll, list);
+  }
+  const top = list.slice(0, NEEDS_MAX);
   const html = list.length
-    ? list
-    .map(
-      (x, i) => `<div class="ov-need" data-kind="${x.kind}" data-id="${attr(x.id)}"><span class="ov-need-k">${NEED_LABEL[x.kind]}</span><p class="tx">${x.html}</p>
-        <div class="ov-need-f"><button type="button" class="btn sm${i === 0 ? ' primary' : ''} ov-need-go" data-need="${i}">${esc(x.action)}${ICO.arrow}</button>
-          <button type="button" class="ov-later" data-dismiss="${attr(x.id)}" aria-label="${attr(t('Dismiss: {what}', { what: plainText(x.html) }))}">${t('Later')}</button></div></div>`,
-    )
-    .join('')
+    ? needsHTML(top) + (list.length > top.length ? `<button type="button" class="btn ghost ov-needs-more" data-all>${t('Show all ({n})', { n: list.length })}</button>` : '')
     : `<p class="ov-needs-none">${t('Nothing needs you right now.')}</p>`;
   const before = needsShown;
-  needsShown = new Set(list.map((x) => x.id));
+  needsShown = new Set(top.map((x) => x.id));
   if (!setHTML(box, html)) return;
   // Items that come back (Show again) or newly appear slide open; the first paint does not.
   if (before)
     box.querySelectorAll<HTMLElement>('.ov-need').forEach((el) => {
       if (!before.has(el.dataset.id || '')) slide(el, true);
     });
-  box.querySelectorAll<HTMLElement>('[data-need]').forEach((b) => (b.onclick = () => list[Number(b.dataset.need)]?.run()));
-  box.querySelectorAll<HTMLButtonElement>('[data-dismiss]').forEach((b) => {
-    b.onclick = () => {
-      const el = b.closest<HTMLElement>('.ov-need');
-      if (!el) return dismiss(b.dataset.dismiss!);
-      b.disabled = true;
-      slide(el, false).then(() => dismiss(b.dataset.dismiss!));
-    };
-  });
+  wireNeeds(box, top);
+  box.querySelector<HTMLElement>('[data-all]')?.addEventListener('click', openNeeds);
 }
 
 function paintHealth(): void {
