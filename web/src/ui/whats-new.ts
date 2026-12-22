@@ -28,6 +28,30 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.4.3',
+    title: t('Activity that tells the story'),
+    lead: t('See what each AI did day by day and the text it changed, ask Mnemo about any folder, and see when every message was said.'),
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { icon: 'activity', title: t('What each AI did, day by day'), text: t('Activity shows when each AI worked and what it did, in plain words. Open an entry to see the text it added and removed, and go back to before it.') },
+          { icon: 'mnemo', title: t('Ask Mnemo about a folder'), text: t('Every folder has an Ask Mnemo button. It opens a new chat with that folder attached.') },
+          { icon: 'chat', title: t('When each message was said'), text: t('Point at a message in Mnemo to see its time. On touch screens replies show it, and yours show it on a tap.') },
+        ],
+      },
+      {
+        kind: 'better',
+        items: [
+          { icon: 'moon', title: t('Fleeting chat goes dark'), text: t('The whole page turns into a night version of your scene, without colour.') },
+          { icon: 'refresh', title: t('One clock per reply'), text: t('The time Mnemo has been working no longer disappears or starts again at 0.') },
+          { icon: 'image', title: t('Every image in one place'), text: t('Images in Notes shows the pictures of a folder and its sub folders, and all of them in All notes.') },
+          { icon: 'expand', title: t('An easier way back to the top'), text: t('The button is easy to see in light and dark mode, and its ring shows how far down the page you are.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.4.2',
     title: t('Made for your phone'),
     lead: t('Every page has a proper phone layout, notices keep out of the way, and your chats with Mnemo get a view.'),
