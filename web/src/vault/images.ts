@@ -3,12 +3,13 @@
 
 import { apiGet, apiPost } from '../api';
 import { attr, el, esc, useStyles } from '../dom';
+import { noteName } from '../format';
 import { t, tn } from '../i18n';
 import { ts } from '../i18n/server';
 import { Modal } from '../modal';
 import { toast } from '../toast';
 import { I } from './icons';
-import { apiFolder, ROOT_LABEL } from './store';
+import { baseName, ROOT_LABEL } from './store';
 
 export interface ImageUse {
   note: string;
@@ -89,8 +90,11 @@ export async function uploadImage(note: string, file: Blob, name?: string): Prom
   return data as Uploaded;
 }
 
-export function folderImages(folder: string): Promise<{ images: VaultImage[] }> {
-  return apiGet(`/api/vault/images?folder=${encodeURIComponent(apiFolder(folder))}`);
+/** Every image in the vault. */
+export function allImages(): Promise<VaultImage[]> {
+  return apiGet<{ images: (Omit<VaultImage, 'used_in'> & { used_in: { note: string; title?: string; heading: string | null }[] })[] }>('/api/vault/images/all').then((r) =>
+    r.images.map((i) => ({ ...i, used_in: i.used_in.map((u) => ({ ...u, title: u.title || noteName(u.note) })) })),
+  );
 }
 
 export function noteImages(note: string): Promise<NoteImages> {
@@ -102,8 +106,9 @@ function usedLabel(img: VaultImage): string {
   return n === 0 ? t('Not shown in a note') : tn(n, 'In {n} note', 'In {n} notes');
 }
 
-/** A grid of thumbnails; a click opens the viewer. `changed` runs after a delete. */
-export function galleryGrid(images: VaultImage[], empty: string, changed?: () => void): HTMLElement {
+/** A grid of thumbnails; a click opens the viewer. `changed` runs after a delete. With `here`
+ *  (the open folder), a picture from another folder says which. */
+export function galleryGrid(images: VaultImage[], empty: string, changed?: () => void, here?: string): HTMLElement {
   useStyles('vx-gallery', CSS);
   const grid = el('div', 'vx-gal');
   if (!images.length) {
@@ -116,7 +121,7 @@ export function galleryGrid(images: VaultImage[], empty: string, changed?: () =>
       (img, i) =>
         `<button type="button" class="vx-gal-i" data-i="${i}" style="--i:${Math.min(i, 16)}" title="${attr(img.name)}">
           <span class="vx-gal-th"><img loading="lazy" decoding="async" alt="${attr(img.name)}" src="${attr(img.url)}"></span>
-          <span class="vx-gal-cap"><b>${esc(img.name)}</b><small>${esc(fmtBytes(img.bytes))} · ${esc(usedLabel(img))}</small></span>
+          <span class="vx-gal-cap"><b>${esc(img.name)}</b><small>${here !== undefined && img.folder !== here ? `${esc(img.folder ? baseName(img.folder) : ROOT_LABEL)} · ` : `${esc(fmtBytes(img.bytes))} · `}${esc(usedLabel(img))}</small></span>
         </button>`,
     )
     .join('');
@@ -212,6 +217,7 @@ export function openImageViewer(img: VaultImage, changed?: () => void): void {
 const CSS = `
 .vx-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .vx-gal.empty{display:block}
+.vx-gal-more{display:flex;margin:20px auto 0}
 .vx-gal-empty{display:flex;align-items:center;gap:10px;margin:0;padding:18px 4px;font-size:13.5px;color:var(--muted)}
 .vx-gal-empty .vx-i{width:18px;height:18px;flex:none}
 .vx-gal-i{display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:none;text-align:left;cursor:pointer;color:var(--fg);font:inherit;

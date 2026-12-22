@@ -2,6 +2,7 @@
 
 import { attr, el, esc } from '../dom';
 import { fmtTs, hashColor, relTs, stemTitle } from '../format';
+import { hooks } from '../hooks';
 import { t, tn } from '../i18n';
 import { Modal } from '../modal';
 import { noteTitle, state } from '../state';
@@ -37,7 +38,7 @@ import { openNewMenu } from './new-menu';
 import { normQuery, similar } from '../ui/match';
 import { findKey, finder, localFind, markQuery, matchLineHtml, type FindResult, type FoundNote } from '../find';
 import { mountSelect, type SelectOption } from '../ui/select';
-import { folderImages, galleryGrid } from './images';
+import { allImages, galleryGrid } from './images';
 import { replaceHistory, syncUrl } from '../router';
 import type { NotesView } from '../nodes-url';
 import { structureSection } from './structure';
@@ -205,6 +206,13 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
       }</span>
       <div class="vx-btext"><h1>${esc(folder ? baseName(folder) : ROOT_LABEL)}</h1>
       <p class="vx-bmeta">${meta.join('<span class="vx-dot-sep" aria-hidden="true">·</span>')}</p></div>
+      ${
+        folder
+          ? `<button type="button" class="btn vx-ask" data-mnemo aria-label="${attr(t('Ask Mnemo about this folder'))}" title="${attr(t('Ask Mnemo about this folder'))}">${I.mnemo}<span class="vx-ask-s">${t(
+              'Ask Mnemo',
+            )}</span><span class="vx-ask-l">${t('Ask Mnemo about this folder')}</span></button>`
+          : ''
+      }
       <div class="vx-bacts">
         <button class="btn ghost" data-new-folder aria-label="${attr(t('New folder'))}" title="${attr(
           folder ? t('New folder in {parent}', { parent: baseName(folder) }) : t('New folder'),
@@ -268,9 +276,9 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
           `<button type="button" class="vx-pill" data-filter="${x.k}" aria-pressed="${prefs.filter === x.k}">${esc(x.label)}</button>`,
       ).join('')}</div>
     <div class="vx-seg" role="group" aria-label="${attr(t('Layout'))}">
-      <button type="button" data-view="list" aria-pressed="${!cards}" aria-label="${attr(t('List'))}" title="${attr(t('List'))}">${LIST_ICON}</button>
+      <button type="button" data-view="list" aria-pressed="${!cards && !gallery}" aria-label="${attr(t('List'))}" title="${attr(t('List'))}">${LIST_ICON}</button>
       <button type="button" data-view="cards" aria-pressed="${cards}" aria-label="${attr(t('Grid'))}" title="${attr(t('Grid'))}">${CARDS_ICON}</button>
-      <button type="button" data-view="gallery" aria-pressed="${gallery}" aria-label="${attr(t('Images in this folder'))}" title="${attr(t('Images in this folder'))}">${I.image}</button>
+      <button type="button" data-view="gallery" aria-pressed="${gallery}" aria-label="${attr(folder ? t('Images in this folder') : t('Images'))}" title="${attr(folder ? t('Images in this folder') : t('Images'))}">${I.image}</button>
     </div>`,
     );
   }
@@ -465,6 +473,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   host.querySelectorAll<HTMLElement>('[data-new]').forEach((b) => (b.onclick = () => nav.newNote(folder)));
   host.querySelectorAll<HTMLElement>('[data-new-board]').forEach((b) => (b.onclick = () => nav.newBoard(folder)));
   head.querySelector<HTMLElement>('[data-new-menu]')?.addEventListener('click', (e) => openNewMenu(e.currentTarget as HTMLElement, folder));
+  head.querySelector<HTMLElement>('[data-mnemo]')?.addEventListener('click', () => hooks.askMnemo('folder:' + folder));
   head.querySelector<HTMLElement>('[data-new-folder]')!.onclick = () => nav.newFolder(folder);
   host.querySelector<HTMLElement>('[data-filter-all]')?.addEventListener('click', () => {
     prefs.filter = 'all';
@@ -586,22 +595,36 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
 /** The "opens" arrow rows and tiles show on hover and keyboard focus. */
 const GO = `<span class="vx-go" aria-hidden="true"><svg class="vx-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>`;
 
-/** Folders | Notes: the old list fades out toward the side it leaves, then the new one renders. */
-/** The images of the open folder only (never its sub folders or parents). */
+/** How many pictures the gallery draws at a time. */
+const GALLERY_PAGE = 60;
+
+/** The images of the open folder and everything under it, like its list of notes; at the top level, all of them. */
 function gallerySection(folder: string): HTMLElement {
   const sec = el('section', 'vx-bsec vx-galsec');
   sec.setAttribute('aria-label', t('Images'));
   sec.innerHTML = `<div class="vx-galhead"><h2 class="vx-label">${t('Images')}<span data-n></span></h2><em>${esc(
-    folder ? t('In {folder} only, not its sub folders', { folder: baseName(folder) }) : t('At the top level only, not inside folders'),
+    folder ? t('In {folder} and its sub folders', { folder: baseName(folder) }) : t('In every folder'),
   )}</em></div><div class="vx-galbody"><p class="vx-muted">${t('Loading the images…')}</p></div>`;
   const body = sec.querySelector<HTMLElement>('.vx-galbody')!;
+  let shown = GALLERY_PAGE;
   const load = (): void => {
-    folderImages(folder).then(
-      (r) => {
-        sec.querySelector('[data-n]')!.textContent = String(r.images.length);
-        body.replaceChildren(
-          galleryGrid(r.images, t('No images here yet. Add one while editing a note: the Image button, paste or drop.'), load),
-        );
+    allImages().then(
+      (all) => {
+        const images = all.filter((i) => !folder || i.folder === folder || i.folder.startsWith(folder + '/')).sort((a, b) => b.mtime - a.mtime);
+        sec.querySelector('[data-n]')!.textContent = images.length.toLocaleString();
+        const draw = (): void => {
+          body.replaceChildren(galleryGrid(images.slice(0, shown), t('No images here yet. Add one while editing a note: the Image button, paste or drop.'), load, folder));
+          const left = images.length - shown;
+          if (left <= 0) return;
+          const more = el('button', 'btn vx-gal-more', esc(t('Show more ({n} left)', { n: left.toLocaleString() }))) as HTMLButtonElement;
+          more.type = 'button';
+          more.onclick = () => {
+            shown += GALLERY_PAGE;
+            draw();
+          };
+          body.appendChild(more);
+        };
+        draw();
       },
       (e: Error) => (body.innerHTML = `<p class="vx-muted">${t('Could not load the images: {error}', { error: esc(e.message) })}</p>`),
     );
@@ -610,6 +633,7 @@ function gallerySection(folder: string): HTMLElement {
   return sec;
 }
 
+/** Folders | Notes: the old list fades out toward the side it leaves, then the new one renders. */
 function switchTab(host: HTMLElement, mobile: boolean, tabs: HTMLElement, next: NotesView, from: NotesView): void {
   tab = next;
   if (next !== 'nodes') query = '';

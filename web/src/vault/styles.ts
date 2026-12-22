@@ -202,6 +202,10 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-bacts .btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:10px;font-size:13.5px;font-weight:600}
 .vx-bacts .btn.ghost{padding:0 12px}
 .vx-bacts .vx-i{width:16px;height:16px}
+/* Ask Mnemo about the folder: beside the actions, or on phones a row of its own with the whole sentence. */
+.vx-btitle>.vx-ask{display:inline-flex;align-items:center;gap:8px;flex:none;height:38px;margin-right:-8px;padding:0 14px 0 12px;border-radius:10px;font-size:13.5px;font-weight:600;white-space:nowrap}
+.vx-ask .vx-i{width:17px;height:17px;color:var(--accent)}
+.vx-ask-l{display:none}
 .vx-bacts .vx-round{width:38px;height:38px;border:1px solid var(--line);background:var(--surface-1)}
 .vx-bacts .vx-round:hover{border-color:var(--line-strong)}
 @media (max-width:360px){.vx-bacts .btn.primary span{display:none}.vx-bacts .btn.primary{padding-left:11px;padding-right:11px}}
@@ -933,6 +937,12 @@ ${SERIF_FACES}
 @container vxlist (max-width:420px){
   .vx-tabs.n3 button{padding:0 6px;gap:5px;font-size:13px}
 }
+/* Beside a long title, New folder waits in the more menu and the title may take two lines. */
+@container vxlist (max-width:900px){
+  .vx-ask+.vx-bacts [data-new-folder]{display:none}
+  .vx-btext h1{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .vx-bmeta{white-space:normal}
+}
 @container vxlist (max-width:600px){
   .vx-tbar{margin-top:20px;gap:10px 8px}
   .vx-tabs{flex:1 1 100%}
@@ -971,6 +981,8 @@ ${SERIF_FACES}
   .vx-btext{order:3;flex-basis:100%}
   .vx-btext h1{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .vx-bacts{margin-left:auto}
+  .vx-btitle>.vx-ask{height:40px;margin:0 -6px 0 auto}
+  .vx-ask+.vx-bacts{margin-left:0}
   .vx-bmeta{white-space:normal}
   .vx-bacts .btn,.vx-bacts .vx-round{height:40px}
   .vx-bacts .vx-round{width:40px}
@@ -1071,7 +1083,7 @@ ${SERIF_FACES}
   .vx-pcrumbs .vx-crumb.cur{flex-shrink:1;min-width:4em}
   .vx-pcrumbs .vx-crumb.cur span{max-width:none}
   /* Folder header: the icon, the title and the actions share one row, the counts sit under them. */
-  .vx-btitle{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ico title acts" "meta meta meta";align-items:center;gap:8px 12px}
+  .vx-btitle{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ico title acts" "meta meta meta" "ask ask ask";align-items:center;gap:8px 12px}
   .vx-btext{display:contents}
   .vx-bico{grid-area:ico;width:40px;height:40px}
   .vx-btext h1{grid-area:title;font-size:21px;line-height:1.3}
@@ -1080,6 +1092,9 @@ ${SERIF_FACES}
   /* The path above it: "All notes" keeps its width, the folders between give way. */
   .vx-phead .vx-crumb[data-f=""]{flex:none}
   .vx-bacts{grid-area:acts;margin-left:0}
+  .vx-btitle>.vx-ask{grid-area:ask;justify-content:flex-start;gap:10px;height:44px;margin:4px 0 0;padding:0 14px;border-radius:12px;min-width:0}
+  .vx-ask-s{display:none}
+  .vx-ask-l{display:block;overflow:hidden;text-overflow:ellipsis}
   /* Toolbar: the layout switch rides beside the search, so the filter chips get a whole row
      that scrolls sideways from one screen edge to the other. */
   .vx-search{flex:1 1 0}
