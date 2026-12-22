@@ -8581,6 +8581,8 @@ kanban-plugin: basic
 .totop:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .totop svg{width:18px;height:18px}
 .totop span{display:none}
+/* Beside the floating Mnemo button, when that sits in the same corner. */
+@media (min-width:761px){body:has(.mnf-dock:not([hidden],.left)) .totop{right:88px}}
 @media (max-width:760px){
   .totop{left:0;right:0;margin:0 auto;width:max-content;height:36px;padding:0 14px 0 11px;gap:6px;display:flex;align-items:center;border-radius:99px;
     font-size:13px;font-weight:600;line-height:1;bottom:calc(var(--tabbar) + var(--tb-gap,10px) + var(--tb-pad,0px) + 10px + var(--toasts-h,0px))}
