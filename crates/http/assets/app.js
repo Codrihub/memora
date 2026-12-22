@@ -17008,7 +17008,7 @@ single port, with all server state in one embedded SQLite database.
 |---|---|
 | ![Brain](docs/screenshots/brain.jpg) **Brain**: every folder is a region, every note a node | ![Node card](docs/screenshots/brain-node.jpg) **Node card**: links, backlinks and a preview |
 | ![Graph](docs/screenshots/graph.jpg) **Graph**: force, radial or cluster layouts | ![Canvas](docs/screenshots/canvas.jpg) **Canvas**: one frame per folder |
-| ![Reader](docs/screenshots/reader.jpg) **Reader**: checklists, tables and links, with contents and reading settings | ![Activity](docs/screenshots/activity.jpg) **Activity**: every agent call, live |
+| ![Reader](docs/screenshots/reader.jpg) **Reader**: checklists, tables and links, with contents and reading settings | ![Activity](docs/screenshots/activity.jpg) **Activity**: what each AI did, and the text it changed |
 | ![Agents](docs/screenshots/agents.jpg) **Agents & API keys**: one key per agent, scoped | ![Mnemo](docs/screenshots/mnemo.jpg) **Mnemo**: the notes agent, with its steps and the notes it used |
 
 Screenshots use a demo vault.
