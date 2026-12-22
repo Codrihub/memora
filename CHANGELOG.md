@@ -53,6 +53,12 @@ drawn scenes behind your chats with Mnemo.
   and nothing counts down while the tab is in the background.
 - **Tablets:** the sidebar rail shows every page in landscape, toolbars no longer
   break into uneven rows, and small buttons are easier to tap.
+- **Notes read like a document:** the note is one clean sheet, with no frames
+  inside frames. **Contents** is a quiet column of text to its right: the
+  outline first, with the heading you are reading in the dark, then Links,
+  Mentions, Images and Details as sections you open when you need them. Empty
+  ones are left out, and the two rows of tabs are gone. On phones and narrow
+  windows the same list opens as a sheet.
 - **Menus are solid** on every screen, so the page no longer shows through.
 - **Mnemo's replies and logo** lost their blur and glow.
 
@@ -62,6 +68,8 @@ drawn scenes behind your chats with Mnemo.
   long one was covered.
 - The About you field in a new chat follows the theme and has the same rounded
   look as other fields.
+- Writing in the Canvas editor no longer draws a frame around the line you are
+  on.
 - A note's properties no longer make the editor scroll sideways on phones.
 - **Hide the Mnemo button** is listed once in the account menu.
 - The empty Trash page keeps its margins when the sidebar is folded.

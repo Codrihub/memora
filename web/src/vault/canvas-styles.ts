@@ -104,6 +104,8 @@ export const CANVAS_CSS = `
 .cv-table table{margin:0}
 .cv-table :is(th,td){outline:none;min-width:72px}
 /* The cell being typed in is only tinted: no ring or underline over the table's own lines. */
+/* Writing shows a caret, not a ring around the line. */
+.vx-page.editing [contenteditable=true]:focus-visible{box-shadow:none;border-radius:0}
 .cv-table :is(th,td):is(:focus,:focus-visible){outline:none;box-shadow:none;border-radius:0;background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .cv-tbar{display:flex;gap:4px;opacity:0;transition:opacity .14s}
 .cv-b:hover .cv-tbar,.cv-b.on .cv-tbar{opacity:1}

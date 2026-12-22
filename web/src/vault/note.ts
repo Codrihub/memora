@@ -180,7 +180,7 @@ export function noteShown(): string | null {
   return ed.path;
 }
 
-/** The reader while a note loads: the same bar, page and inspector as the real one. */
+/** The reader while a note loads: the same bar and page as the real one. */
 function readerSkeleton(): string {
   const b = skBlock;
   const lines = (ws: number[]): string => ws.map((w) => `<span class="sk sk-line" style="width:${w}%"></span>`).join('');
@@ -194,9 +194,6 @@ function readerSkeleton(): string {
       <div class="sk-bullet">${b('6px', 6, 'r')}${b('62%')}</div><div class="sk-bullet">${b('6px', 6, 'r')}${b('48%')}</div>
       <div class="sk-bullet">${b('6px', 6, 'r')}${b('55%')}</div><div class="sk-gap"></div>${lines([94, 88, 72])}
     </div></div>
-    <aside class="vx-insp"><section class="vx-icard">${b('70px', 12)}<div style="height:12px"></div>${[0, 1, 2, 3, 4, 5]
-      .map((i) => `<div class="sk-row" style="justify-content:space-between;height:36px">${b(`${50 + ((i * 9) % 20)}px`, 10)}${b(`${60 + ((i * 17) % 40)}px`, 10)}</div>`)
-      .join('')}</section></aside>
   </div></div></div>`;
 }
 
@@ -414,7 +411,7 @@ function draw(): void {
   paper.appendChild(col);
   page.appendChild(paper);
 
-  // Details: property rows, shown as the last tab of Contents.
+  // Details: property rows, the last section of Contents.
   const created = createdOf(d);
   const side = el('aside', 'vx-insp');
   side.setAttribute('aria-label', t('Contents'));
@@ -433,7 +430,7 @@ function draw(): void {
       )}${row(t('Backlinks'), `<span>${backlinks.length}</span>`)}</div>
       <div class="vx-igroup">${row(t('Pinned'), `<span>${pinned ? t('Yes') : t('No')}</span>`)}${agent ? row(t('Last agent'), agent) : ''}</div>
     </dl>`;
-  page.prepend(side);
+  page.append(side);
   scroller.appendChild(page);
   if (pvBar) c.appendChild(pvBar);
   c.appendChild(scroller);
@@ -463,7 +460,7 @@ function draw(): void {
     target.classList.add('vx-hit');
     if (target.tagName === 'A') target.focus({ preventScroll: true });
   };
-  // Contents: a sticky card beside the page on wide readers, a bottom sheet elsewhere.
+  // Contents: a sticky column beside the page on wide readers, a bottom sheet elsewhere.
   const shownImages = art ? art.querySelectorAll('img[src^="/api/vault/file"]').length : 0;
   const cdata: ContentsData = { heads, backlinks, outs: outRefs, links, details: detailsHTML, path, images: shownImages };
   const cact = {
@@ -479,13 +476,7 @@ function draw(): void {
   };
   const ctBtn = bar.querySelector<HTMLElement>('[data-contents]');
   if (ctBtn && !state.editing) {
-    const card = el('section', 'vx-icard vx-toc');
-    card.setAttribute('aria-label', t('Contents'));
-    card.innerHTML = `<header class="vx-toc-head"><button type="button" class="vx-icon-btn" data-toc-x aria-label="${attr(t('Close the panel'))}" title="${attr(t('Close'))}">${I.close}</button></header>`;
-    const ctBody = contentsBody(cdata, cact, false);
-    card.querySelector('.vx-toc-head')!.prepend(ctBody.querySelector('.vx-ct-main')!);
-    card.appendChild(ctBody);
-    side.prepend(card);
+    side.append(contentsBody(cdata, cact, false));
     const wide = (): boolean => c.clientWidth >= WIDE_READER;
     const sync = (): void => {
       const open = contentsOpen();
@@ -507,12 +498,7 @@ function draw(): void {
       }
       setContentsOpen(!contentsOpen());
       sync();
-      if (contentsOpen()) markHead(card, toc?.current() ?? -1, true);
-    };
-    card.querySelector<HTMLElement>('[data-toc-x]')!.onclick = () => {
-      setContentsOpen(false);
-      sync();
-      ctBtn.focus();
+      if (contentsOpen()) markHead(side, toc?.current() ?? -1, true);
     };
   }
   const bBtn = bar.querySelector<HTMLElement>('[data-brain]');

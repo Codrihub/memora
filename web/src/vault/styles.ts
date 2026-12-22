@@ -459,19 +459,17 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-mode{display:inline-flex;align-items:center;gap:6px}
 .vx-mode .vx-i{width:15px;height:15px}
 .vx-sk{display:flex;flex-direction:column;height:100%}
-.vx-sk .vx-icard{display:flex;flex-direction:column}
-.vx-note-scroll{--paper:var(--surface-1);--vx-gut:40px;--vx-px:64px;--vx-pt:56px;--rw:calc(var(--rsize,16px) * 40);flex:1;overflow:auto;outline:none;background:var(--bg);color:var(--fg);transition:background .2s,color .2s}
-.vx-note-scroll[data-rtone]{--paper:var(--bg);--surface-1:var(--panel);--surface-2:var(--panel-2,var(--hover));background:color-mix(in srgb,var(--bg) 96%,var(--fg))}
+.vx-note-scroll{--paper:var(--surface-1);--vx-gut:40px;--vx-px:64px;--vx-pt:56px;--rw:calc(var(--rsize,16px) * 40);flex:1;overflow:auto;outline:none;background:var(--paper);color:var(--fg);transition:background .2s,color .2s}
+.vx-note-scroll[data-rtone]{--paper:var(--bg);--surface-1:var(--panel);--surface-2:var(--panel-2,var(--hover))}
 .vx-save{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin-inline-end:6px;white-space:nowrap}
 .vx-save i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
 .vx-save[data-state=dirty] i{background:var(--warn)}
 .vx-save[data-state=saving] i{background:var(--accent-2);animation:vxPulse 1s infinite}
 .vx-save[data-state=error] i,.vx-save[data-state=conflict] i{background:var(--danger)}
 .vx-save[data-state=error],.vx-save[data-state=conflict]{color:var(--danger);font-weight:600}
-.vx-page{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:20px;padding:32px var(--vx-gut) 120px}
-/* One reading column (the measure follows the text size), the same gutters and rhythm on every screen. */
-.vx-paper{box-sizing:border-box;width:100%;max-width:calc(var(--rw) + 2 * var(--vx-px));background:var(--paper);border:1px solid var(--line);
-  border-radius:16px;padding:var(--vx-pt) var(--vx-px) 48px;min-width:0}
+.vx-page{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:20px;padding:0 var(--vx-gut) 120px}
+/* One reading column on one sheet (the measure follows the text size), the same gutters and rhythm on every screen. */
+.vx-paper{box-sizing:border-box;width:100%;max-width:calc(var(--rw) + 2 * var(--vx-px));padding:var(--vx-pt) var(--vx-px) 48px;min-width:0}
 .vx-col{min-width:0}
 .vx-doc-title{font-size:max(var(--vx-h,34px),calc(var(--rsize,16px) * 1.9));line-height:1.18;font-weight:650;letter-spacing:-.025em;margin:0 0 12px;cursor:text;word-break:break-word}
 .vx-doc-title .vx-rename{font-size:inherit;font-weight:650;letter-spacing:inherit}
@@ -573,59 +571,38 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 @keyframes vxFlash{0%{background:color-mix(in srgb,var(--accent-2) 14%,transparent)}100%{background:transparent}}
 
 .vx-insp{display:flex;flex-direction:column;gap:16px;min-width:0;width:100%;max-width:calc(var(--rw) + 128px)}
-.vx-icard{background:var(--paper,var(--surface-1));border:1px solid var(--line);border-radius:14px;padding:18px 20px}
-.vx-icard h3{display:flex;align-items:baseline;gap:8px;margin:0 0 6px;font-size:15px;font-weight:600;color:var(--fg)}
 .vx-info{margin:0;font-size:13px}
-.vx-igroup{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px;padding:4px 0;border-top:1px solid var(--line)}
-.vx-igroup:first-child{border-top:0;padding-top:0}
-.vx-igroup:last-child{padding-bottom:0}
-.vx-info dt{color:var(--muted);line-height:36px;white-space:nowrap}
-.vx-info dd{margin:0;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;min-height:36px;color:var(--text-2);text-align:right;font-variant-numeric:tabular-nums}
+.vx-igroup{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px}
+.vx-info dt{color:var(--muted);line-height:30px;white-space:nowrap}
+.vx-info dd{margin:0;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;min-height:30px;color:var(--text-2);text-align:right;font-variant-numeric:tabular-nums}
 .vx-info dd>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vx-info .vx-meta-folder{max-width:100%}
 .vx-info .vx-meta-folder span{overflow:hidden;text-overflow:ellipsis}
 .vx-itags{display:flex!important;flex-wrap:wrap;justify-content:flex-end;gap:4px;padding:5px 0;white-space:normal!important}
 .vx-itags .vx-tag{height:24px;padding:0 8px;font-size:12px}
-.vx-icard .vx-muted{font-size:12.5px;margin:0}
-.vx-toc{padding:12px 10px 10px 16px}
-.vx-toc-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 6px}
-.vx-toc-head .vx-icon-btn{width:28px;height:28px;border-radius:7px}
-.vx-toc-head .vx-icon-btn .vx-i{width:14px;height:14px}
-.vx-toc .vx-ct-list{max-height:min(54vh,480px);margin:10px -6px 0 0;padding:0 6px 0 0}
-/* Wide: Contents as a sticky column on the left, the paper centred in the rest. */
+/* Wide: Contents as a quiet, sticky column of text to the right of the page. */
 @container vxnote (min-width:820px){
-  .vx-page.toc-open:not(.editing){grid-template-columns:300px minmax(0,1fr);align-items:start;justify-items:stretch;gap:24px;padding:32px var(--vx-gut) 120px}
+  .vx-page.toc-open:not(.editing){grid-template-columns:minmax(0,calc(var(--rw) + 2 * var(--vx-px))) 220px;justify-content:center;justify-items:stretch;align-items:start;gap:24px}
   .vx-page:not(.toc-open) .vx-insp,.vx-page.editing .vx-insp{display:none}
-  .vx-paper{justify-self:center}
-  .vx-insp{position:sticky;top:24px;max-height:calc(100vh - 140px);overflow:auto;scrollbar-width:none}
-  .vx-insp::-webkit-scrollbar{display:none}
-  .vx-toc .vx-ct-list{max-height:calc(100vh - 290px)}
+  .vx-insp{position:sticky;top:0;padding-top:var(--vx-pt)}
+  /* It ends above the floating buttons in the corner. */
+  .vx-insp .vx-ct{max-height:calc(100dvh - var(--topbar) - 56px - var(--vx-pt) - 96px)}
 }
 /* Narrow: the outline is in Contents. */
 @container vxnote (max-width:819px){
   .vx-insp{display:none}
 }
-/* Medium panes: a slimmer column, so the page keeps a comfortable width. */
+/* Medium panes: slimmer margins, so the page keeps a comfortable width. */
 @container vxnote (min-width:820px) and (max-width:1099px){
-  .vx-page.toc-open .vx-paper{--vx-px:32px}
-  .vx-page.toc-open:not(.editing){grid-template-columns:256px minmax(0,1fr);gap:20px;padding:24px var(--vx-gut) 120px}
-  .vx-toc{padding:10px 8px 8px 12px}
-  .vx-toc .vx-ct-seg button{padding:0 2px;font-size:11px}
+  .vx-page.toc-open .vx-paper{--vx-px:24px}
+  .vx-page.toc-open:not(.editing){grid-template-columns:minmax(0,1fr) 200px}
 }
 .vx-galsec{display:flex;flex-direction:column;gap:14px}
 .vx-galhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px}
 .vx-galhead em{font-style:normal;font-size:12.5px;color:var(--muted)}
-.vx-ct-imgs{display:flex;flex-direction:column;gap:10px;padding:8px 2px 4px}
-.vx-ct-scope{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:3px;border-radius:9px;background:color-mix(in srgb,var(--fg) 7%,transparent)}
-.vx-ct-scope button{height:26px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:550;cursor:pointer}
-.vx-ct-scope button[aria-pressed=true]{background:color-mix(in srgb,var(--fg) 12%,var(--bg));color:var(--fg);box-shadow:0 0 0 1px var(--line)}
 .vx-ct .vx-gal{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
 .vx-ct .vx-gal-th{border-radius:9px}
 .vx-ct .vx-gal-cap b{font-size:11.5px}.vx-ct .vx-gal-cap small{font-size:10.5px}
-.vx-ct-info{padding:2px 8px 4px 2px}
-.vx-ct-info .vx-info dt{line-height:34px}
-.vx-ct-info .vx-info dd{min-height:34px}
-.vx-ct-info .vx-itags{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 
 /* reading colours: only inside the reading area, for both app themes */
 .vx-note-scroll[data-rtone=sepia]{--bg:#1d1913;--fg:#eadcc4;--text-2:#d6c6aa;--muted:#a8977b;--text-3:#7f705a;--line:rgba(234,220,196,.13);
@@ -744,45 +721,28 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-aa-reset:disabled{color:var(--text-3);cursor:default}
 .vx-aa button:focus-visible,.vx-ct button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
-/* contents: tabs, then the outline / links / mentions */
-.vx-ct{display:flex;flex-direction:column;min-height:0}
-.vx-ct-main{display:grid;grid-template-columns:1fr 1fr;gap:2px;flex:1;min-width:0;height:34px;padding:3px;border-radius:10px;box-sizing:border-box;
-  background:color-mix(in srgb,var(--fg) 5%,transparent)}
-/* Colours come from the reading tone (--fg, --bg), so the tabs read well in every theme. */
-.vx-ct-main button{border:0;border-radius:7px;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer;
-  white-space:nowrap;transition:color .15s,background .15s}
-.vx-ct-main button:hover{color:var(--fg)}
-.vx-ct-main button[aria-selected=true]{background:var(--paper,var(--panel));color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.1),0 0 0 1px var(--line)}
-.vx-ct-main button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.vx-ct>.vx-ct-main{flex:none;margin-bottom:12px}
-.vx-ct-inner{display:flex;flex-direction:column;min-height:0}
-/* Outline, Links, Mentions, Images: four equal tabs, the count over the name, so all four always fit. */
-.vx-ct-seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid var(--line);flex:none}
-.vx-ct-seg button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;height:46px;padding:0 4px;border:0;
-  border-radius:9px;background:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:550;cursor:pointer;transition:color .15s,background .15s}
-.vx-ct-seg button>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vx-ct-seg button b{order:-1;font-size:15px;font-weight:650;line-height:1.2;color:var(--fg);opacity:.55;font-variant-numeric:tabular-nums}
-.vx-ct-seg button:hover{background:color-mix(in srgb,var(--fg) 5%,transparent);color:var(--fg)}
-.vx-ct-seg button[aria-selected=true]{background:color-mix(in srgb,var(--fg) 7%,transparent);color:var(--fg)}
-.vx-ct-seg button[aria-selected=true] b{opacity:1}
-.vx-ct-seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.vx-ct-list{overflow:auto;min-height:0;scrollbar-width:none;overscroll-behavior:contain}
-.vx-ct-list::-webkit-scrollbar{display:none}
-.vx-ct-none{margin:0;padding:10px 2px;font-size:12.5px;color:var(--muted);line-height:1.5}
-.vx-ct-toc{display:flex;flex-direction:column;padding:2px 0}
-.vx-ct-h{display:block;width:100%;box-sizing:border-box;text-align:left;border:0;border-left:2px solid var(--line);border-radius:0 7px 7px 0;background:none;
-  color:var(--muted);font:inherit;font-size:13px;line-height:1.45;padding:5px 8px 5px calc(12px + var(--lv,0) * 14px);cursor:pointer;
-  white-space:normal;overflow-wrap:anywhere;text-wrap:pretty;transition:color .15s,background .15s}
-.vx-ct-h.l0{color:var(--text-2);font-weight:550}
-.vx-ct-h:hover{color:var(--fg);background:var(--hover)}
-.vx-ct-h.on{color:var(--fg);border-left-color:transparent;border-image:var(--brand-mark,linear-gradient(var(--accent),var(--accent))) 1;
-  background:color-mix(in srgb,var(--fg) 4%,transparent)}
-.vx-ct-list>.vx-ct-i,.vx-ct-row{margin-top:2px}
+/* Contents: sections of plain text, no frames. The heading being read is simply the dark one. */
+.vx-ct{display:flex;flex-direction:column;gap:18px;overflow:auto;min-height:0;scrollbar-width:none;overscroll-behavior:contain}
+.vx-ct::-webkit-scrollbar{display:none}
+.vx-ct-s>summary{display:flex;align-items:center;gap:7px;min-height:26px;font-size:13px;font-weight:600;color:var(--fg);cursor:pointer;list-style:none;user-select:none}
+.vx-ct-s>summary::-webkit-details-marker{display:none}
+.vx-ct-s>summary small{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.vx-ct-s>summary .vx-i{width:13px;height:13px;margin-inline-start:auto;color:var(--text-3);transition:transform .18s var(--ease)}
+.vx-ct-s:not([open])>summary{color:var(--muted);font-weight:550}
+.vx-ct-s[open]>summary .vx-i{transform:rotate(90deg)}
+.vx-ct-s>summary:hover{color:var(--fg)}
+.vx-ct-s>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.vx-ct-s[open]>summary{margin-bottom:4px}
+.vx-ct-none{margin:0;padding:6px 0;font-size:12.5px;color:var(--muted);line-height:1.5}
+.vx-ct-h{display:block;width:100%;box-sizing:border-box;padding:4px 0 4px calc(var(--lv,0) * 14px);border:0;background:none;color:var(--muted);
+  font:inherit;font-size:13px;line-height:1.45;text-align:start;overflow-wrap:anywhere;text-wrap:pretty;cursor:pointer;transition:color .15s}
+.vx-ct-h:hover{color:var(--fg)}
+.vx-ct-h.on{color:var(--fg);font-weight:600}
 .vx-ct-row{display:flex;align-items:center;gap:2px}
-.vx-ct-i{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:44px;padding:5px 8px;border:0;border-radius:8px;background:none;
+.vx-ct-i{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:40px;padding:3px 0;border:0;border-radius:8px;background:none;
   color:var(--fg);font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .vx-ct-row>.vx-ct-i{flex:1 1 auto;width:auto}
-.vx-ct-i:hover{background:var(--hover)}
+.vx-ct-i:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-strong)}
 .vx-ct-i>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .vx-ct-i b,.vx-ct-i small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vx-ct-i b{font-weight:550}
@@ -803,14 +763,13 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-sheet.vx-pop-hist.in .vx-pop-card{transform:translate(-50%,-50%);opacity:1}
   .vx-sheet.vx-pop-hist .vx-sheet-grab{display:none}
 }
-.vx-sheet.vx-pop-ct .vx-pop-body{display:flex;flex-direction:column;overflow:hidden;padding:4px 16px 0}
-.vx-sheet .vx-ct-seg button{height:52px}
-.vx-sheet .vx-ct-main{height:42px;border-radius:12px}
-.vx-sheet .vx-ct-main button{font-size:14.5px;border-radius:9px}
-.vx-sheet .vx-ct-seg button{font-size:13px}
-.vx-sheet .vx-ct-seg button b{font-size:17px}
-.vx-sheet .vx-ct-list{flex:1 1 auto;margin:10px -16px 0;padding:0 16px calc(16px + var(--safe-b,0px))}
-.vx-sheet .vx-ct-h{font-size:15px;line-height:1.4;padding:10px 10px 10px calc(14px + var(--lv,0) * 16px);min-height:44px}
+.vx-sheet .vx-ct{flex:1 1 auto;gap:8px;padding:4px 20px calc(16px + var(--safe-b,0px))}
+.vx-sheet .vx-ct-s>summary{min-height:44px;font-size:15px}
+.vx-sheet .vx-ct-s>summary small{font-size:13px}
+.vx-sheet .vx-ct-h{min-height:44px;padding-block:10px;font-size:15px;line-height:1.4}
+.vx-sheet .vx-ct .vx-info{font-size:14.5px}
+.vx-sheet .vx-ct .vx-info dt{line-height:40px}
+.vx-sheet .vx-ct .vx-info dd{min-height:40px}
 .vx-sheet .vx-ct-i{font-size:15px;min-height:52px}
 .vx-sheet .vx-ct-i small{font-size:13px}
 .vx-sheet .vx-ct-jump{min-width:44px;height:44px}
@@ -1014,7 +973,6 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-prose{margin-top:24px}
   .vx-prose h1{font-size:1.4em}
   .vx-insp{padding:0 16px;box-sizing:border-box;grid-template-columns:1fr}
-  .vx-icard{padding:16px}
   /* One row of tools that scrolls sideways rather than a stray second line. */
   .vx-toolbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 4px}
   .vx-toolbar::-webkit-scrollbar{display:none}
