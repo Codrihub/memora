@@ -39,12 +39,12 @@ let searchTimer = 0;
 /** Open a chat on the page (from the floating panel's "open full"). */
 let pendingOpen: string | null = null;
 /** What to bring along when Mnemo opens: a note or folder to attach, text to start with. */
-let pendingWith: { scope?: string; text?: string; view?: 'activity'; send?: boolean } | null = null;
+let pendingWith: { scope?: string; text?: string; send?: boolean } | null = null;
 /** Mnemo's activity is on screen instead of the chat. */
 let showingActivity = false;
 
 /** Open the Mnemo page on chat `id` ('' = a new chat, null = the chat you were in). */
-export function openOnPage(id: string | null, extra?: { scope?: string; text?: string; view?: 'activity'; send?: boolean }): void {
+export function openOnPage(id: string | null, extra?: { scope?: string; text?: string; send?: boolean }): void {
   pendingOpen = id;
   pendingWith = extra ?? null;
 }
@@ -95,7 +95,7 @@ export async function renderAssistant(): Promise<void> {
   else if (want === '' || (fresh && !chat!.working)) newChat();
   // /mnemo#fleeting-chat: a shortcut straight to a new fleeting chat.
   openFleetingFromHash(fleetAsked);
-  if (fresh || extra) showActivity(extra?.view === 'activity');
+  if (fresh || extra) showActivity(false);
   if (extra?.scope) chat!.attachScope(extra.scope);
   if (extra?.text) chat!.prefill(extra.text, !!extra.send);
   paintHead();
@@ -452,12 +452,6 @@ function fitViewport(): void {
 window.visualViewport?.addEventListener('resize', fitViewport);
 window.visualViewport?.addEventListener('scroll', fitViewport);
 onNavigate(() => window.setTimeout(fitViewport, 0));
-
-hooks.mnemoActivity = () => {
-  openOnPage(null, { view: 'activity' });
-  if (state.page === 'assistant') showActivity(true);
-  else hooks.go('assistant');
-};
 
 /** Set when the page was left, so coming back starts a new chat. */
 let arriving = true;

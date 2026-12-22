@@ -30,8 +30,6 @@ interface Hooks {
   askMnemo: (scope: string, text?: string) => void;
   /** Whether the Mnemo button shows on this device; `show` changes it. */
   mnemoButton: (show?: boolean) => boolean;
-  /** Open Mnemo's own activity (what it did, and for whom). */
-  mnemoActivity: () => void;
 }
 
 export const hooks: Hooks = {
@@ -54,5 +52,4 @@ export const hooks: Hooks = {
   vaultChanged: () => {},
   askMnemo: () => {},
   mnemoButton: () => true,
-  mnemoActivity: () => {},
 };

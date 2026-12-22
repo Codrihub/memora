@@ -5,7 +5,7 @@ import { apiGet, apiPost } from '../api';
 import { attr, esc, useStyles } from '../dom';
 import { fmtTs, noteName } from '../format';
 import { hooks } from '../hooks';
-import { setKeysRoute } from '../router';
+import { setKeysRoute, setRouteAgent } from '../router';
 import { allNotes, state } from '../state';
 import { toast } from '../toast';
 import { agentColor, avatarHTML, keyExists } from './agents';
@@ -334,9 +334,10 @@ export function wireActRows(
 
 /** An agent's own page on the Agents page (/agents/<key id>). */
 export function openAgentPage(keyId: string, tab = ''): void {
-  // Mnemo is built in (no key): its activity lives on the Mnemo page.
+  // Mnemo is built in and has no agent page: what it did is a page of Activity (/activity/mnemo).
   if (keyId === 'mnemo') {
-    hooks.mnemoActivity();
+    setRouteAgent('mnemo');
+    hooks.go('logs');
     return;
   }
   setKeysRoute('/agents/' + encodeURIComponent(keyId) + (tab ? '/' + tab : ''));
