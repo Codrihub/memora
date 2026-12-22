@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Intet kræver dig lige nu.",
   "Nothing overdue": "Intet forfaldent",
   "Nothing recorded from this device yet.": "Intet registreret fra denne enhed endnu.",
-  "Nothing said here is kept.": "Intet, der siges her, gemmes.",
   "Nothing to compact yet": "Intet at komprimere endnu",
   "Nothing to delete": "Intet at slette",
   "Nothing to save": "Intet at gemme",

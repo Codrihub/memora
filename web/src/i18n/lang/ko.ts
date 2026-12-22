@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "지금 내 확인이 필요한 건 없어요.",
   "Nothing overdue": "기한 지난 항목 없음",
   "Nothing recorded from this device yet.": "이 기기에서 기록된 게 아직 없어요.",
-  "Nothing said here is kept.": "여기서 한 말은 저장되지 않아요.",
   "Nothing to compact yet": "아직 압축할 게 없어요",
   "Nothing to delete": "삭제할 게 없어요",
   "Nothing to save": "저장할 게 없어요",

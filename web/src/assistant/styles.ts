@@ -96,8 +96,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}
    links, chips and cards. */
 :root{--mn-kb:#a78bfa}
 :root[data-theme=light]{--mn-kb:#7c3aed}
-:root[data-theme=light] .mn-chat.fleeting{--mn-kb:#a78bfa}
-.mn-chat.fleeting .ch-board{--kb-ac:#a78bfa}
+.mn-chat.fleeting .ch-board{--kb-ac:var(--mn-kb)}
 .mn-wl.is-kb{border-bottom-color:color-mix(in srgb,var(--mn-kb) 75%,transparent)}
 .mn-wl.is-kb:hover{background:color-mix(in srgb,var(--mn-kb) 12%,transparent)}
 .mn-wl-ic{width:.95em;height:.95em;vertical-align:-.12em;margin-inline-end:3px;color:var(--mn-kb);stroke-width:2}
@@ -237,41 +236,18 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}
 .mn-slash-i.on,.mn-slash-i:hover{background:var(--accent-soft,var(--hover))}
 .mn-slash-none{margin:0;padding:8px 10px 10px;font-size:12.5px;color:var(--muted);line-height:1.5}
 .mn-chat:not(:has(.mn-hello)) .mn-fine{display:none}
-/* Fleeting chat: anonymous, not loud. Neutral greys from the theme (light, dark, any backdrop the
-   owner picked in Appearance); colour drains from the marks, bubbles go plain, the prompt is dashed. */
-/* Fleeting chats wear their own look in every theme ("veil"): a deep ink room with a faint
-   weave, silver instead of colour, and a quiet pill saying nothing is kept; the backdrop
-   picked in Appearance does not apply here. */
-.mn-chat.fleeting{color-scheme:dark;--bg:#0d0f13;--surface-0:#14171c;--surface-1:#191d23;--panel:#191d23;--fg:#e6e8ec;--text-2:#c4c8d0;--muted:#8d94a0;
-  --line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.15);--hover:rgba(255,255,255,.06);--accent:#5eead4;--accent-soft:rgba(94,234,212,.14);--ok:#86efac;
-  --surface-2:#20252d;--surface-3:#272d36;--text-3:#6b7380;--accent-line:rgba(94,234,212,.45);--on-accent:#04221e;--warn:#fbbf24;--mn-kb:#a78bfa;
-  --fl-ink:#d9dde3;--fl-tint:rgba(45,212,191,.13);--fl-edge:rgba(94,234,212,.28);
-  color:var(--fg);background-color:#0d0f13;
-  background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px),radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.05),transparent 60%);
-  background-size:22px 22px,auto;border:1px solid rgba(255,255,255,.08);border-radius:18px;overflow:hidden;box-shadow:0 18px 50px -30px rgba(0,0,0,.6)}
-.mn-chat.compact.fleeting{border-radius:14px}
-.mn-chat.fleeting .mn-comp-box{background:#14171c}
-.mn-chat.fleeting .mn-send{background:linear-gradient(135deg,#5eead4,#22d3ee);color:#06201d}
-/* Phones: the fleeting room keeps its rounded frame with a slim gutter, so it still reads as
-   a room of its own. */
-@media (max-width:760px){.mnp.fleeting .mnp-chat{padding:6px 8px 8px}.mnp .mn-chat.fleeting{border-radius:12px;box-shadow:none}}
-.mnp .mn-chat.fleeting.cw-narrow{--mn-gut:14px}
-.mn-incog{display:grid;place-items:center;margin-bottom:14px;color:var(--fl-ink)}
+/* Fleeting chat: the lights go out. The chat, its header and the scene behind them turn to a night
+   without colour, edge to edge and in either theme, so it never looks like a chat that is kept. */
+:is(.mnp.fleeting :is(.mnp-head,.mnp-chat),.mn-chat.fleeting,:root:has(.mn-chat.fleeting) .ui-sel-pop.mn-model-pop){color-scheme:dark;--bg:#0d0d0f;--surface-0:#17171a;--surface-1:#1d1d21;--surface-2:#242428;--surface-3:#2c2c31;--panel:#1d1d21;
+  --fg:#ececee;--text-2:#c8c8cd;--muted:#97979f;--text-3:#7d7d85;--line:rgba(255,255,255,.09);--line-strong:rgba(255,255,255,.17);--hover:rgba(255,255,255,.07);
+  --accent:#e2e2e6;--accent-2:#e2e2e6;--accent-soft:rgba(255,255,255,.1);--accent-line:rgba(255,255,255,.4);--on-accent:#101012;--ok:#86efac;--warn:#fbbf24;--mn-kb:#b9b9c2;color:var(--fg)}
+.mnp.fleeting :is(.mnp-head,.mnp-chat){background-color:var(--bg);transition:background-color .35s var(--ease)}
+.mnp.fleeting .mnp-scene{filter:grayscale(1);opacity:.8}
+.mn-chat.compact.fleeting{background:var(--bg)}
+.mn-incog{display:grid;place-items:center;margin-bottom:12px;color:var(--fg)}
 .mn-incog .i{width:44px;height:44px;stroke-width:1.4}
-.mn-chat.fleeting .mn-hello h2{font-weight:600;letter-spacing:-.01em}
-.mn-chat.fleeting .mn-hello>p{color:var(--muted)}
-/* What is and is not kept: plain lines, like the small print of a private window. */
-.mn-fleet{display:flex;flex-direction:column;width:100%;max-width:440px;margin:22px auto 0;padding:0;text-align:left;border-top:1px solid var(--line)}
-.mn-fleet>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
-.mn-fleet dt{font:600 11px/1.6 var(--font-mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--fg)}
-.mn-fleet dd{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
-.mn-chat.fleeting .mn-comp-box{border-style:dashed;border-color:var(--fl-edge)}
-.mn-chat.fleeting .mn-ub{background:var(--fl-tint);border-color:var(--fl-edge);color:var(--fg)}
-.mn-chat.fleeting .mn-hello-mark{filter:grayscale(1);opacity:.85}
-/* In the veil: your messages in a soft Mnemo teal, Mnemo's replies on a slightly lifted surface. */
-.mn-chat.fleeting .mn-tb{background:#171a21;border-color:rgba(255,255,255,.07)}
-.mn-chat.fleeting .mn-tray-box{background:#171a21;border-color:rgba(255,255,255,.08);box-shadow:0 -10px 24px -18px rgba(0,0,0,.6)}
-.mn-chat.fleeting .mn-fleet-n{max-width:440px;margin:6px auto 0;font-size:13px;line-height:1.55;color:#8d94a0}
+.mn-chat.fleeting :is(.mn-ub,.mn-tb,.mn-tray-box){background:var(--surface-0);border-color:var(--line)}
+.mn-chat.fleeting .mn-ub{background:var(--surface-3);color:var(--fg)}
 .mn-sugs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;margin-top:22px}
 .mn-chat.compact .mn-sugs{grid-template-columns:1fr;margin-top:16px}
 .mn-sug{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-0,var(--bg));
@@ -441,9 +417,8 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}
 :root[data-theme=light] .ui-sel-pop.mn-model-pop{background:#fff;box-shadow:0 28px 64px -24px rgba(15,23,42,.42),0 4px 14px -6px rgba(15,23,42,.14)}
 :root .ui-sel-pop.mn-model-pop.sheet{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
 .ui-sel-scrim:has(+.ui-sel-pop.mn-model-pop){z-index:129}
-/* Over a fleeting chat the list wears the chat's dark room, whatever the theme. */
-:root:has(.mn-chat.fleeting) .ui-sel-pop.mn-model-pop{color-scheme:dark;--fg:#e6e8ec;--text-2:#c4c8d0;--muted:#8d94a0;--line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.15);
-  --hover:rgba(255,255,255,.06);--accent:#5eead4;--accent-soft:rgba(94,234,212,.14);--accent-line:rgba(94,234,212,.45);color:var(--fg);background:#191d23}
+/* Over a fleeting chat the list belongs to its night, whatever the theme. */
+:root:has(.mn-chat.fleeting) .ui-sel-pop.mn-model-pop{background:var(--surface-1)}
 .ui-sel-pop.mn-model-pop .ui-sel-q,.ui-sel-pop.mn-model-pop input[type=search]{border-radius:10px}
 .ui-sel-pop.mn-model-pop .ui-sel-g{padding:10px 10px 4px;font-size:12px;font-weight:600;color:var(--muted)}
 .ui-sel-pop.mn-model-pop .ui-sel-o{position:relative;min-height:44px;padding:7px 8px 7px 12px;border-radius:10px;gap:10px}

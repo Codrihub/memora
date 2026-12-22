@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Walang nangangailangan sa iyo ngayon.",
   "Nothing overdue": "Walang overdue",
   "Nothing recorded from this device yet.": "Wala pang nakatala mula sa device na ito.",
-  "Nothing said here is kept.": "Walang itinatago sa anumang sinabi rito.",
   "Nothing to compact yet": "Wala pang i-compact",
   "Nothing to delete": "Walang buburahin",
   "Nothing to save": "Walang ise-save",

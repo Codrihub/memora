@@ -300,6 +300,8 @@ function urlFor(page: Page): string {
   if (page === 'logs' && logsTimeline) return '/activity/timeline';
   if (page === 'assistant' && mnemoAll) return '/mnemo/chats';
   if (page === 'assistant' && mnemoChat) return `/mnemo/${mnemoChat}`;
+  // Already on /mnemo#fleeting-chat: the page reads the mark, and takes it off itself.
+  if (page === 'assistant' && location.pathname === '/mnemo') return '/mnemo' + location.hash;
   if (page === 'keys' && routeKeys) {
     const to = routeKeys;
     routeKeys = null;

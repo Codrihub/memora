@@ -7,7 +7,7 @@ import { relTs } from '../format';
 import { Modal } from '../modal';
 import { hooks } from '../hooks';
 import { closeMnemoAll, mnemoAllOn, onNavigate, openMnemoAll, setMnemoChat, takeMnemoChat } from '../router';
-import { setThemePref, THEME_ICON, THEME_LABEL, themePref, type ThemePref } from '../theme';
+import { setBarColor, setThemePref, THEME_ICON, THEME_LABEL, themePref, type ThemePref } from '../theme';
 import { isBoard, state, type Page } from '../state';
 import { notify, toast } from '../toast';
 import { icon } from '../ui/icons';
@@ -465,6 +465,7 @@ onNavigate((page) => {
   if (page !== 'assistant') {
     from = page;
     arriving = true;
+    setBarColor('');
   }
 });
 
@@ -596,7 +597,7 @@ function lookMenu(at: HTMLElement): void {
 }
 
 let lookOff: (() => void) | null = null;
-let showBackdrop: ((id: string) => void) | null = null;
+let showBackdrop: ((id: string, night?: boolean) => void) | null = null;
 
 const WIDTH_LABEL: Record<ChatWidth, string> = { compact: t('Compact'), wide: t('Wide'), full: t('Full') };
 
@@ -626,7 +627,7 @@ function paintPrefs(): void {
   });
   const bg = readBg();
   root.dataset.bg = bg;
-  showBackdrop?.(bg);
+  showBackdrop?.(bg, !!chat?.fleeting);
   document.querySelectorAll<HTMLCanvasElement>('.mnp-look [data-scene]').forEach((c) => paintSwatch(c, c.dataset.scene!));
   const sub = root.querySelector('#mnpLookSub');
   if (sub) sub.textContent = t('{theme} · {bg} background', { theme: THEME_LABEL[th], bg: BACKDROPS.find((b) => b.id === bg)!.label });
@@ -1306,6 +1307,8 @@ function paintHead(): void {
   const s = chat?.session;
   const fleet = !!chat?.fleeting;
   root.classList.toggle('fleeting', fleet);
+  showBackdrop?.(readBg(), fleet);
+  setBarColor(fleet && location.pathname.startsWith('/mnemo') ? '#0d0d0f' : '');
   const fb = root.querySelector<HTMLElement>('#mnpFleet')!;
   // Only a new chat can become fleeting (and a fleeting chat shows it, to leave it).
   // Only before the first message: on a new chat it turns fleeting on, in an empty fleeting
@@ -1966,12 +1969,6 @@ button.mnp-g:hover{color:var(--fg)}
 .mnp-check .i{width:12px;height:12px;stroke-width:3}
 .mnp-row.sel{background:var(--accent-soft,var(--hover))}
 .mnp-row.sel .mnp-check{background:var(--accent);border-color:var(--accent)}
-.mnp-fleet[aria-pressed=true]{background:var(--fg);color:var(--bg)}
-.mnp-fleet[aria-pressed=true]:hover{background:color-mix(in srgb,var(--fg) 85%,transparent);color:var(--bg)}
-/* A fleeting chat: the page stays as it is (header, colours, backdrop); only the chat itself
-   sits in a dark rounded room inside it. */
-.mnp.fleeting .mnp-chat{padding:10px}
-.mnp.fleeting .mnp-chat>.mn-chat{flex:1;height:auto;min-height:0}
 .mnp-art-ic.k-page{background:linear-gradient(135deg,#14b8a6,#4f46e5);color:#fff}
 .mnp-clean-o{display:flex;flex-direction:column;gap:6px}
 .mnp-clean-r{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
@@ -2251,21 +2248,14 @@ button.mnp-g:hover{color:var(--fg)}
 @media (prefers-reduced-motion:reduce){.mnp>.mnp-side,.mnp:not(.side-open)>.mnp-side{transition:none}}
 /* Fleeting (the capsule beside the model): its own small surface over the chat. */
 .mn-top .mnp-fleet{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-strong);box-shadow:0 8px 20px -12px rgba(15,23,42,.35)}
-.mn-top .mnp-fleet:not([aria-pressed=true]){background:var(--surface-1,var(--panel))}
-.mn-top .mnp-fleet:not([aria-pressed=true]):hover{background:color-mix(in srgb,var(--fg) 6%,var(--surface-1,var(--panel)))}
+.mn-top .mnp-fleet{background:var(--surface-1,var(--panel))}
+.mn-top .mnp-fleet:hover{background:color-mix(in srgb,var(--fg) 6%,var(--surface-1,var(--panel)))}
 @media (pointer:coarse){.mn-top .mnp-fleet{width:38px;height:38px}}
-/* Phones, fleeting: one dark sheet from edge to edge: a compact header (title, New, More,
-   Close), the model under it, the chat, and the message box above the home indicator. */
+/* Phones, fleeting: a compact header (title, New, More, Close); there is no list to go back to. */
 @media (max-width:760px){
-  :root[data-page=assistant] .mnp.fleeting{background:#0d0f13;padding-bottom:0}
-  .mnp.fleeting .mnp-head{color-scheme:dark;--fg:#e6e8ec;--text-2:#c4c8d0;--muted:#8d94a0;--line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.15);--hover:rgba(255,255,255,.06);
-    --surface-1:#191d23;--accent:#5eead4;--accent-soft:rgba(94,234,212,.14);color:var(--fg);background:#0d0f13;border-bottom-color:var(--line);min-height:52px;gap:2px;padding-block:4px;padding-inline:16px 6px}
-  .mnp.fleeting .mnp-head .mnp-title small{color:var(--muted)}
-  .mnp.fleeting .mnp-lists,.mnp.fleeting .mnp-hsep,.mnp.fleeting .mnp-artbtn:has(.mnp-artn[hidden]){display:none}
-  .mnp.fleeting .mnp-head .mn-ibtn{width:40px;height:40px;border-radius:12px}
-  .mnp.fleeting .mnp-head .mn-ibtn .i{width:19px;height:19px}
-  .mnp.fleeting .mn-comp{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
-  .mnp.fleeting.kb .mn-comp{padding-bottom:10px}
+  :root[data-page=assistant] .mnp.fleeting{background:#0d0d0f}
+  .mnp.fleeting .mnp-head{padding-inline:16px 6px}
+  .mnp.fleeting :is(.mnp-lists,.mnp-hsep,.mnp-artbtn:has(.mnp-artn[hidden])){display:none}
 }
 
 /* Resizable panes on desktop: a thin handle on the edge of the chat list and of the side

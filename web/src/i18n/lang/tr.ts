@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Şu an seni bekleyen bir şey yok.",
   "Nothing overdue": "Geciken yok",
   "Nothing recorded from this device yet.": "Bu cihazdan henüz bir şey kaydedilmedi.",
-  "Nothing said here is kept.": "Burada söylenenlerin hiçbiri saklanmaz.",
   "Nothing to compact yet": "Henüz sıkıştırılacak bir şey yok",
   "Nothing to delete": "Silinecek bir şey yok",
   "Nothing to save": "Kaydedilecek bir şey yok",

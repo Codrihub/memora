@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Tidak ada yang butuh kamu saat ini.",
   "Nothing overdue": "Tidak ada yang terlambat",
   "Nothing recorded from this device yet.": "Belum ada yang tercatat dari perangkat ini.",
-  "Nothing said here is kept.": "Tidak ada yang disimpan dari chat ini.",
   "Nothing to compact yet": "Belum ada yang perlu dipadatkan",
   "Nothing to delete": "Tidak ada yang dihapus",
   "Nothing to save": "Tidak ada yang perlu disimpan",

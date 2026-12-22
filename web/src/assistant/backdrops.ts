@@ -585,10 +585,9 @@ interface Stage {
 }
 
 /** Set `scene` up on `canvas`, filling a box of `w` by `h` px with dots of `size` px. */
-function stage(canvas: HTMLCanvasElement, scene: Scene, w: number, h: number, size: number): Stage | null {
+function stage(canvas: HTMLCanvasElement, scene: Scene, w: number, h: number, size: number, dark = isDark()): Stage | null {
   const g = canvas.getContext('2d');
   if (!g || !w || !h) return null;
-  const dark = isDark();
   const ink: Inks = Object.fromEntries(Object.entries(dark ? scene.dark : scene.light).map(([k, v]) => [k, v.map(pixel)]));
   const cell = scene.ascii ? { w: size * 2.4, h: size * 4 } : { w: size, h: size };
   const cols = Math.ceil(w / cell.w);
@@ -649,8 +648,8 @@ export function paintSwatch(canvas: HTMLCanvasElement, id: string): void {
   if (scene && box) stage(canvas, scene, box.clientWidth, box.clientHeight, scene.ascii ? 1.5 : 1)?.show(6);
 }
 
-/** Put the backdrop behind the chat in `host`; the returned function changes the scene. */
-export function mountBackdrop(host: HTMLElement): (id: string) => void {
+/** Put the backdrop behind the chat in `host`; the returned function changes the scene (`night`: its night side in either theme). */
+export function mountBackdrop(host: HTMLElement): (id: string, night?: boolean) => void {
   const wrap = document.createElement('div');
   wrap.className = 'mnp-scene';
   wrap.setAttribute('aria-hidden', 'true');
@@ -659,6 +658,7 @@ export function mountBackdrop(host: HTMLElement): (id: string) => void {
   host.prepend(wrap);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   let scene: Scene | undefined;
+  let dark = false;
   let view: Stage | null = null;
   let onScreen = false;
   let raf = 0;
@@ -679,7 +679,7 @@ export function mountBackdrop(host: HTMLElement): (id: string) => void {
   };
   const paint = (): void => {
     wrap.hidden = !scene;
-    view = scene ? stage(canvas, scene, host.clientWidth, host.clientHeight, DOT) : null;
+    view = scene ? stage(canvas, scene, host.clientWidth, host.clientHeight, DOT, dark || isDark()) : null;
     view?.show(performance.now() / 1000);
     run();
   };
@@ -703,10 +703,11 @@ export function mountBackdrop(host: HTMLElement): (id: string) => void {
   document.addEventListener('visibilitychange', run, { signal: life.signal });
   calm.addEventListener('change', run, { signal: life.signal });
 
-  return (id) => {
+  return (id, night = false) => {
     const next = SCENES.find((x) => x.id === id);
-    if (next === scene) return;
+    if (next === scene && night === dark) return;
     scene = next;
+    dark = night;
     paint();
   };
 }
@@ -722,7 +723,7 @@ export const SCENE_CSS = `
 export const BACKDROP_CSS =
   SCENES.map(
     (s) =>
-      `.mnp[data-bg=${s.id}] .mnp-chat{--bg:${s.dark.sky[0]}}` + `:root[data-theme=light] .mnp[data-bg=${s.id}] .mnp-chat{--bg:${s.light.sky[0]}}`,
+      `.mnp[data-bg=${s.id}]:not(.fleeting) .mnp-chat{--bg:${s.dark.sky[0]}}` + `:root[data-theme=light] .mnp[data-bg=${s.id}]:not(.fleeting) .mnp-chat{--bg:${s.light.sky[0]}}`,
   ).join('\n') +
   SCENE_CSS +
   `

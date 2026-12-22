@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Τίποτα δεν σε χρειάζεται αυτή τη στιγμή.",
   "Nothing overdue": "Τίποτα εκπρόθεσμο",
   "Nothing recorded from this device yet.": "Δεν έχει καταγραφεί ακόμη τίποτα από αυτή τη συσκευή.",
-  "Nothing said here is kept.": "Τίποτα απ' όσα λέγονται εδώ δεν κρατιέται.",
   "Nothing to compact yet": "Δεν υπάρχει ακόμη τίποτα να συμπυκνωθεί",
   "Nothing to delete": "Δεν υπάρχει τίποτα για διαγραφή",
   "Nothing to save": "Δεν υπάρχει τίποτα για αποθήκευση",

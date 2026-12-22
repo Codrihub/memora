@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "ตอนนี้ไม่มีอะไรต้องการคุณ",
   "Nothing overdue": "ไม่มีอะไรเลยกำหนด",
   "Nothing recorded from this device yet.": "ยังไม่มีอะไรบันทึกจากอุปกรณ์นี้",
-  "Nothing said here is kept.": "สิ่งที่พูดที่นี่ไม่ถูกเก็บไว้",
   "Nothing to compact yet": "ยังไม่มีอะไรให้ย่อ",
   "Nothing to delete": "ไม่มีอะไรให้ลบ",
   "Nothing to save": "ไม่มีอะไรให้บันทึก",

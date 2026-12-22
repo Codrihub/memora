@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Teď tě nic nepotřebuje.",
   "Nothing overdue": "Nic po termínu",
   "Nothing recorded from this device yet.": "Z tohoto zařízení zatím nic nezaznamenáno.",
-  "Nothing said here is kept.": "Nic, co se tu řekne, se neuchová.",
   "Nothing to compact yet": "Zatím není co zhustit",
   "Nothing to delete": "Není co smazat",
   "Nothing to save": "Není co uložit",

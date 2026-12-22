@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Mikään ei tarvitse sinua juuri nyt.",
   "Nothing overdue": "Ei myöhässä olevia",
   "Nothing recorded from this device yet.": "Tältä laitteelta ei ole vielä tallennettu mitään.",
-  "Nothing said here is kept.": "Mitään täällä sanottua ei tallenneta.",
   "Nothing to compact yet": "Ei vielä mitään tiivistettävää",
   "Nothing to delete": "Ei mitään poistettavaa",
   "Nothing to save": "Ei mitään tallennettavaa",

@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Most semmi sem vár rád.",
   "Nothing overdue": "Nincs lejárt",
   "Nothing recorded from this device yet.": "Erről az eszközről még nincs semmi rögzítve.",
-  "Nothing said here is kept.": "Az itt elhangzottat nem őrizzük meg.",
   "Nothing to compact yet": "Még nincs mit összesűríteni",
   "Nothing to delete": "Nincs mit törölni",
   "Nothing to save": "Nincs mit menteni",

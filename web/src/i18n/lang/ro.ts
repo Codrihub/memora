@@ -2036,7 +2036,6 @@ const lines: Record<string, string> = {
   "Nothing needs you right now.": "Nimic nu are nevoie de tine acum.",
   "Nothing overdue": "Nimic depășit",
   "Nothing recorded from this device yet.": "Nimic înregistrat de pe acest dispozitiv încă.",
-  "Nothing said here is kept.": "Nimic din ce se spune aici nu se păstrează.",
   "Nothing to compact yet": "Nimic de compactat încă",
   "Nothing to delete": "Nimic de șters",
   "Nothing to save": "Nimic de salvat",

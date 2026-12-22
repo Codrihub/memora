@@ -28,12 +28,21 @@ function systemTheme(): 'dark' | 'light' {
   }
 }
 
+let barColor = '';
+
+/** The colour a phone gives its status bar while a page has its own look ('' for the theme's). */
+export function setBarColor(color: string): void {
+  if (color === barColor) return;
+  barColor = color;
+  applyTheme();
+}
+
 export function applyTheme(): void {
   const pref = themePref();
   const theme = pref === 'system' ? systemTheme() : pref;
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f6fa' : '#070706');
+  if (meta) meta.setAttribute('content', barColor || (theme === 'light' ? '#f4f6fa' : '#070706'));
   if (!watching) {
     watching = true;
     try {

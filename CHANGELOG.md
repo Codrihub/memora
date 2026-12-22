@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.3] - Unreleased
+
+### Changed
+
+- **Fleeting chat** fills the page instead of sitting in a dark box on top of the
+  scene: the lights go out, and the scene behind the chat turns to its night side
+  without colour, edge to edge, in light and dark mode. The explanation is one
+  line, the dashed frame and dotted pattern are gone, and the status bar of a
+  phone follows.
+
+### Fixed
+
+- The link `/mnemo#fleeting-chat` opens a fleeting chat again.
+
 ## [3.4.2] - 2026-12-22
 
 A proper phone layout for every page, notes that read like a printed page and can

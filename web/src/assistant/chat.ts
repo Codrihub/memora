@@ -2276,8 +2276,7 @@ export class ChatView {
           this.fleetingOn
             ? `<div class="mn-incog" aria-hidden="true">${icon('incognito')}</div>
         <h2>${t('Fleeting chat')}</h2>
-        <p>${t('Nothing said here is kept.')}</p>
-        <p class="mn-fleet-n">${t('It is gone when you leave, pictures included. Changes to your notes still show in Activity and History.')}</p>`
+        <p>${t('It is gone when you leave, pictures included. Changes to your notes still show in Activity and History.')}</p>`
             : `<div class="mn-hello-mark">${markHTML('xl')}</div>
         <h2>${this.o.compact ? t("Hi, I'm {mnemo}", { mnemo: A.MNEMO }) : t('{mnemo} looks after your notes', { mnemo: A.MNEMO })}</h2>
         <p>${about}</p>`
