@@ -18381,7 +18381,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.4.3] - Unreleased
+## [3.4.3] - 2026-12-22
+
+Activity tells what each AI did and shows the text it changed, every folder can be
+handed to Mnemo, and every message in a chat shows when it was said.
 
 ### Added
 
