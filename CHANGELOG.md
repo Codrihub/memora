@@ -94,6 +94,8 @@ chats with Mnemo.
 - The empty Trash page keeps its margins when the sidebar is folded.
 - The chat list shows the last message as plain text, without `**` and other
   Markdown marks.
+- **Embed in a note** and other note pickers keep their rows apart when many
+  notes match.
 
 ## [3.4.1] - 2026-12-22
 

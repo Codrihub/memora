@@ -605,8 +605,8 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-itags{display:flex!important;flex-wrap:wrap;justify-content:flex-end;gap:4px;padding:5px 0;white-space:normal!important}
 .vx-itags .vx-tag{height:24px;padding:0 8px;font-size:12px}
 /* The facts of a note, in their own column beside a compact page. */
-.vx-facts{display:none;font-size:13px;line-height:1.55}
-.vx-facts dl{display:grid;gap:18px;margin:0}
+.vx-facts{display:none;min-width:0;font-size:13px;line-height:1.55}
+.vx-facts dl{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:0}
 .vx-facts dt{margin-bottom:2px;font-size:12.5px;color:var(--muted)}
 .vx-facts dd{margin:0;color:var(--fg);overflow-wrap:anywhere}
 .vx-facts dd>button:not(.vx-meta-folder){display:block;width:100%;padding:2px 0;border:0;border-radius:4px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

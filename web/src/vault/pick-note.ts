@@ -19,7 +19,7 @@ const CSS = `
 .pk-q{width:100%;height:42px;padding:0 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-1);color:var(--fg);font:inherit;font-size:15px;outline:none}
 .pk-q:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .pk-l{display:flex;flex-direction:column;gap:2px;max-height:min(52dvh,420px);overflow-y:auto;overscroll-behavior:contain;min-width:0}
-.pk-r{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:48px;padding:6px 10px;border:1px solid transparent;border-radius:10px;
+.pk-r{flex:none;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:48px;padding:6px 10px;border:1px solid transparent;border-radius:10px;
   background:none;color:var(--fg);font:inherit;text-align:start;cursor:pointer}
 .pk-r:hover,.pk-r[aria-selected=true]{background:var(--hover)}
 .pk-r:focus-visible{outline:none;border-color:var(--accent)}

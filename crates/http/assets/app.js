@@ -2927,8 +2927,8 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-itags{display:flex!important;flex-wrap:wrap;justify-content:flex-end;gap:4px;padding:5px 0;white-space:normal!important}
 .vx-itags .vx-tag{height:24px;padding:0 8px;font-size:12px}
 /* The facts of a note, in their own column beside a compact page. */
-.vx-facts{display:none;font-size:13px;line-height:1.55}
-.vx-facts dl{display:grid;gap:18px;margin:0}
+.vx-facts{display:none;min-width:0;font-size:13px;line-height:1.55}
+.vx-facts dl{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:0}
 .vx-facts dt{margin-bottom:2px;font-size:12.5px;color:var(--muted)}
 .vx-facts dd{margin:0;color:var(--fg);overflow-wrap:anywhere}
 .vx-facts dd>button:not(.vx-meta-folder){display:block;width:100%;padding:2px 0;border:0;border-radius:4px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -8178,7 +8178,7 @@ kanban-plugin: basic
 .pk-q{width:100%;height:42px;padding:0 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-1);color:var(--fg);font:inherit;font-size:15px;outline:none}
 .pk-q:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .pk-l{display:flex;flex-direction:column;gap:2px;max-height:min(52dvh,420px);overflow-y:auto;overscroll-behavior:contain;min-width:0}
-.pk-r{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:48px;padding:6px 10px;border:1px solid transparent;border-radius:10px;
+.pk-r{flex:none;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:48px;padding:6px 10px;border:1px solid transparent;border-radius:10px;
   background:none;color:var(--fg);font:inherit;text-align:start;cursor:pointer}
 .pk-r:hover,.pk-r[aria-selected=true]{background:var(--hover)}
 .pk-r:focus-visible{outline:none;border-color:var(--accent)}
@@ -18395,6 +18395,8 @@ chats with Mnemo.
 - The empty Trash page keeps its margins when the sidebar is folded.
 - The chat list shows the last message as plain text, without \`**\` and other
   Markdown marks.
+- **Embed in a note** and other note pickers keep their rows apart when many
+  notes match.
 
 ## [3.4.1] - 2026-12-22
 
