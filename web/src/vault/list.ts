@@ -151,6 +151,10 @@ function askServer(): void {
   listFinder.run(q, false);
 }
 
+/** The folder whose images are shown instead of its notes. Another folder or tab starts on the
+ *  notes again, so a list never seems to be missing. */
+let imagesOf: string | null = null;
+
 export function renderList(host: HTMLElement, mobile: boolean): void {
   listHost = host;
   listMobile = mobile;
@@ -250,10 +254,10 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     )}${tabBtn('structure', t('Structure'), '')}`;
     tabs.querySelectorAll<HTMLElement>('[data-tab]').forEach(
       (b) =>
-        (b.onclick = () => {
+        (b.onclick = (e) => {
           const next = b.dataset.tab as NotesView;
           if (next === showTab) return;
-          switchTab(host, mobile, tabs, next, showTab);
+          switchTab(host, mobile, tabs, next, showTab, e.detail === 0);
         }),
     );
     tabs.onkeydown = (e) => {
@@ -262,12 +266,14 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
       const at = TABS.indexOf(showTab);
       const to = e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : Math.max(0, Math.min(TABS.length - 1, at + (e.key === 'ArrowLeft' ? -1 : 1)));
       const next = TABS[to];
-      if (next !== showTab) switchTab(host, mobile, tabs, next, showTab);
+      if (next !== showTab) switchTab(host, mobile, tabs, next, showTab, true);
     };
     tbar.appendChild(tabs);
   }
   const cards = prefs.view === 'cards';
-  const gallery = prefs.view === 'gallery';
+  if (imagesOf !== folder) imagesOf = null;
+  // A search looks for notes, so it shows the notes.
+  const gallery = imagesOf === folder && !query;
   if (showTab === 'nodes') {
     tbar.insertAdjacentHTML(
       'beforeend',
@@ -482,6 +488,8 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   });
   tbar.querySelectorAll<HTMLElement>('[data-filter]').forEach((b) => {
     b.onclick = () => {
+      // The filters are about notes: picking one leaves the images.
+      imagesOf = null;
       prefs.filter = b.dataset.filter as ListFilter;
       savePrefs();
       renderList(host, mobile);
@@ -489,7 +497,8 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   });
   tbar.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => {
     b.onclick = () => {
-      prefs.view = b.dataset.view === 'cards' ? 'cards' : b.dataset.view === 'gallery' ? 'gallery' : 'list';
+      imagesOf = b.dataset.view === 'gallery' ? folder : null;
+      if (b.dataset.view !== 'gallery') prefs.view = b.dataset.view === 'cards' ? 'cards' : 'list';
       savePrefs();
       renderList(host, mobile);
     };
@@ -634,8 +643,9 @@ function gallerySection(folder: string): HTMLElement {
 }
 
 /** Folders | Notes: the old list fades out toward the side it leaves, then the new one renders. */
-function switchTab(host: HTMLElement, mobile: boolean, tabs: HTMLElement, next: NotesView, from: NotesView): void {
+function switchTab(host: HTMLElement, mobile: boolean, tabs: HTMLElement, next: NotesView, from: NotesView, byKey: boolean): void {
   tab = next;
+  imagesOf = null;
   if (next !== 'nodes') query = '';
   // The address follows the tab without a new history entry.
   replaceHistory();
@@ -660,7 +670,10 @@ function switchTab(host: HTMLElement, mobile: boolean, tabs: HTMLElement, next: 
       renderList(host, mobile);
       const nsc = host.querySelector<HTMLElement>('.vx-bscroll');
       if (nsc && top >= 0) nsc.scrollTop = top;
-      host.querySelector<HTMLElement>(`.vx-tabs [data-tab=${next}]`)?.focus({ preventScroll: true });
+      const now = host.querySelector<HTMLElement>(`.vx-tabs [data-tab=${next}]`);
+      // The tab was drawn again: keep the focus on it, with its ring only for the keyboard.
+      now?.classList.toggle('no-ring', !byKey);
+      now?.focus({ preventScroll: true });
     },
     reduced ? 0 : 140,
   );

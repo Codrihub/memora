@@ -33,7 +33,7 @@ interface Prefs {
   filter: ListFilter;
   treeW: number;
   showNotesInTree: boolean;
-  view: 'list' | 'cards' | 'gallery';
+  view: 'list' | 'cards';
 }
 
 const LS_PREFS = 'memora.vault.v1';
@@ -64,6 +64,8 @@ export const prefs: Prefs = readLS<Prefs>(LS_PREFS, {
   showNotesInTree: false,
   view: 'list',
 });
+// Kept as the layout before 3.4.3: images are a look at one folder now, not a layout to stay in.
+if (prefs.view !== 'cards') prefs.view = 'list';
 // A saved 'agents' filter falls back to All.
 if (prefs.filter === 'agents') prefs.filter = 'all';
 export function savePrefs(): void {

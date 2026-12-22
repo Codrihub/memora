@@ -237,6 +237,7 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   color:var(--muted);background:color-mix(in srgb,var(--fg) 6%,transparent);font-variant-numeric:tabular-nums}
 .vx-tabs button:hover{color:var(--fg)}
 .vx-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.vx-tabs button.no-ring:focus-visible{outline:0;box-shadow:none}
 .vx-tabs button[aria-selected=true]{color:var(--fg)}
 .vx-tabs button[aria-selected=true] b{color:var(--fg)}
 .vx-tabbody{transition:opacity .14s var(--ease),transform .14s var(--ease)}
@@ -259,6 +260,8 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-seg button .vx-i{width:16px;height:16px}
 .vx-seg button:hover{color:var(--fg)}
 .vx-seg button[aria-pressed=true]{background:var(--seg-thumb,var(--surface-1));color:var(--fg);box-shadow:0 1px 2px rgba(15,23,42,.08),0 0 0 1px var(--line)}
+/* In the dark the chosen one needs more than a shade of grey to be seen. */
+:root:not([data-theme=light]) .vx-seg button[aria-pressed=true]{background:var(--fg);color:var(--bg);box-shadow:none}
 
 .vx-bsec{margin-top:20px}
 .vx-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
