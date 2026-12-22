@@ -95,7 +95,7 @@ The mic and Listen show only once their model is set.
   change.
 - **Resizable panes.** On a desktop, drag the edge of the chat list or of the side panel
   (Agents, In this chat) to change its width, like the page preview. Each keeps a
-  minimum (340 px for the chat list), a double-click resets it, and the width is
+  minimum (412 px for the chat list), a double-click resets it, and the width is
   remembered on the device.
 
 ## Ask first, Auto or Read only

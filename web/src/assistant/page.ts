@@ -1634,10 +1634,10 @@ type Grip = 'side' | 'ag' | 'art';
 const GRIP_LS: Record<Grip, string> = { side: 'mn-w-side', ag: 'mn-w-agents', art: 'mn-w-art' };
 const GRIP_VAR: Record<Grip, string> = { side: '--sw-u', ag: '--aw-ag', art: '--aw-art' };
 const GRIP_CLS: Record<Grip, string> = { side: 'sw-set', ag: 'aw-ag', art: 'aw-art' };
-/** Each pane's narrowest and widest; the chat between them keeps at least CHAT_ROOM. */
-/** The chat list's minimum counts its 52px rail: the list itself keeps about 250px. */
-const GRIP_MIN: Record<Grip, number> = { side: 340, ag: 320, art: 260 };
-const GRIP_MAX: Record<Grip, number> = { side: 520, ag: 760, art: 560 };
+/** Each pane's narrowest and widest; the chat between them keeps at least CHAT_ROOM.
+ *  The chat list counts its 52px rail and never gets narrower than it starts out. */
+const GRIP_MIN: Record<Grip, number> = { side: 412, ag: 320, art: 260 };
+const GRIP_MAX: Record<Grip, number> = { side: 600, ag: 760, art: 560 };
 const CHAT_ROOM = 440;
 
 function gripRead(g: Grip): number {
@@ -2180,8 +2180,7 @@ button.mnp-g:hover{color:var(--fg)}
 /* ===== Chat list, 3.0: a roomier list on desktop; a drawer over the chat on tablets and a whole
    screen on phones, each with its own header (title, New chat, Close). Every row shows its ⋯
    (faint until pointed at, always there on touch), its time and its unread count. ===== */
-.mnp{--sw:392px}
-@media (min-width:1440px){.mnp{--sw:412px}}
+.mnp{--sw:412px}
 .mnp-ph{gap:6px;min-height:58px;padding-block:12px 8px;padding-inline:16px 10px}
 .mnp-ph b{font-size:18px}
 .mnp-sidex{display:none;place-items:center;flex:none;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:none;color:var(--text-2,var(--fg));cursor:pointer;transition:background .15s,color .15s}
@@ -2267,7 +2266,7 @@ button.mnp-g:hover{color:var(--fg)}
 .mnp.resizing iframe{pointer-events:none}
 @media (min-width:1025px) and (pointer:fine){
   :root:not(.mn-pv-split) .mnp.sw-set:not(.side-closed),:root.mn-pv-roomy .mnp.sw-set:not(.side-closed){--sw:var(--sw-u)}
-  .mnp:not(.side-closed):not(.fleeting)>.mnp-grip[data-g=side]{display:block;inset-inline-start:calc(var(--sw) - 5px)}
+  .mnp:not(.side-closed)>.mnp-grip[data-g=side]{display:block;inset-inline-start:calc(var(--sw) - 5px)}
   :root.mn-pv-split:not(.mn-pv-roomy) .mnp>.mnp-grip[data-g=side]{display:none}
 }
 @media (min-width:1100px) and (pointer:fine){

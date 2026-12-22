@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   star and drifts apart again, a few times, then rests (it stands still for
   reduced motion). The card steps aside on Mnemo, the maps and while you write,
   and an answer in one tab counts for all of them.
+- **The chat list** of Mnemo keeps a roomier width on desktops: it no longer gets
+  narrower than 412 px, can be dragged up to 600 px, and its edge can be dragged
+  in a fleeting chat too.
 
 ### Fixed
 
