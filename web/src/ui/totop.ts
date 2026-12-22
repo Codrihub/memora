@@ -1,4 +1,4 @@
-// On phones row buttons sit at the right edge, so the button is a centred pill shown only while scrolling up.
+// On phones row buttons sit at the right edge, so the button is centred and shown only while scrolling up.
 
 import { t } from '../i18n';
 import { useStyles } from '../dom';
@@ -9,28 +9,33 @@ const SHOW_AT = 480;
 const PHONE_LINGER = 2200;
 
 const CSS = `
-.totop{position:absolute;right:24px;bottom:calc(24px + var(--toasts-h,0px));z-index:30;width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;
-  border:1px solid color-mix(in srgb,var(--fg) 24%,transparent);background:var(--surface-2);color:var(--fg);box-shadow:none;cursor:pointer;
+/* Solid, so nothing shows through; the ring tells how far down the page is. */
+.totop{position:absolute;right:24px;bottom:calc(24px + var(--toasts-h,0px));z-index:30;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;
+  --tt-bg:#1f1f1d;--tt-ring:rgba(255,255,255,.16);--tt-sh:0 8px 22px -8px rgba(0,0,0,.75);
+  background:var(--tt-bg);color:var(--fg);box-shadow:var(--tt-sh);cursor:pointer;
   opacity:0;visibility:hidden;transform:translateY(12px) scale(.92);pointer-events:none;
-  transition:opacity .2s var(--ease),transform .24s var(--ease-out),bottom .24s var(--ease-out),visibility 0s linear .24s,background .15s,border-color .15s,color .15s}
+  transition:opacity .2s var(--ease),transform .24s var(--ease-out),bottom .24s var(--ease-out),visibility 0s linear .24s,background .15s,color .15s}
+:root[data-theme=light] .totop{--tt-bg:#fff;--tt-ring:rgba(15,23,42,.13);--tt-sh:0 8px 22px -10px rgba(15,23,42,.38)}
 .totop.on{opacity:1;visibility:visible;transform:none;pointer-events:auto;
-  transition:opacity .2s var(--ease),transform .24s var(--ease-out),visibility 0s,background .15s,border-color .15s,color .15s}
-.totop:hover{background:var(--surface-3);border-color:var(--accent);color:var(--accent)}
-:root[data-theme=light] .totop{background:var(--surface-1)}
-:root[data-theme=light] .totop:hover{background:var(--surface-2)}
+  transition:opacity .2s var(--ease),transform .24s var(--ease-out),visibility 0s,background .15s,color .15s}
+.totop svg{grid-area:1/1}
+.totop .tt-r{width:44px;height:44px;fill:none;stroke-width:2;transform:rotate(-90deg)}
+.totop .tt-r circle{stroke:var(--tt-ring)}
+.totop .tt-r circle+circle{stroke:var(--primary);stroke-linecap:round;stroke-dasharray:var(--p,0) 1}
+.totop .tt-a{width:18px;height:18px;transition:transform .2s var(--ease-out)}
+@media (hover:hover){
+  .totop:hover{background:var(--fg);color:var(--bg)}
+  .totop:hover .tt-a{transform:translateY(-2px)}
+}
 .totop:active{transform:scale(.94)}
 .totop:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.totop svg{width:18px;height:18px}
-.totop span{display:none}
 /* Beside the floating Mnemo button, when that sits in the same corner. */
 @media (min-width:761px){body:has(.mnf-dock:not([hidden],.left)) .totop{right:88px}}
+/* Phones: in the middle, clear of the buttons at the end of each row. */
 @media (max-width:760px){
-  .totop{left:0;right:0;margin:0 auto;width:max-content;height:36px;padding:0 14px 0 11px;gap:6px;display:flex;align-items:center;border-radius:99px;
-    font-size:13px;font-weight:600;line-height:1;bottom:calc(var(--tabbar) + var(--tb-gap,10px) + var(--tb-pad,0px) + 10px + var(--toasts-h,0px))}
-  .totop span{display:inline}
-  .totop svg{width:16px;height:16px}
+  .totop{left:0;right:0;margin:0 auto;bottom:calc(var(--tabbar) + var(--tb-gap,10px) + var(--tb-pad,0px) + 10px + var(--toasts-h,0px))}
 }
-@media (prefers-reduced-motion:reduce){.totop,.totop.on{transform:none;transition:opacity .1s,visibility 0s}}
+@media (prefers-reduced-motion:reduce){.totop,.totop.on,.totop .tt-a{transform:none;transition:opacity .1s,visibility 0s}}
 `;
 
 let btn: HTMLButtonElement | null = null;
@@ -89,6 +94,7 @@ function sync(): void {
   const sc = current || fallback();
   const down = !!sc && sc.scrollTop > SHOW_AT;
   const on = down && (!phone() || upward) && !state.editing && !covered();
+  if (sc && on) btn.style.setProperty('--p', String(Math.min(1, sc.scrollTop / Math.max(1, sc.scrollHeight - sc.clientHeight))));
   if (btn.classList.contains('on') !== on) {
     btn.classList.toggle('on', on);
     btn.tabIndex = on ? 0 : -1;
@@ -126,8 +132,8 @@ export function initToTop(): void {
   btn.setAttribute('aria-hidden', 'true');
   btn.setAttribute('aria-label', t('Back to top'));
   btn.title = t('Back to top');
-  btn.innerHTML =
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span>${t('Top')}</span>`;
+  btn.innerHTML = `<svg class="tt-r" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20.5"/><circle cx="22" cy="22" r="20.5" pathLength="1"/></svg>
+    <svg class="tt-a" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`;
   btn.onclick = () => {
     const sc = current || fallback();
     if (!sc) return;

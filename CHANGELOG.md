@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.4.3] - Unreleased
 
+### Added
+
+- **Ask Mnemo** on every folder and sub folder, beside its other buttons (a row of
+  its own on phones): it opens a new chat with that folder attached. It used to
+  hide in the folder's menu.
+- **The time of every message** in a chat with Mnemo: point at one of yours or at a
+  reply to see when it was said (14:05, Yesterday 14:05, 20 Nov, 14:05). On touch
+  screens replies always show it, and yours show it on a tap. Yours used to say
+  only how long ago, and replies nothing.
+
 ### Changed
 
 - **Fleeting chat** fills the page instead of sitting in a dark box on top of the
@@ -22,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   star and drifts apart again, a few times, then rests (it stands still for
   reduced motion). The card steps aside on Mnemo, the maps and while you write,
   and an answer in one tab counts for all of them.
+- **The buttons back to the top** (and down to the latest message in a chat) are
+  solid and easy to see in light and dark mode, the same on every page. A ring
+  around the one to the top shows how far down the page you are.
 - **The chat list** of Mnemo keeps a roomier width on desktops: it no longer gets
   narrower than 412 px, can be dragged up to 600 px, and its edge can be dragged
   in a fleeting chat too.
@@ -29,6 +42,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The link `/mnemo#fleeting-chat` opens a fleeting chat again.
+- Mnemo's name on the Activity page and the Overview opens what Mnemo did on a page
+  of its own (`/activity/mnemo`), not inside the chats.
+- **Images in Notes** shows every image of a folder and its sub folders, and all of
+  them in **All notes**. It only looked at the folder itself, so All notes was
+  nearly empty while Settings listed them all.
+- The layout switch in Notes marks one choice: with images shown, the list was
+  marked as well.
+- **The clock of a reply** in Mnemo no longer vanishes while the model thinks and
+  comes back at 0: one clock runs from the start of the reply to its end, whatever
+  the step, also after you leave the chat and come back. It says **Writing** while
+  the answer comes in.
 
 ## [3.4.2] - 2026-12-22
 
