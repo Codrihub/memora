@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without colour, edge to edge, in light and dark mode. The explanation is one
   line, the dashed frame and dotted pattern are gone, and the status bar of a
   phone follows.
+- **Enjoying Memora?** stays until you answer it, with two clear buttons: **No
+  thanks** and **Give it a star**. It used to close by itself after five seconds,
+  before many people had read it. It steps aside on Mnemo, the maps and while you
+  write, and an answer in one tab counts for all of them.
 
 ### Fixed
 
