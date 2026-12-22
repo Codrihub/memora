@@ -589,11 +589,22 @@ pub fn frontmatter_problem(content: &str) -> Option<String> {
 /// Split frontmatter from body. Frontmatter is non-empty only when the note
 /// starts with `---`.
 pub fn split_frontmatter(content: &str) -> (String, String) {
-    if let Some(after) = content.strip_prefix("---") {
-        let parts: Vec<&str> = after.splitn(2, "---").collect();
-        if parts.len() >= 2 {
-            return (parts[0].to_string(), parts[1].to_string());
+    // Delimiters are whole lines: a `---` inside a value (a title, a range)
+    // must not end the frontmatter early and spill the rest into the body.
+    let Some(after) = content.strip_prefix("---") else {
+        return (String::new(), content.to_string());
+    };
+    if !after.starts_with(['\n', '\r']) {
+        return (String::new(), content.to_string());
+    }
+    let mut offset = 3;
+    for line in content[3..].split_inclusive('\n') {
+        if line.trim_end_matches(['\r', '\n']) == "---" && offset > 3 {
+            let fm = &content[3..offset];
+            let body = &content[offset + 3..];
+            return (fm.to_string(), body.to_string());
         }
+        offset += line.len();
     }
     (String::new(), content.to_string())
 }
@@ -7738,6 +7749,17 @@ mod note_ops_tests {
         assert_eq!(v["broken_links"], json!(["Nowhere"]));
         assert_eq!(v["path"], "Notes/V.md");
         fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn frontmatter_delimiters_are_whole_lines() {
+        let note = "---\ntitle: a --- b\ntags: [x]\n---\nbody --- here";
+        let (fm, body) = split_frontmatter(note);
+        assert!(fm.contains("title: a --- b") && fm.contains("tags: [x]"), "{fm}");
+        assert_eq!(body, "\nbody --- here");
+        // No closing line, or `---` glued to text, is not frontmatter.
+        assert_eq!(split_frontmatter("---\ntitle: x\nbody").0, "");
+        assert_eq!(split_frontmatter("---title---\nbody").0, "");
     }
 
     #[test]
