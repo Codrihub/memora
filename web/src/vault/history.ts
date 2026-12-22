@@ -55,7 +55,7 @@ export function invalidateHistory(path?: string): void {
 }
 
 /** The versions of `path`, asked once until invalidated. */
-function loadHistory(path: string): Promise<Loaded> {
+export function loadHistory(path: string): Promise<Loaded> {
   let p = cache.get(path);
   if (!p) {
     p = apiGet<HistoryList>(`/api/history?path=${encodeURIComponent(path)}&limit=200`).then(
@@ -76,9 +76,9 @@ export function fetchVersion(path: string, rev: string): Promise<{ content: stri
   return apiGet(`/api/note-at?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev)}`);
 }
 
-/** What changed from `rev` to the note as it is now (a unified diff). */
-export async function fetchDiff(path: string, rev: string): Promise<string> {
-  const r = await apiGet<{ diff?: string }>(`/api/diff?path=${encodeURIComponent(path)}&a=${encodeURIComponent(rev)}`);
+/** What changed from `rev` to `to`, or to the note as it is now (a unified diff). */
+export async function fetchDiff(path: string, rev: string, to = ''): Promise<string> {
+  const r = await apiGet<{ diff?: string }>(`/api/diff?path=${encodeURIComponent(path)}&a=${encodeURIComponent(rev)}${to ? `&b=${encodeURIComponent(to)}` : ''}`);
   return r.diff || '';
 }
 

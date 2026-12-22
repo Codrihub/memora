@@ -30,9 +30,7 @@ import {
 } from './activity-model';
 import {
   CAT_COLOR,
-  kpiSkeleton,
   atLeast,
-  chartTitle,
   chip,
   dayViewHTML,
   daySkeleton,
@@ -43,20 +41,19 @@ import {
   problemsHTML,
   refreshTime,
   skLines,
-  statTile,
   stickTimeline,
   sumHTML,
-  timeChart,
   timelineHTML,
   timeSelect,
   topActionsHTML,
-  touchedCount,
   unwatchSentinel,
   useTimelineStyles,
   watchSentinel,
   wireTimeline,
 } from './activity-views';
 import { count, opt, toggle } from './activity-filters';
+import { Journal } from './journal';
+import { dayStart } from './journal-model';
 import { t, tn } from '../i18n';
 
 const CSS = `
@@ -73,13 +70,6 @@ const CSS = `
 .at-ctl .cc-ibtn{width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface-1)}
 .at-ctl .cc-ibtn:hover{border-color:var(--line-strong)}
 .at-ctl .at-span{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.at-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px;align-items:start}
-.at-chart{grid-column:span 8;align-self:stretch}
-.at-chart .sm-card-b{flex:1;display:flex;flex-direction:column;justify-content:flex-end}
-.at-chart .ax-col i{--bar:var(--ag)}
-.at-chart .ax-cols{flex:1;height:auto;min-height:150px}
-.at-top{grid-column:span 4;align-self:stretch}
-.at-probs,.at-notes{grid-column:span 6}
 .at-tl{margin-top:20px}
 .at[hidden],.at-none[hidden]{display:none}
 .at-none{align-items:center;gap:6px;padding:56px 24px;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.55}
@@ -89,25 +79,10 @@ const CSS = `
 .at-none-i{display:grid;place-items:center;width:44px;height:44px;margin-bottom:10px;border-radius:12px;color:#5eead4;background:linear-gradient(180deg,#17202e,#0b0f17)}
 .at-none-i .cc-i{width:20px;height:20px}
 .at-tl>.tl-h{margin-bottom:2px}
-@container at (max-width:900px){
-  .at-chart{grid-column:1/-1}
-  .at-top,.at-probs{grid-column:span 6}
-  .at-notes{grid-column:1/-1}
-}
-@container at (max-width:720px){
-  .at .ax-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .at .ax-kpi:nth-child(3){border-left:0}
-  .at .ax-kpi:nth-child(n+3){border-top:1px solid var(--line)}
-}
 @container at (max-width:620px){
-  .at,.at-grid{gap:16px}
-  .at-grid>*{grid-column:1/-1!important}
-  .at-chart .ax-cols{min-height:120px}
+  .at{gap:16px}
   .at-ctl .at-span{display:none}
   .at-ctl .tl-time{flex:1 1 auto}
-}
-@container at (max-width:360px){
-  .at .ax-kpi .h{white-space:normal}
 }
 @media (max-width:760px){
   .at-ctl .lg-live{height:44px}
@@ -488,19 +463,22 @@ function shell(): void {
     <div class="at-ctl"><span id="adTime"></span><span class="at-span" id="adSpan"></span><span class="grow"></span>
       <button type="button" class="lg-live" id="adLive" aria-pressed="${live}"></button>
       <button type="button" class="cc-ibtn" id="adMore" aria-haspopup="menu" aria-label="${t('More: export, all activity')}" title="${t('More')}">${ICO.more}</button></div>
-    <div class="ax-kpis" id="adKpis"></div>
-    <div class="at-grid">
-      <section class="sm-card at-chart" aria-labelledby="adChartH"><div class="sm-card-h"><h2 id="adChartH">${t('Actions over time')}</h2><span class="sub" id="adChartS"></span></div>
-        <div class="sm-card-b" id="adChart"></div></section>
-      <section class="sm-card at-top" aria-labelledby="adTopH"><div class="sm-card-h"><h2 id="adTopH">${t('What it does most')}</h2></div><div class="sm-card-b" id="adTop"></div></section>
-      <section class="sm-card at-probs" aria-labelledby="adPrH"><div class="sm-card-h"><h2 id="adPrH">${t('Problems')}</h2><span id="adPrA"></span></div><div id="adProbs"></div></section>
-      <section class="sm-card at-notes" aria-labelledby="adNtH"><div class="sm-card-h"><h2 id="adNtH">${t('Most touched notes')}</h2></div><div id="adNotes"></div></section>
+    <p class="jn-say" id="adSay"></p>
+    <section class="jn-card" id="adLanes" aria-label="${t('Over time')}"></section>
+    <div class="jn-grid">
+      <section id="adJn" aria-label="${t('What it did')}"></section>
+      <div class="jn-side">
+        <section class="sm-card at-probs" id="adPrCard" aria-labelledby="adPrH" hidden><div class="sm-card-h"><h2 id="adPrH">${t('Needs a look')}</h2><span id="adPrA"></span></div><div id="adProbs"></div></section>
+        <section class="sm-card at-top" aria-labelledby="adTopH"><div class="sm-card-h"><h2 id="adTopH">${t('What it does most')}</h2></div><div class="sm-card-b" id="adTop"></div></section>
+        <section class="sm-card at-notes" aria-labelledby="adNtH"><div class="sm-card-h"><h2 id="adNtH">${t('Most touched notes')}</h2></div><div id="adNotes"></div></section>
+      </div>
     </div>
     <section class="tl at-tl" id="adTl" aria-labelledby="adTlH">
       <div class="tl-h"><h2 id="adTlH">${t('Timeline')}</h2><span class="sub">${t('Everything {name} did, newest first', { name: esc(who.name) })}</span></div>
       ${timelineHTML('ad', D.q, t('Search notes and actions'))}
     </section>
   </div>`;
+  journal = new Journal(root.querySelector('#adLanes')!, root.querySelector('#adJn')!, summary);
   timeSel = timeSelect(
     () => D,
     (v) => {
@@ -668,39 +646,28 @@ function chipsOf(): string[] {
   return c;
 }
 
-function kpisHTML(sc: ActivityItem[]): string {
-  const now = Date.now() / 1000;
-  const mid = new Date();
-  mid.setHours(0, 0, 0, 0);
-  const midTs = mid.getTime() / 1000;
-  const oldest = oldestLoaded();
-  const mine = all.filter((x) => !x.echo);
-  const today = atLeast(mine.filter((x) => x.ts >= midTs).length, midTs, oldest, older);
-  const week = atLeast(mine.filter((x) => x.ts >= now - 7 * 86400).length, now - 7 * 86400, oldest, older);
-  const fails = sc.filter((x) => stOf(x) === 'fail').length;
-  const tc = touchedCount(sc);
-  const w = win();
-  const first = sc.length ? sc[sc.length - 1].ts : now;
-  const since = w.since > 0 ? w.since : first;
-  const until = Number.isFinite(w.until) ? Math.min(w.until, now) : now;
-  // Two days or less read better per hour.
-  const hourly = until - since <= 2 * 86400;
-  const days = hourly ? Math.max(1, Math.ceil((until - since) / 3600 - 0.01)) : Math.max(1, Math.ceil((until - since) / 86400 - 0.01));
-  const avg = sc.length / days;
-  // The first number follows the chosen range; today's count goes under it.
-  const short = D.time === 'today' || D.time === '1h';
-  return `${short ? statTile(labelOf(D), sc.length, t('{n} in the last 7 days', { n: week })) : statTile(labelOf(D), sc.length, t('{n} today', { n: today }))}
-    ${statTile(t('Problems'), fails, sc.length ? tn(sc.length, '{pct}% of {n} action', '{pct}% of {n} actions', { pct: Math.round((fails / sc.length) * 100) }) : t('Nothing in this range'), fails > 0, fails ? 'status:fail' : '')}
-    ${statTile(t('Notes touched'), tc.n, tc.top ? t('Most: {name}', { name: tc.top }) : t('None in this range'))}
-    ${statTile(hourly ? t('Per hour') : t('Per day'), (avg >= 10 ? String(Math.round(avg)) : avg.toFixed(1).replace(/\.0$/, '')) + (older && oldest > since ? '+' : ''), hourly ? tn(days, 'Average over {n} hour', 'Average over {n} hours') : tn(days, 'Average over {n} day', 'Average over {n} days'))}`;
+let journal: Journal | null = null;
+
+/** The range in one sentence: what it changed, how much of it today, and what went wrong. */
+function sayHTML(notes: number, sc: ActivityItem[], fails: number): string {
+  const midTs = dayStart(Date.now() / 1000);
+  const today = atLeast(all.filter((x) => !x.echo && x.ts >= midTs).length, midTs, oldestLoaded(), older);
+  const what = [
+    `<b>${tn(notes, '{n} note changed', '{n} notes changed')}</b>`,
+    tn(sc.length, '{n} action', '{n} actions'),
+    D.time === 'today' || D.time === '1h' ? '' : t('{n} today', { n: today }),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return `${esc(labelOf(D))}: ${what}.${fails ? ` <button type="button" data-f="status:fail">${tn(fails, '{n} problem', '{n} problems')}</button>` : ''}`;
 }
 
 function summary(): void {
   const r = root!;
   const q = <T extends HTMLElement = HTMLElement>(id: string): T => r.querySelector<T>('#' + id)!;
   if (loading && !all.length) {
-    q('adKpis').innerHTML = kpiSkeleton().repeat(4);
-    q('adChart').innerHTML = skBlock('100%', 168);
+    q('adSay').innerHTML = skBlock('320px', 20);
+    journal?.skeleton();
     q('adTop').innerHTML = skLines(5);
     q('adProbs').innerHTML = `<div class="sm-card-b">${skLines(2)}</div>`;
     q('adNotes').innerHTML = `<div class="sm-card-b">${skLines(3)}</div>`;
@@ -709,12 +676,10 @@ function summary(): void {
   const sc = scoped().filter((x) => !x.echo);
   const w = win();
   q('adSpan').textContent = tn(sc.length, '{n} action', '{n} actions');
-  q('adKpis').innerHTML = kpisHTML(sc);
-  q('adChartH').textContent = sc.length ? chartTitle(sc, w) : t('Actions over time');
-  q('adChartS').innerHTML = sc.some((x) => stOf(x) === 'fail') ? `<i class="ax-key"></i>${t('problems')}` : '';
-  q('adChart').innerHTML = timeChart(sc, w);
-  q('adTop').innerHTML = topActionsHTML(sc, 6);
   const fails = sc.filter((x) => stOf(x) === 'fail').length;
+  q('adSay').innerHTML = sayHTML(journal!.paint({ rows: sc, since: w.since, until: w.until, by: 'day' }).notes, sc, fails);
+  q('adTop').innerHTML = topActionsHTML(sc, 6);
+  q('adPrCard').hidden = !fails;
   q('adPrA').innerHTML = fails ? `<button type="button" class="sm-lnk" data-f="status:fail">${t('Show all {n}', { n: fails })} ${ICO.arrow}</button>` : '';
   q('adProbs').innerHTML = problemsHTML(sc, 4, false);
   q('adNotes').innerHTML = notesHTML(sc, 6);

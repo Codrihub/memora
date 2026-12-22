@@ -2,7 +2,7 @@
 // Old /activity/<id> addresses open the agent's page, or this page filtered to that actor.
 
 import { $, esc, useStyles } from '../dom';
-import { debounce } from '../format';
+import { debounce, fmtTs } from '../format';
 import { apiGet } from '../api';
 import { avatarHTML, setAgentColors } from '../control/agents';
 import { agentActivityLive, leaveAgentActivity, mountAgentActivity } from './activity-agent';
@@ -44,10 +44,7 @@ import {
 } from './activity-model';
 import {
   CAT_COLOR,
-  kpiSkeleton,
   agentRowsHTML,
-  atLeast,
-  chartTitle,
   chip,
   dayViewHTML,
   daySkeleton,
@@ -58,19 +55,17 @@ import {
   problemsHTML,
   refreshTime,
   skLines,
-  statTile,
   stickTimeline,
   sumHTML,
-  timeChart,
   timelineHTML,
   timeSelect,
   topActionsHTML,
-  touchedCount,
   useTimelineStyles,
   watchSentinel,
   wireTimeline,
 } from './activity-views';
 import { openFilters, refreshFilters } from './activity-filters';
+import { Journal } from './journal';
 import { t, tn } from '../i18n';
 
 const CSS = `
@@ -92,14 +87,7 @@ const CSS = `
 .lg-live:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .ax-sm{display:flex;flex-direction:column;gap:20px;margin:0 0 44px}
-.ax-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px;align-items:start}
-.ax-chart{grid-column:span 8;align-self:stretch}
-.ax-chart .sm-card-b{flex:1;display:flex;flex-direction:column;justify-content:flex-end}
-.ax-chart .ax-cols{flex:1;height:auto;min-height:150px}
-.ax-top{grid-column:span 4;align-self:stretch}
-.ax-agents{grid-column:span 8;container:agl/inline-size}
-.ax-probs,.ax-notes{grid-column:span 4}
-.sm-card-h .sub .ax-key{margin-left:2px}
+.ax-agents{container:agl/inline-size}
 
 .sm-ags{display:flex;flex-direction:column;padding:0 12px 10px}
 .sm-ag{position:relative;display:grid;grid-template-columns:36px minmax(110px,1fr) minmax(0,1.5fr) 56px 64px 84px 16px;align-items:center;gap:12px;
@@ -177,6 +165,7 @@ a.sm-ag:hover::before,button.sm-ag:hover::before,a.sm-ag:hover+.sm-ag::before,bu
   .sm-ag-n{grid-area:n}
   .sm-ag-go{grid-area:go}
   .sm-ags .sm-ag-f,.sm-ags .sm-ag-sp,.sm-ags .sm-ag-h{display:none}
+  .sm-ag-h+.sm-ag::before{display:none}
   .sm-st em{display:inline}
   .sm-more{width:calc(100% - 12px);margin:0 6px 10px}
 }
@@ -184,29 +173,11 @@ a.sm-ag:hover::before,button.sm-ag:hover::before,a.sm-ag:hover+.sm-ag::before,bu
   .sm-ag-id{flex-direction:column;align-items:flex-start;gap:1px}
   .sm-ag{grid-template-areas:"av id n go" "av last last last"}
 }
-@container ax (max-width:1000px){
-  .ax-side{display:contents}
-  .ax-chart,.ax-agents,.ax-notes{grid-column:1/-1;grid-row:auto}
-  .ax-top,.ax-probs{grid-column:span 6;align-self:stretch}
-  .ax-chart{order:1}.ax-top{order:2}.ax-probs{order:3}.ax-agents{order:4}.ax-notes{order:5}
-}
-@container ax (max-width:720px){
-  .ax-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .ax-kpi:nth-child(3){border-left:0}
-  .ax-kpi:nth-child(n+3){border-top:1px solid var(--line)}
-}
 @container ax (max-width:640px){
   .ax-sm{gap:16px;margin-bottom:36px}
-  .ax-grid{gap:16px}
-  .ax-grid>*,.ax-side>*{grid-column:1/-1!important}
   .ax-tabs{margin:0 0 16px}
   .ax-tabs-in{display:flex}
   .ax-tab{flex:1;padding:0 12px}
-  .ax-chart{order:1}.ax-agents{order:2}.ax-probs{order:3}.ax-top{order:4}.ax-notes{order:5}
-  .ax-chart .ax-cols{min-height:120px}
-}
-@container ax (max-width:360px){
-  .ax .ax-kpi .h{white-space:normal}
 }
 @media (max-width:760px){
   .ax .sys-acts{grid-column:1/-1;width:100%}
@@ -443,15 +414,15 @@ function build(h: HTMLElement): void {
     </div></nav>
     <p class="ax-wait" id="axWait" role="status" hidden></p>
     <section class="ax-sm" id="axSm" aria-label="${t('Summary')}">
-      <div class="ax-kpis" id="axKpis"></div>
-      <div class="ax-grid">
-        <section class="sm-card ax-chart" aria-labelledby="axChartH"><div class="sm-card-h"><h2 id="axChartH">${t('Actions over time')}</h2><span class="sub" id="axChartS"></span></div>
-          <div class="sm-card-b" id="axChart"></div></section>
-        <section class="sm-card ax-top" aria-labelledby="axTopH"><div class="sm-card-h"><h2 id="axTopH">${t('What agents do most')}</h2></div><div class="sm-card-b" id="axTop"></div></section>
-        <section class="sm-card ax-agents" aria-labelledby="axAgH"><div class="sm-card-h"><h2 id="axAgH">${t('Agents')}</h2><span class="sub" id="axAgS"></span>
-          <a class="sm-lnk" href="/agents" id="axAgLnk">${t('Manage')} ${ICO.arrow}</a></div><div id="axAgs"></div></section>
-        <div class="ax-side">
-          <section class="sm-card ax-probs" aria-labelledby="axPrH"><div class="sm-card-h"><h2 id="axPrH">${t('Problems')}</h2><span id="axPrA"></span></div><div id="axProbs"></div></section>
+      <p class="jn-say" id="axSay"></p>
+      <section class="jn-card" id="axLanes" aria-label="${t('Over time')}"></section>
+      <div class="jn-grid">
+        <section id="axJn" aria-label="${t('What it did')}"></section>
+        <div class="jn-side">
+          <section class="sm-card ax-probs" id="axPrCard" aria-labelledby="axPrH" hidden><div class="sm-card-h"><h2 id="axPrH">${t('Needs a look')}</h2><span id="axPrA"></span></div><div id="axProbs"></div></section>
+          <section class="sm-card ax-agents" aria-labelledby="axAgH"><div class="sm-card-h"><h2 id="axAgH">${t('Agents')}</h2><span class="sub" id="axAgS"></span>
+            <a class="sm-lnk" href="/agents" id="axAgLnk">${t('Manage')} ${ICO.arrow}</a></div><div id="axAgs"></div></section>
+          <section class="sm-card ax-top" aria-labelledby="axTopH"><div class="sm-card-h"><h2 id="axTopH">${t('What agents do most')}</h2></div><div class="sm-card-b" id="axTop"></div></section>
           <section class="sm-card ax-notes" aria-labelledby="axNtH"><div class="sm-card-h"><h2 id="axNtH">${t('Most touched notes')}</h2></div><div id="axNotes"></div></section>
         </div>
       </div>
@@ -463,6 +434,7 @@ function build(h: HTMLElement): void {
     </section>
   </div>`;
   const root = $('#axRoot');
+  journal = new Journal($('#axLanes'), $('#axJn'), () => paintSummary(true));
   timeSel = timeSelect(
     () => F,
     (v) => {
@@ -609,7 +581,7 @@ function wire(h: HTMLElement, root: HTMLElement): void {
   $('#axSm').addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     let el: HTMLElement | null;
-    if ((el = t.closest<HTMLElement>('a[data-kid]'))) {
+    if ((el = t.closest<HTMLElement>('[data-kid]'))) {
       if (!plain(e)) return;
       e.preventDefault();
       openAgentPage(el.dataset.kid!, 'activity');
@@ -731,7 +703,10 @@ function removeFilter(spec: string): void {
 
 /** Whether new rows may appear right away: the stream is on and the reader is not down in the timeline. */
 function flowing(): boolean {
-  if (!live || document.querySelector('.cc-drawer.in')) return false;
+  if (!live) return false;
+  // The summary holds no place to lose, and its panel keeps what it opened with.
+  if (!logsTimeline) return true;
+  if (document.querySelector('.cc-drawer.in')) return false;
   const body = document.getElementById('axBody');
   if (!body) return true;
   return body.getBoundingClientRect().top >= host().getBoundingClientRect().top + 40;
@@ -906,31 +881,22 @@ function oldestLoaded(): number {
   return items.length ? items[items.length - 1].ts : Date.now() / 1000;
 }
 
-function kpisHTML(rows: ActivityItem[], agents: AgentInfo[]): string {
-  const now = Date.now() / 1000;
-  const mid = new Date();
-  mid.setHours(0, 0, 0, 0);
-  const midTs = mid.getTime() / 1000;
-  const mine = items.filter((x) => !isSystem(x));
-  const oldest = oldestLoaded();
-  const today = atLeast(mine.filter((x) => x.ts >= midTs).length, midTs, oldest, older);
-  const week = atLeast(mine.filter((x) => x.ts >= now - 7 * 86400).length, now - 7 * 86400, oldest, older);
-  const ais = new Set(rows.filter((x) => x.source === 'agent').map((x) => x.actor));
-  const working = agents.filter((a) => a.cls === 'active').length;
-  const fails = rows.filter((x) => stOf(x) === 'fail').length;
-  const tc = touchedCount(rows);
-  // The first number follows the chosen range; today's count goes under it.
-  const short = F.time === 'today' || F.time === '1h';
-  return `${short ? statTile(timeLabel(), rows.length, t('{n} in the last 7 days', { n: week })) : statTile(timeLabel(), rows.length, t('{n} today', { n: today }))}
-    ${statTile(t('Agents used'), ais.size, working ? t('{n} active right now', { n: working }) : t('None active right now'))}
-    ${statTile(t('Problems'), fails, rows.length ? t('{pct}% failed or refused', { pct: Math.round((fails / rows.length) * 100) }) : t('Nothing in this range'), fails > 0, fails ? 'status:fail' : '')}
-    ${statTile(t('Notes touched'), tc.n, tc.top ? t('Most: {name}', { name: tc.top }) : t('None in this range'))}`;
+let journal: Journal | null = null;
+
+/** The range in one sentence: how many AIs changed how many notes, and what went wrong. */
+function sayHTML(sum: { ais: number; notes: number }, fails: number): string {
+  const what = sum.ais
+    ? t('{ais} changed {notes}.', { ais: `<b>${tn(sum.ais, '{n} AI', '{n} AIs')}</b>`, notes: `<b>${tn(sum.notes, '{n} note', '{n} notes')}</b>` })
+    : t('No note was changed.');
+  const bad = fails ? ` <button type="button" data-f="status:fail">${tn(fails, '{n} problem', '{n} problems')}</button>` : '';
+  // A range cut short by the size of the log says so instead of passing for the whole.
+  const cut = older && oldestLoaded() > timeWindow().since ? ` ${t('Counted since {when}.', { when: esc(fmtTs(oldestLoaded())) })}` : '';
+  return `${esc(timeLabel())}: ${what}${bad}${cut}`;
 }
 
 function summarySkeleton(): void {
-  $('#axKpis').innerHTML = kpiSkeleton().repeat(4);
-  $('#axChart').innerHTML = skBlock('100%', 168);
-  $('#axChartS').textContent = '';
+  $('#axSay').innerHTML = skBlock('320px', 20);
+  journal?.skeleton();
   $('#axTop').innerHTML = skLines(5);
   $('#axAgs').innerHTML = `<div class="sm-card-b">${skLines(6)}</div>`;
   $('#axAgS').textContent = '';
@@ -955,7 +921,7 @@ function paintWait(): void {
 
 function paintSummary(force = false): void {
   paintWait();
-  if (!document.getElementById('axKpis')) return;
+  if (!document.getElementById('axSay')) return;
   const key = [loading, filling, items.length, items[0]?.id, items[0]?.running, F.time, F.from, F.to, allAgents, keys.length, Math.floor(Date.now() / 30000)].join('|');
   if (key === sumKey && !force) return;
   sumKey = key;
@@ -965,10 +931,8 @@ function paintSummary(force = false): void {
   const rows = sc.filter((x) => !isSystem(x));
   const agents = agentsOf(sc);
   const w = timeWindow();
-  $('#axKpis').innerHTML = kpisHTML(rows, agents);
-  $('#axChartH').textContent = rows.length ? chartTitle(rows, w) : t('Actions over time');
-  $('#axChartS').innerHTML = rows.length ? `${tn(rows.length, '{n} action', '{n} actions')} · ${timeLabel()}${rows.some((x) => stOf(x) === 'fail') ? ` · <i class="ax-key"></i>${t('problems')}` : ''}` : timeLabel();
-  $('#axChart').innerHTML = timeChart(rows, w);
+  const fails = rows.filter((x) => stOf(x) === 'fail').length;
+  $('#axSay').innerHTML = sayHTML(journal!.paint({ rows, since: w.since, until: w.until, by: 'agent' }), fails);
   $('#axTop').innerHTML = topActionsHTML(rows.filter((x) => x.source === 'agent'));
   if (!rows.some((x) => x.source === 'agent')) $('#axTop').innerHTML = `<div class="ax-bempty">${t('No agent actions in this range')}</div>`;
 
@@ -989,7 +953,7 @@ function paintSummary(force = false): void {
       ? `<button type="button" class="sm-more" data-allag aria-expanded="${allAgents}">${allAgents ? t('Show fewer') : t('Show all {n}', { n: shown.length })}</button>`
       : '');
 
-  const fails = rows.filter((x) => stOf(x) === 'fail').length;
+  $('#axPrCard').hidden = !fails;
   $('#axPrA').innerHTML = fails ? `<button type="button" class="sm-lnk" data-f="status:fail">${t('Show all {n}', { n: fails })} ${ICO.arrow}</button>` : '';
   $('#axProbs').innerHTML = problemsHTML(rows);
   $('#axNotes').innerHTML = notesHTML(rows);

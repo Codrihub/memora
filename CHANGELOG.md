@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   star and drifts apart again, a few times, then rests (it stands still for
   reduced motion). The card steps aside on Mnemo, the maps and while you write,
   and an answer in one tab counts for all of them.
+- **Activity tells what happened** instead of counting it. One sentence sums up the
+  days you picked; a bar per day picks a day; a line per AI shows when it worked, in
+  full colour when it changed notes and lighter when it only looked. Below, each
+  stretch of work is one entry in plain words with the notes it changed. Open one to
+  read the text it added and removed, note by note, and go back to before it. An
+  agent's own Activity tab and Mnemo's page work the same way, with a line per day.
+  Timeline, filters, problems, agents and the most touched notes are still there.
 - **The buttons back to the top** (and down to the latest message in a chat) are
   solid and easy to see in light and dark mode, the same on every page. A ring
   around the one to the top shows how far down the page you are.
@@ -43,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Activity no longer says that a change **did not work** when the agent had read the
+  same note a few seconds before changing it.
+- The summary on Activity follows your AIs live. It used to wait for a reload.
 - The link `/mnemo#fleeting-chat` opens a fleeting chat again.
 - Mnemo's name on the Activity page and the Overview opens what Mnemo did on a page
   of its own (`/activity/mnemo`), not inside the chats.

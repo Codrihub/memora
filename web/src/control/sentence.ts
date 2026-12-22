@@ -533,6 +533,9 @@ export function reconcile(items: ActivityItem[]): void {
   const used = new Set<ActivityItem>();
   for (const it of items) {
     if (it.source !== 'agent' || it.live) continue;
+    // Looking leaves no note event: one close by belongs to the write that followed.
+    const kind = kindOf(it);
+    if (kind === 'read' || kind === 'searched') continue;
     const mine = (nodes.get(it.actor) || []).filter((n) => !used.has(n) && n.ts >= it.ts - 2 && n.ts - it.ts <= ECHO_SECS);
     const a = it.action;
     let hit: ActivityItem | undefined;

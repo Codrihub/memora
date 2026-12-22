@@ -188,16 +188,6 @@ const CSS = `
 .sm-lnk:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
 .sm-lnk .cc-i{width:14px;height:14px}
 .sm-lnk:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-.ax-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface-1);border:1px solid var(--line);border-radius:var(--r14);overflow:hidden}
-.ax-kpi{padding:20px 22px;min-width:0;text-align:left;color:inherit}
-.ax-kpi+.ax-kpi{border-left:1px solid var(--line)}
-button.ax-kpi{cursor:pointer;transition:background .16s}
-button.ax-kpi:hover{background:var(--hover)}
-button.ax-kpi:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.ax-kpi .k{font-size:12.5px;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ax-kpi .v{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:30px;font-weight:400;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--fg)}
-.ax-kpi .v.bad::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--danger);box-shadow:0 0 0 4px var(--danger-soft)}
-.ax-kpi .h{margin-top:6px;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ax-hbs{display:flex;flex-direction:column;gap:2px}
 .ax-hb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;align-items:center;padding:9px 10px;margin:0 -10px;border-radius:8px;text-align:left}
 .ax-hb:hover{background:var(--hover)}
@@ -210,13 +200,6 @@ button.ax-kpi:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .ax-hb-track span{display:block;height:100%;border-radius:99px;background:var(--c)}
 .ax-bempty{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:8px 0}
 .ax-bempty.ok::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
-.ax-cols{display:flex;align-items:flex-end;gap:3px;height:150px}
-.ax-col{flex:1;height:100%;display:flex;align-items:flex-end;min-width:0;border-bottom:1px solid var(--line)}
-.ax-col i{display:flex;flex-direction:column;justify-content:flex-start;width:100%;background:color-mix(in srgb,var(--bar,var(--accent)) 72%,var(--surface-1));border-radius:4px 4px 1px 1px;overflow:hidden;min-height:0}
-.ax-col i b{display:block;width:100%;background:var(--danger)}
-.ax-col:hover i{filter:brightness(1.12)}
-.ax-ticks{display:flex;justify-content:space-between;margin-top:8px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.ax-key{display:inline-block;width:8px;height:8px;border-radius:3px;background:var(--danger);margin-right:6px;vertical-align:0}
 .sm-notes{display:flex;flex-direction:column;padding:0 22px 12px}
 .ax-node{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);text-align:left;min-width:0;width:100%}
 .ax-node:first-child{border-top:0}
@@ -346,8 +329,6 @@ button.ax-kpi:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .sm-card-b{padding:8px 16px 16px}
   .sm-notes{padding:0 16px 8px}
   .sm-probs{padding:0 6px 8px}
-  .ax-kpi{padding:16px}
-  .ax-kpi .v{font-size:26px}
   .tl-time.ui-sel{height:44px}
   .ax-sheet .cc-drawer-b{padding:2px 16px 16px}
   .ax-opt{min-height:40px}
@@ -366,14 +347,6 @@ export function chip(rm: string, label: string, lead = '', kind = ''): string {
   return `<button type="button" class="ax-chip" data-rm="${attr(rm)}" title="${attr(`${kind}${label}`)}" aria-label="${attr(
     t('Remove filter: {label}', { label: `${kind}${label}` }),
   )}">${lead}${kind ? `<span class="k">${esc(kind)}</span>` : ''}<span class="t">${esc(label)}</span>${X}</button>`;
-}
-
-/** A number tile; `v` is a number or preformatted number text. `go` makes it a button (data-f filter). */
-export function statTile(k: string, v: number | string, h: string, bad = false, go = ''): string {
-  const inner = `<div class="k">${esc(k)}</div><div class="v${bad ? ' bad' : ''}">${v}</div><div class="h">${esc(h)}</div>`;
-  return go
-    ? `<button type="button" class="ax-kpi" data-f="${attr(go)}" title="${attr(t('Show these in the timeline'))}">${inner}</button>`
-    : `<div class="ax-kpi">${inner}</div>`;
 }
 
 function dayTitle(ts: number): { t: string; d: string } {
@@ -597,11 +570,6 @@ interface DayCtx {
   what?: string;
 }
 
-/** Skeleton of one number tile. */
-export function kpiSkeleton(): string {
-  return `<div class="ax-kpi">${skBlock('46%', 10)}<div style="height:12px"></div>${skBlock('38%', 26)}<div style="height:10px"></div>${skBlock('64%', 9)}</div>`;
-}
-
 /** Skeleton lines inside a summary card. */
 export function skLines(n: number): string {
   return `<div style="display:flex;flex-direction:column;gap:14px">${Array.from({ length: n }, (_, i) => skBlock(70 - i * 9 + '%', 12)).join('')}</div>`;
@@ -725,54 +693,6 @@ export function topActionsHTML(rows: ActivityItem[], n = 6): string {
   );
 }
 
-/** Calls per hour (two days or less) or per day, problems stacked on top. */
-export function timeChart(rows: ActivityItem[], w: { since: number; until: number }): string {
-  if (!rows.length) return `<div class="ax-bempty">${t('Nothing in this range')}</div>`;
-  const now = Date.now() / 1000;
-  const until = Number.isFinite(w.until) ? Math.min(w.until, now) : now;
-  const since = w.since > 0 ? w.since : Math.min(...rows.map((r) => r.ts));
-  const span = until - since;
-  const hourly = span <= 2 * 86400;
-  const step = hourly ? 3600 : 86400;
-  const start = new Date(since * 1000);
-  if (hourly) start.setMinutes(0, 0, 0);
-  else start.setHours(0, 0, 0, 0);
-  const s0 = start.getTime() / 1000;
-  const n = Math.min(hourly ? 48 : 62, Math.max(1, Math.ceil((until - s0) / step)));
-  const first = until - n * step < s0 ? s0 : s0 + (Math.ceil((until - s0) / step) - n) * step;
-  const b = new Array(n).fill(0);
-  const fb = new Array(n).fill(0);
-  rows.forEach((r) => {
-    const i = Math.floor((r.ts - first) / step);
-    if (i >= 0 && i < n) {
-      b[i]++;
-      if (stOf(r) === 'fail') fb[i]++;
-    }
-  });
-  const max = Math.max(1, ...b);
-  const lbl = (i: number): string => {
-    const d = new Date((first + i * step) * 1000);
-    return hourly ? d.toLocaleTimeString('en-US', { hour: 'numeric' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-  const ticks = [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i);
-  return `<div class="ax-cols" role="img" aria-label="${hourly ? t('Actions per hour') : t('Actions per day')}">${b
-    .map(
-      (v, i) =>
-        `<span class="ax-col" title="${attr(`${lbl(i)}: ${tn(v, '{n} action', '{n} actions')}${fb[i] ? `, ${tn(fb[i], '{n} problem', '{n} problems')}` : ''}`)}"><i style="height:${
-          v ? Math.max(4, (v / max) * 100) : 0
-        }%"><b style="height:${v ? (fb[i] / v) * 100 : 0}%"></b></i></span>`,
-    )
-    .join('')}</div><div class="ax-ticks">${ticks.map((i) => `<span>${esc(lbl(i))}</span>`).join('')}</div>`;
-}
-
-/** "Actions per hour" or "per day", as the chart buckets them. */
-export function chartTitle(rows: ActivityItem[], w: { since: number; until: number }): string {
-  const now = Date.now() / 1000;
-  const until = Number.isFinite(w.until) ? Math.min(w.until, now) : now;
-  const since = w.since > 0 ? w.since : rows.length ? rows[rows.length - 1].ts : now;
-  return until - since <= 2 * 86400 ? t('Actions per hour') : t('Actions per day');
-}
-
 /** The notes touched most, each opening the note. */
 export function notesHTML(rows: ActivityItem[], n = 6, empty = t('No notes were touched in this range')): string {
   const m = new Map<string, number>();
@@ -787,13 +707,6 @@ export function notesHTML(rows: ActivityItem[], n = 6, empty = t('No notes were 
       )}</span><small>${esc(dir)}</small></span><span class="n">${k}×</span></button>`;
     })
     .join('')}</div>`;
-}
-
-export function touchedCount(rows: ActivityItem[]): { n: number; top: string } {
-  const m = new Map<string, number>();
-  rows.forEach((x) => x.paths.forEach((p) => m.set(p, (m.get(p) || 0) + 1)));
-  const top = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
-  return { n: m.size, top: top ? noteName(top[0]) : '' };
 }
 
 /** Problems grouped by who and what; a row filters the timeline to that agent's problems. */
