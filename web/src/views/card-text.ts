@@ -6,6 +6,8 @@
 // back in its place and adds new ones at the end of the first line, so text nobody changed comes
 // back byte for byte. Pure (no DOM), so it runs under `node --test`.
 
+import { isRealDay } from './due';
+
 export interface CardSettings {
   'date-trigger'?: unknown;
   'time-trigger'?: unknown;
@@ -121,13 +123,8 @@ function dateCodec(fmt: string): { re: string; read: (s: string) => string | nul
         else d = v.padStart(2, '0');
       });
       if (!y || !mo || !d) return null;
-      const year = Number(y);
-      const month = Number(mo);
-      const day = Number(d);
-      const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-      const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-      if (!days || day === 0 || day > days) return null;
-      return `${y}-${mo}-${d}`;
+      const iso = `${y}-${mo}-${d}`;
+      return isRealDay(iso) ? iso : null;
     },
     write: (iso) => {
       const [y, mo, d] = iso.split('-');

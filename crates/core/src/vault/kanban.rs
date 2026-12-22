@@ -2986,14 +2986,7 @@ fn without_dates(title: &str) -> String {
 }
 
 fn is_iso_day(d: &str) -> bool {
-    let b = d.as_bytes();
-    b.len() >= 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b[..10]
-            .iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+    d.get(..10).is_some_and(card::valid_date)
 }
 
 #[cfg(test)]
@@ -3569,6 +3562,7 @@ mod tests {
         assert!(
             is_iso_day("2026-11-24T10:00") && !is_iso_day("2026-1-2") && !is_iso_day("tomorrow")
         );
+        assert!(is_iso_day("2024-02-29") && !is_iso_day("2026-02-29") && !is_iso_day("2026-04-31"));
     }
 
     #[test]

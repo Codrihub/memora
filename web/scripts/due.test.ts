@@ -2,7 +2,7 @@
 // Run: node --experimental-strip-types --test web/scripts/due.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dateColorFor, dueCounts, dueState } from '../src/views/due.ts';
+import { dateColorFor, dayOf, dueCounts, dueState } from '../src/views/due.ts';
 
 const now = new Date(2026, 10, 24, 15, 30); // 24 Nov 2026, local time
 
@@ -12,6 +12,12 @@ test('late, today and later', () => {
   assert.equal(dueState('2026-11-25', '2026-11-24'), 'later');
   assert.deepEqual(dueCounts(['2026-11-01', '2026-11-24', '2026-12-01', 'soon', '2025-01-01'], '2026-11-24'), { late: 2, today: 1 });
   assert.deepEqual(dueCounts(undefined, '2026-11-24'), { late: 0, today: 0 });
+});
+
+test('days that are not on the calendar are not dates', () => {
+  assert.equal(dayOf('2024-02-29T10:00'), '2024-02-29');
+  for (const d of ['2026-02-29', '2026-02-31', '2026-04-31', '2026-00-10', 'soon']) assert.equal(dayOf(d), null);
+  assert.deepEqual(dueCounts(['2026-02-31'], '2026-11-24'), { late: 0, today: 0 });
 });
 
 test('no rules, no colour', () => {

@@ -118,23 +118,8 @@ impl DateCodec {
         if y.is_empty() || mo.is_empty() || d.is_empty() {
             return None;
         }
-        let (year, month, day) = (
-            y.parse::<u32>().ok()?,
-            mo.parse::<u32>().ok()?,
-            d.parse::<u32>().ok()?,
-        );
-        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-        let days = match month {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-            4 | 6 | 9 | 11 => 30,
-            2 if leap => 29,
-            2 => 28,
-            _ => return None,
-        };
-        if day == 0 || day > days {
-            return None;
-        }
-        Some(format!("{y}-{mo}-{d}"))
+        let iso = format!("{y}-{mo}-{d}");
+        valid_date(&iso).then_some(iso)
     }
 
     fn write(&self, iso: &str) -> String {
@@ -722,13 +707,13 @@ impl CardEdit {
     }
 }
 
-fn valid_date(d: &str) -> bool {
-    let Some(c) = static_re!(r"^(\d{4})-(\d{2})-(\d{2})$").captures(d) else {
-        return false;
+pub(super) fn valid_date(d: &str) -> bool {
+    let digits = |(i, c): (usize, u8)| {
+        matches!(i, 4 | 7) == (c == b'-') && (c == b'-' || c.is_ascii_digit())
     };
-    let m: u32 = c[2].parse().unwrap_or(0);
-    let day: u32 = c[3].parse().unwrap_or(0);
-    (1..=12).contains(&m) && (1..=31).contains(&day)
+    d.len() == 10
+        && d.bytes().enumerate().all(digits)
+        && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()
 }
 
 fn clean_link(l: &str) -> MResult<String> {

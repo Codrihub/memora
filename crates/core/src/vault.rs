@@ -104,6 +104,7 @@ pub fn now_secs() -> f64 {
 
 /// Open one of the store's own files (`.events.jsonl`, `.locks.json`, ...) owner-only
 /// (0600 on Unix), tightening a wider existing mode: they hold agent names and paths.
+/// A symlink is refused: a synced vault could carry one that points outside it.
 pub fn open_private(path: &Path, append: bool) -> std::io::Result<fs::File> {
     let mut o = fs::OpenOptions::new();
     o.create(true);
@@ -115,7 +116,7 @@ pub fn open_private(path: &Path, append: bool) -> std::io::Result<fs::File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        o.mode(0o600);
+        o.mode(0o600).custom_flags(libc::O_NOFOLLOW);
         let f = o.open(path)?;
         if f.metadata()?.permissions().mode() & 0o077 != 0 {
             f.set_permissions(fs::Permissions::from_mode(0o600))?;
@@ -126,10 +127,17 @@ pub fn open_private(path: &Path, append: bool) -> std::io::Result<fs::File> {
     o.open(path)
 }
 
-/// Write one of the store's own files owner-only (see [`open_private`]).
+/// Write one of the store's own files owner-only, whole or not at all: a temp file is
+/// renamed over it, so a link at `path` is replaced and the file it points to stays as
+/// it is. Where no temp file can be made it is written in place (see [`open_private`]).
 pub fn write_private(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     use std::io::Write;
-    open_private(path, false)?.write_all(contents.as_ref())
+    let contents = contents.as_ref();
+    match write_via_temp(path, contents, None, true) {
+        Ok(()) => Ok(()),
+        Err(TempFailed::Writing(e)) => Err(e),
+        Err(TempFailed::Route) => open_private(path, false)?.write_all(contents),
+    }
 }
 
 /// Prefix of the hidden temp files [`write_atomic`] writes beside a note.
@@ -148,7 +156,7 @@ pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<
     let contents = contents.as_ref();
     let existing = fs::symlink_metadata(path).ok();
     if existing.as_ref().is_none_or(|m| !in_place_is_needed(m)) {
-        match write_via_temp(path, contents, existing.as_ref()) {
+        match write_via_temp(path, contents, existing.as_ref(), false) {
             Ok(()) => return Ok(()),
             Err(TempFailed::Writing(e)) => return Err(e),
             Err(TempFailed::Route) => {}
@@ -181,11 +189,13 @@ fn hard_linked(_meta: &fs::Metadata) -> bool {
     false
 }
 
-/// The temp-file route of [`write_atomic`]. The temp file is removed on any failure.
+/// The temp-file route of [`write_atomic`] and [`write_private`] (`private`: owner-only).
+/// The temp file is removed on any failure.
 fn write_via_temp(
     path: &Path,
     contents: &[u8],
     existing: Option<&fs::Metadata>,
+    private: bool,
 ) -> Result<(), TempFailed> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -201,11 +211,15 @@ fn write_via_temp(
         std::process::id(),
         SEQ.fetch_add(1, Ordering::Relaxed)
     ));
-    let f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-        .map_err(|_| TempFailed::Route)?;
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let f = o.open(&tmp).map_err(|_| TempFailed::Route)?;
     let res = fill_and_swap(f, &tmp, path, contents, existing);
     if res.is_err() {
         let _ = fs::remove_file(&tmp);
@@ -738,13 +752,18 @@ pub fn frontmatter_problem(content: &str) -> Option<String> {
     None
 }
 
-/// Split frontmatter from body. Frontmatter is non-empty only when the note
-/// starts with `---`.
+/// Split frontmatter from body. Frontmatter is non-empty only when the note opens with a
+/// `---` line and a later line closes it: a `---` inside a value (`title: a --- b`) is text.
 pub fn split_frontmatter(content: &str) -> (String, String) {
-    if let Some(after) = content.strip_prefix("---") {
-        let parts: Vec<&str> = after.splitn(2, "---").collect();
-        if parts.len() >= 2 {
-            return (parts[0].to_string(), parts[1].to_string());
+    let is_fence = |l: &str| l.trim_end() == "---";
+    let mut lines = content.split_inclusive('\n');
+    if let Some(first) = lines.next().filter(|l| is_fence(l)) {
+        let mut at = first.len();
+        for line in lines {
+            if is_fence(line) {
+                return (content[3..at].to_string(), content[at + 3..].to_string());
+            }
+            at += line.len();
         }
     }
     (String::new(), content.to_string())
@@ -6957,6 +6976,41 @@ mod note_ops_tests {
         assert_eq!(v["broken_links"], json!(["Nowhere"]));
         assert_eq!(v["path"], "Notes/V.md");
         fs::remove_dir_all(&d).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_files_never_follow_a_link_out_of_the_vault() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let d = std::env::temp_dir().join(format!("memora-private-{}", std::process::id()));
+        fs::remove_dir_all(&d).ok();
+        fs::create_dir_all(&d).unwrap();
+        let (outside, link) = (d.join("outside.txt"), d.join(".locks.json"));
+        fs::write(&outside, "keep me").unwrap();
+        symlink(&outside, &link).unwrap();
+        assert!(open_private(&link, true).is_err());
+        write_private(&link, "{}").unwrap();
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "keep me");
+        assert_eq!(fs::read_to_string(&link).unwrap(), "{}");
+        let meta = fs::symlink_metadata(&link).unwrap();
+        assert!(!meta.file_type().is_symlink());
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn frontmatter_ends_at_a_line_of_dashes_only() {
+        let (fm, body) = split_frontmatter("---\ntitle: a --- b\ntags: [x]\n---\nbody --- here");
+        assert_eq!(fm, "\ntitle: a --- b\ntags: [x]\n");
+        assert_eq!(body, "\nbody --- here");
+        // Spaces after the dashes and Windows line ends still count.
+        assert_eq!(
+            split_frontmatter("--- \r\na: 1\r\n---  \r\nb").0.trim(),
+            "a: 1"
+        );
+        for plain in ["---\ntitle: x\nbody", "---title---\nbody", "text\n---\n"] {
+            assert_eq!(split_frontmatter(plain), (String::new(), plain.to_string()));
+        }
     }
 
     #[test]

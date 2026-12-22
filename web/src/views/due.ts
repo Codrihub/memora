@@ -25,9 +25,15 @@ export function todayISO(now: Date = new Date()): string {
   return isoDay(now);
 }
 
+/** Whether `YYYY-MM-DD` is on the calendar (2026-02-31 is not). */
+export function isRealDay(iso: string): boolean {
+  const d = new Date(iso + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
 /** The day part of a date written `YYYY-MM-DD…`, or null. */
 export function dayOf(d: string): string | null {
-  return /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
+  return /^\d{4}-\d{2}-\d{2}/.test(d) && isRealDay(d.slice(0, 10)) ? d.slice(0, 10) : null;
 }
 
 /** Past days are late, today is today, anything else is not due yet. */

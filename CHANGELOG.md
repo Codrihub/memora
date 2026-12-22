@@ -71,6 +71,15 @@ drawn scenes behind your chats with Mnemo.
 - Writing in the Canvas editor no longer draws a frame around the line you are
   on.
 - A note's properties no longer make the editor scroll sideways on phones.
+- A `---` inside a frontmatter value, such as `title: a --- b`, no longer cuts
+  the frontmatter short when a tool edits the note. Reported and first fixed in
+  Codrihub/memora#62.
+- Cards no longer accept days that do not exist, such as February 31
+  (Codrihub/memora#62).
+- Memora's own files in the vault (locks, folder looks, the event log) are
+  written whole, and a symlink in their place is never followed out of the vault
+  (Codrihub/memora#62).
+- `docker-compose.yml` runs the current release by default; it still named 3.0.0.
 - **Hide the Mnemo button** is listed once in the account menu.
 - The empty Trash page keeps its margins when the sidebar is folded.
 

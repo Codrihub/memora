@@ -6,6 +6,11 @@ import { readFileSync } from 'node:fs';
 import { buildOf, isNewBuild } from '../src/build-version.ts';
 import { markSvg } from '../src/brand.ts';
 
+test('docker-compose.yml runs the version of this checkout', () => {
+  const version = /^version = "(.+)"/m.exec(readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8'))?.[1];
+  assert.ok(readFileSync(new URL('../../docker-compose.yml', import.meta.url), 'utf8').includes(`memora:${version}}`));
+});
+
 test('buildOf reads the hash from a compiled sw.js', () => {
   const sw = `(() => {\n  const BUILD = "memora-build:42d9ab4eb1db".slice("memora-build:".length);\n})();`;
   assert.equal(buildOf(sw), '42d9ab4eb1db');

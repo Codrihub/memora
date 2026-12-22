@@ -14,3 +14,6 @@ tracing.workspace = true
 thiserror.workspace = true
 chrono = { version = "0.4", features = ["clock"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
