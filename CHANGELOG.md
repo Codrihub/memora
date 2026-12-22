@@ -92,6 +92,8 @@ chats with Mnemo.
 - `docker-compose.yml` runs the current release by default; it still named 3.0.0.
 - **Hide the Mnemo button** is listed once in the account menu.
 - The empty Trash page keeps its margins when the sidebar is folded.
+- The chat list shows the last message as plain text, without `**` and other
+  Markdown marks.
 
 ## [3.4.1] - 2026-12-22
 

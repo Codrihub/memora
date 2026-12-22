@@ -14,6 +14,7 @@ import { icon } from '../ui/icons';
 import { t, tn } from '../i18n';
 import { openMenu, type MenuItem } from '../vault/ui';
 import { VAULT_CSS } from '../vault/styles';
+import { plainText } from '../docs/markdown';
 import * as A from './api';
 import { leaveAgentActivity, mountAgentActivity } from '../views/activity-agent';
 import { useAgentPageStyles } from '../views/agent-page';
@@ -915,14 +916,18 @@ function kindIcon(s: A.Session): string {
   return `<span class="mnp-kind ${k}" title="${attr(tip)}" aria-label="${attr(tip)}">${icon(o ? originIcon(o) : k)}</span>`;
 }
 
+/** The last message of a chat as one plain line for the chat lists ('' when there is none). */
+function previewHTML(s: A.Session): string {
+  if (!s.preview?.text) return '';
+  // The server cuts long messages, so a mark can be left without its pair.
+  const text = plainText(s.preview.text).replace(/\*\*|`/g, '').replace(/(^|\s)#{1,6}\s+/g, '$1');
+  return `${s.preview.role === 'user' ? `<em>${t('You:')}</em> ` : ''}${esc(text)}`;
+}
+
 function rowHTML(s: A.Session, cur: string | undefined, sel: boolean | null): string {
   const news = s.running || s.id === cur ? 0 : s.archived ? 0 : unreadOf(s);
   const picking = sel !== null;
-  const pv = s.preview?.text
-    ? `${s.preview.role === 'user' ? `<em>${t('You:')}</em> ` : ''}${esc(s.preview.text)}`
-    : s.scope !== 'global'
-      ? esc(A.scopeLabel(s.scope))
-      : t('No messages yet');
+  const pv = previewHTML(s) || (s.scope !== 'global' ? esc(A.scopeLabel(s.scope)) : t('No messages yet'));
   const title = s.title.startsWith(A.NOTE_TASK_PREFIX) ? s.title.slice(A.NOTE_TASK_PREFIX.length) : s.title;
   return `<div class="mnp-row${s.id === cur && !picking ? ' on' : ''}${s.running ? ' run' : ''}${news ? ' unread' : ''}${sel ? ' sel' : ''}" data-id="${attr(s.id)}" role="${picking ? 'checkbox' : 'button'}" tabindex="0"${
     picking ? ` aria-checked="${sel}"` : ` aria-current="${s.id === cur}"`
@@ -947,7 +952,7 @@ function allRowHTML(s: A.Session, cur: string | undefined, sel: boolean | null):
   const news = s.running || s.id === cur ? 0 : s.archived ? 0 : unreadOf(s);
   const picking = sel !== null;
   const o = chatOrigin(s);
-  const pv = s.preview?.text ? `${s.preview.role === 'user' ? `<em>${t('You:')}</em> ` : ''}${esc(s.preview.text)}` : t('No messages yet');
+  const pv = previewHTML(s) || t('No messages yet');
   const title = s.title.startsWith(A.NOTE_TASK_PREFIX) ? s.title.slice(A.NOTE_TASK_PREFIX.length) : s.title;
   const st = A.mnemoState();
   const model = s.model ? A.modelLabel(st, s.model) : t('Default model');
