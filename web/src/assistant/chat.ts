@@ -2,7 +2,7 @@
 // the context meter. The page and the floating panel both use it.
 
 import { attr, el, esc, useStyles } from '../dom';
-import { relTs } from '../format';
+import { clockTs, fmtTs, relTs } from '../format';
 import { hooks } from '../hooks';
 import { notify, toast } from '../toast';
 import { icon } from '../ui/icons';
@@ -522,7 +522,7 @@ export class ChatView {
       <div class="mn-log" role="log" aria-live="polite" aria-label="${t('Conversation with {mnemo}', { mnemo: A.MNEMO })}"></div>
       <nav class="mn-rail" aria-label="${t('Jump to a message')}" hidden></nav>
       <form class="mn-comp" autocomplete="off">
-        <button type="button" class="mn-down" aria-label="${t('Scroll to the bottom')}" title="${t('Scroll to the bottom')}" tabindex="-1"><span>${t('Scroll to')}</span>${icon('arrow-down')}</button>
+        <button type="button" class="mn-down" aria-label="${t('Scroll to the bottom')}" title="${t('Scroll to the bottom')}" tabindex="-1">${icon('arrow-down')}</button>
         <div class="mn-tray mn-col"><div class="mn-col-in"><div class="mn-tray-box">
           <div class="mn-col mn-tray-hc"><div class="mn-col-in"><div class="mn-tray-h">
             <button type="button" class="mn-live" hidden aria-live="polite"><i aria-hidden="true"></i><span class="mn-live-t"></span><span class="mn-live-s"></span>${icon('chev-right')}</button>
@@ -2517,11 +2517,14 @@ export class ChatView {
     let lastModel = '';
     /** The turn's answers' `took_ms`: how long its reply took, as it showed live. */
     let took: unknown[] = [];
+    /** When the turn's last answer came in. */
+    let answered = 0;
     const finishTurn = (): void => {
       if (turn) this.finishAct(turn.querySelector<HTMLElement>('.mn-tb')!, turnTook(took) || undefined);
-      if (turn) this.footer(turn, tokens.model, tokens.in, tokens.out);
+      if (turn) this.footer(turn, tokens.model, tokens.in, tokens.out, answered);
       tokens = { in: 0, out: 0, model: '' };
       took = [];
+      answered = 0;
     };
     for (const m of this.messages) {
       if (m.role === 'user' && m.meta?.steer === true && turn) {
@@ -2566,6 +2569,7 @@ export class ChatView {
         }
         if (typeof meta.model === 'string') tokens.model = meta.model;
         if (meta.took_ms !== undefined) took.push(meta.took_ms);
+        answered = m.created_at;
         tokens.in += Number(meta.input_tokens || 0);
         tokens.out += Number(meta.output_tokens || 0);
         if (typeof meta.error === 'string') body.append(this.errorCard(meta.error));
@@ -2811,7 +2815,7 @@ export class ChatView {
       ? `<span class="mn-ub-re" title="${attr(t('Reply to: {question}', { question: reply }))}">${icon('enter')}<span>${esc(reply)}</span></span>`
       : '';
     b.innerHTML = `${chips}<div class="mn-ub">${re}<span class="mn-ub-t">${esc(text)}</span></div><div class="mn-u-act">${
-      ts ? `<time title="${attr(new Date(ts * 1000).toLocaleString())}">${esc(relTs(ts))}</time>` : ''
+      ts ? timeHTML(ts) : ''
     }${branchHTML(branch)}<span class="mn-u-btns"><button type="button" class="mn-ibtn" data-copy-u title="${t('Copy the message')}" aria-label="${t('Copy the message')}">${icon(
       'copy',
     )}</button><button type="button" class="mn-ibtn" data-edit-u title="${t('Edit the message')}" aria-label="${t('Edit the message')}">${icon('edit')}</button><button type="button" class="mn-ibtn" data-retry title="${t('Try again: send this message again')}" aria-label="${t('Try again')}">${icon('refresh')}</button></span></div>`;
@@ -3014,7 +3018,7 @@ export class ChatView {
     }
   }
 
-  private footer(turn: HTMLElement, model: string, tin: number, tout: number): void {
+  private footer(turn: HTMLElement, model: string, tin: number, tout: number, at: number): void {
     const body = turn.querySelector<HTMLElement>('.mn-tb')!;
     body.querySelector('.mn-foot')?.remove();
     body.querySelector(':scope > .mn-rel')?.remove();
@@ -3042,7 +3046,7 @@ export class ChatView {
           : ''
       }<button type="button" class="mn-ibtn" data-regen title="${t('Regenerate this reply')}" aria-label="${t('Regenerate this reply')}">${icon('refresh')}</button></span>${
         bits.length ? `<span class="mn-foot-m">${bits.map((b) => `<span>${esc(b)}</span>`).join('<i></i>')}</span>` : ''
-      }`,
+      }${at ? timeHTML(at) : ''}`,
     );
     if (raw) f.dataset.raw = raw;
     body.append(f);
@@ -3388,7 +3392,7 @@ export class ChatView {
     this.grow();
     this.log.querySelector('.mn-hello')?.remove();
     const asked = answer ? this.log.querySelector<HTMLElement>(`.mn-ask[data-ask="${CSS.escape(answer.to)}"] .mn-ask-q`)?.textContent || askQuestion(this.messages, answer.to) : '';
-    this.log.append(this.userBubble(text, undefined, att, asked));
+    this.log.append(this.userBubble(text, Date.now() / 1000, att, asked));
     this.paintRail();
     requestAnimationFrame(() => this.log.querySelectorAll<HTMLElement>('.mn-u:last-of-type .mn-car, .mn-car:not([data-wired])').forEach(syncCarousel));
     const sid0 = this.session!.id;
@@ -3465,7 +3469,7 @@ export class ChatView {
     const ub = this.log.querySelector<HTMLElement>(`.mn-u[data-mid="${uid}"]`);
     if (!ub) return;
     while (ub.nextSibling) ub.nextSibling.remove();
-    ub.replaceWith(this.userBubble(text));
+    ub.replaceWith(this.userBubble(text, Date.now() / 1000));
     this.messages = this.messages.filter((m) => m.id < uid);
     this.setBusy(true);
     const sid = this.session.id;
@@ -3518,15 +3522,17 @@ export class ChatView {
       if (md) md.innerHTML = renderReply(raw2, true) + '<span class="mn-caret"></span>';
       this.scrollEnd();
     };
-    // The live status above the composer, outside the reply: what Mnemo is doing now and for
-    // how long, and while sub-agents work, how many are at it (their work is in the Agents panel).
+    // The live status above the composer, outside the reply: what Mnemo is doing now, how long
+    // the reply has been at work (one clock from its start to its end, whatever the step), and
+    // while sub-agents work, how many are at it (their work is in the Agents panel).
     const THINKING = t('Thinking');
+    const WRITING = t('Writing');
     let phase = THINKING;
-    let phaseAt = performance.now();
     // The reply's start on this page's clock, once the server says it (a reply watched again,
     // after leaving the chat or a reload, goes on counting from its real start), and when the
-    // event being handled happened.
-    let runAt: number | null = null;
+    // last event happened. Until then a reply sent from here counts from now; a watched one
+    // shows no time rather than a wrong one.
+    let runAt: number | null = live ? null : t0;
     let evAt = performance.now();
     let doneMs = 0;
     /** This reply's sub-agents (delegate call ids) and whether each has finished. */
@@ -3540,10 +3546,9 @@ export class ChatView {
       if (my !== this.run || bar.hidden) return;
       const now = performance.now();
       const running = [...subs.entries()].filter(([, x]) => !x);
-      const waited = now - phaseAt;
       let head = phase;
       // A model that has not begun after a while: say so (Stop cuts it, a message queued goes on).
-      if (phase === THINKING && waited > 45_000 && !raw2) head += ' · ' + t('the model has not started answering yet');
+      if (phase === THINKING && now - evAt > 45_000 && !raw2) head += ' · ' + t('the model has not started answering yet');
       if (running.length) {
         const done = subs.size - running.length;
         head = `${tn(running.length, '{n} sub-agent working', '{n} sub-agents working')}${done ? ` · ${t('{n} done', { n: done })}` : ''}`;
@@ -3560,7 +3565,7 @@ export class ChatView {
       bar.tabIndex = opens ? 0 : -1;
       bar.title = running.length ? t('Open the Agents panel') : opens ? t('Show the steps') : '';
       bar.querySelector('.mn-live-t')!.textContent = head;
-      bar.querySelector('.mn-live-s')!.textContent = fmtSecs(waited);
+      bar.querySelector('.mn-live-s')!.textContent = runAt === null ? '' : fmtSecs(now - runAt);
     };
     const ticker = window.setInterval(tick, 1000);
     const think = (on: boolean, label = THINKING): void => {
@@ -3568,7 +3573,7 @@ export class ChatView {
       if (on) {
         // A reply at work on this chat always shows Stop, however it was started.
         if (!this.busy) this.setBusy(true);
-        if (label !== phase || bar.hidden) phaseAt = evAt;
+        if (label === phase && !bar.hidden) return;
         phase = label;
         bar.hidden = false;
         this.paintTray();
@@ -3598,10 +3603,9 @@ export class ChatView {
       await start(this.ctrl.signal, (ev) => {
         const now = performance.now();
         if (ev.type === 'clock') {
-          // The reply has been at work this long: its first phase began with it.
+          // The reply has been at work this long.
           runAt = runStart(now, ev.elapsed);
-          phaseAt = runAt;
-          evAt = runAt;
+          evAt = now;
           tick();
           return;
         }
@@ -3704,12 +3708,12 @@ export class ChatView {
             break;
           }
           case 'thinking':
-            think(false);
+            think(true);
             this.thought(body, ev.delta);
             this.scrollEnd();
             break;
           case 'text':
-            think(false);
+            think(true, WRITING);
             if (!md) {
               md = el('div', 'mn-md');
               body.append(md);
@@ -3719,7 +3723,6 @@ export class ChatView {
             break;
           case 'tool_start': {
             closeText();
-            think(false);
             // Cards and questions are part of the answer, not a step.
             if (ev.name === SHOW || ev.name === ASK) {
               think(true);
@@ -3804,7 +3807,7 @@ export class ChatView {
             if (typeof ev.ms === 'number' && ev.ms > 0) doneMs = ev.ms;
             think(false);
             closeText();
-            this.footer(turn, model, ev.input_tokens, ev.output_tokens);
+            this.footer(turn, model, ev.input_tokens, ev.output_tokens, Date.now() / 1000);
             this.scrollEnd();
             this.setContext(ev.context);
             if (this.session && ev.title) this.session = { ...this.session, title: ev.title, updated_at: Date.now() / 1000 };
@@ -4026,6 +4029,11 @@ function askOf(args: unknown): Omit<A.Ask, 'id'> | null {
     .slice(0, 5)
     .map((o) => ({ label: String(o.label).trim(), description: typeof o.description === 'string' ? o.description : null, approve: o.approve === true }));
   return question && options.length >= 2 ? { question, options, allow_other: a.allow_other !== false } : null;
+}
+
+/** When a message was said, shown while it is pointed at; the full date on the time itself. */
+function timeHTML(ts: number): string {
+  return `<time datetime="${new Date(ts * 1000).toISOString()}" title="${attr(`${fmtTs(ts)} · ${relTs(ts)}`)}">${esc(clockTs(ts))}</time>`;
 }
 
 /** How a question was answered in the stored chat: the label, or '' for Other; false when the

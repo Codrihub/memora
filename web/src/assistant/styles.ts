@@ -152,6 +152,10 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}
 .mn-foot-a{display:inline-flex;gap:2px;margin-left:-6px}
 .mn-foot-m{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .mn-foot-m>span{white-space:nowrap}
+/* When it was said: with the pointer on the reply; always there on touch, which has no pointer. */
+.mn-foot time{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transition:opacity .15s}
+.mn-turn:hover .mn-foot time,.mn-foot:focus-within time{opacity:1}
+@media (hover:none){.mn-foot time{opacity:1}}
 .mn-foot i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.6;flex:none}
 .mn-ibtn{display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
 .mn-ibtn:hover{background:var(--hover);color:var(--fg)}
@@ -260,15 +264,13 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}
 .mn-setup .btn{margin-top:8px}
 
 .mn-comp{flex:none;padding:10px var(--mn-gut) 14px;position:relative}
-.mn-down{position:absolute;left:50%;bottom:calc(100% + 6px);z-index:6;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 10px 0 14px;white-space:nowrap;
-  border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface-1,var(--panel)) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-  color:var(--fg);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px -8px rgba(15,23,42,.35);
-  opacity:0;pointer-events:none;transform:translate(-50%,8px) scale(.96);transition:opacity .2s,transform .25s var(--ease-out,ease-out),background .15s}
-.mn-down .i{width:16px;height:16px;flex:none}
-/* Round and small, so it covers as little of the answer as it can. */
-.mn-down span{display:none}.mn-down{width:36px;height:36px;padding:0}
+.mn-down{position:absolute;left:50%;bottom:calc(100% + 6px);z-index:6;display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid var(--line-strong);border-radius:50%;
+  background:var(--surface-0,var(--bg));color:var(--fg);cursor:pointer;box-shadow:0 8px 22px -10px rgba(15,23,42,.45);
+  opacity:0;pointer-events:none;transform:translate(-50%,8px) scale(.96);transition:opacity .2s,transform .25s var(--ease-out,ease-out),background .15s,color .15s}
+:root:not([data-theme=light]) .mn-down{background:var(--surface-2)}
+.mn-down .i{width:17px;height:17px;transition:transform .2s var(--ease-out,ease-out)}
 .mn-down.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
-.mn-down:hover{background:var(--hover)}
+@media (hover:hover){.mn-down:hover{background:var(--fg);border-color:var(--fg);color:var(--bg)}.mn-down:hover .i{transform:translateY(2px)}}
 .mn-down:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mn-chat.compact .mn-comp{padding:8px var(--mn-gut) 12px}
 /* The one-time "tell Mnemo about you" card on a new chat. */

@@ -28,6 +28,20 @@ export function relTs(ts?: number | null): string {
   return new Date(Number(ts) * 1000).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** The clock time of something said: 14:05 today, Yesterday 14:05, 20 Nov, 14:05 before that
+ *  (with the year once it is another one), written as the interface language writes it. */
+export function clockTs(ts: number, now = Date.now()): string {
+  const at = new Date(ts * 1000);
+  const today = new Date(now);
+  const day = (d: Date, back = 0): number => new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+  const locale = `${lang()}-u-ca-gregory-nu-latn`;
+  const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+  if (day(at) === day(today)) return at.toLocaleTimeString(locale, time);
+  if (day(at) === day(today, 1)) return `${t('Yesterday')} ${at.toLocaleTimeString(locale, time)}`;
+  const year: Intl.DateTimeFormatOptions = at.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' };
+  return at.toLocaleString(locale, { day: 'numeric', month: 'short', ...year, ...time });
+}
+
 export function dayLabel(ts?: number | null): string {
   return new Date(Number(ts) * 1000).toLocaleDateString(loc(), {
     weekday: 'short',
