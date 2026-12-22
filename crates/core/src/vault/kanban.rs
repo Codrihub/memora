@@ -2987,13 +2987,27 @@ fn without_dates(title: &str) -> String {
 
 fn is_iso_day(d: &str) -> bool {
     let b = d.as_bytes();
-    b.len() >= 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b[..10]
+    if b.len() < 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !b[..10]
             .iter()
             .enumerate()
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+    {
+        return false;
+    }
+    let num = |r: std::ops::Range<usize>| d[r].parse::<u32>().unwrap_or(0);
+    let (year, month, day) = (num(0..4), num(5..7), num(8..10));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    day >= 1 && day <= days
 }
 
 #[cfg(test)]
@@ -3567,7 +3581,7 @@ mod tests {
             vec!["2020-01-02", "2099-03-04"]
         );
         assert!(
-            is_iso_day("2026-11-24T10:00") && !is_iso_day("2026-1-2") && !is_iso_day("tomorrow")
+            is_iso_day("2026-11-24T10:00") && is_iso_day("2024-02-29") && !is_iso_day("2026-02-31") && !is_iso_day("2026-04-31") && !is_iso_day("2026-00-10") && !is_iso_day("2026-1-2") && !is_iso_day("tomorrow")
         );
     }
 

@@ -713,9 +713,18 @@ fn valid_date(d: &str) -> bool {
     let Some(c) = static_re!(r"^(\d{4})-(\d{2})-(\d{2})$").captures(d) else {
         return false;
     };
+    let year: u32 = c[1].parse().unwrap_or(0);
     let m: u32 = c[2].parse().unwrap_or(0);
     let day: u32 = c[3].parse().unwrap_or(0);
-    (1..=12).contains(&m) && (1..=31).contains(&day)
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    day >= 1 && day <= days
 }
 
 fn clean_link(l: &str) -> MResult<String> {

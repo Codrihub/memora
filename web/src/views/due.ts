@@ -27,7 +27,12 @@ export function todayISO(now: Date = new Date()): string {
 
 /** The day part of a date written `YYYY-MM-DD…`, or null. */
 export function dayOf(d: string): string | null {
-  return /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return days !== undefined && day >= 1 && day <= days ? d.slice(0, 10) : null;
 }
 
 /** Past days are late, today is today, anything else is not due yet. */
