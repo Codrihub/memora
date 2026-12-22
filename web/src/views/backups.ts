@@ -85,6 +85,14 @@ const CSS = `
   .bk-list li{grid-template-columns:minmax(0,1fr);padding:14px 16px}
   .bk-row-acts{grid-column:1;grid-row:auto;margin-top:6px}
 }
+@media (max-width:760px){
+  /* Phones: the date and size on the left, Download and Delete as icon buttons on the right. */
+  .bk-list li{grid-template-columns:minmax(0,1fr) auto;padding:12px 8px 12px 16px}
+  .bk-row-acts{grid-column:2;grid-row:1 / span 2;margin-top:0;gap:2px}
+  .bk-row-acts .btn{width:40px;height:40px;padding:0;justify-content:center}
+  .bk-row-acts .btn>span{display:none}
+  .bk-empty{padding:16px}
+}
 @media (prefers-reduced-motion:reduce){
   .bk-spin{animation-duration:1.6s}
   .bk-ok,.bk-list li.bk-new,.bk-list li.bk-new .bk-tag,.bk-fade{animation:none}
@@ -162,7 +170,7 @@ function rowHTML(b: BackupRow, fresh: boolean): string {
   return `<li data-name="${esc(b.name)}"${fresh ? ' class="bk-new"' : ''}><span class="bk-when">${esc(at)}</span>
     <span class="bk-meta">${meta}</span>
     <span class="bk-row-acts">
-      <button class="btn" type="button" data-bk="${esc(b.name)}" aria-label="${esc(t('Download the backup of {when}', { when: at }))}">${icon('download')}${t('Download')}</button>
+      <button class="btn" type="button" data-bk="${esc(b.name)}" aria-label="${esc(t('Download the backup of {when}', { when: at }))}">${icon('download')}<span>${t('Download')}</span></button>
       <button class="btn ghost bk-del" type="button" data-bk-del="${esc(b.name)}" data-when="${esc(at)}" aria-label="${esc(t('Delete the backup of {when}', { when: at }))}" title="${esc(t('Delete'))}">${icon('trash')}</button>
     </span></li>`;
 }

@@ -22,6 +22,10 @@ const CSS = `
   color:var(--fg);font:500 12.5px/1 var(--mono,monospace);outline:none}
 .cpk-hex:focus{border-color:var(--accent)}
 .cpk-hex.bad{border-color:var(--danger)}
+@media (min-width:761px) and (max-width:1099px) and (pointer:coarse){
+  .cpk-sw,.cpk-box{width:36px;height:36px}
+  .cpk-hex{height:36px}
+}
 `;
 
 function normHex(v: string): string | null {

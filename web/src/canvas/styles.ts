@@ -139,11 +139,11 @@ html[data-theme=light] .cv{
   .cv.panel-open .vc-dock,.cv.panel-open .vc>.vc-mini{opacity:0;pointer-events:none}
 }
 .cv-tools,.cv-selbar{transition:opacity .2s,transform .25s}
-.cv.vc-sheet-open .cv-tools,.cv.vc-sheet-open .cv-selbar{opacity:0;pointer-events:none}
 .cv[data-vc-open=regions] .cv-tools,.cv[data-vc-open=regions] .cv-selbar,.cv[data-vc-open=activity] .cv-tools,.cv[data-vc-open=activity] .cv-selbar{opacity:0;pointer-events:none}
 
 .cv-help{left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,calc(100% - 24px));max-height:calc(100% - 40px);overflow:auto;padding:20px;z-index:40;
   background:var(--ovl-bg);-webkit-backdrop-filter:var(--ovl-filter);backdrop-filter:var(--ovl-filter)}
+.cv-hx{display:none}
 .cv-help h3{margin:0 0 6px;font-size:16px;font-weight:650}
 .cv-help p{margin:0 0 16px;color:var(--cv-muted);font-size:13px;line-height:1.55}
 .cv-help .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
@@ -153,15 +153,21 @@ html[data-theme=light] .cv{
 html[data-theme=light] .cv-scrim{background:var(--scrim,rgba(15,23,42,.22))}
 
 @media (max-width:760px){
-  /* The tab bar's raised Brain circle owns the bottom centre, so the tools stand as a column at the left. */
-  .cv-tools{left:10px;bottom:10px;transform:none;flex-direction:column;width:44px;height:auto;max-height:calc(50% - 80px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
-  .cv-tools .cv-sep{width:auto;height:1px;align-self:stretch;margin:3px 6px;flex:none}
-  .cv-tools .cv-btn{flex:none;width:100%;padding:0}
-  .cv-tools .cv-zoom{min-width:0;width:100%;height:24px;padding:0;font-size:10.5px;flex:none}
+  /* The tools stand as a column at the left, the twin of the zoom column at the right. */
+  .cv-tools{left:10px;transform:none;flex-direction:column;gap:0;width:50px;height:auto;padding:4px;border-radius:999px}
+  .cv-tools :is(.wide,.cv-sep,[data-act=tool-select]){display:none}
+  .cv-tools .cv-btn{width:40px;height:40px;padding:0;border-radius:999px}
   .cv-tools [data-act=zoom-100]{font-size:11px}
-  .cv-tools .wide{display:none}
-  .cv .vc-dock{bottom:10px}
-  .cv-selbar{bottom:calc(40px + env(safe-area-inset-bottom));max-width:calc(100% - 20px);overflow-x:auto}
-  .cv-help .cols{grid-template-columns:1fr}
+  /* With a selection its bar takes the bottom row, and both columns stand on top of it. */
+  #app .cv .cv-selbar{inset-inline:10px;bottom:calc(10px + var(--dock-space));transform:none;width:fit-content;max-width:calc(100% - 20px);height:50px;
+    margin-inline:auto;padding:4px;overflow-x:auto;scrollbar-width:none}
+  .cv-selbar .cv-btn{flex:none;height:40px;min-width:40px}
+  #app .cv.has-sel :is(.cv-tools,.vc-dock){bottom:calc(68px + var(--dock-space))}
+  .cv:is(.vc-sheet-open,.nc-on,[data-vc-open=filter],[data-vc-open=search]) :is(.cv-tools,.cv-selbar){visibility:hidden}
+  .cv-ctitle input,.cv-ftitle input{font-size:16px}
+  /* No keyboard here: only the lines about touch. */
+  .cv-help .cols{display:none}
+  .cv-help .cv-hx{position:absolute;right:8px;top:8px;display:grid;width:40px;height:40px;padding:0}
+  .cv-help p{margin:0}
 }
 `;

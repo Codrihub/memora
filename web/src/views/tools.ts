@@ -296,6 +296,7 @@ const TL_CSS = `
 @media (max-width:760px){
   .tl3-bar{top:-16px}
   .tl3-q{height:44px}
+  .tl3-q input{font-size:16px}
   .tl3-pill{height:36px}
 }
 @media (pointer:coarse){.tl3-pill{height:40px}}

@@ -226,9 +226,9 @@ const CSS = `
 .vc-ph h3{flex:1;margin:0;font-size:15px;font-weight:650;letter-spacing:-.005em}
 .vc-ph .vc-b{width:32px;height:32px}
 .vc-pb{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 16px 16px}
-.vc-panel h4,.vc-drawer h4,.vc-sheet h4{margin:14px 0 4px;padding-top:12px;border-top:1px solid var(--vc-line);font-size:12.5px;font-weight:650;color:var(--text-2,#a3afc2);
+.vc-panel h4,.vc-drawer h4{margin:14px 0 4px;padding-top:12px;border-top:1px solid var(--vc-line);font-size:12.5px;font-weight:650;color:var(--text-2,#a3afc2);
   display:flex;align-items:center;gap:7px}
-.vc-pb>h4:first-child,.vc-sheet [data-slot=labels] h4{margin-top:4px;padding-top:0;border-top:0}
+.vc-pb>h4:first-child{margin-top:4px;padding-top:0;border-top:0}
 .vc-tg{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;padding:4px 0;
   font-size:13px;color:var(--fg,#e6e9ef)}
 .vc-tg i{position:relative;width:32px;height:18px;border-radius:99px;background:color-mix(in srgb,var(--fg,#e6e9ef) 16%,transparent);transition:background .2s;flex:none}
@@ -291,7 +291,7 @@ const CSS = `
 .vc-dh{display:flex;align-items:center;gap:8px;padding:8px 6px 4px 16px;flex:none}
 .vc-dh h3{flex:1;margin:0;font-size:15px;font-weight:650;display:flex;align-items:baseline;gap:8px}
 .vc-dh h3 em{font-style:normal;font-size:12.5px;font-weight:500;color:var(--muted,#8b98ad)}
-.vc-dh .vc-b{width:32px;height:32px}
+.vc-dh .vc-b{display:none}
 .vc-db{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 8px 12px}
 .vc-bulk{display:flex;gap:16px;padding:0 16px 8px;flex:none}
 .vc-bulk button{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--accent,#5eead4)}
@@ -343,15 +343,10 @@ const CSS = `
 .vc-globe [data-g=h]:hover{color:var(--fg,#e6e9ef);background:color-mix(in srgb,var(--vc-ctl) 70%,transparent)}
 .vc-padbtn{display:none !important}
 
-.vc-scrim{position:absolute;inset:0;z-index:40;background:var(--scrim,rgba(3,5,9,.4));-webkit-backdrop-filter:var(--scrim-filter,blur(4px));backdrop-filter:var(--scrim-filter,blur(4px));
-  opacity:0;pointer-events:none;transition:opacity .25s}
-:root[data-theme=light] .vc-scrim{background:var(--scrim,rgba(15,23,42,.22))}
-.vc-scrim.on{opacity:1;pointer-events:auto}
 .vc-sheet{position:absolute;z-index:41;left:0;right:0;bottom:0;max-height:88%;overflow:auto;box-sizing:border-box;padding:0 16px calc(16px + env(safe-area-inset-bottom));
   border-radius:12px 12px 0 0;border-bottom:0;color:var(--fg,#e6e9ef);transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility .3s}
 .vc-sheet:not(.open){visibility:hidden}
 .vc-sheet.open{transform:none}
-.vc-sheet-open .vc-dock,.vc-sheet-open .vc-tab{opacity:0;pointer-events:none}
 .vc-grab{width:36px;height:4px;border-radius:99px;margin:8px auto 4px;background:var(--line-strong,rgba(148,163,184,.22))}
 .vc-sh{display:flex;align-items:center;justify-content:space-between;min-height:44px}
 .vc-sh h3{margin:0;font-size:16px;font-weight:650}
@@ -365,7 +360,7 @@ const CSS = `
 @media (pointer:coarse){
   .vc-modes,.vc-tr,.vc-zoom{padding:2px}
   .vc-tr .vc-b,.vc-zoom .vc-b{width:40px}
-  .vc-ph .vc-b,.vc-dh .vc-b{width:40px;height:40px}
+  .vc-ph .vc-b{width:40px;height:40px}
   .vc-tg,.vc-sl,.vc-rr .t{min-height:44px}
   .vc-rr .tg{width:44px;height:44px}
 }
@@ -392,14 +387,9 @@ const CSS = `
   .vc-dock>.vc-globe,.vc>.vc-mini{display:none !important}
   .vc-padbtn{display:grid !important}
   .vc-b[data-z=full]{display:none}
-  .vc-tab{padding:10px 6px;gap:6px}
-  .vc-tab span{display:none}
   .vc-tab-r .tic{display:block}
   .vc-tab-r .dot{display:none}
   .vc-tab-r.live .dot{display:block}
-  /* Room for the tab bar's raised centre button. */
-  .vc-db{padding-bottom:52px}
-  .vc{--vc-dw:min(300px,calc(100% - 2 * var(--vc-gap)))}
 }
 /* Short screens: no globe or minimap, so columns, tabs and dock never meet. */
 @media (max-height:620px){
@@ -419,7 +409,7 @@ const CSS = `
 .vc-ec-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
 .vc-ec-acts svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .vc.vc-is-empty>.vc-mini,.vc.vc-is-empty .vc-tab-l,.vc.vc-is-empty .vc-dock{display:none !important}
-@media (max-width:760px){.vc-ec{padding:24px 64px}}
+@media (max-width:760px){.vc-ec{padding:calc(var(--vc-row3) + 8px) 16px calc(var(--dock-space) + 8px)}}
 @media (prefers-reduced-motion:reduce){.vc-drawer,.vc-sheet,.vc-modes button span,.vc-panel{transition:none;animation:none}.vc-tab.live::before,.vc-tab.live .dot{animation:none}}
 
 .vc-search,.vc-modes,.vc-tr,.vc-zoom{border-radius:999px}
@@ -434,7 +424,7 @@ const CSS = `
 .vc-badge{background:linear-gradient(180deg,#17202e,#0b0f17);color:#5eead4;box-shadow:0 0 0 2px var(--vc-ctl)}
 .vc-panel,.vc-drawer{border-radius:14px}
 .vc-ph h3{font-weight:600}
-.vc-panel h4,.vc-drawer h4,.vc-sheet h4{font-weight:500;color:var(--muted,#8b98ad)}
+.vc-panel h4,.vc-drawer h4{font-weight:500;color:var(--muted,#8b98ad)}
 @media (max-width:760px){.vc-modes button.on::after{display:none}}
 .vc-tab{background:linear-gradient(180deg,#1b2433,#0d121b);color:#5eead4;border-color:rgba(94,234,212,.3)}
 .vc-tab:hover,.vc-tab.on{color:#99f6e4;background:linear-gradient(180deg,#223046,#111827)}
@@ -442,7 +432,6 @@ const CSS = `
 .vc-tab .dot{background:#5eead4}
 .vc-tab.live{color:#4ade80}
 .vc-tab.live em{background:rgba(74,222,128,.16);color:#4ade80}
-@media (max-width:760px){.vc-tab{padding:12px 8px}.vc-tab .tic{width:18px;height:18px}}
 .vc{--vc-dw:min(288px,calc(100% - 2 * var(--vc-gap)))}
 .vc-drawer{width:var(--vc-dw)}
 .vc-tab{transition:left .3s cubic-bezier(.2,.8,.2,1),right .3s cubic-bezier(.2,.8,.2,1),color .2s,background .2s,opacity .2s}
@@ -530,27 +519,73 @@ const CSS = `
   .vc-dock .vc-globe [data-g=l]{top:28px}.vc-dock .vc-globe [data-g=r]{top:28px}
   .vc-dock .vc-globe [data-g=h]{left:23px;top:23px}
 }
+/* Tablets: arrows and zoom buttons a finger can hit; the globe grows so the arrows do not meet. */
+@media (min-width:761px) and (max-width:1099px) and (pointer:coarse){
+  .vc-dock .vc-globe{width:108px;height:108px}
+  .vc-dock .vc-globe canvas{left:30px;top:30px}
+  .vc-dock .vc-globe button{width:36px;height:36px}
+  .vc-dock .vc-globe :is([data-g=u],[data-g=d],[data-g=h]){left:36px}
+  .vc-dock .vc-globe :is([data-g=l],[data-g=r],[data-g=h]){top:36px}
+  .vc-dock .vc-zoom .vc-b{min-width:36px}
+}
 @media (max-width:760px){
-  .vc-bar{left:var(--vc-gap);right:var(--vc-gap);justify-content:stretch}
-  .vc-barin{width:100%;height:48px}
+  /* The bar, then the row of chips under it (--vc-row2), then the open map (--vc-row3). */
+  .vc{--vc-h:50px;--vc-row3:calc(var(--vc-row2) + 40px)}
+  .vc-bar,.vc[data-open] .vc-bar{left:var(--vc-gap);right:var(--vc-gap);justify-content:stretch}
+  .vc-barin{width:100%;height:var(--vc-h)}
   .vc-bar .vc-modes,.vc-bar .vc-tr{flex-direction:row;width:auto;height:100%}
   .vc-bar .vc-modes button{width:44px;padding:0;justify-content:center}
-  .vc-bar .vc-search{flex:1 1 auto;width:auto;min-width:0;max-width:none;height:38px;align-self:center;padding:0 14px;gap:8px;justify-content:flex-start;margin:0 4px;
+  .vc-bar .vc-search{flex:1 1 auto;width:auto;min-width:0;max-width:none;height:100%;padding:0 12px;gap:8px;justify-content:flex-start;margin:0 4px;
     background:color-mix(in srgb,var(--fg,#e6e9ef) 6%,transparent)}
   .vc-bar .vc-search kbd{display:none!important}
-  .vc-bar .vc-search:not(.open) .vc-sq{display:block;font-size:13.5px;color:var(--muted,#8b98ad);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .vc-bar .vc-search.open{margin:0 4px;flex:1 1 auto;width:auto;max-width:none;padding:0 12px;justify-content:flex-start;background:color-mix(in srgb,var(--fg,#e6e9ef) 6%,transparent)}
+  .vc-search input{font-size:16px}
+  .vc-search input::placeholder{font-size:13.5px}
+  .vc-bar .vc-search:not(.open) .vc-sq{display:block;flex:1;min-width:0;font-size:13.5px;color:var(--muted,#8b98ad);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vc-x{position:relative;order:1}
+  .vc-x::before{content:"";position:absolute;inset:-8px}
+  /* The narrowest phones: the field's word or query needs the room of the rules and the magnifier. */
+  @container vcbar (max-width:350px){
+    .vc-bar .vc-sep,.vc-bar .vc-search:not(.open):has(.vc-x:not([hidden]))>svg{display:none}
+  }
   .vc-bar:has(.vc-search.open) :is(.vc-modes,.vc-sep){display:none}
   .vc-bar .vc-tr{top:auto}
   .vc-bar .vc-tr .vc-b{height:100%;width:40px}
-  .vc-bar .vc-panel{left:0;right:0;width:auto;max-height:calc(100vh - 260px)}
-  .vc[data-open=regions] .vc-bar,.vc[data-open=activity] .vc-bar{opacity:0;pointer-events:none}
-  .vc[data-open=regions] .vc-bar>*,.vc[data-open=activity] .vc-bar>*{pointer-events:none}
+  .vc-bar .vc-panel{left:0;right:0;width:auto;
+    max-height:calc(100dvh - var(--topbar) - env(safe-area-inset-top) - var(--vc-row2) - var(--dock-space) - var(--vc-gap))}
+  .vc-seg button{height:40px}
+  .vc-act{height:44px}
+  .vc-sl input{height:40px}
+  .vc-q::before{content:"";position:absolute;inset:-12px}
+  /* It lists mouse and keyboard moves. */
+  .vc-hint{display:none}
+  /* Folders and Activity: two quiet chips under the bar, so the sides of the map stay free. */
+  .vc-tab{top:var(--vc-row2);translate:none;flex-direction:row;height:40px;padding:0 12px;border-radius:999px}
+  .vc-tab,.vc-tab:hover,.vc-tab.on{color:var(--vc-ctl-icon);background:var(--vc-ctl);border:1px solid var(--vc-ctl-line)}
+  .vc-tab-l{left:var(--vc-gap)}
+  .vc-tab-r{right:var(--vc-gap)}
+  .vc-tab span{display:block;writing-mode:horizontal-tb}
+  .vc-tab em{background:var(--vc-tint);color:var(--text-2,#a3afc2)}
+  .vc-tab.live{color:var(--ok,#4ade80)}
+  .vc-tab.live::before{content:none}
+  /* Their lists open as sheets from the bottom, with the map in view above. */
+  #app .vc .vc-drawer{top:auto;left:0;right:0;bottom:0;width:auto;max-height:54%;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom);
+    border-width:1px 0 0;border-radius:16px 16px 0 0}
+  .vc-drawer:not(.open){transform:translateY(105%)}
+  .vc-dh{padding:8px 8px 0 16px}
+  .vc-dh .vc-b{display:grid;width:40px;height:40px}
+  .vc-bulk button{min-height:40px;display:flex;align-items:center}
+  .vc-sheet-open :is(.vc-dock,.vc-tab),.vc:is([data-open=filter],[data-open=search]) :is(.vc-dock,.vc-tab){visibility:hidden}
   .vc-dock{padding:4px;border-radius:999px;min-width:0}
   .vc-dock .vc-zoom{flex-direction:column;height:auto;width:40px}
   .vc-dock .vc-zoom .vc-b{flex:none;height:40px;width:40px;border-radius:999px}
-  .vc-sheet .vc-mini{width:100%;height:120px;border-radius:12px;background:color-mix(in srgb,var(--fg,#e6e9ef) 4%,transparent)}
-  .vc-sheet .vc-globe{width:120px;height:120px;background:color-mix(in srgb,var(--fg,#e6e9ef) 4%,transparent)}
+  .vc-sheet{border-radius:16px 16px 0 0}
+  .vc-sh .vc-b{width:40px;height:40px;margin-right:-8px}
+  .vc-sheet .vc-mini{width:100%;height:148px;border-radius:12px;background:color-mix(in srgb,var(--fg,#e6e9ef) 4%,transparent)}
+  .vc-sheet .vc-globe{width:148px;height:148px;background:color-mix(in srgb,var(--fg,#e6e9ef) 4%,transparent)}
+  .vc-sheet .vc-globe canvas{left:42px;top:42px}
+  .vc-sheet .vc-globe button{width:40px;height:40px}
+  .vc-sheet .vc-globe :is([data-g=u],[data-g=d],[data-g=h]){left:54px}
+  .vc-sheet .vc-globe :is([data-g=l],[data-g=r],[data-g=h]){top:54px}
 }
 
 /* The filter panel drops over the canvas's own tool rail, not under it. */
@@ -567,7 +602,7 @@ const CSS = `
 .vc-clean .vc-unclean{opacity:.72;pointer-events:auto;translate:-50% 0}
 .vc-clean .vc-unclean:hover,.vc-clean .vc-unclean:focus-visible{opacity:1;color:var(--fg,#e6e9ef)}
 .vc-unclean:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:2px}
-@media (max-width:760px){.vc-unclean{bottom:calc(16px + env(safe-area-inset-bottom))}}
+@media (max-width:760px){.vc-unclean{bottom:calc(16px + env(safe-area-inset-bottom));height:44px;padding:0 18px 0 16px;font-size:13.5px}.vc-clean .vc-unclean{opacity:1}}
 @media (prefers-reduced-motion:reduce){.vc-unclean,.vc-clean :is(.vc>*,.cv-ui){transition:none}}
 `;
 
@@ -595,6 +630,7 @@ export class ViewChrome {
     this.sizeSearch();
     const p = device() === 'phone';
     if (p !== this.phone) {
+      this.close();
       this.phone = p;
       this.prefs = chromePrefs();
       this.place();
@@ -605,16 +641,17 @@ export class ViewChrome {
     this.redrawMini();
   });
   private onDocDown = (e: PointerEvent): void => {
-    // The sheet has its own scrim.
     const w = this.open;
-    if (!w || w === 'sheet') return;
+    if (!w) return;
     const t = e.target as Node;
     const keep =
       w === 'filter'
         ? [this.panel, this.q('[data-vc=filter]')]
         : w === 'search'
           ? [this.q('.vc-search'), ...(this.finder ? [this.finder.el] : [])]
-          : [this.q(`[data-d=${w}]`), this.q(`[data-open=${w}]`)];
+          : w === 'sheet'
+            ? [this.q('.vc-sheet')]
+            : [this.q(`[data-d=${w}]`), this.q(`[data-open=${w}]`)];
     if (!keep.some((k) => k.contains(t))) this.close();
   };
 
@@ -629,16 +666,19 @@ export class ViewChrome {
     this.el = el;
     this.input = this.q<HTMLInputElement>('.vc-search input');
     const x = this.q<HTMLButtonElement>('.vc-x');
-    const syncX = (): void => {
-      x.hidden = !this.input.value;
-    };
-    this.input.addEventListener('input', syncX);
+    this.input.addEventListener('input', () => this.paintQuery());
     x.onmousedown = (e) => e.preventDefault();
-    x.onclick = () => {
+    x.onclick = (e) => {
       this.input.value = '';
       this.finder?.clear();
+      this.paintQuery();
+      if (compactSearch() && this.open !== 'search') {
+        // Cleared from the closed field: the map is back, no keyboard needed.
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       this.finder?.input();
-      syncX();
       this.input.focus();
     };
     this.panel = this.q('.vc-panel');
@@ -663,6 +703,7 @@ export class ViewChrome {
       ([p, label, svg, desc]) =>
         `<button type="button" data-page="${p}" aria-label="${attr(desc)}" title="${attr(desc)}" aria-pressed="${p === o.page}">${svg}<span aria-hidden="true">${label}</span></button>`,
     ).join('');
+    const close = `<button type="button" class="vc-b" data-close title="${t('Close')}" aria-label="${t('Close')}">${I.close}</button>`;
     return `
 <div class="vc-tl vc-bar">
   <div class="vc-p vc-barin">
@@ -675,7 +716,7 @@ export class ViewChrome {
   <button type="button" class="vc-b" data-vc="filter" aria-expanded="false" title="${t('Filter and display')}" aria-label="${t('Filter and display')}">${I.filter}<b class="vc-badge"></b></button>
 </div>
     <aside class="vc-p vc-ovl vc-panel" hidden aria-label="${t('Filter and display')}">
-  <div class="vc-ph"><h3>${t('Filter and display')}</h3><button type="button" class="vc-b" data-close title="${t('Close')}" aria-label="${t('Close')}">${I.close}</button></div>
+  <div class="vc-ph"><h3>${t('Filter and display')}</h3>${close}</div>
   <div class="vc-pb vc-fade"></div>
 </aside>
   </div>
@@ -684,14 +725,14 @@ export class ViewChrome {
 
 <button type="button" class="vc-tab vc-tab-l" data-open="regions" aria-expanded="false" aria-label="${t('Folders: show or hide them')}" title="${t('Folders: show or hide them')}">${I.layers}<svg class="tic tx" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg><span>${t('Folders')}</span><em data-rn></em></button>
 <aside class="vc-drawer vc-ovl vc-drawer-l" data-d="regions" aria-label="${t('Folders')}">
-  <div class="vc-dh"><h3>${t('Folders')} <em data-rn></em></h3></div>
+  <div class="vc-dh"><h3>${t('Folders')} <em data-rn></em></h3>${close}</div>
   <div class="vc-bulk"><button type="button" data-all="show">${t('Show all')}</button><button type="button" data-all="hide">${t('Hide all')}</button></div>
   <div class="vc-db vc-fade vc-rl"></div>
 </aside>
 
 <button type="button" class="vc-tab vc-tab-r" data-open="activity" aria-expanded="false" aria-label="${t('Agent activity')}" title="${t('Agent activity')}"><i class="dot"></i>${I.pulse}<svg class="tic tx" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg><span>${t('Activity')}</span><em data-an></em></button>
 <aside class="vc-drawer vc-ovl vc-drawer-r" data-d="activity" aria-label="${t('Agent activity')}">
-  <div class="vc-dh"><h3>${t('Activity')} <em data-an></em></h3></div>
+  <div class="vc-dh"><h3>${t('Activity')} <em data-an></em></h3>${close}</div>
   <div class="vc-bulk vc-sub">${t('Agents and what they did last')}</div>
   <div class="vc-db vc-fade vc-al"></div>
 </aside>
@@ -718,12 +759,10 @@ export class ViewChrome {
 <button type="button" class="vc-unclean" title="${t('Show the controls (C or Esc)')}">${I.eye}<span>${t('Show controls')}</span></button>
 
 <div class="vc-ec" hidden></div>
-<div class="vc-scrim"></div>
 <section class="vc-sheet vc-ovl" aria-label="${t('Controller')}">
   <div class="vc-grab"></div>
-  <div class="vc-sh"><h3>${t('Controller')}</h3><button type="button" class="vc-b" data-close title="${t('Close')}" aria-label="${t('Close')}">${I.close}</button></div>
+  <div class="vc-sh"><h3>${t('Controller')}</h3>${close}</div>
   <div class="vc-sgrid"><div data-slot="globe"></div><div data-slot="mini"></div></div>
-  <div data-slot="labels"></div>
 </section>`;
   }
 
@@ -788,12 +827,11 @@ export class ViewChrome {
       const tab = this.q(`[data-open=${which}]`);
       tab.classList.add('on');
       tab.setAttribute('aria-expanded', 'true');
+      if (this.phone) this.o.root.classList.add('vc-sheet-open');
       if (which === 'activity') this.paintAgents();
     } else if (which === 'sheet') {
       this.q('.vc-sheet').classList.add('open');
-      this.q('.vc-scrim').classList.add('on');
       this.o.root.classList.add('vc-sheet-open');
-      this.renderSheetLabels();
       requestAnimationFrame(() => this.redrawMini());
     } else if (which === 'search') {
       this.q('.vc-search').classList.add('open');
@@ -809,6 +847,7 @@ export class ViewChrome {
     this.open = null;
     delete this.el.dataset.open;
     delete this.o.root.dataset.vcOpen;
+    this.o.root.classList.remove('vc-sheet-open');
     if (was === 'filter') {
       this.panel.hidden = true;
       this.q('[data-vc=filter]').classList.remove('on');
@@ -820,13 +859,19 @@ export class ViewChrome {
       tab.setAttribute('aria-expanded', 'false');
     } else if (was === 'sheet') {
       this.q('.vc-sheet').classList.remove('open');
-      this.q('.vc-scrim').classList.remove('on');
-      this.o.root.classList.remove('vc-sheet-open');
     } else if (was === 'search') {
       const box = this.q('.vc-search');
       box.classList.remove('open');
       box.style.width = '';
+      this.paintQuery();
     }
+  }
+
+  /** The clear button and, on phones, the query in the closed field. */
+  private paintQuery(): void {
+    const q = this.input.value;
+    this.q<HTMLButtonElement>('.vc-x').hidden = !q;
+    this.q('.vc-sq').textContent = q || t('Search');
   }
 
   private sizeSearch(): void {
@@ -869,7 +914,7 @@ export class ViewChrome {
             input: inp,
             root: o.root,
             setCount: (t) => this.setCount(t),
-            anchor: () => this.q('.vc-search'),
+            anchor: () => this.q(compactSearch() ? '.vc-barin' : '.vc-search'),
             compact: compactSearch,
           },
           o.search.find,
@@ -956,7 +1001,6 @@ export class ViewChrome {
       };
     });
     this.el.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = () => this.close()));
-    this.q('.vc-scrim').onclick = () => this.close();
     this.el.querySelectorAll<HTMLElement>('[data-all]').forEach((b) => {
       b.onclick = () => {
         o.regions.setAll(b.dataset.all === 'hide');
@@ -1043,7 +1087,7 @@ export class ViewChrome {
       mini.onpointermove = (e) => dragging && nav(e);
       mini.onpointerup = () => (dragging = false);
     }
-    for (const p of this.el.querySelectorAll<HTMLElement>('.vc-p,.vc-tab,.vc-drawer,.vc-sheet,.vc-scrim')) {
+    for (const p of this.el.querySelectorAll<HTMLElement>('.vc-p,.vc-tab,.vc-drawer,.vc-sheet')) {
       p.addEventListener('pointerdown', (e) => e.stopPropagation());
       p.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
       p.addEventListener('dblclick', (e) => e.stopPropagation());
@@ -1099,15 +1143,6 @@ export class ViewChrome {
       this.applyPrefs();
     }
     this.renderPanel();
-    this.renderSheetLabels();
-  }
-
-  private renderSheetLabels(): void {
-    if (this.open !== 'sheet') return;
-    const host = this.q('[data-slot=labels]');
-    host.innerHTML = `<h4>${t('Labels')}</h4>` + this.labelsHTML() + `<h4>${t('Background')}</h4>` + this.dotsHTML();
-    host.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.onclick = () => this.toggleShared(b.dataset.t || '')));
-    wireHelp(host);
   }
 
   /** The M shortcut. */
@@ -1333,7 +1368,7 @@ export class ViewChrome {
   setQuery(q: string): void {
     if (compactSearch()) this.show('search');
     this.input.value = q;
-    this.q<HTMLButtonElement>('.vc-x').hidden = !q;
+    this.paintQuery();
     this.input.focus();
     this.finder?.input();
   }

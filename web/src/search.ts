@@ -18,6 +18,8 @@ interface Command {
   icon: string;
   keywords?: string;
   kbd?: string;
+  /** Offered only while this holds (some actions only make sense on wider screens). */
+  when?: () => boolean;
   run: () => void;
 }
 
@@ -44,6 +46,10 @@ export function registerCommands(list: Command[]): void {
     if (i >= 0) commands[i] = c;
     else commands.push(c);
   }
+}
+
+function available(): Command[] {
+  return commands.filter((c) => !c.when || c.when());
 }
 
 let options: Option[] = [];
@@ -117,13 +123,13 @@ function build(raw: string): void {
       .sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
       .slice(0, 5);
     for (const n of recent) out.push(noteOption(n, '', 'Recent notes'));
-    for (const c of commands.slice(0, 6)) out.push(cmdOption(c, ''));
+    for (const c of available().slice(0, 6)) out.push(cmdOption(c, ''));
     for (const p of PAGES) out.push(pageOption(p, ''));
     options = out;
     return;
   }
 
-  const cmds = commands
+  const cmds = available()
     .map((c) => ({ c, s: Math.max(score(c.title, q), score(c.keywords || '', q) * 0.8) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s);

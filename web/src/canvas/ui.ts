@@ -21,6 +21,7 @@ export const ICON = {
   alB: P('<path d="M3 20h18M7 6v10M12 10v6M17 8v8"/>'),
   disH: P('<path d="M4 4v16M20 4v16"/><rect x="9.5" y="7" width="5" height="10" rx="1"/>'),
   disV: P('<path d="M4 4h16M4 20h16"/><rect x="7" y="9.5" width="10" height="5" rx="1"/>'),
+  close: P('<path d="M6 6l12 12M18 6 6 18"/>'),
   undo: P('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
 };
 
@@ -119,7 +120,7 @@ function helpHtml(): string {
     [t('Undo last move'), 'Ctrl+Z'],
     [t('Clear / close'), 'Esc'],
   ];
-  return `<h3>${t('Canvas shortcuts')}</h3>
+  return `${btn('help', ICON.close, t('Close'), 'cv-hx')}<h3>${t('Canvas shortcuts')}</h3>
   <p>${t('Drag a card into another folder frame to move the note on disk. Drag a frame by its name to rearrange the board; drop it onto another frame to move the whole folder there. Double-click a title to rename. On touch: drag to pan, pinch to zoom, long-press a card to move it, tap to preview.')}</p>
   <div class="cols">${rows.map(([a, b]) => `<div class="row"><span>${esc(a)}</span><span>${k(b)}</span></div>`).join('')}</div>`;
 }

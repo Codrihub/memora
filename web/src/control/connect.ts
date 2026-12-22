@@ -898,9 +898,15 @@ const CSS = `
   .cn-prog li:not(.on){flex:0 1 auto}
   .cn-prog li:not(.on):not(:last-child){flex:1 1 0}
   .cn-h{font-size:17px}
-  .cn-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-  .cn-tile{gap:10px;padding:10px;min-height:58px}
-  .cn-tile b{font-size:13px}
+  /* The apps as one list of rows: icon, name over its kind (or who already uses it), how it connects at the end. */
+  .cn-grid{grid-template-columns:minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+  .cn-tile{gap:12px;padding:10px 12px;min-height:60px;border:0;border-radius:0}
+  .cn-tile:not([hidden])~.cn-tile{border-top:1px solid var(--line)}
+  .cn-tile:focus-visible{box-shadow:inset 0 0 0 2px var(--accent-line)}
+  .cn-tile .tx{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}
+  .cn-tile b{font-size:14.5px;overflow-wrap:break-word}
+  .cn-tile small{grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cn-how{grid-column:2;grid-row:1/3;margin:0}
   .cn-group>h4 span{flex-basis:100%}
   .cn-key{flex-wrap:wrap}
   .cn-key .acts{width:100%}
@@ -912,7 +918,6 @@ const CSS = `
   .cn-steps li.code{padding-left:0}
   .cn-wait-sub{margin-left:0}
 }
-@media (max-width:360px){.cn-grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){
   .cn-live .pulse::after,.cn-count .n.bump,.cn-count li.new,.cn-count .wr i{animation:none}
   .cn-q>summary .cc-i,.cn-tech>summary .cc-i,.cn-more>summary .cc-i,.cn-cust{transition:none}

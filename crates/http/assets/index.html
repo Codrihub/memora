@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="memora-lang" content="">
-<meta name="memora-build" content="9625e8191210">
+<meta name="memora-build" content="a6fe9a866d38">
 <script>(function(){var p='system';try{var v=localStorage.getItem('memora.theme');if(v==='light'||v==='dark'||v==='system')p=v}catch(e){}if(p==='system'){try{p=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}catch(e){p='dark'}}document.documentElement.dataset.theme=p})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark light">
@@ -54,6 +54,7 @@ html,body{margin:0;height:100%;background:#070706;color:#ecebe6;overflow:hidden;
   font:600 14px/36px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;cursor:pointer}
 .splash-reload:hover{background:#2dd8e4}
 .splash-reload:focus-visible{outline:2px solid var(--sp-bar);outline-offset:3px}
+@media (max-width:760px){.splash-reload{height:44px}}
 @media (prefers-reduced-motion:reduce){.splash,.splash-bar i{transition:none}}
 
 </style>
@@ -176,6 +177,7 @@ html,body{margin:0;height:100%;background:#070706;color:#ecebe6;overflow:hidden;
         <span class="tb-search-label">Search notes, pages, actions</span>
         <kbd data-kbd-mod>Ctrl K</kbd>
       </button>
+      <button id="bellBtn" class="icon-btn tb-bell" type="button" role="switch" aria-checked="true" aria-label="Agent activity pop-ups"></button>
       <button id="rtPill" class="rt" type="button" data-state="connecting" aria-haspopup="dialog" aria-expanded="false" aria-label="Realtime: connecting">
         <span class="rt-dot" aria-hidden="true"><i></i></span>
         <span id="rtText" class="rt-label">Connecting</span>
@@ -246,7 +248,7 @@ html,body{margin:0;height:100%;background:#070706;color:#ecebe6;overflow:hidden;
   <div id="toasts" class="toasts" role="region" aria-label="Notifications" aria-live="polite"></div>
   </div>
 </div>
-<script>(function(){var LANGS=[{"code":"en"},{"code":"vi"},{"code":"zh"},{"code":"zh-TW"},{"code":"ja"},{"code":"pt"},{"code":"pt-PT"},{"code":"ko"},{"code":"es"},{"code":"de"},{"code":"fr"},{"code":"he"},{"code":"ar"},{"code":"ru"},{"code":"pl"},{"code":"cs"},{"code":"nl"},{"code":"tr"},{"code":"uk"},{"code":"tl"},{"code":"id"},{"code":"km"},{"code":"th"},{"code":"hi"},{"code":"bn"},{"code":"ur"},{"code":"ro"},{"code":"sv"},{"code":"it"},{"code":"el"},{"code":"hu"},{"code":"fi"},{"code":"da"},{"code":"nb"},{"code":"fa"}];var U={"vi":"/i18n/vi.js?v=382eeb16ebd4","zh":"/i18n/zh.js?v=a9542b5a1a69","zh-TW":"/i18n/zh-TW.js?v=4c21f555da93","ja":"/i18n/ja.js?v=0c8ec1d26171","pt":"/i18n/pt.js?v=b2b79724a2c3","pt-PT":"/i18n/pt-PT.js?v=1b47e4bd1a58","ko":"/i18n/ko.js?v=0bd0ae56aa3f","es":"/i18n/es.js?v=4c6cc6dcfd8b","de":"/i18n/de.js?v=ed84809b5373","fr":"/i18n/fr.js?v=a3e0c54e2d11","he":"/i18n/he.js?v=bdd6d20557fd","ar":"/i18n/ar.js?v=bbb80112e40b","ru":"/i18n/ru.js?v=82631d092e6e","pl":"/i18n/pl.js?v=597d70f1023e","cs":"/i18n/cs.js?v=048198a8f413","nl":"/i18n/nl.js?v=037fe9352003","tr":"/i18n/tr.js?v=ee2eb26dddfa","uk":"/i18n/uk.js?v=3da710d04f47","tl":"/i18n/tl.js?v=31bfa9cb0c57","id":"/i18n/id.js?v=08c54bd622d3","km":"/i18n/km.js?v=076a45d2498c","th":"/i18n/th.js?v=52f34038924f","hi":"/i18n/hi.js?v=a997ab91727f","bn":"/i18n/bn.js?v=65cf38dbcd33","ur":"/i18n/ur.js?v=52e17ae04278","ro":"/i18n/ro.js?v=222489738c88","sv":"/i18n/sv.js?v=dbf08a2fd47e","it":"/i18n/it.js?v=c22b69445083","el":"/i18n/el.js?v=7aedf04988de","hu":"/i18n/hu.js?v=264433bf122d","fi":"/i18n/fi.js?v=f8af57f7fe36","da":"/i18n/da.js?v=20fa94b4a3c8","nb":"/i18n/nb.js?v=d873d36fab42","fa":"/i18n/fa.js?v=ac2e092f2a40"};var pickLang=function pickLang(pref, browser) {
+<script>(function(){var LANGS=[{"code":"en"},{"code":"vi"},{"code":"zh"},{"code":"zh-TW"},{"code":"ja"},{"code":"pt"},{"code":"pt-PT"},{"code":"ko"},{"code":"es"},{"code":"de"},{"code":"fr"},{"code":"he"},{"code":"ar"},{"code":"ru"},{"code":"pl"},{"code":"cs"},{"code":"nl"},{"code":"tr"},{"code":"uk"},{"code":"tl"},{"code":"id"},{"code":"km"},{"code":"th"},{"code":"hi"},{"code":"bn"},{"code":"ur"},{"code":"ro"},{"code":"sv"},{"code":"it"},{"code":"el"},{"code":"hu"},{"code":"fi"},{"code":"da"},{"code":"nb"},{"code":"fa"}];var U={"vi":"/i18n/vi.js?v=6b4035d16383","zh":"/i18n/zh.js?v=2748198539af","zh-TW":"/i18n/zh-TW.js?v=010ffed75354","ja":"/i18n/ja.js?v=bad81106ff10","pt":"/i18n/pt.js?v=7bdf4448f366","pt-PT":"/i18n/pt-PT.js?v=ccee95c72aca","ko":"/i18n/ko.js?v=2daeeb6f5a83","es":"/i18n/es.js?v=6549039c5547","de":"/i18n/de.js?v=e1c7aaa71e96","fr":"/i18n/fr.js?v=4372cc8c86ce","he":"/i18n/he.js?v=b67cf7a9273b","ar":"/i18n/ar.js?v=1081e73cc5ba","ru":"/i18n/ru.js?v=830b9800aa9a","pl":"/i18n/pl.js?v=2cb221b9b2fe","cs":"/i18n/cs.js?v=9a960a748452","nl":"/i18n/nl.js?v=3929453fffad","tr":"/i18n/tr.js?v=81b48de82b2b","uk":"/i18n/uk.js?v=35fd6b26bb6d","tl":"/i18n/tl.js?v=053ca974ea09","id":"/i18n/id.js?v=fe23d2b9404a","km":"/i18n/km.js?v=ef6cb4563a9b","th":"/i18n/th.js?v=e906d160feba","hi":"/i18n/hi.js?v=ba1b090ccef1","bn":"/i18n/bn.js?v=c898abc890f7","ur":"/i18n/ur.js?v=54725f25c319","ro":"/i18n/ro.js?v=6cd4634ceb18","sv":"/i18n/sv.js?v=8da45ab3c83e","it":"/i18n/it.js?v=5b40d59107a9","el":"/i18n/el.js?v=0be52939b587","hu":"/i18n/hu.js?v=4e86e83ec004","fi":"/i18n/fi.js?v=5aa5d0d658e5","da":"/i18n/da.js?v=3a69c029ca17","nb":"/i18n/nb.js?v=493631a77186","fa":"/i18n/fa.js?v=730f9aa7669a"};var pickLang=function pickLang(pref, browser) {
   if (pref && pref !== "auto" && LANGS.some((l) => l.code === pref)) return pref;
   for (const raw of browser) {
     const c = String(raw || "").toLowerCase();
@@ -261,6 +263,6 @@ html,body{margin:0;height:100%;background:#070706;color:#ecebe6;overflow:hidden;
   }
   return "en";
 };var p=null;try{p=localStorage.getItem("memora.lang")}catch(e){}var dm=document.querySelector('meta[name=memora-lang]');var d=dm&&dm.getAttribute('content');if((!p||p==='auto')&&d&&d!=='auto')p=d;var c=pickLang(p,navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language]);if(["he","ar","ur","fa"].indexOf(c)>=0)document.documentElement.dir='rtl';if(U[c])document.write('<script src="'+U[c]+'"><\/script>')})();</script>
-<script src="/app.js?v=1fc2006bff25"></script>
+<script src="/app.js?v=5a49b180f865"></script>
 </body>
 </html>

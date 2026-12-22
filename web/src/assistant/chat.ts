@@ -545,7 +545,7 @@ export class ChatView {
           </div>
         </div>
         <div class="mn-under">
-          <p class="mn-fine">${t('{mnemo} only works in your notes. Each change shows in Activity and can be undone from History.', { mnemo: A.MNEMO })}</p>
+          <p class="mn-fine"><span class="mn-long">${t('{mnemo} only works in your notes. Each change shows in Activity and can be undone from History.', { mnemo: A.MNEMO })}</span><span class="mn-short">${t('Every change can be undone.')}</span></p>
           <span class="mn-grow"></span>
           <span class="mn-under-r"><span class="mn-ag-slot"></span><span class="mn-think-slot"></span><button type="button" class="mn-meter" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" class="t"/><circle cx="10" cy="10" r="7.5" class="v" pathLength="100"/></svg></button></span>
         </div>
@@ -616,7 +616,7 @@ export class ChatView {
     }, { passive: true });
     if (typeof ResizeObserver !== 'undefined')
       new ResizeObserver(() => {
-        if (this.stuck) this.log.scrollTop = this.log.scrollHeight;
+        this.keepAtEnd();
         this.queueDown();
       }).observe(this.log);
     this.liveEl.onclick = (e) => {
@@ -649,7 +649,7 @@ export class ChatView {
     this.log.addEventListener(
       'load',
       () => {
-        if (this.stuck) this.log.scrollTop = this.log.scrollHeight;
+        this.keepAtEnd();
         this.queueDown();
       },
       true,
@@ -696,8 +696,9 @@ export class ChatView {
       tg instanceof Element && !form.contains(tg) && !tg.closest('[role=menu],[role=dialog],[role=listbox],.ui-sel-pop,.vx-menu');
     form.addEventListener('focusin', () => {
       this.focused = true;
-      // The keyboard takes half the screen on phones: keep the latest reply in sight.
-      window.setTimeout(() => this.scrollEnd(), 320);
+      // The keyboard takes half the screen on phones: keep the latest reply in sight (a new
+      // chat's greeting has none and stays at its top).
+      if (!this.log.querySelector('.mn-hello')) window.setTimeout(() => this.scrollEnd(), 320);
       this.paintOpen();
     });
     // A press outside the box folds it only once that press has become a click (or a moment
@@ -885,6 +886,11 @@ export class ChatView {
 
   focus(): void {
     this.input.focus({ preventScroll: true });
+  }
+
+  /** A chat that sat at its end stays there; a new chat's greeting is read from its top. */
+  private keepAtEnd(): void {
+    if (this.stuck && !this.log.querySelector('.mn-hello')) this.log.scrollTop = this.log.scrollHeight;
   }
 
   /** The mic shows when a listening model is set; Listen under replies when a speech one is. */
@@ -2280,7 +2286,7 @@ export class ChatView {
           ready
             ? `${
                 !this.fleetingOn && kind === 'global' && !s?.prefs.intro_done
-                  ? `<form class="mn-intro" data-intro autocomplete="off"><b>${t('Tell {mnemo} about you', { mnemo: A.MNEMO })}</b><span>${t('Optional. A few words on who you are, what you work on, how you like answers. {mnemo} keeps them and you can change them any time in Settings.', { mnemo: A.MNEMO })}</span>
+                  ? `<form class="mn-intro" data-intro autocomplete="off"><b>${t('Tell {mnemo} about you', { mnemo: A.MNEMO })}</b><span><span class="mn-long">${t('Optional. A few words on who you are, what you work on, how you like answers. {mnemo} keeps them and you can change them any time in Settings.', { mnemo: A.MNEMO })}</span><span class="mn-short">${t('Optional. Change it any time in Settings.')}</span></span>
               <textarea class="ui-input" rows="2" maxlength="4000" placeholder="${attr(t('e.g. I write in English, like short answers, and keep my projects in Work/'))}" aria-label="${t('About you')}"></textarea>
               <div class="mn-intro-a"><button type="submit" class="btn primary sm">${icon('check')}<span>${t('Save')}</span></button><button type="button" class="btn sm" data-intro-notes>${icon('sparkle')}<span>${t('Describe me from my notes')}</span></button><button type="button" class="btn ghost sm" data-intro-skip>${t('Skip')}</button></div></form>`
                   : ''
@@ -2412,7 +2418,7 @@ export class ChatView {
     box.innerHTML = picked
       .map(
         (p, i) =>
-          `<button type="button" class="mn-sug k-${p.k}" style="--i:${i}" data-sug="${attr(p.t)}">${icon(ic[p.k])}<span>${esc(p.t)}${
+          `<button type="button" class="mn-sug k-${p.k}" style="--i:${i}" data-sug="${attr(p.t)}">${icon(ic[p.k])}<span><span class="mn-sug-t">${esc(p.t)}</span>${
             tag[p.k] ? `<em>${tag[p.k]}</em>` : ''
           }</span></button>`,
       )

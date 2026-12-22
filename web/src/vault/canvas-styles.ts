@@ -152,11 +152,15 @@ export const CANVAS_CSS = `
   .cv-pop button{min-height:42px;font-size:15px}
   .cv-field{min-width:0;width:calc(100% - 12px);flex-wrap:wrap}
 }
+/* Phones: fields at 16px, so focusing one does not zoom the page. */
+@media (max-width:760px){.cv-lang,.cv-ta,.cv-raw,.cv-prow input,.cv-field input{font-size:16px}}
 @media (hover:none){
   .cv-b.on>.cv-h{opacity:1}
   .cv-b:not(.on)>.cv-h{opacity:.35}
   .cv-hb{width:32px;height:34px}
   .cv-tbar,.cv-px{opacity:1}
 }
+/* Tablets: one touch-size handle fits the gutter; "/" and Enter add blocks. */
+@media (min-width:761px) and (max-width:1099px) and (hover:none){.cv-h [data-add]{display:none}}
 @media (prefers-reduced-motion:reduce){.cv-h,.cv-tbar{transition:none}}
 `;

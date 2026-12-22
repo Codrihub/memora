@@ -69,6 +69,7 @@ import { maybeWelcome, openWelcome } from './views/welcome';
 import { maybeWhatsNew } from './ui/whats-new';
 import { initPullRefresh } from './ui/pull-refresh';
 import { initToTop } from './ui/totop';
+import { initBell } from './ui/bell';
 import { initMapEnter } from './ui/map-enter';
 import { closeNotFound, isNotFoundOpen, showNotFound } from './ui/notfound';
 import { initToasts, toast } from './toast';
@@ -103,6 +104,7 @@ let booted = false;
 
 function wireShell(): void {
   initToasts();
+  initBell();
   initLightbox();
   watchKeyboard();
   initSidebar({ openSearch: () => openPalette(), openProfile: (a) => openProfileMenu(a) });
@@ -140,7 +142,7 @@ function wireShell(): void {
     { id: 'theme', title: t('Switch theme'), hint: t('Dark, light or system'), icon: 'sun', keywords: 'dark light mode appearance', run: () => cycleTheme() },
     { id: 'theme-dark', title: t('Use dark theme'), icon: 'moon', keywords: 'appearance mode', run: () => setThemePref('dark') },
     { id: 'theme-light', title: t('Use light theme'), icon: 'sun', keywords: 'appearance mode', run: () => setThemePref('light') },
-    { id: 'sidebar', title: t('Toggle sidebar'), hint: t('Slim icon rail or full sidebar'), icon: 'sidebar', kbd: '[', keywords: 'collapse expand minimize', run: () => (isMobile() ? undefined : toggleCollapsed()) },
+    { id: 'sidebar', title: t('Toggle sidebar'), hint: t('Slim icon rail or full sidebar'), icon: 'sidebar', kbd: '[', keywords: 'collapse expand minimize', when: () => !isMobile(), run: () => toggleCollapsed() },
     { id: 'reload', title: t('Reload data'), hint: t('Load your notes again'), icon: 'refresh', keywords: 'refresh sync', run: () => void reloadAll() },
     { id: 'install', title: t('Install app'), hint: t('Add Memora to your device'), icon: 'download', keywords: 'pwa home screen', run: () => void PWA.install() },
     { id: 'guide', title: t('Keyboard shortcuts and guide'), icon: 'help', keywords: 'help keys', run: () => openGuide() },

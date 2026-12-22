@@ -222,6 +222,18 @@ body.kb-nosel{user-select:none;-webkit-user-select:none;cursor:grabbing}
   .kb-more{width:32px;height:32px}
   .kb-lane-add,.kb-lane-more{width:34px;height:34px}
 }
+/* Phones and tablets: full-size touch targets, the negative margins keeping cards and lane headers as compact as before. */
+@media (max-width:760px),(max-width:1099px) and (pointer:coarse){
+  .kb-check{position:relative}
+  .kb-check::after{content:"";position:absolute;inset:-9px}
+  .kb-more{width:40px;height:40px;margin-block:-7px -8px;margin-inline-end:-4px}
+  .kb-lane-add,.kb-lane-more{width:40px;height:40px;margin-block:-3px}
+}
+@media (min-width:761px) and (max-width:1099px) and (pointer:coarse){
+  .kb-nav{padding:0}
+  .kb-nav-b{width:36px;height:36px}
+  .kb-jump{height:36px}
+}
 
 /* Phones: the board page's lanes are a little shorter, under the reader bar. */
 @container vxnote (max-width:760px){
@@ -256,6 +268,8 @@ body.kb-nosel{user-select:none;-webkit-user-select:none;cursor:grabbing}
 @container vxnote (max-width:760px){
   .vx-page.kb-mode .kb.kb-full .kb-lane{max-height:none}
 }
+/* Phones: the bar wraps to two rows (104px), so a card brought into view stops below both. */
+@media (max-width:760px){.vx-page .kb.kb-full :is(.kb-card,.kb-lane){scroll-margin-top:116px}}
 
 /* The toolbar: find a card, filter, compact or comfortable cards. */
 .kb-bar.kb-bar-tools{flex-wrap:wrap;row-gap:8px}
@@ -298,6 +312,11 @@ body.kb-nosel{user-select:none;-webkit-user-select:none;cursor:grabbing}
   .kb-find input{font-size:16px}
   .kb-tb>span:not(.sr-only){display:none}
   .kb-fseg button{height:36px}
+}
+/* Phones: the filter panel floats above the tab bar instead of running on under it. */
+@media (max-width:760px){
+  .kb-fpop{position:fixed;top:auto;inset-inline:8px;bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap) + 8px);width:auto;
+    max-height:calc(100dvh - var(--topbar) - var(--tabbar) - var(--tb-pad) - var(--tb-gap) - 24px);overflow-y:auto;overscroll-behavior:contain}
 }
 
 /* A narrow board: the lanes as a row of names (with their counts) to jump between. */

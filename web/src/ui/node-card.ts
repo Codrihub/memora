@@ -151,6 +151,17 @@ const CSS = `
 .nc-on:not(.nc-narrow) :is(.vc-dock,.vc>.vc-mini,.vc-drawer-r){opacity:0;pointer-events:none}
 .nc-on:not(.nc-narrow) .brain-foot{left:calc((100% - min(var(--nc-w),100% - 24px) - 12px) / 2)}
 .nc-on .vc-tab-r{opacity:0;pointer-events:none}
+@media (max-width:760px){
+  /* Part of the map stays in view above the sheet; the zoom column and the chips step aside. */
+  .nc.sheet{max-height:72%}
+  .nc.sheet .nc-fold{flex:0 1 auto}
+  .nc.sheet .nc-body{min-height:0;max-height:none}
+  .nc-cap .nc-ib{width:40px;height:40px}
+  .nc-tag{height:32px;padding:0 12px;line-height:32px}
+  .nc-more{min-height:40px}
+  .nc.sheet.peek .nc-hero{border-bottom:0;padding-bottom:10px}
+  .nc-on :is(.vc-dock,.vc-tab){visibility:hidden}
+}
 /* A sheet over a map that is not a phone: the zoom dock and minimap would peek above it. */
 .nc-on.nc-narrow.nc-wide :is(.vc-dock,.vc>.vc-mini,.vc-drawer-r){opacity:0;pointer-events:none}
 /* The Mnemo button steps aside while a card is open on the page in view (it sat on the action bar). */
@@ -258,6 +269,12 @@ export class NodeCard {
     }
   }
 
+  /** A note picked on a phone's map opens folded, so the map around it stays in view; later picks keep the sheet as it is. */
+  private unfold(): void {
+    if (!this.host.focusNode || !this.sheetMq.matches) this.expand();
+    else if (!this.isOpen) this.el.classList.add('peek');
+  }
+
   collapse(): void {
     if (this.isOpen && this.sheet) this.el.classList.add('peek');
   }
@@ -285,7 +302,7 @@ export class NodeCard {
     this.drawn = drawn;
     const seq = ++this.seq;
     this.path = path;
-    if (!reopen) this.expand();
+    if (!reopen) this.unfold();
     this.el.setAttribute('aria-label', t('Note {name}', { name }));
     this.el.innerHTML = `<div class="nc-grab" aria-hidden="true"></div>
       <div class="nc-head"><div class="nc-crumb"><i style="--c:${attr(color)}"></i><span title="${attr(path)}">${esc(this.crumb(folder))}</span></div>
@@ -385,7 +402,7 @@ export class NodeCard {
     const root = !folder || folder === 'Root';
     const name = root ? t('Vault root') : folder.split('/').pop() || folder;
     const parent = root ? '' : folder.split('/').slice(0, -1).join('/');
-    if (!again) this.expand();
+    if (!again) this.unfold();
     this.el.setAttribute('aria-label', t('Folder {name}', { name }));
     this.el.innerHTML = `<div class="nc-grab" aria-hidden="true"></div>
       <div class="nc-head"><div class="nc-crumb"><i class="sq" style="--c:${attr(color)}"></i><span>${esc(parent ? this.crumb(parent) : t('Vault'))}</span></div>

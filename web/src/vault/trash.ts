@@ -95,7 +95,7 @@ const CSS = `
 .tr-err{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:20px}
 .tr-err p{margin:0;color:var(--fg)}
 .tr-err small{color:var(--muted)}
-.tr-card .vx-empty.brand>.vx-i{background:linear-gradient(180deg,#17202e,#0b0f17);color:#5eead4;box-shadow:inset 0 0 0 1px rgba(94,234,212,.16)}
+.tr-card .vx-empty.tr-void>.vx-i{background:linear-gradient(180deg,#17202e,#0b0f17);color:#5eead4;box-shadow:inset 0 0 0 1px rgba(94,234,212,.16)}
 .tr-dlg{display:flex;flex-direction:column;gap:8px;min-width:0}
 .tr-dlg>p{margin:0 0 6px;font-size:13.5px;color:var(--text-2);line-height:1.5}
 .tr-opt{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 10px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;
@@ -147,6 +147,10 @@ const CSS = `
   .tr-title p{font-size:13px}
   .tr-explain{font-size:13px;margin-top:16px}
   .tr-tbar{margin:18px 0 12px}
+  /* The old folder and the deletion get a line each, rather than both cut short on one. */
+  .tr-meta{flex-wrap:wrap;row-gap:2px}
+  .tr-meta>[aria-hidden]{display:none}
+  .tr-meta>span{max-width:100%}
 }
 @container tr (max-width:560px){
   .tr-search{flex:1 1 100%;height:44px}
@@ -283,7 +287,7 @@ function paint(h: HTMLElement, error: Error | null): void {
       t('The Trash is empty'),
       t('Notes you delete wait here, so you can bring them back.'),
       `<button class="btn sm" data-home>${t('Back to {place}', { place: esc(ROOT_LABEL) })}</button>`,
-    ).replace('vx-empty', 'vx-empty brand');
+    ).replace('vx-empty', 'vx-empty tr-void');
   } else if (!shown.length) {
     card.innerHTML = emptyState(
       I.search,

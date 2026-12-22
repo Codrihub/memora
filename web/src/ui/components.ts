@@ -175,14 +175,19 @@ export const COMPONENTS_CSS = `
   .modal-foot .btn{flex:1 1 0;min-height:44px}
 }
 
-/* On map pages the stack keeps clear of the zoom column. */
-.toasts{position:fixed;right:16px;bottom:16px;z-index:90;display:flex;flex-direction:column;align-items:stretch;gap:8px;
-  width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - var(--topbar) - 32px);pointer-events:none}
+/* Mouse screens: bottom right. Touch sizes: under the top bar, where no bottom bar, composer or
+   sticky footer sits. --toast-y is the edge the stack hangs from (1 bottom, -1 top); toast.ts reads it. */
+.toasts{--toast-y:1;position:fixed;right:16px;bottom:16px;z-index:90;display:flex;flex-direction:column;align-items:stretch;gap:8px;
+  width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - var(--topbar) - 32px);pointer-events:none}
 .toasts.expanded{overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;scrollbar-width:thin}
+/* On map pages the stack keeps clear of the zoom column. */
 :root:is([data-page=brain],[data-page=graph],[data-page=canvas]) .toasts{right:64px}
+/* Above the floating Mnemo button, when that sits in the same corner. */
+body:has(.mnf-dock:not([hidden],.left)) .toasts{bottom:86px}
+/* On the Mnemo page it sits under the header, clear of Send and Stop. */
+:root[data-page=assistant] .toasts{--toast-y:-1;flex-direction:column-reverse;top:calc(66px + var(--safe-t));bottom:auto;max-height:calc(100dvh - 160px)}
 .toast{position:relative;flex:none;overflow:hidden;pointer-events:auto;display:flex;align-items:center;gap:10px;
-  background:var(--ovl-bg);-webkit-backdrop-filter:var(--ovl-filter);backdrop-filter:var(--ovl-filter);
-  border:1px solid var(--line-strong);border-top-color:var(--ovl-edge);touch-action:pan-y;user-select:none;
+  background:var(--glass-strong);border:1px solid var(--line-strong);touch-action:pan-y;user-select:none;
   border-radius:var(--r);min-height:48px;padding:8px 8px 8px 12px;font-size:13.5px;line-height:1.4;box-shadow:none;
   animation:ds-toast .36s var(--ease-out);transition:opacity .26s,transform .32s cubic-bezier(.2,.8,.2,1)}
 .toast.stowed{display:none}
@@ -193,6 +198,8 @@ export const COMPONENTS_CSS = `
 .toast.err .t-ico{color:var(--danger)}
 .toast.warn .t-ico{color:var(--warn)}
 .toast .t-msg{flex:1;min-width:0;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* An error stays until dismissed, so it can be read in full. */
+.toast.err .t-msg{-webkit-line-clamp:10}
 .toast .t-act{all:unset;cursor:pointer;flex:none;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:var(--r-xs);
   font-size:12.5px;font-weight:650;color:var(--accent)}
 .toast .t-act:hover{background:var(--accent-soft)}
@@ -204,19 +211,31 @@ export const COMPONENTS_CSS = `
 /* Only errors persist; the others auto-dismiss, so their close stays quiet. */
 .toast:not(.err) .t-x{opacity:.55}
 .toast:hover .t-x,.toast .t-x:focus-visible{opacity:1}
-.toast.out{opacity:0;transform:translateX(24px) scale(.97)}
-.toast.out-fast{opacity:0;transform:translateX(40px);transition-duration:.16s}
+/* A long message keeps its width: the action goes on its own line. */
+.toast.tall{flex-wrap:wrap;row-gap:2px}
+.toast.tall .t-msg{flex-basis:calc(100% - 100px)}
+.toast.tall .t-act{order:1;margin-left:20px}
+.toast.out,.toast.out-fast{opacity:0;transform:translateY(calc(var(--toast-y)*12px))}
+.toast.out-fast{transition-duration:.16s}
 .t-more{all:unset;box-sizing:border-box;cursor:pointer;pointer-events:auto;flex:none;align-self:flex-end;display:inline-flex;align-items:center;height:28px;padding:0 12px;
   border-radius:99px;font-size:12px;font-weight:650;color:var(--text-2);background:var(--ovl-bg);-webkit-backdrop-filter:var(--ovl-filter);backdrop-filter:var(--ovl-filter);
   border:1px solid var(--line-strong);box-shadow:none;
   animation:ds-fade .2s var(--ease)}
 .t-more:hover{color:var(--fg);border-color:var(--accent-line)}
-@keyframes ds-toast{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes ds-toast{from{opacity:0;transform:translateY(calc(var(--toast-y)*12px))}to{opacity:1;transform:none}}
 @keyframes ds-toast-bump{40%{transform:translateX(-3px)}100%{transform:none}}
-@media (max-width:760px){
-  .toasts{left:12px;right:12px;width:auto;bottom:calc(var(--tabbar) + var(--tb-pad,0px) + var(--tb-gap,0px) + 10px);max-height:calc(100dvh - var(--tabbar) - 120px)}
-  :root:is([data-page=brain],[data-page=graph],[data-page=canvas]) .toasts{right:56px}
-  #app:has(.vx-page.editing) .toasts{bottom:calc(76px + var(--safe-b))}
+@media (max-width:1099px){
+  :root body .toasts{--toast-y:-1;flex-direction:column-reverse;left:0;right:0;top:calc(var(--topbar) + var(--safe-t) + 10px);bottom:auto;
+    margin-inline:auto;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 160px)}
+  .toasts:not(.expanded) .toast{touch-action:none}
+  .t-more{align-self:center}
+}
+@media (max-width:1099px),(pointer:coarse){
+  .toast{min-height:56px;padding:6px 6px 6px 14px;font-size:14.5px}
+  .toast .t-act{height:44px;padding:0 12px;font-size:14px}
+  .toast .t-x{width:44px;height:44px}
+  .toast .t-x .i{width:16px;height:16px}
+  .t-more{height:40px;padding:0 16px;font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){.toast,.toast.bump,.t-more{animation:none}}
 

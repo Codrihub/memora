@@ -47,6 +47,7 @@ html,body{margin:0;height:100%;background:#070706;color:#ecebe6;overflow:hidden;
   font:600 14px/36px ${SYS};cursor:pointer}
 .splash-reload:hover{background:#2dd8e4}
 .splash-reload:focus-visible{outline:2px solid var(--sp-bar);outline-offset:3px}
+@media (max-width:760px){.splash-reload{height:44px}}
 @media (prefers-reduced-motion:reduce){.splash,.splash-bar i{transition:none}}
 `;
 
@@ -200,6 +201,7 @@ ${CRITICAL_CSS}
         <span class="tb-search-label">Search notes, pages, actions</span>
         <kbd data-kbd-mod>Ctrl K</kbd>
       </button>
+      <button id="bellBtn" class="icon-btn tb-bell" type="button" role="switch" aria-checked="true" aria-label="Agent activity pop-ups"></button>
       <button id="rtPill" class="rt" type="button" data-state="connecting" aria-haspopup="dialog" aria-expanded="false" aria-label="Realtime: connecting">
         <span class="rt-dot" aria-hidden="true"><i></i></span>
         <span id="rtText" class="rt-label">Connecting</span>

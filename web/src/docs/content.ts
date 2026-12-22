@@ -212,7 +212,7 @@ curl -fsSL https://raw.githubusercontent.com/Codrihub/memora/main/scripts/instal
     `<ul>
       <li><b>Sidebar</b> (desktops and tablets): <b>Workspace</b> (Overview, Notes, Boards, Tags, Brain) and <b>Agents</b> (Mnemo, Activity, Agents), each group folding like an accordion. Under them the <b>Library</b> holds your pins, a filter and the folder tree; its heading stays at the top while you scroll. <b>Trash</b> and <b>Settings</b> sit in the footer.</li>
       <li><b>The menu under your name</b>: the theme, ${appLink('tools', 'Tools')} and ${appLink('access', 'Access rules')}, help (Documentation, Help &amp; shortcuts, What's new) and sign out.</li>
-      <li><b>Phones</b>: the bottom bar has Overview, Notes, Brain, Activity and <b>More</b>, a sheet with every other page in the same groups.</li>
+      <li><b>Phones</b>: the bottom bar has Overview, Notes, Brain, Boards and <b>More</b>, a sheet with every other page in the same groups.</li>
       <li><b>New note</b> and <b>New board</b> sit at the top of the sidebar; Overview and the folder view have one <b>New</b> button, and ${keys('N')} and ${keys('B')} work in the open folder. ${docLink('shortcuts', 'Keyboard shortcuts')} lists every key.</li>
     </ul>` +
     c.h2('Write notes') +

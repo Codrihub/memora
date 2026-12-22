@@ -56,8 +56,30 @@ const CSS = `
 .fs-prompt-f{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-top:1px solid var(--line)}
 .fs-prompt-f span{flex:1;min-width:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
 @media (max-width:1100px){.fs{grid-template-columns:minmax(0,1fr)}.fs-hero{min-height:0}.fs-hero h2{margin-top:6px}}
-@media (max-width:760px){.fs-hero{padding:22px}.fs-hero h2{font-size:23px}.fs-steps{padding:4px 16px}.fs-step{grid-template-columns:30px minmax(0,1fr)}
-  .fs-n{width:30px;height:30px;border-radius:9px}.fs-prompt-f{flex-direction:column;align-items:stretch}.fs-prompt-f .btn{justify-content:center}}
+@media (max-width:760px){
+  .fs{gap:12px}
+  .fs-hero{padding:20px 16px;background:var(--surface-1);border:1px solid var(--line);color:var(--fg)}
+  .fs-hero::before{display:none}
+  .fs-mark{width:40px;height:40px}
+  .fs-hero h2{font-size:23px}
+  .fs-hero p{max-width:none;font-size:15px;color:var(--muted)}
+  .fs-live{height:auto;min-height:30px;padding-block:4px;background:none;border-color:var(--line-strong);color:var(--text-2)}
+  .fs-live i{background:var(--accent)}
+  .fs-tour{display:inline-flex;align-items:center;min-height:40px;font-size:14px;color:var(--text-2)}
+  .fs-steps{padding:4px 16px}
+  .fs-step{grid-template-columns:30px minmax(0,1fr);gap:4px 12px}
+  /* Text and controls under the heading use the full width, not the column beside the icon. */
+  .fs-n{grid-row:auto;width:30px;height:30px;border-radius:9px}
+  .fs-step h3{align-self:center;font-size:16px}
+  .fs-step h3 small{display:block;margin:2px 0 0;font-size:13px}
+  .fs-step>:not(.fs-n,h3){grid-column:1/-1}
+  .fs-step>p{margin-top:6px;font-size:14.5px}
+  .fs-acts .btn{flex:1 1 auto}
+  .fs-modes{margin-inline:-16px;padding-inline:16px}
+  .fs-mode{height:40px;font-size:14px}
+  .fs-prompt q{font-size:14.5px}
+  .fs-prompt-f{flex-direction:column;align-items:stretch;padding:12px 14px}
+}
 @media (prefers-reduced-motion:reduce){.fs-live i{animation:none}}
 `;
 

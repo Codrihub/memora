@@ -230,6 +230,7 @@ export class Board {
       this.command(b.dataset.act || '');
     };
     ui.tools.addEventListener('click', act);
+    ui.help.addEventListener('click', act);
     ui.selbar.addEventListener('click', (e) => {
       const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-fchip]');
       if (chip) {
@@ -440,8 +441,8 @@ export class Board {
     }
     const z = phone ? READ_Z_PHONE : READ_Z;
     // Clear of the overlaid controls and the frame labels above each frame.
-    const left = phone ? 60 : 84;
-    const top = phone ? 76 : 96;
+    const left = phone ? 24 : 84;
+    const top = phone ? 144 : 96;
     this.cam = { z, x: left - b.x * z, y: top - b.y * z };
     this.kick(true);
   }

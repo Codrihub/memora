@@ -1,7 +1,7 @@
 // A small, safe Markdown renderer for the documentation page. Everything is escaped, so raw HTML shows as text;
 // images are dropped because the docs page never loads remote or repository files.
 
-import { esc } from '../dom';
+import { attr, esc } from '../dom';
 import { t } from '../i18n';
 
 /** Where a link in a document points, decided by the caller. */
@@ -202,17 +202,19 @@ function splitRow(row: string): string[] {
 function tableHTML(lines: string[], o: MdOptions, refs: Refs): string {
   const head = splitRow(lines[0]);
   const aligns = splitRow(lines[1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /-+:$/.test(c) ? 'right' : ''));
-  const cell = (tag: string, text: string, i: number): string =>
-    `<${tag}${aligns[i] ? ` style="text-align:${aligns[i]}"` : ''}>${inline(text, o, refs)}</${tag}>`;
+  // Three or more columns stack on phones: each row a block, every value under its column name.
+  const stack = head.length > 2;
+  const cell = (tag: string, text: string, i: number, label = ''): string =>
+    `<${tag}${aligns[i] ? ` style="text-align:${aligns[i]}"` : ''}${label ? ` data-th="${attr(label)}"` : ''}>${inline(text, o, refs)}</${tag}>`;
   const thead = head.some((h) => h) ? `<thead><tr>${head.map((h, i) => cell('th', h, i)).join('')}</tr></thead>` : '';
   const rows = lines
     .slice(2)
     .map((l) => {
       const cells = splitRow(l);
-      return `<tr>${head.map((_, i) => cell('td', cells[i] ?? '', i)).join('')}</tr>`;
+      return `<tr>${head.map((h, i) => cell('td', cells[i] ?? '', i, stack && i ? plainText(h) : '')).join('')}</tr>`;
     })
     .join('');
-  return `<div class="dc-table"><table>${thead}<tbody>${rows}</tbody></table></div>`;
+  return `<div class="dc-table${stack ? ' stack' : ''}"><table>${thead}<tbody>${rows}</tbody></table></div>`;
 }
 
 function quoteHTML(body: string[], o: MdOptions, refs: Refs): string {

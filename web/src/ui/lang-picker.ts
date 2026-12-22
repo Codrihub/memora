@@ -14,12 +14,14 @@ export function langButtonHTML(code = langPref()): string {
     : `<span class="lp-btn-f">${icon('monitor')}</span><span class="lp-btn-l">${esc(t('Auto (this device)'))}</span>${icon('chev-down', 'i lp-btn-c')}`;
 }
 
+const isPhone = (): boolean => window.matchMedia('(max-width: 760px)').matches;
+
 /** The list that is open now, so a second click on its button closes it (one list at a time). */
 let openMenu: { anchor: HTMLElement; close: () => void } | null = null;
 
 /** A drop-down list under `anchor`: a search box (name in its own words, English name or code)
  *  over every language and Auto. Arrow keys move, Enter picks, Escape, Tab or a click outside
- *  closes; a second click on the same button closes it too. */
+ *  closes; a second click on the same button closes it too. On phones it is a bottom sheet. */
 export function openLangMenu(anchor: HTMLElement, current: string, pick: (code: string) => void): void {
   useStyles('lang-picker-css', CSS);
   const was = openMenu;
@@ -42,8 +44,15 @@ export function openLangMenu(anchor: HTMLElement, current: string, pick: (code: 
           }>${esc(x.label)}</span>${x.code !== 'auto' && x.english !== x.label ? `<small>${esc(x.english)}</small>` : ''}${x.code === current ? icon('check', 'i lm-ck') : ''}</button>`,
       )
       .join('')}<p class="lm-none" hidden>${esc(t('No matches'))}</p></div>`;
-  document.body.appendChild(box);
+  // Shown on phones only: the sheet's backdrop, a tap on it closes the sheet.
+  const scrim = document.createElement('div');
+  scrim.className = 'lm-scrim';
+  document.body.append(scrim, box);
   const place = (): void => {
+    if (isPhone()) {
+      box.removeAttribute('style');
+      return;
+    }
     const r = anchor.getBoundingClientRect();
     const w = Math.min(Math.max(r.width, 340), window.innerWidth - 16);
     const left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
@@ -73,6 +82,7 @@ export function openLangMenu(anchor: HTMLElement, current: string, pick: (code: 
   };
   const close = (): void => {
     box.remove();
+    scrim.remove();
     document.removeEventListener('pointerdown', outside, true);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', follow, true);
@@ -91,8 +101,10 @@ export function openLangMenu(anchor: HTMLElement, current: string, pick: (code: 
     if (code !== current) pick(code);
   };
   const outside = (e: Event): void => {
-    if (!box.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
+    const hit = e.target as Node;
+    if (hit !== scrim && !box.contains(hit) && !anchor.contains(hit)) close();
   };
+  scrim.onclick = close;
   q.oninput = () => {
     const v = q.value.trim().toLowerCase();
     items.forEach((x, i) => {
@@ -102,7 +114,7 @@ export function openLangMenu(anchor: HTMLElement, current: string, pick: (code: 
     at = 0;
     mark();
   };
-  q.onkeydown = (e) => {
+  box.onkeydown = (e) => {
     const list = shown();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -132,7 +144,9 @@ export function openLangMenu(anchor: HTMLElement, current: string, pick: (code: 
   openMenu = { anchor, close };
   anchor.setAttribute('aria-expanded', 'true');
   mark();
-  q.focus({ preventScroll: true });
+  // On phones the list shows first; the keyboard opens when the search is tapped.
+  if (isPhone()) box.tabIndex = -1;
+  (isPhone() ? box : q).focus({ preventScroll: true });
 }
 
 const CSS = `
@@ -164,4 +178,18 @@ const CSS = `
 .lm-o[aria-selected=true]>span{color:var(--fg)}
 .lm-ck{flex:none;width:15px;height:15px;margin-inline-start:auto;color:var(--primary,var(--accent))}
 .lm-none{margin:0;padding:14px 10px;font-size:13px;color:var(--muted)}
+.lm-scrim{display:none}
+/* Phone: a bottom sheet of a fixed height, so it does not jump while the search narrows the list. */
+@media (max-width:760px){
+  .lm-scrim{display:block;position:fixed;inset:0;z-index:119;background:var(--scrim)}
+  .lm{inset:auto 0 var(--kb-h,0px);height:min(72dvh,calc(100dvh - var(--kb-h,0px) - 48px));padding-bottom:var(--safe-b);
+    border-width:1px 0 0;border-radius:var(--r) var(--r) 0 0;box-shadow:none;outline:none;animation:ds-sheet var(--dur-3) var(--ease-out)}
+  :root.kb-open .lm{height:calc(100dvh - var(--kb-h,0px) - 48px);padding-bottom:0}
+  .lm-q{height:54px;padding-inline:16px}
+  .lm-q .i{width:18px;height:18px}
+  .lm-q input{font-size:16px}
+  .lm-l{padding:6px}
+  .lm-o{min-height:48px;font-size:15px}
+  .lm-o>small{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+}
 `;

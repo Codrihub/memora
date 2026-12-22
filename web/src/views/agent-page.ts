@@ -87,7 +87,7 @@ const CSS = `
 .ap a.btn{text-decoration:none}
 .ap .ag-av,.an .ag-av{border-radius:30%}
 .ap .ag-av.live::after{border-radius:34%}
-.ap-crumb{display:flex;align-items:center;min-width:0;margin:0 0 12px}
+.ap-crumb{display:flex;align-items:center;gap:6px;min-width:0;margin:0 0 12px}
 .ap-back{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 6px;margin-left:-6px;border-radius:8px;font-size:13.5px;font-weight:500;
   color:var(--muted);text-decoration:none}
 .ap-back:hover{color:var(--fg);background:var(--hover);text-decoration:none}
@@ -357,7 +357,17 @@ const CSS = `
 @container ap (max-width:380px){
   .ap-tab{padding:0 4px;font-size:12px}
 }
-@media (max-width:760px){.ap{--ap-pt:16px;--ap-pb:32px}.ap.on-act .ap-tabs{position:static}}
+/* Phones: sticky bars stop at the view's bottom padding, so they rest above the tab bar; a row's text gets
+   the full width with its button under it; the guessed-app note keeps its icon beside the words. */
+@media (max-width:760px){
+  .ap{--ap-pt:16px;--ap-pb:0px}
+  .ap.on-act .ap-tabs{position:static}
+  .ap-save-in{column-gap:8px}
+  .ap-row .tx{flex-basis:100%}
+  .ap-guessed{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
+  .ap-guessed>.cn-app{margin-top:2px}
+  .ap-guessed>.ap-link{grid-column:2;justify-self:start;min-height:40px}
+}
 @media (prefers-reduced-motion:reduce){.ap-ev.new{animation:none}.ap-ev-st.run i{animation:none}}
 `;
 

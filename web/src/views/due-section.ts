@@ -44,6 +44,8 @@ const CSS = `
 .du-none{margin:2px 8px 8px;font-size:12.5px;color:var(--muted)}
 .du-row.gone{opacity:.45;pointer-events:none}
 @media (hover:none){.du-tick{width:44px;height:44px}}
+/* Phones: the date keeps its place at the end, so a title gets two lines before it is cut. */
+@media (max-width:760px){.du-t b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow-wrap:break-word}}
 @media (prefers-reduced-motion:reduce){.du-row,.du-tick span{transition:none}}
 `;
 

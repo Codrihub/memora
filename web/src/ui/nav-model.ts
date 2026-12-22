@@ -23,7 +23,7 @@ export const SIDEBAR_GROUPS: NavGroup['id'][] = ['workspace', 'agents'];
 /** In the sidebar footer, always in reach. */
 export const SIDEBAR_FOOT: Page[] = ['trash', 'settings'];
 /** Phones: the bottom bar's destinations; every other page is in More. */
-export const TAB_PAGES: Page[] = ['home', 'vault', 'brain', 'logs'];
+export const TAB_PAGES: Page[] = ['home', 'vault', 'brain', 'boards'];
 
 /** The page a nav entry stands for while `page` is open (Graph and Canvas are modes of Brain). */
 export function navPage(page: Page): Page {

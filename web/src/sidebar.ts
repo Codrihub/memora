@@ -11,7 +11,7 @@ import { MOD_LABEL } from './search';
 import { saveOpenFolders, saveUI, ui } from './storage';
 import { nav as vaultNav } from './vault/nav';
 import { isPinned, pinnedItems, togglePin, unpin } from './vault/store';
-import { colorOfFolder, folderNames, noteTitle, state, type Page } from './state';
+import { colorOfFolder, folderNames, isBoard, noteTitle, onNoteChange, state, type Page } from './state';
 import { DEFAULT_RENDER_TREE } from './ui/hook-snapshot';
 import { icon } from './ui/icons';
 import { repaintDueBadge } from './views/due-watch';
@@ -21,6 +21,7 @@ import { t, tn } from './i18n';
 import { SIDEBAR_GROUPS, TAB_PAGES, groupOf, navPage } from './ui/nav-model';
 
 const MOBILE = '(max-width: 760px)';
+const TABLET = '(min-width: 761px) and (max-width: 1099px)';
 
 export function isMobile(): boolean {
   return window.matchMedia(MOBILE).matches;
@@ -169,6 +170,16 @@ export function setLiveAgents(n: number): void {
     flipTimer = 0;
     sub.classList.remove('flip');
   }
+}
+
+/** Tablets: a rail too short for every page scrolls to the open one when it is out of view. */
+function showActiveInRail(): void {
+  if (!railMode() || !window.matchMedia(TABLET).matches) return;
+  const item = document.querySelector<HTMLElement>('#nav .nav-item.active');
+  const box = item?.closest<HTMLElement>('.side-scroll')?.getBoundingClientRect();
+  if (!item || !box) return;
+  const r = item.getBoundingClientRect();
+  if (r.top < box.top || r.bottom > box.bottom) item.scrollIntoView({ block: 'nearest' });
 }
 
 function railMode(): boolean {
@@ -407,6 +418,29 @@ interface TabDef {
   page?: Page;
 }
 
+/** The tab that stands for what is open: a board opened from Notes still belongs to Boards. */
+function tabOf(page: Page): Page {
+  const p = navPage(page);
+  return p === 'vault' && state.note && isBoard(state.note) ? 'boards' : p;
+}
+
+function paintTabs(bar: HTMLElement): void {
+  const on = tabOf(state.page);
+  $$<HTMLElement>('.tab-item', bar).forEach((b) => {
+    const active = b.dataset.page ? b.dataset.page === on : !TAB_PAGES.includes(on);
+    b.classList.toggle('active', active);
+    if (active && b.dataset.page) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+
+/** Small counts on a tab: overdue cards on Boards, working agents on More
+ *  (Activity lives in More). */
+const TAB_BADGE: Record<string, string> = {
+  boards: '<span class="ti-badge due" data-due-badge hidden></span>',
+  profile: '<span class="ti-badge" data-live-badge></span>',
+};
+
 function buildTabbar(openProfile: (anchor: HTMLElement) => void): void {
   const bar = $('#tabbar');
   // "More" opens the account sheet with every other page, grouped as in the sidebar.
@@ -421,9 +455,7 @@ function buildTabbar(openProfile: (anchor: HTMLElement) => void): void {
     const b = el(
       'button',
       'tab-item',
-      `<span class="ti-ico">${icon(t.icon)}${
-        t.page === 'logs' ? '<span class="ti-badge" data-live-badge></span>' : ''
-      }</span><span>${esc(t.label)}</span>`,
+      `<span class="ti-ico">${icon(t.icon)}${TAB_BADGE[t.id] || ''}</span><span>${esc(t.label)}</span>`,
     );
     b.type = 'button';
     b.setAttribute('aria-label', t.label);
@@ -442,9 +474,9 @@ function buildTabbar(openProfile: (anchor: HTMLElement) => void): void {
     }
     dock.appendChild(b);
   }
-  onNavigate((page) => {
-    $('[data-tab="profile"]', bar).classList.toggle('active', !TAB_PAGES.includes(navPage(page)));
-  });
+  onNavigate(() => paintTabs(bar));
+  onNoteChange(() => paintTabs(bar));
+  repaintDueBadge();
 }
 
 /** Phones: a swipe right from the left edge opens the drawer. */
@@ -547,6 +579,7 @@ export function initSidebar(deps: SidebarDeps): void {
     hideTip();
     // Lets the toast stack make room for a page's own controls.
     document.documentElement.dataset.page = page;
+    showActiveInRail();
   });
 
   window.matchMedia(MOBILE).addEventListener?.('change', () => closeDrawer());

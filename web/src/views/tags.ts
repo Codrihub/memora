@@ -1444,7 +1444,22 @@ const TAGS_CSS = `
   .tg-bacts{flex-wrap:wrap;overflow:visible}
   .tg-bulk .btn.tg-bjump{display:inline-flex;color:var(--accent);font-weight:600}
 }
-@media (max-width:760px){.tg-bulk{position:static;box-shadow:none}}
+@media (max-width:760px){
+  .tg-bulk{position:static;box-shadow:none}
+  /* Most used: one column of compact rows (the tag and its note count, then a few of its notes). */
+  .tg-sub{margin-top:22px}
+  .tg-top{grid-template-columns:minmax(0,1fr);gap:8px}
+  .tg-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;padding:12px 16px}
+  .tg-card b{margin:0}
+  .tg-card dl{display:block;padding:0;border:0}
+  .tg-card dl>:not(dd:first-of-type){display:none}
+  .tg-card dd{line-height:22px;color:var(--muted)}
+  .tg-card small{grid-column:1/-1;padding:0;border:0}
+  /* Related tags: one row that scrolls sideways, so the notes stay near the top. */
+  .tg-related{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .tg-related::-webkit-scrollbar{display:none}
+  .tg-related>*{flex:none}
+}
 @media (max-width:860px){
   .tg{padding:0}
   .tg-head{margin-bottom:20px}

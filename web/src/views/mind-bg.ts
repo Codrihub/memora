@@ -1,6 +1,8 @@
 // "Your AIs today" backdrop: an ASCII head with a drifting thought cloud inside, memory ripples spreading out and sparks of ideas.
 // Drawn on a canvas behind the card; it runs only while the card is on screen and the tab is visible, and stands still for reduced motion.
 
+import { fbm, noise } from '../ui/noise';
+
 type RGB = readonly [number, number, number];
 
 const CYAN: RGB = [94, 230, 238];
@@ -10,34 +12,7 @@ const RAMP = " .'`-:;=+*xX#%@";
 const CELL_W = 5.2;
 const CELL_H = 8;
 const FPS = 12;
-
-/** Seeded value noise, so the cloud looks the same on every load. */
-function makeNoise(): {
-  noise: (x: number, y: number) => number;
-  fbm: (x: number, y: number) => number;
-} {
-  let seed = 9;
-  const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const perm: number[] = [];
-  for (let i = 0; i < 512; i++) perm.push(Math.floor(rnd() * 256));
-  const hash = (x: number, y: number): number => perm[(perm[x & 255] + y) & 255] / 255;
-  const ease = (t: number): number => t * t * (3 - 2 * t);
-  const noise = (x: number, y: number): number => {
-    const xi = Math.floor(x);
-    const yi = Math.floor(y);
-    const u = ease(x - xi);
-    const v = ease(y - yi);
-    const a = hash(xi, yi);
-    const b = hash(xi + 1, yi);
-    const c = hash(xi, yi + 1);
-    const d = hash(xi + 1, yi + 1);
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-  };
-  const fbm = (x: number, y: number): number => noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.17;
-  return { noise, fbm };
-}
-
-const { noise, fbm } = makeNoise();
+const PHONE = window.matchMedia('(max-width: 760px)');
 
 /** A head in profile, facing right, as a cols×rows coverage map. */
 function headMask(cols: number, rows: number, hx: number, hy: number, k: number): Float32Array {
@@ -73,8 +48,10 @@ function headMask(cols: number, rows: number, hx: number, hy: number, k: number)
   return out;
 }
 
-/** Put the backdrop into `card` (a positioned element). Returns a stop function. */
-export function mountMindBackdrop(card: HTMLElement): () => void {
+/** Put the backdrop into `card` (a positioned element). On a phone the head stands on top of `floor`
+ *  (the chart, which spans the whole card there) so it never covers the line or its times.
+ *  Returns a stop function. */
+export function mountMindBackdrop(card: HTMLElement, floor: HTMLElement | null = null): () => void {
   const wrap = document.createElement('div');
   wrap.className = 'ov-mind';
   wrap.setAttribute('aria-hidden', 'true');
@@ -89,6 +66,8 @@ export function mountMindBackdrop(card: HTMLElement): () => void {
   let h = 0;
   let cols = 0;
   let rows = 0;
+  /** Rows the head stands in: the whole card, or on a phone the band above the chart. */
+  let ground = 0;
   let mask: Float32Array = new Float32Array(0);
   let bx = 0;
   let by = 0;
@@ -122,10 +101,12 @@ export function mountMindBackdrop(card: HTMLElement): () => void {
     g.textBaseline = 'top';
     cols = Math.ceil(w / CELL_W);
     rows = Math.ceil(h / CELL_H);
-    const hx = cols * 0.64;
-    const hy = rows * 0.66;
-    k = rows / 125;
+    ground = floor && PHONE.matches ? Math.min(rows, Math.floor((floor.getBoundingClientRect().top - r.top) / CELL_H)) : rows;
+    const hx = cols * (ground < rows ? 0.7 : 0.64);
+    const hy = ground * 0.66;
+    k = ground / 125;
     mask = headMask(cols, rows, hx, hy, k);
+    mask.fill(0, ground * cols);
     bx = hx - 2 * k * sx;
     by = hy - 22 * k;
     sources = [
@@ -167,18 +148,20 @@ export function mountMindBackdrop(card: HTMLElement): () => void {
         let wave = 0;
         for (const [ox, oy, phase] of sources) {
           const age = (t * 0.45 + phase) % 4.2;
-          const d = Math.hypot((x - ox) / sx, y - oy) / rows;
+          const d = Math.hypot((x - ox) / sx, y - oy) / ground;
           wave = Math.max(wave, Math.exp(-Math.pow((d - age * 0.3) * 14, 2)) * Math.max(0, 1 - age / 4.2));
         }
         const v = Math.min(1, 0.07 + 0.05 * noise(x * 0.08, y * 0.12 + t * 0.1) + wave * 0.85);
-        put(x, y, v > 0.7 ? 'o' : v > 0.4 ? '+' : '·', v * f, v > 0.6 ? WHITE : v > 0.25 ? CYAN : INDIGO);
+        // Below the head's band (the chart on a phone) the field stays faint so the line and times read clearly.
+        const calm = y < ground ? 1 : 0.35;
+        put(x, y, v > 0.7 ? 'o' : v > 0.4 ? '+' : '·', v * f * calm, v > 0.6 ? WHITE : v > 0.25 ? CYAN : INDIGO);
       }
     }
     // Ideas leaving the mind.
     for (let i = 0; i < 10; i++) {
       const age = (t * 0.5 + i * 0.37) % 3;
       const angle = -1.9 + ((i * 0.618) % 1) * 1.6;
-      const d = k * 30 + age * rows * 0.22;
+      const d = k * 30 + age * ground * 0.22;
       const x = bx + Math.cos(angle) * d * sx;
       const y = by + Math.sin(angle) * d;
       if (y > 0) put(x, y, age < 0.4 ? '*' : '+', Math.max(0, 1 - age / 3) * fadeIn(x), WHITE);

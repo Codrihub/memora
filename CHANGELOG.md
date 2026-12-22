@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.2] - Unreleased
+
+A proper phone layout for every page, notices that keep out of the way, and
+drawn scenes behind your chats with Mnemo.
+
+### Added
+
+- **Scenes behind the chat:** eight drawn backgrounds for Mnemo (Alpine lake,
+  Sea, City, Dunes, Meadow, Misty forest, Planet and ASCII sea), day in light
+  mode and night in dark mode, with water, clouds, rain and lights that move.
+  They stand still for reduced motion, pause when the tab is hidden, and step
+  back once a chat has messages. They replace the plain tones and patterns;
+  **Plain** is still there.
+- **A bell in the top bar** turns the agent pop-ups on or off on this device.
+  Agents you silenced one by one in Settings stay silent when it is turned back
+  on, and messages about your own actions always show.
+
+### Changed
+
+- **Phones:** every page has a layout made for phones.
+  - Notes: the folder title and its buttons share one row, filters scroll in a
+    row of their own, and **New note** and **New board** fit side by side.
+  - Boards: sort, folder and status filters are readable again, and card and
+    lane buttons are easier to tap.
+  - New agent: the apps are one list, and **Continue** stays above the bottom
+    bar.
+  - Brain, Graph and Canvas: folders and activity open as sheets with the map
+    in view above, and a note you tap opens folded first.
+  - Mnemo: the new chat screen fits without overlaps, and the menus are solid
+    sheets from the bottom.
+  - Overview, Activity, Tags, Trash, Settings, Docs, Welcome, the language list
+    and the sign-in pages: larger tap targets, text that no longer clips, and
+    fields that do not make the page zoom.
+- **The bottom bar** on phones has **Boards**, with Brain in the middle.
+  Activity moved to **More**.
+- **The floating Mnemo button** keeps to a corner on phones and makes way: it
+  steps aside while you scroll down, and stays off maps and pages with a Save or
+  Continue bar.
+- **Notices** come in from the top on phones and tablets, clear of the message
+  box, the bottom bar and the buttons of a page, with bigger buttons and a swipe
+  up or sideways to dismiss. Longer messages stay longer, errors show in full,
+  and nothing counts down while the tab is in the background.
+- **Tablets:** the sidebar rail shows every page in landscape, toolbars no longer
+  break into uneven rows, and small buttons are easier to tap.
+- **Menus are solid** on every screen, so the page no longer shows through.
+- **Mnemo's replies and logo** lost their blur and glow.
+
+### Fixed
+
+- The first message of a chat no longer starts beside the model picker, where a
+  long one was covered.
+- The About you field in a new chat follows the theme and has the same rounded
+  look as other fields.
+- **Hide the Mnemo button** is listed once in the account menu.
+- The empty Trash page keeps its margins when the sidebar is folded.
+
 ## [3.4.1] - 2026-12-22
 
 Safer saves, ready-made agent permissions, backups that cover Mnemo, and a

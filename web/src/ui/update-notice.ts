@@ -31,7 +31,7 @@ const CSS = `
 .upd-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .upd-grab{width:36px;height:4px;margin:10px auto -4px;border-radius:99px;background:var(--line-strong)}
 @media (hover:hover) and (pointer:fine){.upd-grab{display:none}}
-@media (max-width:760px){.upd{width:calc(100vw - 24px)}.upd-acts .btn{flex:1 1 0;min-height:40px}.upd-x{width:40px;height:40px;margin:-8px -8px 0 0}}
+@media (max-width:760px){.upd{width:calc(100vw - 24px);background:var(--surface-1);-webkit-backdrop-filter:none;backdrop-filter:none}.upd-acts .btn{flex:1 1 0;min-height:40px}.upd-x{width:40px;height:40px;margin:-8px -8px 0 0}}
 @media (prefers-reduced-motion:reduce){.upd{transition:opacity .2s}.upd.out{transform:translate(-50%,0)}}
 `;
 

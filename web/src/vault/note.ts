@@ -819,6 +819,7 @@ function moreMenu(path: string, at: HTMLElement, board: boolean): void {
       },
     ],
     at,
+    noteTitle(path),
   );
 }
 

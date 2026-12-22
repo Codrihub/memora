@@ -73,7 +73,13 @@ const CSS = `
   .an-foot .btn{flex:1 1 0;height:44px}
   .an-foot .grow{display:none}
 }
-@media (max-width:760px){.an{--ap-pt:16px;--ap-pb:32px}}
+/* Phones: the footer stops at the view's bottom padding, so it rests above the tab bar instead of under it. */
+@media (max-width:760px){
+  .an{--ap-pt:16px;--ap-pb:0px}
+  .an-foot{column-gap:8px}
+  /* The footer goes on behind the tab bar, so no app row shows through under Continue. */
+  .an-foot::after{content:"";position:absolute;inset:100% 0 auto;height:calc(var(--dock-space) + 16px);background:var(--surface-1)}
+}
 `;
 
 const ICO_USER = '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';

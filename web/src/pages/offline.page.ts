@@ -84,6 +84,13 @@ export function offlinePage(): string {
   button:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
   .hint{margin-top:28px;font-size:12px;color:var(--muted)}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media (max-width:760px){
+    body{background:var(--bg)}
+    h1{font-size:24px}
+    p{text-wrap:balance}
+    .acts button{flex:1;max-width:320px;min-height:50px;font-size:16px}
+    .hint{font-size:13px}
+  }
   @media (prefers-reduced-motion:reduce){.status i,.beacon::before,.beacon::after{animation:none}}
 </style>
 </head>

@@ -129,7 +129,7 @@ const STYLES = `
   .rp3-h{padding-top:8px}
   .rp3-ib{width:44px;height:44px;border-radius:10px}
   .rp3-ib.x{display:inline-grid}
-  .rp3-ln,.rp3-ag,.rp3-more{min-height:44px}
+  .rp3-ln,.rp3-ag,.rp3-more{min-height:48px}
   .rp3-tx{font-size:13.5px}
   .rp3-f{padding:8px 12px calc(8px + var(--safe-b))}
   .rp3-fb{height:44px;font-size:14px}

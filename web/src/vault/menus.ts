@@ -177,6 +177,8 @@ const FD_CSS = `
 .fd-dest .fp-tree{max-height:min(34vh,280px)}
 .fd-opt:not(:has(input:checked)) .fd-dest{opacity:.6}
 @media (max-width:640px){.fd-dest{margin-left:0}}
+/* A long folder path wraps inside the sheet instead of widening it past the screen. */
+@media (max-width:760px){.fd-p b{overflow-wrap:anywhere}}
 `;
 
 /** Delete a folder: confirm, then (when notes are inside) move them elsewhere or to the Trash. */
@@ -400,6 +402,7 @@ export function folderMenu(path: string, at: Anchor, rename?: () => void, extra:
       ...extra,
     ],
     at,
+    baseName(path) || ROOT_LABEL,
   );
 }
 
@@ -442,5 +445,6 @@ export function noteMenu(paths: string[], at: Anchor, rename?: () => void): void
       },
     ],
     at,
+    one ? noteTitle(one) : tn(paths.length, '{n} note', '{n} notes'),
   );
 }

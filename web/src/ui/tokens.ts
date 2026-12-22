@@ -7,7 +7,7 @@ export const TOKENS_CSS = `
   color-scheme:dark;
   --bg:#0b0b0a; --bg-grad:none;
   --surface-0:#0b0b0a; --surface-1:#121211; --surface-2:#191917; --surface-3:#22221f; --canvas:#070706;
-  /* Solid on purpose: see-through menus read as confusing. */
+  /* Solid on purpose (menus and overlays too): see-through menus read as confusing. */
   --glass:#121211; --glass-strong:#161614;
   --panel:var(--surface-1); --panel-2:var(--surface-2);
   --line:rgba(255,255,245,.075); --line-strong:rgba(255,255,245,.13);
@@ -23,7 +23,7 @@ export const TOKENS_CSS = `
   --r-xs:6px; --r-sm:8px; --r:12px; --r-lg:12px; --r-xl:12px; --r-pill:999px;
   --side-bg:var(--surface-0); --side-active:var(--surface-2);
   --seg-track:var(--surface-2); --seg-thumb:var(--surface-3);
-  --ovl-bg:color-mix(in srgb,var(--surface-2) 86%,transparent); --ovl-edge:rgba(255,255,245,.16);
+  --ovl-bg:var(--surface-2); --ovl-edge:rgba(255,255,245,.16);
   --ovl-filter:none; --scrim:rgba(4,4,3,.55); --scrim-filter:none;
   --shadow-sm:none;
   --shadow:none;
@@ -52,19 +52,10 @@ export const TOKENS_CSS = `
   --ring:0 0 0 2px var(--surface-1),0 0 0 4px rgba(13,148,136,.6);
   --side-bg:var(--surface-0); --side-active:#ffffff;
   --seg-track:var(--surface-3); --seg-thumb:#ffffff;
-  --ovl-bg:color-mix(in srgb,#ffffff 88%,transparent); --ovl-edge:var(--line-strong); --scrim:rgba(15,23,42,.24);
+  --ovl-bg:#ffffff; --ovl-edge:var(--line-strong); --scrim:rgba(15,23,42,.24);
   --shadow-sm:none;
   --shadow:none;
   --shadow-lg:none;
-}
-
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  :root{--ovl-bg:var(--surface-2); --scrim-filter:none}
-  :root[data-theme=light]{--ovl-bg:#ffffff}
-}
-@media (prefers-reduced-transparency:reduce){
-  :root{--ovl-bg:var(--surface-2); --ovl-filter:none; --scrim-filter:none}
-  :root[data-theme=light]{--ovl-bg:#ffffff}
 }
 
 *{box-sizing:border-box}

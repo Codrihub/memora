@@ -1,4 +1,5 @@
 // App-wide notification stack. Errors stay until dismissed; a toast with a `group` is updated in place.
+// It hangs from the bottom right with a mouse and from the top on tablets and phones (ui/components.ts).
 
 import { $, el, esc } from './dom';
 import { icon } from './ui/icons';
@@ -19,8 +20,9 @@ interface ToastOptions {
 }
 
 const ICON: Record<ToastKind, string> = { ok: 'check', warn: 'alert', err: 'alert', info: 'info' };
-const VISIBLE = 3;
 const KEEP = 12;
+/** A message longer than this gives its action a line of its own. */
+const LONG = 64;
 
 interface Live {
   node: HTMLElement;
@@ -41,6 +43,15 @@ const reduced = (): boolean => window.matchMedia?.('(prefers-reduced-motion: red
 function host(): HTMLElement {
   return $('#toasts');
 }
+
+/** How many show before the rest are stowed: a phone has room for two. */
+const visible = (): number => (window.matchMedia('(max-width: 760px)').matches ? 2 : 3);
+
+/** The stack hangs from the top edge (the stylesheet decides, per screen and page). */
+const atTop = (): boolean => getComputedStyle(host()).getPropertyValue('--toast-y').trim() === '-1';
+
+/** Time to read a message, longer when there is an action to decide on. */
+const readMs = (msg: string, action?: ToastAction): number => Math.min(12000, 2400 + msg.length * 55 + (action ? 2000 : 0));
 
 /** FLIP animation from the previous positions. */
 function flip(before: Map<HTMLElement, number>): void {
@@ -71,13 +82,14 @@ function arm(t: Live, ms: number): void {
   if (!paused) t.timer = window.setTimeout(() => dismiss(t.node), ms);
 }
 
-/** `--toasts-h` lets the scroll-to-top button rise above the stack. */
+/** `--toasts-h` lets the scroll-to-top button rise above a stack at the bottom. */
 function layout(): void {
   const box = host();
   if (!box.classList) return;
-  const extra = Math.max(0, live.length - VISIBLE);
+  const max = visible();
+  const extra = Math.max(0, live.length - max);
   if (!extra) expanded = false;
-  live.forEach((t, i) => t.node.classList.toggle('stowed', !expanded && i >= VISIBLE));
+  live.forEach((t, i) => t.node.classList.toggle('stowed', !expanded && i >= max));
   let more = box.querySelector<HTMLButtonElement>('.t-more');
   if (extra && !more) {
     more = el('button', 't-more') as HTMLButtonElement;
@@ -86,6 +98,8 @@ function layout(): void {
       const before = positions();
       expanded = !expanded;
       layout();
+      // A long list opens at its newest end.
+      box.scrollTop = atTop() ? -box.scrollHeight : box.scrollHeight;
       flip(before);
     };
     box.prepend(more);
@@ -100,7 +114,7 @@ function layout(): void {
   }
   box.classList.toggle('expanded', expanded);
   // Measured after the stowed ones are gone from the flow.
-  const h = live.length ? Math.ceil(box.getBoundingClientRect().height) : 0;
+  const h = live.length && !atTop() ? Math.ceil(box.getBoundingClientRect().height) : 0;
   document.documentElement.style.setProperty('--toasts-h', h ? h + 12 + 'px' : '0px');
 }
 
@@ -131,30 +145,44 @@ export function groupAlive(group: string): boolean {
   return live.some((x) => x.group === group);
 }
 
+/** Swipe a toast away: to either side, or up when the stack hangs from the top. */
 function swipe(node: HTMLElement): void {
   let x0 = 0;
-  let dx = 0;
+  let y0 = 0;
+  let axis: 'x' | 'y' | '' = '';
+  let off = 0;
   let id = -1;
+  const move = (d: number): void => {
+    node.style.transform = `translate${axis === 'y' ? 'Y' : 'X'}(${d}px)`;
+  };
   node.addEventListener('pointerdown', (e) => {
     if ((e.target as HTMLElement).closest('button')) return;
     id = e.pointerId;
     x0 = e.clientX;
-    dx = 0;
+    y0 = e.clientY;
+    axis = '';
+    off = 0;
     node.setPointerCapture(id);
     node.style.transition = 'none';
   });
   node.addEventListener('pointermove', (e) => {
     if (e.pointerId !== id) return;
-    dx = Math.max(0, e.clientX - x0);
-    node.style.transform = `translateX(${dx}px)`;
-    node.style.opacity = String(1 - Math.min(0.9, dx / 220));
+    const dx = e.clientX - x0;
+    const dy = e.clientY - y0;
+    if (!axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+      axis = Math.abs(dy) > Math.abs(dx) && !expanded && atTop() ? 'y' : 'x';
+    }
+    off = axis === 'y' ? Math.min(0, dy) : dx;
+    move(off);
+    node.style.opacity = String(1 - Math.min(0.9, Math.abs(off) / (axis === 'y' ? 90 : 220)));
   });
   const end = (e: PointerEvent): void => {
     if (e.pointerId !== id) return;
     id = -1;
     node.style.transition = '';
-    if (dx > 70) {
-      node.style.transform = `translateX(${dx + 120}px)`;
+    if (e.type === 'pointerup' && Math.abs(off) > (axis === 'y' ? 28 : 70)) {
+      move(off + Math.sign(off) * 120);
       node.style.opacity = '0';
       dismiss(node, true);
     } else {
@@ -167,7 +195,7 @@ function swipe(node: HTMLElement): void {
 }
 
 function fill(node: HTMLElement, msg: string, kind: ToastKind, action?: ToastAction, opts?: ToastOptions): void {
-  node.className = 'toast ' + kind + (opts?.iconHtml ? ' has-av' : '');
+  node.className = 'toast ' + kind + (opts?.iconHtml ? ' has-av' : '') + (action && msg.length > LONG ? ' tall' : '');
   node.innerHTML = `<span class="t-ico">${opts?.iconHtml || icon(ICON[kind] || 'info')}</span><span class="t-msg">${esc(msg)}</span>${
     action ? `<button type="button" class="t-act">${action.icon || ''}${esc(action.label)}</button>` : ''
   }<button type="button" class="t-x" aria-label="${t('Dismiss')}" title="${t('Dismiss')}">${icon('close')}</button>`;
@@ -189,6 +217,7 @@ export function notify(msg: string, kind: ToastKind = 'ok', ms = 4200, action?: 
   const box = host();
   if (!box.classList) return;
   const sticky = kind === 'err';
+  const showFor = Math.max(ms, readMs(msg, action));
   const before = positions();
   const same = opts?.group ? live.find((x) => x.group === opts.group) : undefined;
   if (same) {
@@ -204,13 +233,13 @@ export function notify(msg: string, kind: ToastKind = 'ok', ms = 4200, action?: 
     }
     layout();
     flip(before);
-    arm(same, ms);
+    arm(same, showFor);
     return;
   }
   const node = el('div', 'toast');
   fill(node, msg, kind, action, opts);
   box.appendChild(node);
-  const t: Live = { node, until: 0, timer: 0, left: ms, sticky, group: opts?.group };
+  const t: Live = { node, until: 0, timer: 0, left: showFor, sticky, group: opts?.group };
   live.unshift(t);
   swipe(node);
   while (live.length > KEEP) {
@@ -221,37 +250,49 @@ export function notify(msg: string, kind: ToastKind = 'ok', ms = 4200, action?: 
   }
   layout();
   flip(before);
-  arm(t, ms);
+  arm(t, showFor);
 }
 
 export function toast(msg: string, kind: ToastKind = 'ok', ms = 4200): void {
   notify(msg, kind, ms);
 }
 
-// Hovering the stack pauses every toast; leaving resumes with what was left.
+/** Stop every countdown and remember what was left of it. */
+function pause(): void {
+  if (paused) return;
+  paused = true;
+  for (const t of live) {
+    window.clearTimeout(t.timer);
+    if (!t.sticky) t.left = Math.max(600, t.until - Date.now());
+  }
+}
+
+function resume(): void {
+  if (!paused) return;
+  paused = false;
+  for (const t of live) arm(t, Math.max(1200, t.left));
+}
+
+// Toasts wait while the stack is hovered, touched or focused, and while the tab is in the background.
 let wired = false;
 export function initToasts(): void {
   if (wired) return;
   const box = host();
   if (!box.classList) return;
   wired = true;
-  box.addEventListener('pointerenter', () => {
-    paused = true;
-    for (const t of live) {
-      window.clearTimeout(t.timer);
-      if (t.sticky) continue;
-      t.left = Math.max(600, t.until - Date.now());
-    }
-  });
-  box.addEventListener('pointerleave', () => {
-    paused = false;
-    if (expanded) {
+  box.addEventListener('pointerenter', pause);
+  box.addEventListener('focusin', pause);
+  box.addEventListener('focusout', resume);
+  box.addEventListener('pointerleave', (e) => {
+    // A finger leaves on every tap: only a mouse folds the list again.
+    if (expanded && e.pointerType === 'mouse') {
       const before = positions();
       expanded = false;
       layout();
       flip(before);
     }
-    for (const t of live) arm(t, Math.max(1200, t.left));
+    resume();
   });
+  document.addEventListener('visibilitychange', () => (document.hidden ? pause() : resume()));
   window.addEventListener('resize', () => layout(), { passive: true });
 }

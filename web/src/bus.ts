@@ -40,6 +40,8 @@ interface BusEvents {
   presence: number;
   /** Names the actor when the change came over MCP. */
   pins: PinsChange | null;
+  /** The main switch of the agent pop-ups moved; true when they are off now. */
+  toasts: boolean;
 }
 
 type Handler<K extends keyof BusEvents> = (payload: BusEvents[K]) => void;

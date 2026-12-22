@@ -287,7 +287,7 @@ export function openProfileMenu(anchor: HTMLElement): void {
   const sheet = window.matchMedia(SHEET_QUERY).matches;
   const shown = new Set<Page>(sheet ? TAB_PAGES : [...NAV_GROUPS.filter((g) => SIDEBAR_GROUPS.includes(g.id)).flatMap((g) => g.pages), ...SIDEBAR_FOOT]);
   const navGroups = NAV_GROUPS.map((g) => {
-    const rows = g.pages.filter((p) => !shown.has(p)).map(pageItem).join('') + (g.id === 'agents' || (!sheet && g.id === 'system') ? mnemoToggle : '');
+    const rows = g.pages.filter((p) => !shown.has(p)).map(pageItem).join('') + (g.id === (sheet ? 'agents' : 'system') ? mnemoToggle : '');
     return rows ? group(g.id, g.label, rows) : '';
   }).join('');
   menu.innerHTML = `

@@ -333,6 +333,13 @@ button.ov-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .ov-li .sp{display:none}
 }
 @container ov (max-width:420px){.ov-acts .btn{min-width:0;padding:0 12px}}
+/* Phone: one column, so the lists take the height their rows need; 40px taps; the head stands in its own band above the chart. */
+@media (max-width:760px){
+  .ov-scroll{height:auto}
+  .ov-need-go,.ov-later,.ov-bar{height:40px}
+  .ov-copy{width:40px;height:40px}
+  .ov-hero .ov-chart{margin-top:44px}
+}
 @media (prefers-reduced-motion:reduce){.ov-li.new{animation:none}.ov-tech .chev,.ov-kpi-go{transition:none}}
 .ov-li .sn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;font-size:13.5px;line-height:1.4;color:var(--text-2)}
 .ov-li .sn .ag-who{font-weight:600;color:var(--fg)}
@@ -441,7 +448,7 @@ export async function renderHome(): Promise<void> {
     </div>`;
     mountDueSection($('#ovDue'));
     const hero = host.querySelector<HTMLElement>('.ov-hero');
-    if (hero) mountMindBackdrop(hero);
+    if (hero) mountMindBackdrop(hero, hero.querySelector<HTMLElement>('.ov-chart'));
     $('#ovBrain').onclick = () => hooks.go('brain');
     $('#ovNew').onclick = (e) => openNewMenu(e.currentTarget as HTMLElement, '');
     $('#ovNodes').onclick = () => hooks.go('vault');

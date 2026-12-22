@@ -433,8 +433,10 @@ export const ART_CSS = `
   .mn-pv-h{flex-wrap:wrap;gap:8px}
   .mn-pv-t{flex-basis:calc(100% - 140px)}
   .mn-pv-tabs{order:3;flex:1 1 100%}
-  .mn-pv-tabs button{flex:1;justify-content:center}
+  .mn-pv-tabs button{flex:1;justify-content:center;height:36px}
+  .mn-pv-b{height:40px}
   .mn-pv-acts .mn-pv-b:not(.mn-pv-x) span{display:none}
+  .mn-pv-acts .mn-pv-b{width:40px;padding:0;justify-content:center}
   .mn-file-open span{display:none}
   .mn-file-open{width:36px;padding:0;justify-content:center}
   .mn-file{gap:10px;padding:10px 8px 10px 12px}

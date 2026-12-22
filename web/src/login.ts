@@ -66,6 +66,7 @@ function family(v: View): string {
 
 const DUR = 200;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const isPhone = (): boolean => matchMedia('(max-width:760px)').matches;
 const canAnimate = (el: HTMLElement): boolean =>
   typeof el.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -147,6 +148,8 @@ function showAlert(msg: string, kind: '' | 'ok' | 'warn' = ''): void {
   }
   alertOpen = true;
   slide(alertBox, true, () => (alertBox.className = cls));
+  // With the keyboard open the form may be scrolled past the message.
+  if (isPhone()) alertBox.scrollIntoView({ block: 'nearest' });
 }
 
 function hideAlert(): void {
@@ -440,7 +443,7 @@ function enter(v: View, s: AuthState): void {
       break;
     case 'code':
       prepareCode(s);
-      $('#codeAgain').textContent = cli + (isResetMode(s) ? ' reset-password' : ' setup');
+      setCmd('#codeAgain', cli + (isResetMode(s) ? ' reset-password' : ' setup'));
       break;
     case 'notready': {
       const row = (id: string, ok: boolean | undefined): void => {

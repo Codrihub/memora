@@ -336,7 +336,7 @@ button.ax-kpi:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 @media (max-width:760px){
   .tl-bar{padding:8px 0}
   .ax-q{height:44px}
-  .ax-q input{font-size:16px}
+  .ax-q input,.ax-agq input{font-size:16px}
   .ax-fbtn,.ax-newb{height:44px}
   .ax-newb{padding:0 12px}
   .tl .chip{height:36px}

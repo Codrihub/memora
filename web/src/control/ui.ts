@@ -125,8 +125,8 @@ const CC_CSS = `
 .cc-sh-back{width:36px;height:36px;margin-left:-8px;border-radius:10px}
 .cc-sh-back svg{width:18px;height:18px}
 /* Toasts never cover a sheet's header or buttons. */
-@media (min-width:1101px){body:has(.cc-sh.in) .toasts{right:calc(var(--cc-sh-open,560px) + 16px)}}
-@media (max-width:1100px){body:has(.cc-sh.in) .toasts{top:auto;bottom:calc(var(--cc-sh-foot,76px) + 10px)}}
+@media (min-width:1100px){body:has(.cc-sh.in) .toasts{right:calc(var(--cc-sh-open,560px) + 16px)}}
+@media (max-width:1099px){:root body:has(.cc-sh.in) .toasts{--toast-y:1;flex-direction:column;top:auto;bottom:calc(var(--cc-sh-foot,76px) + 10px)}}
 @media (max-width:760px){
   .cc-sh{top:auto;left:0;width:100%;max-height:calc(100dvh - 24px);border-left:0;border-top:1px solid var(--line-strong);
     border-radius:12px 12px 0 0;transform:translateY(100%)}

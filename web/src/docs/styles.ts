@@ -196,6 +196,31 @@ export const DOCS_CSS = `
   .dc-body{font-size:15.5px}
   .dc-code pre{font-size:12.5px}
 }
+/* Phone: the article and the section list end above the floating tab bar, taps get 40px and tables of
+   three or more columns stack row by row (each value under its column name, see tableHTML). */
+@media (max-width:760px){
+  .dc-main{padding-bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap))}
+  .dc-side{padding-bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap) + 16px)}
+  .dc-search input{font-size:16px}
+  .dc-sub a,.dc-hit-sub{display:flex;align-items:center;min-height:40px;padding-block:6px}
+  .dc-meta>*{height:40px}
+  .dc-code-bar{height:44px}
+  .dc-copy{height:40px;padding:0 12px}
+  .dc-pstyle{flex-wrap:nowrap;width:auto;overflow-x:auto;scrollbar-width:none}
+  .dc-pstyle::-webkit-scrollbar{display:none}
+  .dc-pstyle button{flex:none;min-height:40px;white-space:nowrap}
+  .dc-article .dc-table th,.dc-article .dc-table td{padding:10px 12px}
+  .dc-article .dc-table.stack :is(table,tbody,tr,td){display:block}
+  .dc-article .dc-table.stack thead{display:none}
+  .dc-article .dc-table.stack tr{padding:12px 14px;border-bottom:1px solid var(--line)}
+  .dc-article .dc-table.stack tr:last-child{border-bottom:0}
+  .dc-article .dc-table.stack td{padding:0;border:0}
+  .dc-article .dc-table.stack td:first-child{color:var(--text-1);font-weight:600}
+  .dc-article .dc-table.stack td+td{margin-top:8px}
+  .dc-article .dc-table.stack td:empty{display:none}
+  .dc-article .dc-table.stack td[data-th]::before{content:attr(data-th);display:block;font-size:12px;font-weight:500;color:var(--muted)}
+  .dc-article .dc-table.stack td code{white-space:normal}
+}
 @keyframes dcDrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.dc-side{animation:none}}
 `;

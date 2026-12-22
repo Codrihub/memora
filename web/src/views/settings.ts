@@ -10,7 +10,8 @@ import { icon } from '../ui/icons';
 import { openWhatsNew } from '../ui/whats-new';
 import { Modal } from '../modal';
 import { RT } from '../realtime';
-import { clearTagIndex, saveToastPrefs, saveUI, toastPrefs, ui } from '../storage';
+import { on } from '../bus';
+import { clearTagIndex, saveToastPrefs, saveUI, setToastsOff, toastPrefs, ui } from '../storage';
 import { remindersOn, setReminders } from './due-watch';
 import { state, type Page } from '../state';
 import { clearPins, pinnedItems } from '../vault/store';
@@ -44,6 +45,8 @@ import { backupSectionHTML, wireBackups } from './backups';
 let themeSync = false;
 /** Bumped on every render so a slower, older load cannot paint over a newer one. */
 let renderSeq = 0;
+/** Stops following the bell in the top bar; the page is wired anew on every visit. */
+let unfollowBell = (): void => undefined;
 
 const CSS = `
 /* container query on the page, not the window: an open sidebar can leave a wide window with a narrow page */
@@ -326,6 +329,17 @@ const CSS = `
   #view-settings{padding-bottom:calc(var(--dock-space,0px) + 24px)}
   .st-sh h2{font-size:21px}
   .st-sh{margin-bottom:16px}
+  .st-page .field :is(input,select),.st-page .vf .field input.vf-path{font-size:16px}
+  .st-vault-path{align-items:center}
+  .st-vault-path>span{padding-top:0}
+  /* Two figures a row; an odd last one takes the whole row instead of leaving a gap. */
+  .st-figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .st-figs>:last-child:nth-child(odd){grid-column:1 / -1}
+  .lg-lim input{height:44px;font-size:16px}
+  /* Presets in one row that scrolls sideways. */
+  .lg-presets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .lg-presets::-webkit-scrollbar{display:none}
+  .lg-presets .chip{height:40px}
 }
 `;
 
@@ -1806,12 +1820,15 @@ export async function renderSettings(): Promise<void> {
   const tSw = host.querySelector<HTMLButtonElement>('#sToasts')!;
   const tBox = host.querySelector<HTMLElement>('#sToastKeys')!;
   const paintToastKeys = (): void => {
+    tSw.setAttribute('aria-checked', String(!toastPrefs.off));
     tBox.classList.toggle('off', toastPrefs.off);
     tBox.querySelectorAll<HTMLButtonElement>('.cc-sw').forEach((b) => {
       b.disabled = toastPrefs.off;
       b.setAttribute('aria-checked', String(!toastPrefs.muted.includes(b.dataset.key || '')));
     });
   };
+  unfollowBell();
+  unfollowBell = on('toasts', paintToastKeys);
   const dSw = host.querySelector<HTMLButtonElement>('#sDue');
   if (dSw)
     dSw.onclick = async () => {
@@ -1823,10 +1840,7 @@ export async function renderSettings(): Promise<void> {
       if (on === want) toast(on ? t('Due date reminders are on') : t('Due date reminders are off'), 'ok', 1800);
     };
   tSw.onclick = () => {
-    toastPrefs.off = tSw.getAttribute('aria-checked') === 'true';
-    tSw.setAttribute('aria-checked', String(!toastPrefs.off));
-    saveToastPrefs();
-    paintToastKeys();
+    setToastsOff(!toastPrefs.off);
     toast(toastPrefs.off ? t('Agent pop-ups are off') : t('Agent pop-ups are on'), 'ok', 1800);
   };
   void apiGet<KeysResult | KeyRow[]>('/api/keys')

@@ -1,5 +1,7 @@
 // The floating Mnemo button: a shortcut to the one Mnemo page, wherever you are. It opens the
 // chat you were in with the note or folder you are on ready to attach. Ctrl/⌘ J does the same.
+// On phones it keeps to a corner above the tab bar. There and on tablets it steps aside while you
+// scroll down, and leaves maps and pages with a Save bar alone.
 
 import { el, useStyles } from '../dom';
 import { hooks } from '../hooks';
@@ -58,15 +60,8 @@ function savePlace(): void {
 
 const isPhone = (): boolean => window.matchMedia('(max-width: 760px)').matches;
 
-/** Lowest the button may sit: above the phone tab bar, else near the edge. */
-function minBottom(): number {
-  const bar = document.getElementById('tabbar');
-  const r = bar?.getBoundingClientRect();
-  if (r && r.height > 0 && r.top < window.innerHeight && getComputedStyle(bar!).display !== 'none') {
-    return Math.max(16, window.innerHeight - r.top + 10);
-  }
-  return 16;
-}
+/** Lowest the button may sit, px from the bottom of the window. */
+const MIN_BOTTOM = 16;
 
 function size(): number {
   return dock?.offsetWidth || SIZE;
@@ -75,24 +70,22 @@ function size(): number {
 /** Put the button where it was left (or the default corner) and keep it on screen. */
 function applyPlace(animate = false): void {
   if (!dock) return;
-  const onMap = ['brain', 'graph', 'canvas'].includes(state.page);
-  // On phone maps the zoom controls own the right edge: the default moves left.
-  const side = place.side ?? (isPhone() && onMap ? 'left' : 'right');
+  const side = place.side ?? 'right';
   dock.classList.toggle('left', side === 'left');
   dock.classList.toggle('snap', animate);
+  if (isPhone()) {
+    // The stylesheet places it: a drag only picks the side, so it never rests on a page's buttons.
+    dock.style.left = dock.style.top = '';
+    return;
+  }
   if (place.bottom === undefined && place.side === undefined) {
     dock.style.left = dock.style.top = '';
-    if (side === 'left') {
-      dock.style.left = EDGE + 'px';
-    }
     return;
   }
   const w = size();
-  const lo = minBottom();
-  const hi = Math.max(lo, window.innerHeight - w - 72);
-  const bottom = Math.min(hi, Math.max(lo, place.bottom ?? lo));
-  const edge = isPhone() ? 14 : EDGE;
-  dock.style.left = (side === 'left' ? edge : window.innerWidth - w - edge) + 'px';
+  const hi = Math.max(MIN_BOTTOM, window.innerHeight - w - 72);
+  const bottom = Math.min(hi, Math.max(MIN_BOTTOM, place.bottom ?? MIN_BOTTOM));
+  dock.style.left = (side === 'left' ? EDGE : window.innerWidth - w - EDGE) + 'px';
   dock.style.top = window.innerHeight - bottom - w + 'px';
 }
 
@@ -145,7 +138,6 @@ function wireDrag(): void {
       dock!.classList.add('drag');
       dock!.classList.remove('snap');
       zone!.hidden = false;
-      zone!.style.bottom = minBottom() + 8 + 'px';
       requestAnimationFrame(() => zone!.classList.add('in'));
     }
     const w = size();
@@ -196,6 +188,24 @@ function wireDrag(): void {
   });
 }
 
+/** Phones and tablets: the button makes way while a page scrolls down and is back on the way up. */
+function wireScroll(): void {
+  const tops = new WeakMap<Element, number>();
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      const box = e.target instanceof Element ? e.target : document.documentElement;
+      const top = box.scrollTop;
+      const moved = top - (tops.get(box) ?? 0);
+      if (box.clientHeight < window.innerHeight / 2 || Math.abs(moved) < 8) return;
+      tops.set(box, top);
+      dock?.classList.toggle('away', moved > 0 && top > 40);
+    },
+    { capture: true, passive: true },
+  );
+  onNavigate(() => dock?.classList.remove('away'));
+}
+
 export function initMnemoLauncher(): void {
   useStyles('mnemo-css', MNEMO_CSS);
   useStyles('mnemo-float-css', CSS);
@@ -221,6 +231,7 @@ export function initMnemoLauncher(): void {
 
   document.body.append(zone, dock);
   wireDrag();
+  wireScroll();
 
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j') {
@@ -299,7 +310,16 @@ const CSS = `
   font-size:12.5px;font-weight:550;color:var(--fg);background:var(--ovl-bg,var(--surface-0));border:1px solid var(--line-strong);opacity:0;transition:opacity .15s,transform .2s}
 .mnf-fab:hover .mnf-tip{opacity:1;transform:translate(0,-50%)}
 @media (max-width:760px){
-  .mnf-dock{right:14px;bottom:calc(var(--dock-space,76px) + 6px);width:48px;height:48px}
+  .mnf-dock{right:14px;bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap) + 10px);width:48px;height:48px}
+  .mnf-dock.left{right:auto;left:14px}
+  .mnf-fab{width:48px;height:48px}
   .mnf-tip{display:none}
+  .mnf-zone{bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap) + 16px)}
+}
+@media (max-width:1099px){
+  .mnf-dock:not(.snap){transition:opacity .18s,transform .22s var(--ease-out,ease-out)}
+  .mnf-dock.away{opacity:0;transform:translateY(16px);pointer-events:none}
+  /* Maps have their own controls in the corners, and a page's Save or Continue bar comes first. */
+  :root:is(.kb-open,[data-page=brain],[data-page=graph],[data-page=canvas],:has(#app .view:not(.hidden) :is(.vx-page.editing,.an-foot,.ap-save))) .mnf-dock{display:none}
 }
 `;

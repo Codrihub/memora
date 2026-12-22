@@ -180,9 +180,10 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
 
   const crumbs = folder ? folder.split('/').map((_, i, a) => a.slice(0, i + 1).join('/')) : [];
   const head = el('header', 'vx-phead');
-  const meta: string[] = [tn(all.length, '{n} note', '{n} notes')];
-  if (subs.length) meta.push(tn(subs.length, '{n} folder', '{n} folders'));
-  if (!folder && state.stats.links) meta.push(tn(state.stats.links, '{n} link', '{n} links'));
+  // Each part is its own span, so a narrow header wraps between parts, never inside one.
+  const meta: string[] = [`<span>${tn(all.length, '{n} note', '{n} notes')}</span>`];
+  if (subs.length) meta.push(`<span>${tn(subs.length, '{n} folder', '{n} folders')}</span>`);
+  if (!folder && state.stats.links) meta.push(`<span>${tn(state.stats.links, '{n} link', '{n} links')}</span>`);
   const upd = latest(all);
   if (upd) meta.push(`<span title="${attr(fmtTs(upd))}">${t('updated {when}', { when: esc(relTs(upd)) })}</span>`);
   const sep = '<span class="vx-crumb-sep" aria-hidden="true">/</span>';
@@ -419,10 +420,12 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     }
     frag.appendChild(noteRow(n, folder, notes, host, mobile));
   }
+  // Phones keep the short labels: the folder is already the page title, and two long labels do not fit side by side.
+  const named = !!folder && !mobile;
   const add =
     notes.length && !query && prefs.filter === 'all'
-      ? `<div class="vx-addrows"><button type="button" class="vx-addrow" data-new>${I.plus}<span>${folder ? t('New note in {folder}', { folder: esc(baseName(folder)) }) : t('New note')}</span></button><button type="button" class="vx-addrow" data-new-board>${I.board}<span>${
-          folder ? t('New board in {folder}', { folder: esc(baseName(folder)) }) : t('New board')
+      ? `<div class="vx-addrows"><button type="button" class="vx-addrow" data-new>${I.plus}<span>${named ? t('New note in {folder}', { folder: esc(baseName(folder)) }) : t('New note')}</span></button><button type="button" class="vx-addrow" data-new-board>${I.board}<span>${
+          named ? t('New board in {folder}', { folder: esc(baseName(folder)) }) : t('New board')
         }</span></button></div>`
       : '';
   rows.appendChild(frag);
@@ -456,6 +459,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
           ...keys,
         ],
         at,
+        ROOT_LABEL,
       );
   };
   host.querySelectorAll<HTMLElement>('[data-new]').forEach((b) => (b.onclick = () => nav.newNote(folder)));

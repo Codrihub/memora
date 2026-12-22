@@ -3,7 +3,7 @@
 // works (default model, your instructions, floating button) and the tools it may use.
 
 import { attr, el, esc, useStyles } from '../dom';
-import { switchHTML } from '../control/ui';
+import { openMenu, switchHTML } from '../control/ui';
 import { relTs } from '../format';
 import { hooks } from '../hooks';
 import { Modal } from '../modal';
@@ -450,6 +450,7 @@ function providersCard(s: A.MnemoState): string {
           <button type="button" class="btn sm mns-refresh" data-refresh${busy ? ' disabled aria-busy="true"' : ''}>${icon('refresh')}<span>${busy ? t('Refreshing models…') : t('Refresh models')}</span></button>
           <button type="button" class="btn sm ghost" data-edit>${icon('edit')}<span>${t('Edit')}</span></button>
           <button type="button" class="btn sm ghost danger" data-del>${icon('trash')}<span>${t('Delete')}</span></button>
+          <button type="button" class="mn-ibtn mns-prov-more" data-more aria-haspopup="menu" aria-label="${t('Actions for {name}', { name: attr(p.label) })}">${icon('more')}</button>
         </div>
         ${tr ? `<div class="mns-test ${tr.ok ? 'ok' : 'err'}" role="status">${icon(tr.ok ? 'check' : 'alert')}<span>${esc(tr.text)}</span></div>` : ''}${rfLine}
       </div>`;
@@ -786,8 +787,8 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
       paint(box, A.mnemoState() ?? s);
     };
     row.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick = () => void runRefresh(id, false);
-    row.querySelector<HTMLElement>('[data-edit]')!.onclick = () => providerDialog(p);
-    row.querySelector<HTMLElement>('[data-del]')!.onclick = () => {
+    const edit = (): void => providerDialog(p);
+    const del = (): void => {
       Modal.confirm(t('Delete {name}?', { name: p.label }), t('Its API key and its models are removed. Chats stay; a chat that used one of its models switches to the default.'), t('Delete'), async () => {
         try {
           await A.deleteProvider(id);
@@ -800,6 +801,18 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
         }
       });
     };
+    row.querySelector<HTMLElement>('[data-edit]')!.onclick = edit;
+    row.querySelector<HTMLElement>('[data-del]')!.onclick = del;
+    // Phones fold Edit and Delete into this menu so the actions stay one row.
+    row.querySelector<HTMLElement>('[data-more]')!.onclick = (e) =>
+      openMenu(
+        e.currentTarget as HTMLElement,
+        [
+          { label: t('Edit'), icon: icon('edit'), run: edit },
+          { label: t('Delete'), icon: icon('trash'), danger: true, run: del },
+        ],
+        { title: p.label },
+      );
   });
 
   // Models.
@@ -1090,14 +1103,45 @@ const CSS = `
 .mns-chips.w code{background:var(--accent-soft);color:var(--fg)}
 .mns-never{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.5;color:var(--text-2,var(--fg));background:color-mix(in srgb,var(--fg) 4%,transparent)}
 .mns-never .i{width:17px;height:17px;flex:none;color:var(--accent);margin-top:1px}
-@media (max-width:720px){
-  .mns-intro{padding:16px}
+.mns-prov-more{display:none}
+@media (max-width:760px){
+  /* Logo beside the title and status; the description runs the full width under them. */
+  .mns-intro{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:16px}
+  .mns-intro-t{display:contents}
+  .mns-intro .mn-mark{grid-row:1 / span 2}
+  .mns-intro-t>.mns-pill{justify-self:start}
+  .mns-intro-t p{grid-column:1 / -1;margin-top:8px}
   .mns-ch{flex-direction:column}
+  /* A short Add button sits in the title row; the description runs under both. */
+  .mns-ch:has(>.btn){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center}
+  .mns-ch:has(>.btn)>div{display:contents}
+  .mns-ch:has(>.btn)>.btn{grid-area:1 / 2}
+  .mns-ch:has(>.btn) p{grid-column:1 / -1}
   .mns-prov{padding:14px 16px}
-  .mns-prov-m,.mns-prov-a{padding-left:0}
+  .mns-prov-m{padding-left:0}
+  .mns-prov-a{flex-wrap:nowrap;align-items:center;padding-left:0}
+  .mns-prov-a [data-edit],.mns-prov-a [data-del]{display:none}
+  .mns-prov-more{display:inline-grid;width:40px;height:40px;margin-left:auto}
   .mns-test{margin-left:0}
-  .mns-m{flex-wrap:wrap}
-  .mns-m-t{flex-basis:calc(100% - 44px)}
-  .mns-m-a{margin-left:40px}
+  .mns-mbar{flex-wrap:nowrap;padding:0 16px 10px}
+  .mns-mq{min-width:0}
+  .mns-mq input{font-size:16px}
+  .mns-chk{min-height:40px}
+  /* Model rows: the name gets the full width; its limits and the actions share the line under it. */
+  .mns-m{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 8px;align-items:center;padding:6px 8px 6px 6px}
+  .mns-m-t{display:contents}
+  .mns-m-t b{grid-column:2 / -1;padding-top:6px}
+  .mns-m-t small{grid-area:2 / 2}
+  .mns-star{grid-row:1 / span 2;width:40px;height:40px}
+  .mns-m-a{grid-area:2 / 3}
+  .mns-m-a .mn-ibtn,.mns-fb-i .mn-ibtn{width:40px;height:40px}
+  .mns-mg-h{padding:9px 16px}
+  .mns-tools{padding:0 16px 16px}
+  .mns-tseg button{height:40px}
+  .mns-tchip{display:inline-flex;align-items:center;min-height:36px}
+  .mns-beh textarea{font-size:16px}
+  .ui-sel.mns-fb-btn{min-height:40px}
 }
+/* Touch tablets: the model rows' star and actions are a finger wide too. */
+@media (max-width:1099px) and (pointer:coarse){.mns-star,.mns-m-a .mn-ibtn{width:40px;height:40px}}
 `;

@@ -218,5 +218,6 @@ const PN_CSS = `
   .pn-when{display:none}
   .pn-acts .vx-icon-btn{width:38px;height:38px}
 }
-@media (max-width:440px){.pn-acts [data-move]{display:none}.pn-kind{display:none}}
+/* Narrow phones drop the order buttons, and with them the hint about the order keys. */
+@media (max-width:440px){.pn-acts [data-move]{display:none}.pn-kind{display:none}.pn-hint{display:none}.pn-list{margin-top:20px}}
 `;

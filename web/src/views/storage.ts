@@ -440,7 +440,7 @@ const CSS = `
 .sto-ban-x{display:grid;place-items:center;flex:none;width:30px;height:30px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
 .sto-ban-x:hover{background:var(--hover);color:var(--fg)}
 .sto-ban-x .i{width:15px;height:15px}
-@media (max-width:760px){.sto-ban{margin:6px 8px 0}}
+@media (max-width:760px){.sto-ban{margin:6px 8px 0}.sto-ban-a{height:40px}.sto-ban-x{width:40px;height:40px}}
 .sto-kinds{display:flex;flex-direction:column;gap:18px;padding:16px 20px 18px}
 .sto-k{display:flex;flex-direction:column;gap:7px}
 .sto-k-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
@@ -457,7 +457,7 @@ const CSS = `
 .sto-lim span{display:inline-flex;align-items:center;gap:6px}
 .sto-lim input{width:96px;height:34px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--field-bg,var(--surface-0));color:var(--fg);font:inherit;font-size:13px}
 .sto-lim input:focus{outline:none;border-color:var(--accent-line,var(--accent));box-shadow:0 0 0 3px var(--accent-soft)}
-@media (max-width:640px){.sto-kinds{padding:14px 16px}.sto-lim input{font-size:16px}}
+@media (max-width:760px){.sto-kinds{padding:14px 16px}.sto-lim input{height:40px;font-size:16px}}
 .sto-gal-b{padding:0 20px 18px}
 .sto-gal-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .sto-seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--seg-track,color-mix(in srgb,var(--fg) 6%,transparent))}
@@ -499,5 +499,6 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.sto-t-img img,.sto-t-b,.sto-used,.sto-del{transition:none}.sto-t:hover .sto-t-img img{transform:none}}
 .sto-more{margin-top:12px}
 @media (max-width:640px){.sto-gal-b{padding:0 16px 16px}.sto-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sto-gal-n{margin-left:0;width:100%}}
+@media (max-width:760px){.sto-seg button{height:40px}.sto-del{width:40px;height:40px}}
 @media (prefers-reduced-motion:reduce){.sto-bar i{transition:none}}
 `;

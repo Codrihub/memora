@@ -68,7 +68,22 @@ const CSS = `
   .ob-mbrand{display:flex}
   .ob-card{margin:6vh auto auto;padding:24px 0}
 }
-@media (max-width:520px){.ob h1{font-size:24px}.ob-foot{flex-wrap:wrap}}
+@media (max-width:760px){
+  .ob-main{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  .ob-who{min-width:0}
+  .ob-who>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ob-card{margin-top:12px;padding:16px 0 0}
+  .ob-step::before{display:none}
+  .ob h1{font-size:26px}
+  .ob-lead{margin-bottom:20px;font-size:15px}
+  .ob .vf .field input.vf-path{height:48px;font-size:16px}
+  .ob .vf-suggest-k{font-size:13px;font-weight:500;letter-spacing:0;text-transform:none}
+  .ob .vf .switch{min-height:44px;font-size:14.5px}
+  .ob .vf-row .btn{flex:1;height:48px;font-size:16px}
+  .ob-note code{display:inline-block;max-width:100%}
+  .ob-foot{flex-wrap:wrap}
+  .ob-foot button{height:40px;padding:0 16px}
+}
 `;
 
 /** Show the vault chooser; resolves after the server switched to a folder. */

@@ -920,6 +920,15 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-tbar{row-gap:12px}
   .vx-pills{min-width:0;overflow-x:auto;scrollbar-width:none}
 }
+/* Tablets: the layout switch sits beside the search, so the tabs and filters share one row. */
+@media (min-width:761px) and (max-width:1099px){
+  @container vxlist (min-width:601px) and (max-width:760px){
+    .vx-search{flex-basis:calc(100% - 124px)}
+    .vx-tbar>.vx-seg{order:1}
+    .vx-tabs,.vx-tbar>.vx-grow{order:2}
+    .vx-tbar>.vx-pills{order:3}
+  }
+}
 @container vxlist (max-width:420px){
   .vx-tabs.n3 button{padding:0 6px;gap:5px;font-size:13px}
 }
@@ -1025,6 +1034,11 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-edit-acts .btn{flex:1;height:46px;justify-content:center;font-size:15px;font-weight:650;border-radius:12px}
   .vx-edit-acts .btn.primary{flex:1.6}
 }
+@media (min-width:761px) and (max-width:1099px) and (pointer:coarse){
+  .vx-rbar :is(.vx-icon-btn,.vx-ct-btn,.btn.sm){height:36px}
+  .vx-rbar .vx-icon-btn,.vx-note .vx-row-more{width:36px}
+  .vx-note .vx-row-more{height:36px}
+}
 @media (hover:none){.vx-tags .vx-tag{height:32px}.vx-meta-folder{padding-block:5px;margin-block:-5px}}
 /* Phones, writing with the keyboard up: the editor gets the whole visible screen. The app bar,
    the reader bar and the breadcrumb fold away (Close and Save stay in the bar pinned above the
@@ -1042,6 +1056,37 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-rbar{height:56px;padding:0 8px 0 4px;gap:4px;position:sticky;top:0;z-index:3}
   .vx-rbar .vx-icon-btn{width:40px;height:40px}
   .vx-mode{height:36px}
+  /* The note's path fits the row: "All notes" stays whole, the folders between give way first,
+     then the note's name; it scrolls sideways only when even that is not enough. */
+  .vx-pcrumbs .vx-crumb{flex:0 4 auto;min-width:2.6em}
+  .vx-pcrumbs .vx-crumb[data-f=""]{flex:none}
+  .vx-pcrumbs .vx-crumb.cur{flex-shrink:1;min-width:4em}
+  .vx-pcrumbs .vx-crumb.cur span{max-width:none}
+  /* Folder header: the icon, the title and the actions share one row, the counts sit under them. */
+  .vx-btitle{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ico title acts" "meta meta meta";align-items:center;gap:8px 12px}
+  .vx-btext{display:contents}
+  .vx-bico{grid-area:ico;width:40px;height:40px}
+  .vx-btext h1{grid-area:title;font-size:21px;line-height:1.3}
+  .vx-bmeta{grid-area:meta;display:flex;flex-wrap:wrap}
+  .vx-bmeta>span{white-space:nowrap}
+  /* The path above it: "All notes" keeps its width, the folders between give way. */
+  .vx-phead .vx-crumb[data-f=""]{flex:none}
+  .vx-bacts{grid-area:acts;margin-left:0}
+  /* Toolbar: the layout switch rides beside the search, so the filter chips get a whole row
+     that scrolls sideways from one screen edge to the other. */
+  .vx-search{flex:1 1 0}
+  .vx-tbar>.vx-seg{order:1}
+  .vx-tabs{order:2}
+  .vx-tbar>.vx-pills{order:3;flex:1 1 100%;margin-inline:-16px;padding-inline:16px;
+    -webkit-mask-image:linear-gradient(to right,transparent,#000 16px,#000 calc(100% - 24px),transparent);
+    mask-image:linear-gradient(to right,transparent,#000 16px,#000 calc(100% - 24px),transparent)}
+  .vx-addrows{gap:8px;padding:4px 12px 12px}
+  .vx-addrows>.vx-addrow{width:auto;margin:0}
+  /* Editing: the Save bar ends the page, with no paper padding left under it. */
+  .vx-page.editing,.vx-page.editing .vx-paper{padding-bottom:0}
+  /* Text fields at 16px or more, so phones do not zoom in when they take focus. */
+  .vx-editor.note-editor{font-size:16px}
+  .vx-rename,.vx-note-name .vx-rename,.vx-doc-title .vx-rename{font-size:max(16px,1em)}
 }
 
 /* light theme */
@@ -1056,6 +1101,11 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-menu,.vx-pop .vx-pop-card,.vx-sheet .vx-pop-card,.vx-suggest{background:color-mix(in srgb,var(--panel) 86%,transparent);
     -webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
   .vx-sheet-back{-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+}
+/* Phones and tablets: sheets are solid and the page behind them is only dimmed. */
+@media (max-width:1099px){
+  .vx-sheet .vx-pop-card{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .vx-sheet-back{-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 @media (prefers-reduced-transparency:reduce){
   .vx-menu,.vx-pop .vx-pop-card,.vx-sheet .vx-pop-card,.vx-suggest{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}

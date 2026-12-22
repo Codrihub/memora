@@ -9,6 +9,7 @@ import { langPref, setLangPref, t } from '../i18n';
 import { langButtonHTML, openLangMenu } from '../ui/lang-picker';
 import { setThemePref, themePref, THEME_ICON, THEME_LABEL, type ThemePref } from '../theme';
 import { useStyles } from '../dom';
+import { isMobile } from '../sidebar';
 
 const FLAG = '/api/ui/layout/welcome';
 /** The address the app was loaded at, before routing rewrites /welcome to /overview. */
@@ -298,46 +299,62 @@ const CSS = `
 /* Tablet: stack, visual on top */
 @media (max-width:900px){
   .wl-in{padding-inline:32px}
-  .wl-step{padding:24px 32px 40px}
+  .wl-step{max-width:704px;padding:24px 32px 40px}
   .wl-split{grid-template-columns:minmax(0,1fr);gap:32px}
-  .wl-stage{order:-1;max-width:620px}
-  .wl-copy{max-width:640px}
+  .wl-stage{order:-1}
+  .wl-copy{max-width:none}
 }
-/* Phone: 16px gutter, simpler visual, footer pinned at the bottom */
-@media (max-width:640px){
-  .wl-in{padding-inline:16px}
-  .wl-top .wl-in{padding-block:14px}
-  .wl-step{padding:16px 16px 32px}
-  .wl-split{gap:24px}
-  .wl-stage{border-radius:18px}
-  .wl-scene{font-size:clamp(8px,2.5cqw,11px)}
-  .wl-scene .opt{display:none}
+/* Phone: one column, the title before the visual, a flat visual of one window, the footer pinned at the bottom */
+@media (max-width:760px){
+  :root[data-theme] .wl-tour{--wl-sh:none;--wl-sh-s:none}
+  .wl-tour:focus{outline:none}
+  .wl-in{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+  .wl-top .wl-in{padding-block:max(8px,env(safe-area-inset-top)) 8px}
+  .wl-skip{height:44px;margin-inline-end:-14px;font-size:14.5px}
+  .wl-step{max-width:none;margin-block:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left))}
+  .wl-split{display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .wl-copy{display:contents}
+  .wl-eye,.wl-label{font-size:13.5px;letter-spacing:0;text-transform:none}
+  .wl-eye{margin-bottom:8px;color:var(--muted)}
+  .wl-tour h1,.wl-tour h2{font-size:27px;line-height:1.15}
+  .wl-tour h3{font-size:21px}
+  .wl-lead{margin-top:12px;max-width:none;font-size:16px}
+  .wl-label,.wl-ben,.wl-note{order:2}
+  .wl-label,.wl-ben{margin-top:24px}
+  .wl-ben{gap:16px}
+  .wl-ti{background:none;box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--text-2)}
+  /* On the first step the setup comes before the visual. */
+  .wl-setup,.wl-setup+.wl-note{order:0}
+  .wl-setup{margin-top:20px;padding:14px}
+  .wl-setup-g{grid-template-columns:minmax(0,1fr)}
+  .wl-f{font-size:13.5px}
+  .wl-f .lp-btn,.wl-f input{height:48px;font-size:16px}
+  .wl-look .seg button{height:42px}
+  .wl-setup-st{font-size:13px}
+  .wl-stage{order:1;margin-top:22px;aspect-ratio:auto;border:0;border-radius:0;background:none;overflow:visible}
+  .wl-stage::before{display:none}
+  .wl-scene{position:static;font-size:13px}
+  .wl-scene .wl-ly{position:static;width:auto;height:auto}
+  .wl-scene:not(.s5) .wl-ly:not(.a),.s5 .a{display:none}
   .wl-app{grid-template-columns:minmax(0,1fr)}
   .wl-app .wl-tree{display:none}
-  .s1 .a{width:90%;height:76%}
-  .s1 .b{top:60%;inset-inline-start:38%;width:58%}
-  .wl-tour h1,.wl-tour h2{font-size:28px;line-height:1.12}
-  .wl-tour h3{font-size:21px}
-  .wl-eye{margin-bottom:10px}
-  .wl-lead{font-size:15.5px}
-  .wl-ben{margin-top:22px;gap:14px}
-  .wl-setup{margin-top:22px;padding:14px}
-  .wl-setup-g{grid-template-columns:minmax(0,1fr)}
-  .wl-f input{font-size:16px}
-  .wl-start{margin-top:44px}
-  .wl-opts{grid-template-columns:minmax(0,1fr);gap:10px}
+  .wl-start{margin-top:36px}
+  .wl-opts{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:14px}
   .wl-opt{padding:14px;gap:14px}
+  .wl-opt.sug{background:var(--wl-win)}
   .wl-opt .ti{width:40px;height:40px}
   .wl-foot{border-top:1px solid var(--line);background:var(--bg)}
   .wl-foot .wl-in{flex-wrap:wrap;gap:10px;padding-block:10px max(12px,env(safe-area-inset-bottom))}
   .wl-prog{flex:1 0 100%;justify-content:space-between;gap:12px}
   .wl-segs{flex:1;gap:5px}
-  .wl-seg{flex:1;width:auto;height:20px}
+  /* 40px to tap, 20px in the layout. */
+  .wl-seg{flex:1;width:auto;height:40px;margin-block:-10px}
   .wl-seg.on{flex:1.8;width:auto}
   .wl-foot .grow{display:none}
   .wl-foot .wl-back[hidden]{display:none}
-  .wl-foot .btn{height:46px}
+  .wl-foot .btn{height:48px;font-size:16px}
   .wl-foot .wl-next{flex:1;min-width:0}
+  :root.kb-open .wl-prog{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   .wl-tour,.wl-tour *,.wl-tour *::before,.wl-tour *::after{animation:none !important;transition:none !important}
@@ -787,7 +804,9 @@ export function openWelcome(): void {
   }
   backBtn.onclick = () => show(at - 1);
   nextBtn.onclick = () => (at === pages.length - 1 ? close() : show(at + 1));
-  nextBtn.focus({ preventScroll: true });
+  // On phones the dialog itself takes the focus, so no ring shows around Next.
+  if (isMobile()) root.tabIndex = -1;
+  (isMobile() ? root : nextBtn).focus({ preventScroll: true });
 }
 
 /** On boot: open at /welcome, or the first time this instance is signed in to. */

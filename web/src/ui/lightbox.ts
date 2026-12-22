@@ -33,7 +33,7 @@ const CSS = `
 .lbx-nav.prev{left:12px}.lbx-nav.next{right:12px}
 .lbx-nav[hidden],.lbx.zoomed .lbx-nav,.lbx-bar a[hidden]{display:none}
 .lbx-n{flex:none;font-size:12.5px;font-weight:600;color:#c6cfdb;font-variant-numeric:tabular-nums}
-@media (max-width:640px){.lbx-nav{width:38px;height:38px;font-size:19px}}
+@media (max-width:760px){.lbx-nav{width:40px;height:40px;font-size:19px}.lbx-bar a,.lbx-bar button{height:44px;min-width:44px}}
 @media (prefers-reduced-motion:reduce){.lbx,.lbx-stage img{transition:none}}
 `;
 

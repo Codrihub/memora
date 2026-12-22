@@ -28,6 +28,29 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.4.2',
+    title: t('Made for your phone'),
+    lead: t('Every page has a proper phone layout, notices keep out of the way, and your chats with Mnemo get a view.'),
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { icon: 'image', title: t('Scenes behind your chats'), text: t('Eight drawn landscapes for Mnemo, from an alpine lake to a planet: day in light mode, night in dark mode, with water, clouds and lights that move. Pick one in Appearance.') },
+          { icon: 'bell', title: t('A bell in the top bar'), text: t('Turn the agent pop-ups on or off in one tap. Agents you silenced in Settings stay silent.') },
+        ],
+      },
+      {
+        kind: 'better',
+        items: [
+          { icon: 'expand', title: t('A phone layout for every page'), text: t('Notes, boards, agents, maps, settings and Mnemo were laid out again for small screens: nothing overlaps, text is not cut off and buttons are easier to tap.') },
+          { icon: 'kanban', title: t('Boards in the bottom bar'), text: t('On phones the bottom bar has Boards, with Brain in the middle. Activity is in More.') },
+          { icon: 'info', title: t('Notices that keep clear'), text: t('On phones and tablets they come in from the top, away from the message box and the buttons. Swipe one away, or take your time: long ones stay longer.') },
+          { icon: 'menu', title: t('Solid menus'), text: t('Menus no longer let the page show through, and on phones they open as sheets from the bottom.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.4.1',
     title: t('Safer saves and ready-made agent lists'),
     lead: t('Notes are saved whole even through a crash, agents can start from a ready-made tool list, and backups include Mnemo and can be made from Settings.'),

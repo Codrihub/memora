@@ -25,6 +25,7 @@ const ICON: Record<string, string> = {
   clusters: '<circle cx="7.5" cy="8" r="3.5"/><circle cx="16.5" cy="9" r="3"/><circle cx="11" cy="17" r="3.5"/>',
   pin: '<path d="M9 4h6l-1 5 3 3H7l3-3zM12 15v5"/>',
 };
+const isPhone = (): boolean => window.matchMedia('(max-width:760px)').matches;
 const svg = (n: string) => `<svg viewBox="0 0 24 24">${ICON[n] || ''}</svg>`;
 
 interface Gesture {
@@ -308,10 +309,17 @@ export class GraphApp {
     this.applyMode(true);
   }
 
-  /** Canvas pixels covered by the floating toolbar at the top. */
+  /** Canvas pixels covered by the floating toolbar at the top (on phones, by the chips under it too). */
   private topInset(): number {
-    const top = this.root.querySelector('.vc-search') as HTMLElement | null;
+    const top = this.root.querySelector<HTMLElement>(isPhone() ? '.vc-tab-l' : '.vc-search');
     return top ? top.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top + 4 : 56;
+  }
+
+  /** Canvas pixels kept free at the bottom; on phones the tab bar floats there, up to the zoom column's foot. */
+  private bottomInset(): number {
+    const dock = isPhone() ? this.root.querySelector<HTMLElement>('.vc-dock') : null;
+    if (dock) return this.root.getBoundingClientRect().bottom - dock.getBoundingClientRect().bottom;
+    return this.cam.w < 760 ? 40 : 10;
   }
 
   private bounds(targets = false): Box | null {
@@ -334,8 +342,7 @@ export class GraphApp {
   fitAll(ms = 650): void {
     const b = this.bounds();
     if (!b) return;
-    const narrow = this.cam.w < 760;
-    this.cam.fit(b, narrow ? 20 : 48, ms, 1.6, this.topInset(), narrow ? 40 : 10);
+    this.cam.fit(b, this.cam.w < 760 ? 20 : 48, ms, 1.6, this.topInset(), this.bottomInset());
     this.kick();
   }
 

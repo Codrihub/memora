@@ -1,5 +1,7 @@
 // The `memora.` key names are part of the stored format: never rename them.
 
+import { emit } from './bus';
+
 /** Legacy local pins, read once to upload to the server. */
 const LS_PINS = 'memora.pins.v3';
 const LS_PIN_ORDER = 'memora.pinorder.v1';
@@ -77,6 +79,13 @@ export const toastPrefs: ToastPrefs = {
 
 export function saveToastPrefs(): void {
   write('local', LS_TOASTS, toastPrefs);
+}
+
+/** The main switch; the agents muted one by one are kept as they are. */
+export function setToastsOff(off: boolean): void {
+  toastPrefs.off = off;
+  saveToastPrefs();
+  emit('toasts', off);
 }
 
 export function activityToastAllowed(keyId: string): boolean {

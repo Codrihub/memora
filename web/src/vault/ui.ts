@@ -7,6 +7,9 @@ import { notify } from '../toast';
 import { SWATCH_COLORS } from '../icons';
 import { colorPickHTML, wireColorPick } from '../ui/color-pick';
 import { I, FOLDER_ICONS, folderGlyph, folderIconKey } from './icons';
+import { openMenu as openSheetMenu } from '../control/ui';
+
+const PHONE = '(max-width: 760px)';
 
 export interface MenuItem {
   label: string;
@@ -32,10 +35,17 @@ function closeMenu(): void {
   menuEl = null;
 }
 
-/** Open a menu at a point (mouse) or under an element (keyboard). */
-export function openMenu(items: MenuItem[], at: { x: number; y: number } | HTMLElement): void {
+/** Open a menu at a point (mouse) or under an element (keyboard); `title` names what it acts on
+ *  in the heading of the phone sheet. */
+export function openMenu(items: MenuItem[], at: { x: number; y: number } | HTMLElement, title?: string): void {
   closeMenu();
   const prevFocus = document.activeElement as HTMLElement | null;
+  // Phones get the app's bottom-sheet menu; a row of colour swatches has no place in it, so
+  // such a menu keeps this popover.
+  if (window.matchMedia(PHONE).matches && !items.some((it) => it.swatch)) {
+    openSheetMenu(at instanceof HTMLElement ? at : prevFocus || document.body, items, { title });
+    return;
+  }
   const m = el('div', 'vx-menu');
   m.setAttribute('role', 'menu');
   for (const it of items) {

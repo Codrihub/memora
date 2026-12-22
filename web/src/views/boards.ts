@@ -162,6 +162,32 @@ const CSS = `
   .bd-grid{gap:12px}
   .bd-lay button{width:40px;height:40px}
 }
+/* Tablets: search shares its row with the layout switch, sort and the filters take the next one. */
+@media (min-width:761px) and (max-width:1099px){
+  @container bd (max-width:838px){
+    .bd-tbar{display:grid;grid-template-columns:minmax(0,1fr) auto}
+    .bd-search,.bd-lay{grid-row:1}
+    .bd-sels{grid-column:1/-1;margin-inline-start:0}
+  }
+}
+/* Phones: New board is an icon in the header, search shares its row with the layout switch, and sort and
+   the two filters get a row of their own that scrolls sideways when a long folder name needs it. */
+@media (max-width:760px){
+  .bd-head{flex-wrap:nowrap;gap:12px}
+  .bd-head .bd-new{flex:none;width:44px;height:44px;padding:0;justify-content:center}
+  .bd-head .bd-new span{display:none}
+  .bd-head .bd-new .vx-i{width:20px;height:20px}
+  .bd-tbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:18px 0 14px}
+  .bd-search{grid-row:1;height:44px}
+  .bd-lay{grid-row:1;padding:1px}
+  /* The padding keeps a focused filter's ring inside the scroller. */
+  .bd-sels{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:-3px;padding:3px}
+  .bd-sels::-webkit-scrollbar{display:none}
+  .bd-sel{flex:none;max-width:220px}
+  /* Sorting is a square icon (its name stays on the button and heads its sheet), so all three fit at 360px. */
+  .bd-sort{width:44px;padding:0;justify-content:center}
+  .bd-sort :is(.tx,.ui-sel-chev){display:none}
+}
 @media (prefers-reduced-motion:reduce){.bd-card,.bd-row{transition:none}}
 `;
 
@@ -241,7 +267,7 @@ function sortSelect(): Select {
     options: SORTS.map((k) => ({ value: k, label: label[k] })),
     value: view.sort,
     label: t('Sort boards'),
-    className: 'bd-sel',
+    className: 'bd-sel bd-sort',
     render: (o) => `${SORT_ICON}<span class="tx">${esc(o?.label || '')}</span><svg class="ui-sel-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>`,
     onChange: (v) => {
       view.sort = v as SortKey;
@@ -351,7 +377,8 @@ function paint(): void {
     : failed
       ? t('Not loaded')
       : t('Loading…');
-  const newBtn = `<button type="button" class="btn primary bd-new" data-new>${I.plus}<span>${t('New board')}</span></button>`;
+  // The label hides on phones (an icon in the header), so the name is set on the button too.
+  const newBtn = `<button type="button" class="btn primary bd-new" data-new aria-label="${attr(t('New board'))}">${I.plus}<span>${t('New board')}</span></button>`;
   let body: string;
   if (!boards && !failed) body = `<div class="bd-grid" aria-busy="true">${'<div class="sk bd-sk"></div>'.repeat(6)}</div>`;
   else if (!boards) body = `<p class="bd-none">${t('The boards could not be loaded.')} ${esc(failed || '')}</p>`;

@@ -193,9 +193,16 @@ const CSS = `
 .cf-nav svg{width:17px;height:17px}
 .cf-nav small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;padding-inline:4px;white-space:nowrap}
 @media (pointer:coarse){.cf-nav button{width:40px;height:40px}}
-@media (max-width:420px){.cf-row{grid-template-columns:100px minmax(0,1fr)}.cf-nav small{display:none}}
+@media (min-width:761px) and (max-width:1099px) and (pointer:coarse){
+  .cf-x,.cf-in .ch .cf-x,.cf-step .cf-x{width:36px;height:36px}
+  .cf-in{padding-block:0}
+  .cf-in .ch,.cf-in input{height:36px}
+}
+@media (max-width:420px){.cf-row{grid-template-columns:112px minmax(0,1fr)}.cf-nav small{display:none}}
 @media (max-width:760px){
   .cf{gap:18px}
+  /* A label that does not fit wraps between words rather than losing its end. */
+  .cf-k>span{white-space:normal;overflow-wrap:break-word;line-height:1.3}
   .cf-title{font-size:20px}
   .cf-notes,.cf-btn,.cf-sw,.cf-in input,.cf-opt,.cf-anytime input{font-size:16px}
   .cf-btn,.cf-sw,.cf-in{min-height:44px}

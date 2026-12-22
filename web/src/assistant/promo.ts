@@ -120,12 +120,12 @@ const CSS = `
 @keyframes mprTm{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @keyframes mprIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes mprOut{to{opacity:0;transform:translateY(10px)}}
-/* Phones: a bottom sheet. */
-@media (max-width:640px){
-  .mpr{inset-inline:0;bottom:0;width:auto;border-radius:18px 18px 0 0;border-bottom:0;padding:18px 18px calc(16px + env(safe-area-inset-bottom));animation-name:mprUp}
-  .mpr::before{content:"";display:block;width:36px;height:4px;margin:-6px auto 12px;border-radius:4px;background:var(--line-strong)}
-  .mpr-a .btn{flex:1;justify-content:center}
-  .mpr-no{flex-basis:100%;margin:4px 0 0;text-align:center}
+/* Phones: a card the width of the screen, just above the tab bar, so the bar stays in reach. */
+@media (max-width:760px){
+  .mpr{inset-inline:12px;bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap) + 8px);width:auto;animation-name:mprUp}
+  .mpr-a .btn{flex:1;justify-content:center;height:40px}
+  .mpr-no{flex-basis:100%;min-height:40px;margin:4px 0 0;text-align:center}
+  .mpr-x{top:4px;inset-inline-end:4px;width:40px;height:40px}
 }
 @keyframes mprUp{from{transform:translateY(100%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.mpr,.mpr.out{animation:none}.mpr-tm{animation-duration:5s}}

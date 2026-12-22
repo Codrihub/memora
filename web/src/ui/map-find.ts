@@ -271,9 +271,15 @@ const CSS = `
 .mf-foot{display:flex;gap:14px;padding:8px 12px;border-top:1px solid var(--line,#232a38);font-size:11.5px;color:var(--muted,#8b98ad)}
 .mf-foot kbd{height:auto;min-width:0;padding:0;border:0;background:none;box-shadow:none;font:600 11px/1 var(--font);color:var(--text-2,#a3afc2);margin-right:4px}
 @media (max-width:760px){
-  .mf{max-height:min(62vh,calc(100% - 70px))}
-  .mf-foot{display:none}
-  .mf-row{padding:9px 10px}}
+  .mf{max-height:calc(100% - 78px - env(safe-area-inset-bottom))}
+  .mf-foot,.mf-head>.grow~span{display:none}
+  .mf-row{min-height:44px;padding:9px 10px}
+  .mf-try{height:40px}
+  /* A tag that does not fit wraps out of sight instead of being cut. */
+  .mf-tags{flex-wrap:wrap;height:17px}
+  .mf-chip{height:40px;padding-left:12px}
+  .mf-chip button{width:36px;height:36px;font-size:16px}
+}
 @media (prefers-reduced-motion:reduce){.mf{animation:none}}
 `;
 
@@ -416,15 +422,9 @@ export class MapFind {
     if (!a) return;
     const r = a.getBoundingClientRect();
     const h = this.host.root.getBoundingClientRect();
-    if (this.host.compact()) {
-      this.box.style.left = '12px';
-      this.box.style.right = '12px';
-      this.box.style.width = 'auto';
-    } else {
-      this.box.style.left = r.left - h.left + 'px';
-      this.box.style.right = '';
-      this.box.style.width = Math.max(r.width, Math.min(440, h.width - (r.left - h.left) - 16)) + 'px';
-    }
+    const width = this.host.compact() ? r.width : Math.max(r.width, Math.min(440, h.width - (r.left - h.left) - 16));
+    this.box.style.left = r.left - h.left + 'px';
+    this.box.style.width = width + 'px';
     this.box.style.top = r.bottom - h.top + 8 + 'px';
   }
 

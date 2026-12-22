@@ -197,7 +197,7 @@ const CSS = `
   .ac3-rule .cc-ibtn{width:44px;height:44px;opacity:1}
   .ac3-test{padding:2px 16px 16px}
   .ac3-test .btn{height:44px}
-  .ac3-in{height:44px}
+  .ac3-in{height:44px;font-size:16px}
   .ac3-acts{grid-template-columns:1fr}
 }
 `;

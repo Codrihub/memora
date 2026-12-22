@@ -300,7 +300,7 @@ export const SHELL_CSS = `
 .pmenu.sheet .pm-glabel{padding:10px 12px 4px;font-size:12.5px}
 .pmenu.sheet .pm-theme{padding:4px 0 10px}
 .pmenu.sheet .pm-theme .seg button{height:40px}
-.pmenu.sheet .pm-item{height:44px;gap:14px;font-size:15px;border-radius:var(--r-sm);padding:0 12px}
+.pmenu.sheet .pm-item{height:48px;gap:14px;font-size:15px;border-radius:var(--r-sm);padding:0 12px}
 .pmenu.sheet .pm-item .i{width:20px;height:20px}
 .pmenu.sheet .pm-keys{display:none}
 @media (prefers-reduced-motion:reduce){.pmenu,.pmenu.sheet,.pm-scrim.dim{transition:none}.pm-live i{animation:none}}
@@ -356,6 +356,13 @@ export const SHELL_CSS = `
   #app.side-collapsed .profile-btn{width:44px;height:44px;margin-top:4px;padding:0;justify-content:center;background:transparent;border-color:transparent}
   #app.side-collapsed .side-foot .user-avatar{width:44px;height:44px;border-radius:12px;font-size:15px}
   #app.side-collapsed .pb-main,#app.side-collapsed .pb-chev{display:none}
+}
+/* Tablets on their side: the whole rail fits. Search is in the top bar and New board in the New menu. */
+@media (min-width:761px) and (max-width:1099px) and (max-height:820px){
+  #app.side-collapsed :is(.side-find,.side-new-board){display:none}
+  #app.side-collapsed #sidebar .nav{gap:2px;padding-top:8px}
+  #app.side-collapsed #sidebar .nav-group{gap:2px}
+  #app.side-collapsed #sidebar .nav-group .nav-item{gap:1px;height:42px}
 }
 
 #topbar{display:flex;align-items:center;gap:8px;height:var(--topbar);padding:0 12px 0 24px;flex:none;position:relative;z-index:20;
@@ -567,8 +574,10 @@ export const SHELL_CSS = `
   #app{grid-template-columns:minmax(0,1fr)}
   #main{grid-column:1}
   #sideScrim{display:block}
-  /* The safe area is added under the bar, not inside it. */
-  :root{--tabbar:54px;--tb-pad:var(--safe-b);--tb-gap:12px}
+  /* The safe area is added under the bar, not inside it. --tabbar and --tb-gap are the room the bar
+     takes (toasts, docks and page bottoms are placed from them), so they drop to 0 while it is away. */
+  :root{--tabbar-h:54px;--tabbar-gap:12px;--tabbar:var(--tabbar-h);--tb-pad:var(--safe-b);--tb-gap:var(--tabbar-gap)}
+  :root:is(.kb-open,:has(#app .vx-page.editing),:has(#app :is(.vc-sheet-open,.nc.open,.vc-clean):not(.view.hidden,.view.hidden *)),:has(#app .view:not(.hidden) [data-pane=note] .vx-focus)){--tabbar:0px;--tb-gap:0px}
   #main{padding-bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap))}
   #app:has(.vx-page.editing) .tabbar{display:none}
   #main:has(.vx-page.editing){padding-bottom:0}
@@ -600,23 +609,28 @@ export const SHELL_CSS = `
   .tb-search,.tb-search:hover,.tb-search:focus-visible,.tb-search.hint{width:40px;height:40px;padding:0;flex:none;
     justify-content:center;border-radius:50%;background:transparent;border-color:transparent}
   .tb-search .i{width:19px;height:19px}
+  .tb-bell{width:40px;height:40px;border-radius:50%}
   .tb-search-label,.tb-search kbd{display:none}
-  .rt{height:34px;padding:0 10px}
+  /* A compact pill: the dot and the working agents; idle ones are listed in its sheet. The hit area
+     reaches the bar's full height. */
+  .rt{position:relative;height:34px;padding:0 10px}
+  .rt::before{content:"";position:absolute;inset:-4px 0}
+  .rt-idle{display:none}
   .view{padding:16px 16px 32px}
-  .peek{right:8px;left:8px;top:calc(62px + var(--safe-t));bottom:8px;width:auto}
+  .peek{right:8px;left:8px;top:calc(62px + var(--safe-t));bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap) + 8px);width:auto}
 
   /* Bottom bar: a compact floating capsule of icons (names stay as labels for screen readers and
      tooltips). The current tab is a solid accent circle; the rest are quiet icons. Solid surface,
      hairline border, nothing glassy. */
-  .tabbar{display:flex;justify-content:center;position:fixed;left:16px;right:16px;bottom:calc(var(--tb-gap) + var(--tb-pad));z-index:50;
-    height:var(--tabbar);pointer-events:none}
+  .tabbar{display:flex;justify-content:center;position:fixed;left:16px;right:16px;bottom:calc(var(--tabbar-gap) + var(--tb-pad));z-index:50;
+    height:var(--tabbar-h);pointer-events:none}
   .tb-dock{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;max-width:300px;height:100%;padding:0 7px;pointer-events:auto;
     border-radius:999px;background:var(--surface-3);border:1.5px solid rgba(255,255,255,.14);box-shadow:0 8px 22px -10px rgba(0,0,0,.55)}
   /* Light theme: an ink capsule, so it stands apart from white pages. */
   :root[data-theme=light] .tb-dock{background:#111827;border-color:#111827;box-shadow:0 8px 22px -10px rgba(15,23,42,.45)}
   :root[data-theme=light] .tab-item{color:rgba(255,255,255,.62)}
   :root[data-theme=light] .tab-item .ti-badge{border-color:#111827}
-  .tab-item{position:relative;flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;
+  .tab-item{position:relative;flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;
     color:var(--text-2);-webkit-tap-highlight-color:transparent;transition:background .2s,color .2s}
   .tab-item>span:last-child{display:none}
   .tab-item .ti-ico{position:relative;display:grid;place-items:center}
@@ -630,10 +644,12 @@ export const SHELL_CSS = `
     background:var(--accent);color:var(--on-accent);font-size:9px;font-weight:700;display:none;place-items:center;border:2px solid var(--surface-3)}
   .tab-item.active .ti-badge{background:var(--on-accent);color:var(--accent)}
   .tab-item .ti-badge.on{display:grid}
+  .tab-item .ti-badge.due{display:grid;background:var(--warn);color:var(--surface-0)}
+  .tab-item .ti-badge.due[hidden]{display:none}
   @media (prefers-reduced-motion:reduce){.tab-item{transition:none}}
   /* The keyboard is up: the bar slides away and gives its room back, so the field sits right above the keyboard. */
   .tabbar{transition:transform .24s var(--ease-out),opacity .18s}
-  :root.kb-open .tabbar,#app:has(.view:not(.hidden) [data-pane=note] .vx-focus) .tabbar{transform:translateY(calc(100% + var(--tb-gap) + var(--tb-pad) + 8px));opacity:0;pointer-events:none}
+  :root.kb-open .tabbar,#app:has(.view:not(.hidden) [data-pane=note] .vx-focus) .tabbar{transform:translateY(calc(100% + var(--tabbar-gap) + var(--tb-pad) + 8px));opacity:0;pointer-events:none}
   :root.kb-open,:root:has(#app .view:not(.hidden) [data-pane=note] .vx-focus){--dock-space:0px}
   /* Where the browser does not shrink the page for the keyboard (iOS Safari), the app does:
      everything pinned to its bottom sits right above the keyboard. */
@@ -649,6 +665,7 @@ export const SHELL_CSS = `
   .palette.closing{opacity:0}
   .palette.closing .pal{transform:translateY(28px);transition:transform .22s cubic-bezier(.4,0,1,1)}
   .pal-in{height:58px}
+  .pal-in input{font-size:16px}
   .pal-closebar{display:block;flex:none;padding:10px 16px calc(10px + var(--safe-b));border-top:1px solid var(--line)}
   .pal-closebtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;border-radius:var(--r-sm);
     background:var(--surface-2);border:1px solid var(--line-strong);color:var(--fg);font-size:15px;font-weight:600;
@@ -669,7 +686,7 @@ export const SHELL_CSS = `
   #app .cv-selbar{bottom:calc(40px + var(--dock-space))}
   #app .brain-foot{bottom:calc(18px + var(--dock-space))}
   #app .vc-drawer{bottom:calc(var(--vc-gap,10px) + var(--dock-space))}
-  #app:has(.vc-sheet-open,.nc.open) .tabbar{display:none}
+  #app:has(:is(.vc-sheet-open,.nc.open):not(.view.hidden,.view.hidden *)) .tabbar{display:none}
 }
 @media (max-width:380px){
   .crumb{font-size:15.5px}

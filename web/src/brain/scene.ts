@@ -1299,6 +1299,11 @@ export class BrainScene {
     if (!this.cb.obstacles || now - this.blockersAt < 250) return;
     this.blockersAt = now;
     this.blockers = blockerBoxes(this.labels.getBoundingClientRect(), this.cb.obstacles());
+    // Phones: the screen's sides count too, so no name is cut off mid-word.
+    if (window.innerWidth <= 760) {
+      const side = { t: -Infinity, b: Infinity };
+      this.blockers.push({ ...side, l: -Infinity, r: 0 }, { ...side, l: this.width, r: Infinity });
+    }
   }
 
   private placeLabels(): void {

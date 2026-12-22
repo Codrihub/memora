@@ -322,18 +322,49 @@ h1{font-size:26px;font-weight:650;letter-spacing:-.02em;margin-bottom:8px}
   .card.splashing .brand{display:none}
   h1{font-size:22px}
 }
-@media (max-width:420px){.lx-main{padding:16px 12px}}
-@media (max-width:420px){
-  body{padding:14px 12px;place-items:start center}
-  .card{padding:24px 20px 18px;border-radius:14px;margin-top:max(0px,calc(50vh - 330px))}
-  .brand{margin-bottom:18px}
-  h1{font-size:18px}
-  .sub{margin-bottom:16px}
-  .timer{font-size:30px}
-}
-@media (max-width:380px){
-  .clibtn{padding:0 11px}
-  .clibtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* Phone: no card, the view fills the screen with the brand on top and the footer at the bottom. */
+@media (max-width:760px){
+  .lx-main{place-items:stretch center;
+    padding:max(28px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+  .card,.card.wide{--panel-2:var(--panel);--input-bg:var(--panel);display:flex;flex-direction:column;max-width:440px;padding:0;overflow:visible;background:none;border:0;border-radius:0}
+  .card .brand{margin-bottom:clamp(20px,6vh,48px)}
+  .brand-mark{width:40px;height:40px}
+  .brand-txt small{font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none}
+  .splash{margin-block:auto}
+  h1{font-size:24px}
+  .eyebrow{font-size:13.5px}
+  .sub{font-size:15px;margin-bottom:22px}
+  .note{font-size:13.5px}
+  .note code,.sub code{font-size:12.5px;white-space:normal;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+  .note code .w{white-space:nowrap}
+  .links{margin-top:10px;font-size:14px}
+  .links a{display:inline-flex;align-items:center;min-height:44px;padding-inline:12px}
+  .checks,.splash .btn{max-width:280px}
+  .checks li{font-size:14px}
+  .checks .cv{font-size:12.5px;text-align:right}
+  .inp input{height:50px;padding-right:52px;font-size:16px}
+  .inp .eye{right:3px;width:44px;height:44px}
+  .inp .eye svg{width:18px;height:18px}
+  .btn{height:50px;font-size:16px}
+  .alert{scroll-margin-top:16px;font-size:14px}
+  .alert svg{margin-top:3px}
+  .alert-x{width:40px;height:40px;margin:-9px -10px -9px 0}
+  .alert-x svg{width:15px;height:15px;margin:0}
+  .rules,.caps,.win,.waiting{font-size:13px}
+  /* The copy button sits beside the label, so the command gets the full width. */
+  .clicmd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+  .clilabel{margin:0;font-size:13.5px;text-align:left}
+  .clirow{display:contents}
+  .clirow code{grid-column:1/-1;grid-row:2}
+  .clibtn{height:40px;font-size:13.5px}
+  .note+.clicmd{margin-top:12px}
+  .checklist li{padding:12px;font-size:14px}
+  .checklist li em{font-size:13px}
+  .steps-h{font-size:14px}
+  .su-b>b{font-size:14.5px}
+  #vOauth .ico{background:none;border-color:var(--line-2);color:var(--fg)}
+  .foot{margin-top:auto;padding-top:14px;font-size:12px}
+  .view{padding-bottom:28px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
