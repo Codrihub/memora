@@ -46,13 +46,21 @@ fn re_path_image() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(!\[[^\]\n]*\]\(\s*)path:([^)\s]+)").unwrap())
 }
 
-/// Markdown images and embeds of any kind: the raw target in group 1 or 2.
+/// Every way a note shows an image: `![](x)`, `![[x]]` and the `cover: x` line of its frontmatter.
 fn re_any_image() -> &'static Regex {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r#"!\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|!\[\[([^\]|#\n]+)"#)
-            .unwrap()
+        Regex::new(concat!(
+            r#"!\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|!\[\[([^\]|#\n]+)"#,
+            r#"|(?mi:^cover[ \t]*:[ \t]*["']?([^"'#\r\n]+\.(?:png|jpe?g|webp|gif)))"#
+        ))
+        .unwrap()
     })
+}
+
+/// The image a match of [`re_any_image`] names, as written.
+fn named_image<'a>(c: &regex::Captures<'a>) -> &'a str {
+    c.iter().skip(1).flatten().next().map_or("", |m| m.as_str())
 }
 
 /// A file name safe in markdown without escaping: letters, digits, `.`, `_`, `-`.
@@ -175,11 +183,7 @@ impl MemoryStore {
         let dir = parent_folder(note_rel);
         let mut out: Vec<String> = Vec::new();
         for c in re_any_image().captures_iter(content) {
-            let raw = c
-                .get(1)
-                .or_else(|| c.get(2))
-                .map_or("", |m| m.as_str())
-                .trim();
+            let raw = named_image(&c).trim();
             let raw = raw.strip_prefix("path:").unwrap_or(raw);
             let lower = raw.to_ascii_lowercase();
             if lower.starts_with("http://")
@@ -557,11 +561,7 @@ pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
 /// `{note, title, heading}` when the note `rel` (content `c`) shows the image `name` of its folder.
 fn image_use(rel: &str, c: &str, name: &str) -> Option<Value> {
     for m in re_any_image().captures_iter(c) {
-        let raw = m
-            .get(1)
-            .or_else(|| m.get(2))
-            .map_or("", |x| x.as_str())
-            .trim();
+        let raw = named_image(&m).trim();
         let raw = raw.strip_prefix("path:").unwrap_or(raw);
         if pct_decode(raw.trim_start_matches("./")) == name {
             let at = m.get(0).map_or(0, |x| x.start());
@@ -583,7 +583,7 @@ fn rename_image_refs(text: &str, from: &str, to: &str) -> String {
     re_any_image()
         .replace_all(text, |c: &regex::Captures| {
             let whole = &c[0];
-            let raw = c.get(1).or_else(|| c.get(2)).map_or("", |m| m.as_str());
+            let raw = named_image(c);
             let bare = raw.trim().strip_prefix("path:").unwrap_or(raw.trim());
             if pct_decode(bare.trim_start_matches("./")) == from {
                 let lead = if bare.starts_with("./") { "./" } else { "" };

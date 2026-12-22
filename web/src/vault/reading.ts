@@ -41,7 +41,7 @@ const NOTE_CHOICES = {
   leading: ['compact', 'normal', 'relaxed', 'loose'],
   para: ['tight', 'normal', 'loose'],
   width: ['narrow', 'normal', 'wide', 'full'],
-  head: ['default', 'serif', 'caps', 'rule', 'accent'],
+  head: ['default', 'sans', 'serif', 'caps', 'rule', 'accent'],
   linkc: ['default', 'accent', 'text'],
   under: ['always', 'hover', 'none'],
   align: ['start', 'justify'],
@@ -154,6 +154,7 @@ function paintNote(area: HTMLElement, p: ReadPrefs, editing: boolean): void {
   opt('rtone', editing ? 'default' : p.tone, 'default');
   opt('rpara', p.para, 'normal');
   opt('rhead', p.head, 'default');
+  opt('rwidth', p.width, 'normal');
   opt('rlinkc', p.linkc, 'default');
   opt('runder', p.under, 'always');
   opt('ralign', p.align, 'start');
@@ -278,6 +279,7 @@ function labels() {
     ],
     head: [
       { v: 'default', label: t('Default') },
+      { v: 'sans', label: t('Sans') },
       { v: 'serif', label: t('Serif') },
       { v: 'caps', label: t('Small caps') },
       { v: 'rule', label: t('Underlined') },

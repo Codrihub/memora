@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.4.2] - Unreleased
+## [3.4.2] - 2026-12-22
 
-A proper phone layout for every page, notices that keep out of the way, and
-drawn scenes behind your chats with Mnemo.
+A proper phone layout for every page, notes that read like a printed page and can
+carry a cover, notices that keep out of the way, and drawn scenes behind your
+chats with Mnemo.
 
 ### Added
 
@@ -20,6 +21,12 @@ drawn scenes behind your chats with Mnemo.
   They stand still for reduced motion, pause when the tab is hidden, and step
   back once a chat has messages. They replace the plain tones and patterns;
   **Plain** is still there.
+- **Covers for notes:** one of the eight scenes, a plain colour (ready-made or any
+  other from a colour wheel) or a picture of your own on top of a note, with the
+  folder's icon on its edge. Choose it with **Cover…** in the note's menu, or on
+  the page while you edit. It is kept in the note's frontmatter as one line,
+  `cover: sea`, `cover: "#dfe5ec"` or `cover: harbour.png`, so agents and other
+  editors can set it too. A cover picture moves with its note.
 - **A bell in the top bar** turns the agent pop-ups on or off on this device.
   Agents you silenced one by one in Settings stay silent when it is turned back
   on, and messages about your own actions always show.
@@ -53,12 +60,15 @@ drawn scenes behind your chats with Mnemo.
   and nothing counts down while the tab is in the background.
 - **Tablets:** the sidebar rail shows every page in landscape, toolbars no longer
   break into uneven rows, and small buttons are easier to tap.
-- **Notes read like a document:** the note is one clean sheet, with no frames
-  inside frames. **Contents** is a quiet column of text to its right: the
-  outline first, with the heading you are reading in the dark, then Links,
-  Mentions, Images and Details as sections you open when you need them. Empty
-  ones are left out, and the two rows of tabs are gone. On phones and narrow
-  windows the same list opens as a sheet.
+- **Notes read like a printed page:** each note is one clean sheet with its title
+  and headings in a serif face, Contents on the left and its details on the
+  right. **Contents** lists the outline first, then Links, Mentions, Images (of
+  the note or of its folder) and Details, as sections you open when you need
+  them; the two rows of tabs are gone. Reading settings still set the width: at
+  Wide the details move into Contents, and at Full the page fills the window.
+  On tablets Contents floats under its button, on phones it opens as a sheet.
+  Prefer the app's own face for headings? Pick **Sans** in Reading settings,
+  Headings.
 - **Menus are solid** on every screen, so the page no longer shows through.
 - **Mnemo's replies and logo** lost their blur and glow.
 

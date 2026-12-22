@@ -90,6 +90,8 @@ Screenshots use a demo vault.
 - **Images beside notes.** Paste or drop PNG, JPEG, WebP or GIF into a note; the
   file lives in the note's folder and moves, goes to the Trash and comes back
   with it. Folder galleries show which note and section uses each image.
+- **Covers.** A drawn scene, any colour or your own picture on top of a note,
+  kept as one `cover:` line in its frontmatter.
 - **API keys or OAuth.** Give each agent its own key, or let MCP clients such as
   Claude or ChatGPT connect with OAuth after you approve them in the browser.
 - **Per-agent control.** Scopes (`mcp`, `read`, `write`, `admin`), per-key tool

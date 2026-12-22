@@ -254,10 +254,9 @@ body.kb-nosel{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .vx-page .kb.kb-full .kb-lanes{border-radius:0;min-height:max(240px,calc(100dvh - 300px))}
 .vx-page .kb.kb-full .kb-lane{max-height:none}
 .vx-page .kb.kb-full .kb-cards{overflow:visible;-webkit-mask-image:none;mask-image:none}
-.vx-page.kb-mode .kb.kb-full>.kb-bar{position:sticky;top:0;z-index:5;margin:0 0 8px;padding:8px var(--kb-start);background:var(--bg)}
+.vx-page.kb-mode .kb.kb-full>.kb-bar{position:sticky;top:0;z-index:5;margin:0 0 8px;padding:8px var(--kb-start);background:var(--paper)}
 /* A card or lane brought into view (keys, a reveal) is never left under the bar. */
 .vx-page .kb.kb-full :is(.kb-card,.kb-lane){scroll-margin-top:64px}
-.vx-note-scroll[data-rtone] .kb.kb-full>.kb-bar{background:color-mix(in srgb,var(--bg) 96%,var(--fg))}
 .kb-bar-full{flex:none;width:36px;height:36px;border:1px solid var(--line);border-radius:11px}
 .kb-bar-full svg{width:16px;height:16px}
 .kb-bar-full[aria-pressed=true]{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}

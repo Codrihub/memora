@@ -330,6 +330,12 @@ carry no `url`; a `url` a tool already returns (an image's) is kept.
 | `upload_image` | W | `path` (string, required: the note the image belongs to), `name` (string, required, e.g. `diagram.png`), `data` (string, required: base64 or a `data:image/...;base64,` URL), `alt` (string), `append` (boolean, default false) | Stores a PNG, JPEG, WebP or GIF in the note's own folder (checked by content; the upload limit in Settings, Images applies, 5 MB by default). Identical bytes reuse the existing file; a taken name gets `-1`, `-2` ...: `{ok, path, name, bytes, url, markdown}`. Show it in the note with the returned `markdown` line, `![alt](path:name.png)`; `append: true` adds that line to the end of the note. The image then moves, goes to the Trash, is restored and is deleted with its note. |
 | `list_images` | R | `folder` (string; `Root` or empty for the top level) or `path` (a note) | The images of one folder (not its sub folders), each with `used_in` (the notes and sections that show it); with `path`, the images that note shows and every image of its folder. |
 
+A note may carry a cover, one line of its frontmatter (`patch_memory` with
+`{op:"set_field", field:"cover", value:"sea"}`): a scene (`alps`, `sea`, `city`,
+`dunes`, `meadow`, `mist`, `planet` or `ascii`), a colour (`#dfe5ec`), a picture
+in the note's own folder (`harbour.png`, which then moves with the note), a
+picture elsewhere in the vault (`Trips/harbour.png`) or an `https` address.
+
 ### Search (`search`)
 
 | Tool | | Arguments | Purpose |

@@ -36,6 +36,7 @@ const RELEASES: Release[] = [
         kind: 'new',
         items: [
           { icon: 'image', title: t('Scenes behind your chats'), text: t('Eight drawn landscapes for Mnemo, from an alpine lake to a planet: day in light mode, night in dark mode, with water, clouds and lights that move. Pick one in Appearance.') },
+          { icon: 'palette', title: t('Covers for your notes'), text: t('Give a note a drawn scene, any colour or a picture of your own, from its menu or while you edit.') },
           { icon: 'bell', title: t('A bell in the top bar'), text: t('Turn the agent pop-ups on or off in one tap. Agents you silenced in Settings stay silent.') },
         ],
       },
@@ -43,6 +44,7 @@ const RELEASES: Release[] = [
         kind: 'better',
         items: [
           { icon: 'expand', title: t('A phone layout for every page'), text: t('Notes, boards, agents, maps, settings and Mnemo were laid out again for small screens: nothing overlaps, text is not cut off and buttons are easier to tap.') },
+          { icon: 'note', title: t('A calmer page to read'), text: t('Each note is one clean sheet with a serif title, Contents on the left and the details on the right. Choose the width in Reading settings.') },
           { icon: 'kanban', title: t('Boards in the bottom bar'), text: t('On phones the bottom bar has Boards, with Brain in the middle. Activity is in More.') },
           { icon: 'info', title: t('Notices that keep clear'), text: t('On phones and tablets they come in from the top, away from the message box and the buttons. Swipe one away, or take your time: long ones stay longer.') },
           { icon: 'menu', title: t('Solid menus'), text: t('Menus no longer let the page show through, and on phones they open as sheets from the bottom.') },

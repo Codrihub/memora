@@ -91,7 +91,8 @@ function orb(f: Field, at: number, height: number, size: number): void {
   const cx = Math.round(f.w * at);
   // On tall screens the heading sits mid-sky, so a high sun or moon moves up above it.
   const cy = height > 0.7 && f.h > f.w ? Math.round(f.h * 0.17) : rowAt(f, height);
-  const r = size * f.k;
+  // Short covers and small previews still get a round one.
+  const r = Math.max(5, size * f.k);
   for (let y = -Math.ceil(r); y <= r; y++) {
     for (let x = -Math.ceil(r); x <= r; x++) {
       const d = Math.hypot(x, y) / r;
@@ -662,6 +663,7 @@ export function mountBackdrop(host: HTMLElement): (id: string) => void {
   let onScreen = false;
   let raf = 0;
   let last = 0;
+  const life = new AbortController();
 
   const tick = (now: number): void => {
     raf = 0;
@@ -682,14 +684,24 @@ export function mountBackdrop(host: HTMLElement): (id: string) => void {
     run();
   };
 
-  new ResizeObserver(paint).observe(host);
-  new IntersectionObserver((seen) => {
-    onScreen = seen.some((x) => x.isIntersecting);
+  const sized = new ResizeObserver(() => {
+    if (host.isConnected) return paint();
+    // The page behind it is gone: let go of everything that watches.
+    sized.disconnect();
+    seen.disconnect();
+    theme.disconnect();
+    life.abort();
+  });
+  sized.observe(host);
+  const seen = new IntersectionObserver((list) => {
+    onScreen = list.some((x) => x.isIntersecting);
     run();
-  }).observe(host);
-  new MutationObserver(paint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
-  document.addEventListener('visibilitychange', run);
-  calm.addEventListener('change', run);
+  });
+  seen.observe(host);
+  const theme = new MutationObserver(paint);
+  theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  document.addEventListener('visibilitychange', run, { signal: life.signal });
+  calm.addEventListener('change', run, { signal: life.signal });
 
   return (id) => {
     const next = SCENES.find((x) => x.id === id);
@@ -699,17 +711,23 @@ export function mountBackdrop(host: HTMLElement): (id: string) => void {
   };
 }
 
+/** What every drawn scene needs, wherever it is shown. */
+export const SCENE_CSS = `
+.mnp-scene{position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .4s var(--ease)}
+.mnp-scene[hidden]{display:none}
+.mnp-scene canvas{display:block;image-rendering:pixelated}
+`;
+
 /** Each scene brings its own page colour, so everything that sits on the chat follows it. */
 export const BACKDROP_CSS =
   SCENES.map(
     (s) =>
       `.mnp[data-bg=${s.id}] .mnp-chat{--bg:${s.dark.sky[0]}}` + `:root[data-theme=light] .mnp[data-bg=${s.id}] .mnp-chat{--bg:${s.light.sky[0]}}`,
   ).join('\n') +
+  SCENE_CSS +
   `
 .mnp-chat{position:relative;overflow:hidden;background-color:var(--bg)}
-.mnp-scene{position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .4s var(--ease)}
-.mnp-scene[hidden]{display:none}
-.mnp-scene canvas,.mnp-bgsw canvas{display:block;image-rendering:pixelated}
+.mnp-bgsw canvas{display:block;image-rendering:pixelated}
 /* Behind an open conversation the scene steps back, so the text stays easy to read. */
 .mnp-chat:not(:has(.mn-hello)) .mnp-scene{opacity:.5}
 /* A new chat has small print under the message box: the scene fades into the page colour behind it.

@@ -81,6 +81,23 @@ fn moving_a_note_moves_its_images_and_copies_shared_ones() {
 }
 
 #[test]
+fn a_cover_picture_moves_with_its_note() {
+    let d = vault("cover");
+    note(&d, "A/n.md", "---\ncover: \"my pic.png\"\n---\n# N\n");
+    fs::write(d.join("A/my pic.png"), PNG).unwrap();
+    fs::write(d.join("B/my pic.png"), b"\x89PNG\r\n\x1a\nother").unwrap();
+    let s = MemoryStore::new(&d);
+    s.move_impl("A/n.md", "B").unwrap();
+    assert!(!d.join("A/my pic.png").exists());
+    assert_eq!(fs::read(d.join("B/my pic-1.png")).unwrap(), PNG);
+    let text = fs::read_to_string(d.join("B/n.md")).unwrap();
+    assert!(text.contains("cover: \"my%20pic-1.png\""), "{text}");
+    let shown = s.note_images_impl("B/n.md").unwrap();
+    assert_eq!(shown["images"][0]["name"], "my pic-1.png");
+    fs::remove_dir_all(&d).ok();
+}
+
+#[test]
 fn trash_and_restore_carry_the_images_even_to_another_folder() {
     let d = vault("trash");
     fs::write(d.join("A/own.png"), PNG).unwrap();

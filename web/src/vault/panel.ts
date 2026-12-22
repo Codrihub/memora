@@ -20,6 +20,7 @@ export function closePanel(): void {
   if (!c) return;
   cur = null;
   c.cleanup();
+  c.root.querySelector('.vx-pop-body')?.dispatchEvent(new Event('panelclose'));
   c.anchor.setAttribute('aria-expanded', 'false');
   const sheet = c.root.classList.contains('vx-sheet');
   if (sheet && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -34,7 +35,8 @@ function panelOpenFor(anchor: HTMLElement): boolean {
 }
 
 /** Show `body` in a panel for `anchor` (toggles); `sheet` forces the bottom sheet on any screen;
- *  `side` makes it a panel along the right edge on wider screens (the page stays in view beside it). */
+ *  `side` makes it a panel along the right edge on wider screens (the page stays in view beside it).
+ *  `body` gets a `panelclose` event when it goes. */
 export function openPanel(anchor: HTMLElement, title: string, body: HTMLElement, cls = '', sheet = false, side = false): HTMLElement {
   if (panelOpenFor(anchor)) {
     closePanel();

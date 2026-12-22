@@ -16,7 +16,7 @@ import { icon } from './icons';
 const CSS = `
 .upd{position:fixed;z-index:70;left:50%;top:var(--upd-top,12px);width:min(420px,calc(100vw - 24px));box-sizing:border-box;
   transform:translate(-50%,0);padding:14px 14px 12px 16px;border-radius:16px;border:1px solid var(--line-strong);
-  background:color-mix(in srgb,var(--panel) 94%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  background:var(--panel);
   color:var(--fg);box-shadow:0 8px 28px rgba(0,0,0,.12);touch-action:pan-x;transition:transform .32s var(--ease-out,ease),opacity .32s}
 .upd.out{transform:translate(-50%,calc(-100% - var(--upd-top,12px) - 8px));opacity:0}
 .upd-row{display:flex;align-items:flex-start;gap:12px}

@@ -1,5 +1,6 @@
 Reading fonts served as font-*.woff2 (latin subsets from Fontsource), all under the SIL Open Font License 1.1:
 
+- font-instrument-serif.woff2, font-instrument-serif-ext.woff2: Instrument Serif. Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
 - font-literata.woff2: Literata. Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)
 - font-atkinson-400/700.woff2: Atkinson Hyperlegible. Copyright 2020 Braille Institute of America, Inc.
 - font-nunito.woff2: Nunito. Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)

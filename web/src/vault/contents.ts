@@ -1,5 +1,6 @@
 // What a note holds beside its text: the outline, links, mentions, images and details, as one quiet list of
-// sections that open and close. A column beside the page on wide screens, a sheet otherwise.
+// sections that open and close. A column beside the page on wide screens, a panel under its button on
+// tablets, a bottom sheet on phones.
 
 import { attr, el, esc } from '../dom';
 import { t } from '../i18n';
@@ -8,7 +9,7 @@ import { closePanel, openPanel } from './panel';
 import { noteTitle } from '../state';
 import { dirOf, folderColor, ROOT_LABEL } from './store';
 import { fadeScroll } from '../ui/scroll-fade';
-import { galleryGrid, noteImages } from './images';
+import { galleryGrid, noteImages, type NoteImages } from './images';
 
 export interface ContentsData {
   heads: HTMLElement[];
@@ -60,8 +61,8 @@ export function setContentsOpen(open: boolean): void {
 
 const JUMP = `<svg class="vx-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M4 12h7M4 17h10"/><path d="M18 9v8M15 14l3 3 3-3"/></svg>`;
 
-/** The sections of the panel; empty ones are left out. `inSheet` closes the sheet after a jump. */
-export function contentsBody(d: ContentsData, act: ContentsActions, inSheet: boolean): HTMLElement {
+/** The sections of the panel; empty ones are left out. `inPanel` closes the panel after a jump. */
+export function contentsBody(d: ContentsData, act: ContentsActions, inPanel: boolean): HTMLElement {
   const body = el('div', 'vx-ct');
   // Each link's places in the text, so its jump button walks through them.
   const spots = new Map<string, HTMLElement[]>();
@@ -99,11 +100,19 @@ export function contentsBody(d: ContentsData, act: ContentsActions, inSheet: boo
   };
   const mention = (b: ContentsData['backlinks'][number]): string => `<button type="button" class="vx-ct-i" data-open="${attr(b.path)}">${note(b.path)}</button>`;
 
+  let scope: 'note' | 'folder' = d.images ? 'note' : 'folder';
   const sections: { k: Section; label: string; n?: number; html: string }[] = [
     { k: 'toc', label: t('Contents'), html: d.heads.length ? outline() : '' },
     { k: 'out', label: t('Links'), n: d.outs.length, html: d.outs.map(link).join('') },
     { k: 'back', label: t('Mentions'), n: d.backlinks.length, html: d.backlinks.map(mention).join('') },
-    { k: 'img', label: t('Images'), n: d.images, html: d.images ? '<div class="vx-ct-gal"></div>' : '' },
+    {
+      k: 'img',
+      label: t('Images'),
+      n: d.images,
+      html: `<div class="vx-ct-scope" role="group" aria-label="${attr(t('Which images'))}">${(['note', 'folder'] as const)
+        .map((k) => `<button type="button" data-scope="${k}" aria-pressed="${k === scope}">${k === 'note' ? t('This note') : t('This folder')}</button>`)
+        .join('')}</div><div class="vx-ct-gal"></div>`,
+    },
     { k: 'info', label: t('Details'), html: d.details },
   ];
   body.innerHTML = sections
@@ -115,20 +124,21 @@ export function contentsBody(d: ContentsData, act: ContentsActions, inSheet: boo
     .join('');
   fadeScroll(body);
 
-  const gallery = body.querySelector<HTMLElement>('.vx-ct-gal');
-  let asked = false;
+  const gallery = body.querySelector<HTMLElement>('.vx-ct-gal')!;
+  let found: Promise<NoteImages> | null = null;
   const fillImages = (): void => {
-    if (!gallery || asked) return;
-    asked = true;
-    gallery.innerHTML = `<p class="vx-ct-none">${t('Loading the images…')}</p>`;
-    noteImages(d.path).then(
-      (g) =>
+    if (!found) gallery.innerHTML = `<p class="vx-ct-none">${t('Loading the images…')}</p>`;
+    found ||= noteImages(d.path);
+    found.then(
+      (g) => {
+        const [images, none] = scope === 'note' ? [g.images, t('This note shows no image of its folder yet.')] : [g.folder_images, t('This folder has no images yet.')];
         gallery.replaceChildren(
-          galleryGrid(g.images, t('This note shows no image of its folder yet.'), () => {
-            asked = false;
+          galleryGrid(images, none, () => {
+            found = null;
             fillImages();
           }),
-        ),
+        );
+      },
       (e: Error) => (gallery.innerHTML = `<p class="vx-ct-none">${t('Could not load the images: {error}', { error: esc(e.message) })}</p>`),
     );
   };
@@ -147,9 +157,13 @@ export function contentsBody(d: ContentsData, act: ContentsActions, inSheet: boo
     const b = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!b) return;
     const leave = (): void => {
-      if (inSheet) closePanel();
+      if (inPanel) closePanel();
     };
-    if (b.classList.contains('vx-meta-folder')) {
+    if (b.dataset.scope) {
+      scope = b.dataset.scope as typeof scope;
+      body.querySelectorAll<HTMLElement>('[data-scope]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      fillImages();
+    } else if (b.classList.contains('vx-meta-folder')) {
       leave();
       act.folder(b.dataset.f || '');
     } else if (b.dataset.tag) {
@@ -197,7 +211,7 @@ export function markHead(root: HTMLElement, i: number, reveal: boolean): void {
   });
 }
 
-/** Phones and tablets: Contents as a bottom sheet, opened only by its button. */
-export function openContentsSheet(anchor: HTMLElement, d: ContentsData, act: ContentsActions): void {
-  openPanel(anchor, t('This note'), contentsBody(d, act, true), 'vx-pop-ct', true);
+/** Where there is no room for the column: Contents under its button, or as a bottom sheet on phones. */
+export function openContentsPanel(anchor: HTMLElement, d: ContentsData, act: ContentsActions): void {
+  openPanel(anchor, t('This note'), contentsBody(d, act, true), 'vx-pop-ct');
 }

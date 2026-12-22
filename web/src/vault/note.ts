@@ -8,14 +8,16 @@ import { hooks } from '../hooks';
 import { t, tn } from '../i18n';
 import { allNotes, isBoard as isBoardPath, noteTitle, state } from '../state';
 import type { NoteDoc } from '../types';
-import { I } from './icons';
+import { folderGlyph, I } from './icons';
 import { askMoveNotes, copyPath, copyWikilink, deleteNotesToTrash, duplicateBoard, pinToggle } from './menus';
 import { nav } from './nav';
 import { createNote, onRelocate, relocating, reload, renameNote, saveNote } from './ops';
-import { contentsBody, contentsOpen, markHead, openContentsSheet, setContentsOpen, type ContentsData } from './contents';
+import { contentsBody, contentsOpen, markHead, openContentsPanel, setContentsOpen, type ContentsData } from './contents';
+import { mountCover, type CoverSpot } from './cover';
+import { coverIn, withCover } from './cover-model';
 import { closePanel } from './panel';
 import { applyReading, openReadingPanel } from './reading';
-import { baseName, dirOf, folderColor, initials, isPinned, mutationInfo, ROOT_LABEL, touched } from './store';
+import { baseName, dirOf, folderColor, folderIcon, initials, isPinned, mutationInfo, ROOT_LABEL, touched } from './store';
 import { inlineEdit, openMenu, undoToast } from './ui';
 import { nodeUrl, replaceHistory, setLeaveGuard, setMapFocus } from '../router';
 import { clearDraft, moveDraft, readDraft, saveDraft } from './drafts';
@@ -64,6 +66,8 @@ const ed = {
 };
 
 let host: HTMLElement | null = null;
+/** The cover of the note on screen (null: a board, an old version). */
+let cover: CoverSpot | null = null;
 /** The Canvas editor while it is open (null: the Markdown editor, or not editing). */
 let cv: CanvasApi | null = null;
 
@@ -180,13 +184,16 @@ export function noteShown(): string | null {
   return ed.path;
 }
 
+/** The display serif has Latin letters only: text in another script keeps the app's font, whole. */
+const fitsSerif = (text: string): boolean => !/(?!\p{Script=Latin})\p{L}|[\u1ea0-\u1ef1]/u.test(text);
+
 /** The reader while a note loads: the same bar and page as the real one. */
-function readerSkeleton(): string {
+function readerSkeleton(board: boolean): string {
   const b = skBlock;
   const lines = (ws: number[]): string => ws.map((w) => `<span class="sk sk-line" style="width:${w}%"></span>`).join('');
   return `<div class="vx-sk" aria-busy="true" aria-label="${attr(t('Loading the note'))}">
   <header class="vx-rbar">${b('28px', 28, 'r')}${b('64px')}${b('110px')}<span class="vx-grow"></span>${b('28px', 28, 'r')}${b('28px', 28, 'r')}${b('64px', 30)}${b('28px', 28, 'r')}</header>
-  <div class="vx-note-scroll"><div class="vx-page">
+  <div class="vx-note-scroll${board ? '' : ' vx-desk'}"><div class="vx-page">
     <div class="vx-paper"><div class="vx-col">
       ${b('min(420px,70%)', 34)}
       <div class="sk-row" style="margin:16px 0 34px">${b('120px', 12)}${b('70px', 12)}${b('64px', 22, 'pill')}${b('80px', 22, 'pill')}</div>
@@ -202,7 +209,7 @@ export async function renderNote(container: HTMLElement, path: string, back: boo
   mobileBack = back;
   useStyles('vx-hist-css', HIST_CSS);
   wireBus();
-  if (!quiet) container.innerHTML = readerSkeleton();
+  if (!quiet) container.innerHTML = readerSkeleton(isBoardPath(path));
   const seq = ++loadSeq;
   let d: FullNote;
   try {
@@ -319,7 +326,7 @@ function draw(): void {
   c.appendChild(pcrumbs);
   requestAnimationFrame(() => (pcrumbs.scrollLeft = pcrumbs.scrollWidth));
 
-  const scroller = el('div', 'vx-note-scroll');
+  const scroller = el('div', 'vx-note-scroll' + (isBoard ? '' : ' vx-desk'));
   applyReading(scroller, state.editing, path);
   const page = el('div', 'vx-page' + (state.editing ? ' editing' : ''));
   const col = el('div', 'vx-col');
@@ -409,9 +416,19 @@ function draw(): void {
   }
   const paper = el('div', 'vx-paper');
   paper.appendChild(col);
+  scroller.classList.toggle('vx-serif', !isBoard && fitsSerif([noteTitle(path), ...heads.map((h) => h.textContent || '')].join(' ')));
+  const icon = folderIcon(folder);
+  cover = isBoard
+    ? null
+    : mountCover(paper, head, {
+        path,
+        icon: icon ? folderGlyph(icon, false) : I.note,
+        value: coverIn(pv ? hist.content : state.editing ? editorText() : d.content || ''),
+        save: pv ? null : (value) => void setCover(path, value),
+      });
   page.appendChild(paper);
 
-  // Details: property rows, the last section of Contents.
+  // Details: property rows, the last section of Contents (or their own column beside a compact page).
   const created = createdOf(d);
   const side = el('aside', 'vx-insp');
   side.setAttribute('aria-label', t('Contents'));
@@ -431,6 +448,18 @@ function draw(): void {
       <div class="vx-igroup">${row(t('Pinned'), `<span>${pinned ? t('Yes') : t('No')}</span>`)}${agent ? row(t('Last agent'), agent) : ''}</div>
     </dl>`;
   page.append(side);
+  if (!isBoard && !state.editing)
+    page.append(
+      factsEl(
+        [
+          [t('Folder'), folderBtn],
+          [t('Updated'), updated],
+          ...(created ? [[t('Created'), `<span title="${attr(created.full)}">${esc(created.short)}</span>`] as [string, string]] : []),
+          [t('Length'), read],
+        ],
+        [...outRefs.flatMap((o) => (o.path ? [o.path] : [])), ...backlinks.map((b) => b.path)],
+      ),
+    );
   scroller.appendChild(page);
   if (pvBar) c.appendChild(pvBar);
   c.appendChild(scroller);
@@ -448,8 +477,16 @@ function draw(): void {
   bar.querySelector<HTMLElement>('[data-cancel]')?.addEventListener('click', () => cancelEdit());
   bar.querySelector<HTMLElement>('[data-more]')!.onclick = (e) => moreMenu(path, e.currentTarget as HTMLElement, isBoard);
   bar.querySelector<HTMLElement>('[data-aa]')?.addEventListener('click', (e) =>
-    openReadingPanel(e.currentTarget as HTMLElement, () => applyReading(scroller, state.editing, path), { path, board: isBoard }),
+    openReadingPanel(
+      e.currentTarget as HTMLElement,
+      () => {
+        applyReading(scroller, state.editing, path);
+        syncContents();
+      },
+      { path, board: isBoard },
+    ),
   );
+  let syncContents = (): void => {};
   const toc = heads.length ? watchToc(scroller, heads, c) : null;
   const jump = (target: HTMLElement): void => {
     const hi = heads.indexOf(target);
@@ -460,7 +497,7 @@ function draw(): void {
     target.classList.add('vx-hit');
     if (target.tagName === 'A') target.focus({ preventScroll: true });
   };
-  // Contents: a sticky column beside the page on wide readers, a bottom sheet elsewhere.
+  // Contents: a sticky column beside the page on wide readers, a panel under its button elsewhere.
   const shownImages = art ? art.querySelectorAll('img[src^="/api/vault/file"]').length : 0;
   const cdata: ContentsData = { heads, backlinks, outs: outRefs, links, details: detailsHTML, path, images: shownImages };
   const cact = {
@@ -477,8 +514,8 @@ function draw(): void {
   const ctBtn = bar.querySelector<HTMLElement>('[data-contents]');
   if (ctBtn && !state.editing) {
     side.append(contentsBody(cdata, cact, false));
-    const wide = (): boolean => c.clientWidth >= WIDE_READER;
-    const sync = (): void => {
+    const wide = (): boolean => window.matchMedia('(min-width: 1100px)').matches && c.clientWidth >= WIDE_READER && scroller.dataset.rwidth !== 'full';
+    syncContents = () => {
       const open = contentsOpen();
       page.classList.toggle('toc-open', open);
       if (wide()) {
@@ -490,14 +527,14 @@ function draw(): void {
         ctBtn.setAttribute('aria-expanded', 'false');
       }
     };
-    sync();
+    syncContents();
     ctBtn.onclick = () => {
       if (!wide()) {
-        openContentsSheet(ctBtn, cdata, cact);
+        openContentsPanel(ctBtn, cdata, cact);
         return;
       }
       setContentsOpen(!contentsOpen());
-      sync();
+      syncContents();
       if (contentsOpen()) markHead(side, toc?.current() ?? -1, true);
     };
   }
@@ -523,7 +560,35 @@ function draw(): void {
   c.onkeydown = onPaneKey;
 }
 
-/** Reading pane width from which Contents sits beside the page instead of in a sheet. */
+/** The facts of a note beside a compact page: where it is, when it changed, how long it is, what it links to. */
+function factsEl(rows: [string, string][], linked: string[]): HTMLElement {
+  const list = [...new Set(linked)];
+  const shown = list.slice(0, 6).map((p) => `<button type="button" data-open="${attr(p)}">${esc(noteTitle(p))}</button>`);
+  const all = linked.length ? [...rows, [t('Linked notes'), shown.join('')]] : rows;
+  const box = el('aside', 'vx-facts', `<dl>${all.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`);
+  box.setAttribute('aria-label', t('Details'));
+  box.querySelectorAll<HTMLElement>('[data-open]').forEach((b) => (b.onclick = () => nav.openNote(b.dataset.open!)));
+  return box;
+}
+
+/** Give the note a cover (`value` as its frontmatter has it, '' for none): in the open editor, or saved right away. */
+async function setCover(path: string, value: string): Promise<void> {
+  if (state.editing && ed.path === path && hasEditor()) {
+    putEditorText(withCover(editorText(), value), true);
+    return;
+  }
+  try {
+    // The latest text, so an agent's change made meanwhile stays.
+    const cur = (await apiGet<FullNote>('/api/note?path=' + encodeURIComponent(path))).content || '';
+    const next = withCover(cur, value);
+    if (next !== cur) await saveNote(path, next);
+  } catch (e) {
+    undoToast(t('Could not save the note: {error}', { error: (e as Error).message }), null, 'err');
+  }
+  if (host && ed.path === path && !state.editing) await renderNote(host, path, mobileBack, true);
+}
+
+/** Reading pane width from which Contents sits beside the page instead of in a panel. */
 const WIDE_READER = 820;
 
 function historyHost(path: string): HistoryHost {
@@ -774,6 +839,7 @@ function moreMenu(path: string, at: HTMLElement, board: boolean): void {
           draw();
         },
       },
+      ...(cover && !hist.v ? [{ label: t('Cover…'), icon: I.image, run: () => cover?.choose(at) }] : []),
       { label: t('Privacy…'), icon: LOCK_ICON, run: () => void openPrivacy('node', path) },
       { label: t('Version history'), icon: I.history, run: () => void showHistory() },
       { label: t('Ask Mnemo about this note'), icon: I.mnemo, run: () => hooks.askMnemo('note:' + path) },

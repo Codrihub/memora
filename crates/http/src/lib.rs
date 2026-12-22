@@ -1073,6 +1073,8 @@ fn asset_allowed(name: &str) -> bool {
             | "shortcut-brain.png"
             | "shortcut-nodes.png"
             | "shortcut-activity.png"
+            | "font-instrument-serif.woff2"
+            | "font-instrument-serif-ext.woff2"
             | "font-literata.woff2"
             | "font-atkinson-400.woff2"
             | "font-atkinson-700.woff2"

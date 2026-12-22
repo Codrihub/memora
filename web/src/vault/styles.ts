@@ -468,11 +468,22 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-save[data-state=error] i,.vx-save[data-state=conflict] i{background:var(--danger)}
 .vx-save[data-state=error],.vx-save[data-state=conflict]{color:var(--danger);font-weight:600}
 .vx-page{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:20px;padding:0 var(--vx-gut) 120px}
+/* A note is a sheet of paper on a desk; phones and full width have the sheet alone. */
+.vx-note-scroll.vx-desk{--desk:#080807;--vx-px:84px;--cover-h:216px;--icon:88px;background:var(--desk)}
+:root[data-theme=light] .vx-note-scroll.vx-desk{--desk:#e8ecf2}
+.vx-note-scroll.vx-desk[data-rtone]{--desk:color-mix(in srgb,var(--bg) 94%,#000)!important}
+.vx-desk .vx-page{padding-top:32px}
+.vx-desk .vx-paper{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--paper);padding-bottom:72px}
+@container vxnote (min-width:1080px){.vx-note-scroll.vx-desk[data-rwidth=wide]{--vx-px:110px}.vx-note-scroll.vx-desk[data-rwidth=full]{--vx-px:120px}}
+.vx-note-scroll.vx-desk[data-rwidth=full]{background:var(--paper)}
+.vx-desk[data-rwidth=full] .vx-page{padding-inline:0;padding-top:0}
+.vx-desk[data-rwidth=full] .vx-paper{max-width:none;border:0;border-radius:0}
+.vx-desk[data-rwidth=full] .vx-cover{border-radius:0}
 /* One reading column on one sheet (the measure follows the text size), the same gutters and rhythm on every screen. */
 .vx-paper{box-sizing:border-box;width:100%;max-width:calc(var(--rw) + 2 * var(--vx-px));padding:var(--vx-pt) var(--vx-px) 48px;min-width:0}
 .vx-col{min-width:0}
 .vx-doc-title{font-size:max(var(--vx-h,34px),calc(var(--rsize,16px) * 1.9));line-height:1.18;font-weight:650;letter-spacing:-.025em;margin:0 0 12px;cursor:text;word-break:break-word}
-.vx-doc-title .vx-rename{font-size:inherit;font-weight:650;letter-spacing:inherit}
+.vx-doc-title .vx-rename{font-size:inherit;font-weight:inherit;letter-spacing:inherit}
 .vx-doc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;font-size:13px;color:var(--muted);line-height:22px}
 .vx-doc-meta>*{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-width:0;max-width:100%}
 .vx-doc-meta .vx-meta-folder span{overflow:hidden;text-overflow:ellipsis}
@@ -488,6 +499,10 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-tag:hover{background:var(--hover);color:var(--fg);border-color:var(--line-strong)}
 
 /* Reading fonts, downloaded only when a note is read in them (licences: assets/FONTS-OFL.txt). */
+@font-face{font-family:"Memora Serif";src:url(/assets/font-instrument-serif.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap;
+  unicode-range:U+0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+@font-face{font-family:"Memora Serif";src:url(/assets/font-instrument-serif-ext.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap;
+  unicode-range:U+100-130,U+132-151,U+154-2BA,U+2BD-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-2FF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0}
 @font-face{font-family:"Memora Literata";src:url(/assets/font-literata.woff2) format("woff2");font-weight:200 900;font-style:normal;font-display:swap}
 @font-face{font-family:"Memora Atkinson";src:url(/assets/font-atkinson-400.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
 @font-face{font-family:"Memora Atkinson";src:url(/assets/font-atkinson-700.woff2) format("woff2");font-weight:600 700;font-style:normal;font-display:swap}
@@ -509,6 +524,15 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 [data-rfont=dyslexic] .vx-prose{font-family:"Memora OpenDyslexic",system-ui,sans-serif;font-size:calc(var(--rsize,16px) * .9);letter-spacing:0;word-spacing:.08em}
 [data-rfont] .vx-prose :is(h1,h2,h3,h4){font-family:inherit}
 [data-rfont=sans] .vx-prose :is(h1,h2,h3,h4){font-family:var(--font)}
+.vx-desk .vx-prose{font-size:calc(var(--rsize,16px) * 1.03);line-height:1.75}
+.vx-desk .vx-prose>p:first-child,.vx-desk .vx-prose>h1:first-child+p{font-size:1.15em;line-height:1.65;color:var(--text-2)}
+/* The title and headings are set in a display serif, unless the reader chose a font or a heading style of their own. */
+.vx-serif[data-rfont=sans]:not([data-rhead=sans],[data-rhead=serif],[data-rhead=caps]){--serif:"Memora Serif",Georgia,serif}
+.vx-serif[data-rfont=sans]:not([data-rhead=sans],[data-rhead=serif],[data-rhead=caps]) .vx-doc-title{font-family:var(--serif);font-size:var(--vx-serif-h,56px);font-weight:400;line-height:1.06;letter-spacing:-.015em;margin-bottom:16px;text-wrap:balance}
+.vx-serif[data-rfont=sans]:not([data-rhead=sans],[data-rhead=serif],[data-rhead=caps]) .vx-prose :is(h1,h2,h3):not(.kbe *){font-family:var(--serif);font-weight:400;letter-spacing:-.01em;line-height:1.15}
+.vx-serif[data-rfont=sans]:not([data-rhead=sans],[data-rhead=serif],[data-rhead=caps]) .vx-prose h1:not(.kbe *){font-size:2.4em}
+.vx-serif[data-rfont=sans]:not([data-rhead=sans],[data-rhead=serif],[data-rhead=caps]) .vx-prose h2:not(.kbe *){font-size:2em;margin:1.5em 0 .5em}
+.vx-serif[data-rfont=sans]:not([data-rhead=sans],[data-rhead=serif],[data-rhead=caps]) .vx-prose h3:not(.kbe *){font-size:1.5em}
 [data-rlead=compact] .vx-prose{line-height:1.55}
 [data-rlead=relaxed] .vx-prose{line-height:1.88}
 .vx-prose>:first-child{margin-top:0}
@@ -522,7 +546,7 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-prose h1{font-size:1.6em;margin:1.9em 0 .55em}
 .vx-prose h2{font-size:1.32em;margin:2em 0 .6em}
 .vx-prose h3{font-size:1.1em;margin:1.7em 0 .45em}
-.vx-prose h4{font-size:.8em;margin:1.6em 0 .5em;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2)}
+.vx-prose h4{font-size:1em;margin:1.6em 0 .5em;font-weight:600;color:var(--text-2)}
 .vx-prose :is(h1,h2,h3,h4)+:is(h2,h3,h4){margin-top:.4em}
 .vx-prose :is(h1,h2,h3,h4){scroll-margin-top:24px}
 .vx-prose a:not(.ch){color:var(--accent-2);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent-2) 40%,transparent);text-underline-offset:3px}
@@ -580,23 +604,39 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-info .vx-meta-folder span{overflow:hidden;text-overflow:ellipsis}
 .vx-itags{display:flex!important;flex-wrap:wrap;justify-content:flex-end;gap:4px;padding:5px 0;white-space:normal!important}
 .vx-itags .vx-tag{height:24px;padding:0 8px;font-size:12px}
-/* Wide: Contents as a quiet, sticky column of text to the right of the page. */
-@container vxnote (min-width:820px){
-  .vx-page.toc-open:not(.editing){grid-template-columns:minmax(0,calc(var(--rw) + 2 * var(--vx-px))) 220px;justify-content:center;justify-items:stretch;align-items:start;gap:24px}
-  .vx-page:not(.toc-open) .vx-insp,.vx-page.editing .vx-insp{display:none}
-  .vx-insp{position:sticky;top:0;padding-top:var(--vx-pt)}
-  /* It ends above the floating buttons in the corner. */
-  .vx-insp .vx-ct{max-height:calc(100dvh - var(--topbar) - 56px - var(--vx-pt) - 96px)}
+/* The facts of a note, in their own column beside a compact page. */
+.vx-facts{display:none;font-size:13px;line-height:1.55}
+.vx-facts dl{display:grid;gap:18px;margin:0}
+.vx-facts dt{margin-bottom:2px;font-size:12.5px;color:var(--muted)}
+.vx-facts dd{margin:0;color:var(--fg);overflow-wrap:anywhere}
+.vx-facts dd>button:not(.vx-meta-folder){display:block;width:100%;padding:2px 0;border:0;border-radius:4px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vx-facts dd>button:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-strong)}
+.vx-facts .vx-meta-folder{color:var(--fg);max-width:100%}
+.vx-facts .vx-meta-folder span{overflow:hidden;text-overflow:ellipsis}
+.vx-facts button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Contents has a column of its own only where there is room; elsewhere it is a panel under its button. */
+.vx-insp{display:none}
+@media (min-width:1100px){@container vxnote (min-width:820px){
+  .vx-desk:not([data-rwidth=full]) .vx-page.toc-open:not(.editing){grid-template-columns:168px minmax(0,calc(var(--rw) + 2 * var(--vx-px)));justify-content:center;justify-items:stretch;align-items:start;gap:32px;padding-inline:24px}
+  .vx-desk:not([data-rwidth=full]) .vx-page.toc-open:not(.editing) .vx-insp{display:flex;order:-1;position:sticky;top:0;padding-top:6px}
+  .vx-insp .vx-ct{max-height:calc(100dvh - var(--topbar) - 56px - 48px)}
 }
-/* Narrow: the outline is in Contents. */
-@container vxnote (max-width:819px){
-  .vx-insp{display:none}
+@container vxnote (min-width:1080px){
+  .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing){grid-template-columns:168px minmax(0,calc(var(--rw) + 2 * var(--vx-px))) 168px}
+  .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing) .vx-facts{display:block;position:sticky;top:0;padding-top:10px}
+  .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing) .vx-insp [data-s=info]{display:none}
+}}
+/* Smaller panes: slimmer margins, so the text keeps a comfortable width. */
+@container vxnote (max-width:1079px){
+  .vx-note-scroll.vx-desk{--vx-px:64px;--vx-pt:56px}
 }
-/* Medium panes: slimmer margins, so the page keeps a comfortable width. */
-@container vxnote (min-width:820px) and (max-width:1099px){
-  .vx-page.toc-open .vx-paper{--vx-px:24px}
-  .vx-page.toc-open:not(.editing){grid-template-columns:minmax(0,1fr) 200px}
+@container vxnote (max-width:900px){
+  .vx-desk:not([data-rwidth=full]) .vx-page{padding:24px 24px 120px}
 }
+.vx-ct-scope{display:flex;gap:14px;margin:2px 0 10px}
+.vx-ct-scope button{padding:4px 0;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+.vx-ct-scope button:hover{color:var(--fg)}
+.vx-ct-scope button[aria-pressed=true]{color:var(--fg);font-weight:600}
 .vx-galsec{display:flex;flex-direction:column;gap:14px}
 .vx-galhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px}
 .vx-galhead em{font-style:normal;font-size:12.5px;color:var(--muted)}
@@ -651,9 +691,12 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 /* floating panels: popover (wide) and bottom sheet (phones) */
 .vx-pop{position:fixed;inset:0;z-index:190;pointer-events:none}
 .vx-pop .vx-pop-card{position:fixed;pointer-events:auto;display:flex;flex-direction:column;width:340px;max-width:calc(100vw - 16px);
-  background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r);box-shadow:none;overflow:hidden;
+  background:var(--glass-strong);border:1px solid var(--line-strong);border-radius:var(--r);box-shadow:none;overflow:hidden;
   animation:vxPop .14s var(--ease)}
-.vx-pop.vx-pop-ct .vx-pop-card{width:440px;max-height:min(520px,calc(100vh - 120px))}
+.vx-pop.vx-pop-ct .vx-pop-card{width:320px}
+.vx-pop.vx-pop-ct .vx-ct{padding:4px 16px 16px}
+.vx-pop .vx-ct-s>summary{min-height:32px;font-size:14px}
+.vx-pop .vx-ct-h{padding-block:6px;font-size:14px}
 .vx-pop.vx-side .vx-pop-card{right:12px;bottom:12px;width:372px;max-height:none;animation:vxSideIn .18s var(--ease-out)}
 @keyframes vxSideIn{from{transform:translateX(16px);opacity:0}}
 [dir=rtl] .vx-pop.vx-side .vx-pop-card{right:auto;left:12px}
@@ -969,10 +1012,8 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-note-scroll{--vx-gut:0px;--vx-px:18px;--vx-pt:22px;--vx-h:26px}
   .vx-page{padding:0 0 120px;gap:12px}
   .vx-page.editing{padding:0 0 12px;gap:12px}
-  .vx-paper{border:0;border-radius:0}
   .vx-prose{margin-top:24px}
   .vx-prose h1{font-size:1.4em}
-  .vx-insp{padding:0 16px;box-sizing:border-box;grid-template-columns:1fr}
   /* One row of tools that scrolls sideways rather than a stray second line. */
   .vx-toolbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 4px}
   .vx-toolbar::-webkit-scrollbar{display:none}
@@ -998,6 +1039,16 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
   .vx-note .vx-row-more{height:36px}
 }
 @media (hover:none){.vx-tags .vx-tag{height:32px}.vx-meta-folder{padding-block:5px;margin-block:-5px}}
+/* Phones: the sheet fills the screen, edge to edge. */
+@container vxnote (max-width:600px){
+  .vx-note-scroll.vx-desk{--vx-px:20px;--vx-pt:22px;--cover-h:158px;--icon:72px;--vx-serif-h:42px;background:var(--paper)}
+  .vx-desk:not([data-rwidth=full]) .vx-page{padding:0 0 120px}
+  .vx-desk:not([data-rwidth=full]) .vx-page.editing{padding:0 0 12px}
+  .vx-desk .vx-paper{border:0;border-radius:0;padding-bottom:48px}
+  .vx-desk .vx-cover{border-radius:0}
+  .vx-cover-b{inset-inline-end:12px;top:calc(var(--cover-h) - 48px)}
+  .vx-desk .vx-prose{font-size:var(--rsize,16px)}
+}
 /* Phones, writing with the keyboard up: the editor gets the whole visible screen. The app bar,
    the reader bar and the breadcrumb fold away (Close and Save stay in the bar pinned above the
    keyboard), and the caret is kept clear of the sticky toolbar and that bar. */
@@ -1054,20 +1105,5 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 :root[data-theme=light] .vx-ghost{color:#fff}
 :root[data-theme=light] .vx-rows,:root[data-theme=light] .vx-tile{box-shadow:none}
 
-/* Overlays: frosted where blur is supported, solid when less transparency is asked for. */
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .vx-menu,.vx-pop .vx-pop-card,.vx-sheet .vx-pop-card,.vx-suggest{background:color-mix(in srgb,var(--panel) 86%,transparent);
-    -webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
-  .vx-sheet-back{-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
-}
-/* Phones and tablets: sheets are solid and the page behind them is only dimmed. */
-@media (max-width:1099px){
-  .vx-sheet .vx-pop-card{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}
-  .vx-sheet-back{-webkit-backdrop-filter:none;backdrop-filter:none}
-}
-@media (prefers-reduced-transparency:reduce){
-  .vx-menu,.vx-pop .vx-pop-card,.vx-sheet .vx-pop-card,.vx-suggest{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}
-  .vx-sheet-back{-webkit-backdrop-filter:none;backdrop-filter:none}
-}
 :root:not([data-theme=light]) :is(.vx-menu,.vx-pop .vx-pop-card,.vx-sheet .vx-pop-card){border-top-color:rgba(148,163,184,.3)}
 `;
