@@ -1,6 +1,6 @@
 (() => {
-  const BUILD = "memora-build:a6fe9a866d38".slice("memora-build:".length);
-  const APP_JS = "/app.js?v=5a49b180f865";
+  const BUILD = "memora-build:0537a997e6f2".slice("memora-build:".length);
+  const APP_JS = "/app.js?v=6e02d57a7aaa";
   const VERSION = BUILD;
   const SHELL = "memora-" + BUILD;
   const sw = self;

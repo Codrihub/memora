@@ -344,7 +344,7 @@ const CSS = `
   .ap-pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .ap-ptile{padding:10px;gap:9px}
   .ap-acc-ed{padding:14px 12px 2px}
-  .ap-save-in{column-gap:84px;padding:8px}
+  .ap-save-in{padding:8px}
   .ap-save .btn{flex:1;height:44px}
   .ap-save .msg{display:none}
   .ap-row{flex-wrap:wrap;padding:14px 16px}
@@ -357,12 +357,14 @@ const CSS = `
 @container ap (max-width:380px){
   .ap-tab{padding:0 4px;font-size:12px}
 }
-/* Phones: sticky bars stop at the view's bottom padding, so they rest above the tab bar; a row's text gets
+/* Phones: the Save bar comes up in place of the tab bar once something changed (.page-bar); a row's text gets
    the full width with its button under it; the guessed-app note keeps its icon beside the words. */
 @media (max-width:760px){
   .ap{--ap-pt:16px;--ap-pb:0px}
   .ap.on-act .ap-tabs{position:static}
-  .ap-save-in{column-gap:8px}
+  .ap-save{margin-inline:-16px}
+  .ap-save:not(.page-bar){display:none}
+  .ap-save-in{padding:0;border:0;background:none}
   .ap-row .tx{flex-basis:100%}
   .ap-guessed{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
   .ap-guessed>.cn-app{margin-top:2px}
@@ -962,6 +964,7 @@ async function paintAccess(panel: HTMLElement, k: KeyRowFull): Promise<void> {
   const sync = (): void => {
     const dirty = !same();
     bar.classList.toggle('dirty', dirty);
+    bar.classList.toggle('page-bar', dirty);
     bar.querySelector('.msg')!.textContent = dirty ? t('Unsaved changes') : t('No changes');
     save.disabled = !dirty;
     cancel.disabled = !dirty;

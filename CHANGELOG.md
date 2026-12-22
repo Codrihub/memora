@@ -31,8 +31,10 @@ drawn scenes behind your chats with Mnemo.
     row of their own, and **New note** and **New board** fit side by side.
   - Boards: sort, folder and status filters are readable again, and card and
     lane buttons are easier to tap.
-  - New agent: the apps are one list, and **Continue** stays above the bottom
-    bar.
+  - Pages with their own actions (**Continue** in New agent, **Save access** on
+    an agent, **Save** in the editor, a selection on Canvas) show them in place
+    of the bottom bar, so there is one bar at a time. New agent lists the apps
+    in one column.
   - Brain, Graph and Canvas: folders and activity open as sheets with the map
     in view above, and a note you tap opens folded first.
   - Mnemo: the new chat screen fits without overlaps, and the menus are solid
@@ -60,6 +62,7 @@ drawn scenes behind your chats with Mnemo.
   long one was covered.
 - The About you field in a new chat follows the theme and has the same rounded
   look as other fields.
+- A note's properties no longer make the editor scroll sideways on phones.
 - **Hide the Mnemo button** is listed once in the account menu.
 - The empty Trash page keeps its margins when the sidebar is folded.
 

@@ -577,7 +577,7 @@ export const SHELL_CSS = `
   /* The safe area is added under the bar, not inside it. --tabbar and --tb-gap are the room the bar
      takes (toasts, docks and page bottoms are placed from them), so they drop to 0 while it is away. */
   :root{--tabbar-h:54px;--tabbar-gap:12px;--tabbar:var(--tabbar-h);--tb-pad:var(--safe-b);--tb-gap:var(--tabbar-gap)}
-  :root:is(.kb-open,:has(#app .vx-page.editing),:has(#app :is(.vc-sheet-open,.nc.open,.vc-clean):not(.view.hidden,.view.hidden *)),:has(#app .view:not(.hidden) [data-pane=note] .vx-focus)){--tabbar:0px;--tb-gap:0px}
+  :root:is(.kb-open,:has(#app .vx-page.editing),:has(#app :is(.page-bar,.vc-sheet-open,.nc.open,.vc-clean,.has-sel):not(.view.hidden,.view.hidden *)),:has(#app .view:not(.hidden) [data-pane=note] .vx-focus)){--tabbar:0px;--tb-gap:0px}
   #main{padding-bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap))}
   #app:has(.vx-page.editing) .tabbar{display:none}
   #main:has(.vx-page.editing){padding-bottom:0}
@@ -686,7 +686,11 @@ export const SHELL_CSS = `
   #app .cv-selbar{bottom:calc(40px + var(--dock-space))}
   #app .brain-foot{bottom:calc(18px + var(--dock-space))}
   #app .vc-drawer{bottom:calc(var(--vc-gap,10px) + var(--dock-space))}
-  #app:has(:is(.vc-sheet-open,.nc.open):not(.view.hidden,.view.hidden *)) .tabbar{display:none}
+  #app:has(:is(.page-bar,.vc-sheet-open,.nc.open,.has-sel):not(.view.hidden,.view.hidden *)) .tabbar{display:none}
+  /* One bar at the bottom at a time: a page with its own actions (Continue, Save) swaps the tab bar
+     for them, edge to edge. */
+  .view:has(.page-bar){padding-bottom:0}
+  #app .page-bar{bottom:0;padding:10px 16px calc(10px + var(--safe-b));border-radius:0;border-top:1px solid var(--line);background:var(--surface-1)}
 }
 @media (max-width:380px){
   .crumb{font-size:15.5px}

@@ -75,13 +75,13 @@ export const CANVAS_CSS = `
 .cv-code .cv-ta{padding-top:16px}
 .cv-rawbox{margin:.6em 0 .9em;border:1px dashed var(--line-strong);border-radius:10px}
 .cv-rawbox.cv-rawnow{border-style:solid;border-color:var(--accent-line,var(--line-strong))}
-.cv-raw-l{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 16px 0}
+.cv-raw-l{font-size:12px;color:var(--muted);padding:8px 16px 0}
 .cv-raw{padding-top:6px;white-space:pre-wrap}
 
 .cv-props{margin:0 0 1.4em;padding:10px 0 6px;border-bottom:1px solid var(--line);font-size:.9em}
-.cv-props-h{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+.cv-props-h{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;margin-bottom:6px}
 .cv-props-h .vx-i{width:14px;height:14px}
-.cv-prow{display:grid;grid-template-columns:minmax(90px,160px) 1fr 30px;gap:8px;align-items:center;min-height:36px;border-radius:8px}
+.cv-prow{display:grid;grid-template-columns:minmax(90px,160px) minmax(0,1fr) 30px;gap:8px;align-items:center;min-height:36px;border-radius:8px}
 .cv-prow:hover{background:var(--hover)}
 .cv-prow input{border:0;background:none;color:var(--fg);font:inherit;padding:6px 8px;border-radius:6px;outline:none;min-width:0}
 .cv-prow .cv-pk{color:var(--muted)}
@@ -148,7 +148,7 @@ export const CANVAS_CSS = `
   .cv-h{inset-inline-start:-34px;flex-direction:column}
   .cv-h [data-add]{display:none}
   .cv-hb{width:28px;height:30px}
-  .cv-prow{grid-template-columns:minmax(72px,110px) 1fr 30px}
+  .cv-prow{grid-template-columns:minmax(72px,110px) minmax(0,1fr) 30px}
   .cv-pop button{min-height:42px;font-size:15px}
   .cv-field{min-width:0;width:calc(100% - 12px);flex-wrap:wrap}
 }

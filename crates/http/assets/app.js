@@ -5111,7 +5111,7 @@ ${t} .cn-prog .done .n{background:var(--tile);border-color:transparent;color:var
   .ap-pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .ap-ptile{padding:10px;gap:9px}
   .ap-acc-ed{padding:14px 12px 2px}
-  .ap-save-in{column-gap:84px;padding:8px}
+  .ap-save-in{padding:8px}
   .ap-save .btn{flex:1;height:44px}
   .ap-save .msg{display:none}
   .ap-row{flex-wrap:wrap;padding:14px 16px}
@@ -5124,12 +5124,14 @@ ${t} .cn-prog .done .n{background:var(--tile);border-color:transparent;color:var
 @container ap (max-width:380px){
   .ap-tab{padding:0 4px;font-size:12px}
 }
-/* Phones: sticky bars stop at the view's bottom padding, so they rest above the tab bar; a row's text gets
+/* Phones: the Save bar comes up in place of the tab bar once something changed (.page-bar); a row's text gets
    the full width with its button under it; the guessed-app note keeps its icon beside the words. */
 @media (max-width:760px){
   .ap{--ap-pt:16px;--ap-pb:0px}
   .ap.on-act .ap-tabs{position:static}
-  .ap-save-in{column-gap:8px}
+  .ap-save{margin-inline:-16px}
+  .ap-save:not(.page-bar){display:none}
+  .ap-save-in{padding:0;border:0;background:none}
   .ap-row .tx{flex-basis:100%}
   .ap-guessed{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
   .ap-guessed>.cn-app{margin-top:2px}
@@ -5183,7 +5185,7 @@ ${t} .cn-prog .done .n{background:var(--tile);border-color:transparent;color:var
     ${Zi(e).id?`<p style="margin:14px 0 0"><button type="button" class="ap-link" data-cancel>${i("Back to the {app} setup",{app:b(Zi(e).label)})}</button></p>`:""}</div>`,t.querySelectorAll("[data-pick]").forEach(r=>r.onclick=()=>{k8(e,r.dataset.pick)});const o=t.querySelector("[data-cancel]");o&&(o.onclick=()=>{Ve.picking=!1,$x(t,e)});const s=t.querySelector("#apPq");s.oninput=()=>{const r=s.value.trim().toLowerCase();let l=0;t.querySelectorAll("[data-pick]").forEach(c=>{c.hidden=!!r&&!c.dataset.q.includes(r),c.hidden||l++}),t.querySelector("#apPnone").hidden=l>0},s.onkeydown=r=>{if(r.key!=="Enter")return;r.preventDefault();const l=Array.from(t.querySelectorAll("[data-pick]")).filter(c=>!c.hidden);l.length===1&&k8(e,l[0].dataset.pick)}}function bG(t,e){const n=Ve?.root.closest(".view");if(!n)return;const a=Ve.root.querySelector(".ap-tabs");u8(t,n,{id:e.id,name:Qt(e),used:(e.uses||0)>0},{top:()=>a&&getComputedStyle(a).position==="sticky"?a.offsetHeight:0,setup:()=>sr("setup")})}async function b2(t,e){const n=Ve;t.innerHTML=`<div class="ap-card ap-acc-ed">${w8(3)}</div>`;const a=await Fk();if(Ve!==n||n.tab!=="access")return;const o=vx(e);t.innerHTML=`<div class="ap-card ap-acc-ed" id="apPerms">${_C(o,a,{levels:!0})}</div>
     <div class="ap-save" id="apSave"><div class="ap-save-in"><span class="msg" aria-live="polite">${i("No changes")}</span>
       <button type="button" class="btn ghost" data-cancel disabled>${i("Cancel")}</button>
-      <button type="button" class="btn primary" data-save disabled>${i("Save access")}</button></div></div>`;const s=t.querySelector("#apPerms"),r=LC(s,o,a);n.perms=r;const l=t.querySelector("#apSave"),c=l.querySelector("[data-save]"),d=l.querySelector("[data-cancel]"),p=()=>JSON.stringify(r.read())===JSON.stringify({scopes:o.scopes,tools:Array.isArray(o.tools)?[...o.tools].sort():o.tools}),h=()=>{const u=!p();l.classList.toggle("dirty",u),l.querySelector(".msg").textContent=i(u?"Unsaved changes":"No changes"),c.disabled=!u,d.disabled=!u};s.addEventListener("click",()=>setTimeout(h,0)),s.addEventListener("keydown",()=>setTimeout(h,0)),d.onclick=()=>{b2(t,ai()||e)},c.onclick=async()=>{const u=r.problem();if(u){we(u,"warn");return}const m=r.read();c.disabled=!0;try{await XM({id:e.id,scopes:m.scopes,tools:m.tools}),we(i("Access saved for {name}",{name:Qt(e)}),"ok"),await no(!0),Ve===n&&n.tab==="access"&&b2(t,ai()||e)}catch(f){c.disabled=!1,we(i("Could not save access: {error}",{error:f.message}),"err",5200)}}}function wG(t,e,n){return`${_n(t||"?",44).replace(/--ag:[^;]+;/,`--ag:${e};`)}<span><b>${b(t||i("Agent"))}</b><small>${b(n)}</small></span>`}function yG(t,e){t.innerHTML=`<div class="ap-set">
+      <button type="button" class="btn primary" data-save disabled>${i("Save access")}</button></div></div>`;const s=t.querySelector("#apPerms"),r=LC(s,o,a);n.perms=r;const l=t.querySelector("#apSave"),c=l.querySelector("[data-save]"),d=l.querySelector("[data-cancel]"),p=()=>JSON.stringify(r.read())===JSON.stringify({scopes:o.scopes,tools:Array.isArray(o.tools)?[...o.tools].sort():o.tools}),h=()=>{const u=!p();l.classList.toggle("dirty",u),l.classList.toggle("page-bar",u),l.querySelector(".msg").textContent=i(u?"Unsaved changes":"No changes"),c.disabled=!u,d.disabled=!u};s.addEventListener("click",()=>setTimeout(h,0)),s.addEventListener("keydown",()=>setTimeout(h,0)),d.onclick=()=>{b2(t,ai()||e)},c.onclick=async()=>{const u=r.problem();if(u){we(u,"warn");return}const m=r.read();c.disabled=!0;try{await XM({id:e.id,scopes:m.scopes,tools:m.tools}),we(i("Access saved for {name}",{name:Qt(e)}),"ok"),await no(!0),Ve===n&&n.tab==="access"&&b2(t,ai()||e)}catch(f){c.disabled=!1,we(i("Could not save access: {error}",{error:f.message}),"err",5200)}}}function wG(t,e,n){return`${_n(t||"?",44).replace(/--ag:[^;]+;/,`--ag:${e};`)}<span><b>${b(t||i("Agent"))}</b><small>${b(n)}</small></span>`}function yG(t,e){t.innerHTML=`<div class="ap-set">
     <section class="ap-card"><div class="ap-card-h"><h2>${i("Name & colour")}</h2></div>
       <form class="ap-namef" id="apName"><div class="ap-prev" id="apPrev"></div>
         <div class="ui-fld"><label for="apN">${i("Name")}</label><input id="apN" class="ui-input" type="text" autocomplete="off" spellcheck="false" maxlength="64" value="${k(e.name||"")}"><span class="ui-help">${i("Past activity keeps the old name; new activity uses this one.")}</span></div>
@@ -8211,13 +8213,13 @@ kanban-plugin: basic
 .cv-code .cv-ta{padding-top:16px}
 .cv-rawbox{margin:.6em 0 .9em;border:1px dashed var(--line-strong);border-radius:10px}
 .cv-rawbox.cv-rawnow{border-style:solid;border-color:var(--accent-line,var(--line-strong))}
-.cv-raw-l{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 16px 0}
+.cv-raw-l{font-size:12px;color:var(--muted);padding:8px 16px 0}
 .cv-raw{padding-top:6px;white-space:pre-wrap}
 
 .cv-props{margin:0 0 1.4em;padding:10px 0 6px;border-bottom:1px solid var(--line);font-size:.9em}
-.cv-props-h{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+.cv-props-h{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;margin-bottom:6px}
 .cv-props-h .vx-i{width:14px;height:14px}
-.cv-prow{display:grid;grid-template-columns:minmax(90px,160px) 1fr 30px;gap:8px;align-items:center;min-height:36px;border-radius:8px}
+.cv-prow{display:grid;grid-template-columns:minmax(90px,160px) minmax(0,1fr) 30px;gap:8px;align-items:center;min-height:36px;border-radius:8px}
 .cv-prow:hover{background:var(--hover)}
 .cv-prow input{border:0;background:none;color:var(--fg);font:inherit;padding:6px 8px;border-radius:6px;outline:none;min-width:0}
 .cv-prow .cv-pk{color:var(--muted)}
@@ -8284,7 +8286,7 @@ kanban-plugin: basic
   .cv-h{inset-inline-start:-34px;flex-direction:column}
   .cv-h [data-add]{display:none}
   .cv-hb{width:28px;height:30px}
-  .cv-prow{grid-template-columns:minmax(72px,110px) 1fr 30px}
+  .cv-prow{grid-template-columns:minmax(72px,110px) minmax(0,1fr) 30px}
   .cv-pop button{min-height:42px;font-size:15px}
   .cv-field{min-width:0;width:calc(100% - 12px);flex-wrap:wrap}
 }
@@ -9820,17 +9822,14 @@ a.sm-ag:hover::before,button.sm-ag:hover::before,a.sm-ag:hover+.sm-ag::before,bu
   .an-strip{display:none}
   .an-main{padding:0 16px}
   .an-main .cn-prog{margin:0 -16px 16px;padding:calc(var(--ap-pt) + 12px) 16px 12px}
-  /* keep the buttons beside the tab bar's raised middle button */
-  .an-foot{margin:12px -16px 0;padding:10px 16px;column-gap:84px}
+  .an-foot{margin:12px -16px 0;padding:10px 16px}
   .an-foot .btn{flex:1 1 0;height:44px}
   .an-foot .grow{display:none}
 }
-/* Phones: the footer stops at the view's bottom padding, so it rests above the tab bar instead of under it. */
+/* Phones: the footer is the page's bottom bar (.page-bar), out past the card to the screen's edges. */
 @media (max-width:760px){
   .an{--ap-pt:16px;--ap-pb:0px}
-  .an-foot{column-gap:8px}
-  /* The footer goes on behind the tab bar, so no app row shows through under Continue. */
-  .an-foot::after{content:"";position:absolute;inset:100% 0 auto;height:calc(var(--dock-space) + 16px);background:var(--surface-1)}
+  .an-foot{margin-inline:-33px}
 }
 `,FQ='<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';let td=null,nd=null;async function BQ(t,e){if(f2(),He("agent-new-css",OQ),td&&nd&&nd.client===e&&nd.page.isConnected&&t.contains(nd.page))return;td?.destroy(),td=null,nd=null,t.innerHTML=`<div class="cc an">
     <nav class="ap-crumb" aria-label="${i("Breadcrumb")}"><a class="ap-back" href="/agents" data-nav="">${BC}${i("Agents")}</a><span class="sep" aria-hidden="true">/</span><span class="cur" aria-current="page">${i("New agent")}</span></nav>
@@ -9839,7 +9838,7 @@ a.sm-ag:hover::before,button.sm-ag:hover::before,a.sm-ag:hover+.sm-ag::before,bu
     <div class="an-strip" id="anStrip" aria-hidden="true"></div>
     <div class="an-grid">
       <section class="ap-card an-main" aria-labelledby="anH"><span id="anH" class="sr-only">${i("New agent steps")}</span><div id="anWz"></div>
-        <div class="an-foot"><button type="button" class="btn ghost" id="anBack">${i("Back")}</button><span class="grow"></span>
+        <div class="an-foot page-bar"><button type="button" class="btn ghost" id="anBack">${i("Back")}</button><span class="grow"></span>
           <button type="button" class="btn primary" id="anNext">${i("Continue")}</button></div></section>
       <aside class="an-side" aria-label="${i("Summary")}"><div class="ap-card an-sum"><h2>${i("Summary")}</h2><dl id="anSum"></dl>
           <div class="an-open"><button type="button" class="btn primary" id="anOpen" hidden>${i("Open the agent")} ${ze.arrow}</button></div></div>
@@ -18255,8 +18254,10 @@ drawn scenes behind your chats with Mnemo.
     row of their own, and **New note** and **New board** fit side by side.
   - Boards: sort, folder and status filters are readable again, and card and
     lane buttons are easier to tap.
-  - New agent: the apps are one list, and **Continue** stays above the bottom
-    bar.
+  - Pages with their own actions (**Continue** in New agent, **Save access** on
+    an agent, **Save** in the editor, a selection on Canvas) show them in place
+    of the bottom bar, so there is one bar at a time. New agent lists the apps
+    in one column.
   - Brain, Graph and Canvas: folders and activity open as sheets with the map
     in view above, and a note you tap opens folded first.
   - Mnemo: the new chat screen fits without overlaps, and the menus are solid
@@ -18284,6 +18285,7 @@ drawn scenes behind your chats with Mnemo.
   long one was covered.
 - The About you field in a new chat follows the theme and has the same rounded
   look as other fields.
+- A note's properties no longer make the editor scroll sideways on phones.
 - **Hide the Mnemo button** is listed once in the account menu.
 - The empty Trash page keeps its margins when the sidebar is folded.
 
@@ -21462,7 +21464,7 @@ alwaysApply: true
   /* The safe area is added under the bar, not inside it. --tabbar and --tb-gap are the room the bar
      takes (toasts, docks and page bottoms are placed from them), so they drop to 0 while it is away. */
   :root{--tabbar-h:54px;--tabbar-gap:12px;--tabbar:var(--tabbar-h);--tb-pad:var(--safe-b);--tb-gap:var(--tabbar-gap)}
-  :root:is(.kb-open,:has(#app .vx-page.editing),:has(#app :is(.vc-sheet-open,.nc.open,.vc-clean):not(.view.hidden,.view.hidden *)),:has(#app .view:not(.hidden) [data-pane=note] .vx-focus)){--tabbar:0px;--tb-gap:0px}
+  :root:is(.kb-open,:has(#app .vx-page.editing),:has(#app :is(.page-bar,.vc-sheet-open,.nc.open,.vc-clean,.has-sel):not(.view.hidden,.view.hidden *)),:has(#app .view:not(.hidden) [data-pane=note] .vx-focus)){--tabbar:0px;--tb-gap:0px}
   #main{padding-bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap))}
   #app:has(.vx-page.editing) .tabbar{display:none}
   #main:has(.vx-page.editing){padding-bottom:0}
@@ -21571,7 +21573,11 @@ alwaysApply: true
   #app .cv-selbar{bottom:calc(40px + var(--dock-space))}
   #app .brain-foot{bottom:calc(18px + var(--dock-space))}
   #app .vc-drawer{bottom:calc(var(--vc-gap,10px) + var(--dock-space))}
-  #app:has(:is(.vc-sheet-open,.nc.open):not(.view.hidden,.view.hidden *)) .tabbar{display:none}
+  #app:has(:is(.page-bar,.vc-sheet-open,.nc.open,.has-sel):not(.view.hidden,.view.hidden *)) .tabbar{display:none}
+  /* One bar at the bottom at a time: a page with its own actions (Continue, Save) swaps the tab bar
+     for them, edge to edge. */
+  .view:has(.page-bar){padding-bottom:0}
+  #app .page-bar{bottom:0;padding:10px 16px calc(10px + var(--safe-b));border-radius:0;border-top:1px solid var(--line);background:var(--surface-1)}
 }
 @media (max-width:380px){
   .crumb{font-size:15.5px}

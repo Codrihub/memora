@@ -68,17 +68,14 @@ const CSS = `
   .an-strip{display:none}
   .an-main{padding:0 16px}
   .an-main .cn-prog{margin:0 -16px 16px;padding:calc(var(--ap-pt) + 12px) 16px 12px}
-  /* keep the buttons beside the tab bar's raised middle button */
-  .an-foot{margin:12px -16px 0;padding:10px 16px;column-gap:84px}
+  .an-foot{margin:12px -16px 0;padding:10px 16px}
   .an-foot .btn{flex:1 1 0;height:44px}
   .an-foot .grow{display:none}
 }
-/* Phones: the footer stops at the view's bottom padding, so it rests above the tab bar instead of under it. */
+/* Phones: the footer is the page's bottom bar (.page-bar), out past the card to the screen's edges. */
 @media (max-width:760px){
   .an{--ap-pt:16px;--ap-pb:0px}
-  .an-foot{column-gap:8px}
-  /* The footer goes on behind the tab bar, so no app row shows through under Continue. */
-  .an-foot::after{content:"";position:absolute;inset:100% 0 auto;height:calc(var(--dock-space) + 16px);background:var(--surface-1)}
+  .an-foot{margin-inline:-33px}
 }
 `;
 
@@ -103,7 +100,7 @@ export async function renderNewAgent(host: HTMLElement, client: string): Promise
     <div class="an-strip" id="anStrip" aria-hidden="true"></div>
     <div class="an-grid">
       <section class="ap-card an-main" aria-labelledby="anH"><span id="anH" class="sr-only">${t('New agent steps')}</span><div id="anWz"></div>
-        <div class="an-foot"><button type="button" class="btn ghost" id="anBack">${t('Back')}</button><span class="grow"></span>
+        <div class="an-foot page-bar"><button type="button" class="btn ghost" id="anBack">${t('Back')}</button><span class="grow"></span>
           <button type="button" class="btn primary" id="anNext">${t('Continue')}</button></div></section>
       <aside class="an-side" aria-label="${t('Summary')}"><div class="ap-card an-sum"><h2>${t('Summary')}</h2><dl id="anSum"></dl>
           <div class="an-open"><button type="button" class="btn primary" id="anOpen" hidden>${t('Open the agent')} ${ICO.arrow}</button></div></div>
