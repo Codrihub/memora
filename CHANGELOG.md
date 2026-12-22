@@ -16,10 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without colour, edge to edge, in light and dark mode. The explanation is one
   line, the dashed frame and dotted pattern are gone, and the status bar of a
   phone follows.
-- **Enjoying Memora?** stays until you answer it, with two clear buttons: **No
-  thanks** and **Give it a star**. It used to close by itself after five seconds,
-  before many people had read it. It steps aside on Mnemo, the maps and while you
-  write, and an answer in one tab counts for all of them.
+- **The note that asks for a star** is a small card that stays until you answer
+  it: **Star**, **Share** or **No thanks**. It used to close by itself after five
+  seconds, before many people had read it. Steam over a cup of tea gathers into a
+  star and drifts apart again, a few times, then rests (it stands still for
+  reduced motion). The card steps aside on Mnemo, the maps and while you write,
+  and an answer in one tab counts for all of them.
 
 ### Fixed
 
