@@ -69,6 +69,10 @@ export const CANVAS_CSS = `${highlightCSS('.cv')}
 .cv-t a[data-href]:hover{text-decoration-color:currentColor;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:3px}
 .cv-hl{display:flex;flex-direction:column;gap:10px;padding:12px;width:min(280px,calc(100vw - 32px));box-sizing:border-box}
 .cv-hl .cv-pop-in{width:100%;box-sizing:border-box}
+.cv-hl-k{display:flex;gap:2px;padding:2px;border-radius:9px;background:var(--hover)}
+.cv-hl .cv-hl-k button{flex:1;min-height:30px;padding:0 10px;border:0;border-radius:7px;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:550;cursor:pointer}
+.cv-hl .cv-hl-k button[aria-checked=true]{background:var(--panel);color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+.cv-hl-k button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .cv-hl-c{display:flex;gap:6px;flex-wrap:wrap}
 .cv-hl .cv-hl-c button{width:26px;height:26px;min-height:0;padding:0;border:0;border-radius:8px;background:color-mix(in srgb,var(--hl) 62%,transparent);cursor:pointer}
 .cv-hl-c button[aria-checked=true]{outline:2px solid var(--fg);outline-offset:2px}

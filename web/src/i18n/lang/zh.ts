@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "添加来源",
   "A link, a file or note path, or a few words": "链接、文件或笔记路径，或几个字",
   "Should your AIs always say where a note comes from? You choose for each one.": "你的 AI 是否始终要说明笔记的内容来自哪里？你可以为每个 AI 单独选择。",
+  "Underline": "下划线",
 };
 export default lines;

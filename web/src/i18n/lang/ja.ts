@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "出典を追加",
   "A link, a file or note path, or a few words": "リンク、ファイルやノートのパス、または短い言葉",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI に毎回ノートの出典を示させますか？ AI ごとに選べます。",
+  "Underline": "下線",
 };
 export default lines;

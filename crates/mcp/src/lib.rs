@@ -27,7 +27,7 @@ outside Memora (by hand, a sync app or a script): list_outside shows those chang
 when asked to sort them out, file, tag or link them with the other tools, then call mark_seen for what you handled. \
 Whenever you create or edit a note, say where it comes from in `sources`: every URL, file or note path you used; for \
 progress or a recap, a few words on how you know it or what happened when. To point the owner at what matters in a \
-note, highlight it: ==text==, =={blue}text== in any color, or =={blue: what this means}text== to explain it.";
+note, highlight it: ==text==, =={blue}text== in any color, or =={blue: what this means}text== to explain it; =={underline}text== or =={underline red: why}text== draws a line under it instead.";
 /// Added for an agent whose owner requires sources.
 const SOURCES_REQUIRED: &str =
     " The owner requires `sources` from you on every note you create or edit; without \
@@ -370,7 +370,7 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "patch_memory",
             category: "note",
-            description: "Apply partial edits. Each op is one object: {op:\"append\"|\"prepend\", text}, {op:\"replace\", find, with} (literal text, not regex; replaces every occurrence; find must occur; with \"\" deletes), {op:\"highlight\", find, color?, note?} (marks text inside one line: color is a name such as yellow, green, blue, red, purple, a hex code, or none to unmark; note says in a few words what it means and is shown numbered under the note), {op:\"set_field\", field, value} (field: letters, digits, _ - .; value: one line), {op:\"add_tag\"|\"remove_tag\", tag} (letters, digits, - _ / .; matching ignores case). Other keys are refused. All ops apply together or none do.",
+            description: "Apply partial edits. Each op is one object: {op:\"append\"|\"prepend\", text}, {op:\"replace\", find, with} (literal text, not regex; replaces every occurrence; find must occur; with \"\" deletes), {op:\"highlight\", find, color?, note?} (marks text inside one line: color is a name such as yellow, green, blue, red, purple, a hex code, underline (alone or with a color) to draw a line under it instead, or none to unmark; note says in a few words what it means and is shown numbered under the note), {op:\"set_field\", field, value} (field: letters, digits, _ - .; value: one line), {op:\"add_tag\"|\"remove_tag\", tag} (letters, digits, - _ / .; matching ignores case). Other keys are refused. All ops apply together or none do.",
             when: "Cheaper than save_memory for small changes.",
             input_schema: obj(
                 j!({"path": {"type":"string"}, "ops": {"type":"array","items":{"type":"object"}}, "sources": sources_schema()}),

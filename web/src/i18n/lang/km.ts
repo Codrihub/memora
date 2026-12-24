@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "បន្ថែមប្រភព",
   "A link, a file or note path, or a few words": "តំណ ផ្លូវឯកសារ ឬកំណត់ចំណាំ ឬពាក្យពីរបី",
   "Should your AIs always say where a note comes from? You choose for each one.": "តើ AI របស់អ្នកគួរប្រាប់ជានិច្ចថាកំណត់ចំណាំមកពីណាឬទេ? អ្នកជ្រើសសម្រាប់ AI នីមួយៗ។",
+  "Underline": "គូសបន្ទាត់ក្រោម",
 };
 export default lines;

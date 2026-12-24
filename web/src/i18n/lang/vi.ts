@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Thêm nguồn",
   "A link, a file or note path, or a few words": "Một liên kết, đường dẫn tệp hoặc ghi chú, hoặc vài từ",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI của bạn có nên luôn cho biết ghi chú đến từ đâu không? Bạn chọn cho từng AI.",
+  "Underline": "Gạch chân",
 };
 export default lines;

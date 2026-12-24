@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Додати джерело",
   "A link, a file or note path, or a few words": "Посилання, шлях до файлу чи нотатки або кілька слів",
   "Should your AIs always say where a note comes from? You choose for each one.": "Чи мають твої ШІ завжди вказувати, звідки взято нотатку? Ти вибираєш для кожного.",
+  "Underline": "Підкреслити",
 };
 export default lines;

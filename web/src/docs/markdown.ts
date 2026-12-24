@@ -1,7 +1,7 @@
 // A small, safe Markdown renderer for the documentation page. Everything is escaped, so raw HTML shows as text;
 // images are dropped because the docs page never loads remote or repository files.
 
-import { hlSpec } from '../ui/highlight';
+import { hlSpec, hlTag } from '../ui/highlight';
 import { attr, esc } from '../dom';
 import { t } from '../i18n';
 
@@ -122,8 +122,7 @@ export function inline(src: string, o: MdOptions, refs: Refs = new Map(), inLink
     } else if (m[13] !== undefined || m[14] !== undefined) {
       out += `<em>${inline(m[13] ?? m[14], o, refs, inLink)}</em>`;
     } else if (m[16] !== undefined) {
-      const { color, note } = hlSpec(m[15] ?? '');
-      out += `<mark class="hl" style="--hl:${color}"${note ? ` data-note="${esc(note)}"` : ''}>${inline(m[16], o, refs, inLink)}</mark>`;
+      out += `${hlTag(hlSpec(m[15] ?? ''))}${inline(m[16], o, refs, inLink)}</mark>`;
     }
   }
   out += inLink ? esc(src.slice(last)) : textHTML(src.slice(last), o);

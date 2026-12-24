@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Magdagdag ng pinagmulan",
   "A link, a file or note path, or a few words": "Isang link, path ng file o note, o ilang salita",
   "Should your AIs always say where a note comes from? You choose for each one.": "Dapat bang laging sabihin ng mga AI mo kung saan galing ang note? Ikaw ang pipili para sa bawat isa.",
+  "Underline": "Salungguhit",
 };
 export default lines;

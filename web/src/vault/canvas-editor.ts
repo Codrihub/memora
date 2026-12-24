@@ -290,8 +290,8 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
         f.appendChild(e);
       } else if (n.t === 'hl') {
         const e = document.createElement('mark');
-        const { color, note } = hlSpec(n.spec);
-        e.className = 'hl';
+        const { color, underline, note } = hlSpec(n.spec);
+        e.className = underline ? 'hl ul' : 'hl';
         e.dataset.hl = n.spec;
         e.style.setProperty('--hl', color);
         if (note) e.title = note;
@@ -417,7 +417,8 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
           const href = n.dataset.href || n.getAttribute('href') || '';
           // An address on its own is its text, which may have been edited.
           if (/^https?:\/\//i.test(href) && n.dataset.bare == null) proto = { t: 'link', href, tail: n.dataset.tail || '' };
-        } else if (tag === 'MARK') proto = { t: 'hl', spec: n.dataset.hl ?? '' };
+        } else if (tag === 'U') proto = { t: 'hl', spec: 'underline' };
+        else if (tag === 'MARK') proto = { t: 'hl', spec: n.dataset.hl ?? '' };
         else if (tag === 'STRONG' || tag === 'B' || /^(bold|[6-9]00)$/.test(st.fontWeight)) proto = { t: 'strong' };
         else if (tag === 'EM' || tag === 'I' || st.fontStyle === 'italic') proto = { t: 'em' };
         else if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE' || st.textDecoration.includes('line-through')) proto = { t: 'del' };
@@ -1141,6 +1142,11 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
       mark(v, 'del');
       return;
     }
+    if (mod && !e.shiftKey && !e.altKey && k === 'u') {
+      e.preventDefault();
+      underline(v);
+      return;
+    }
     if (mod && e.shiftKey && !e.altKey && e.code === 'KeyH') {
       e.preventDefault();
       highlightPrompt(v);
@@ -1506,6 +1512,27 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     }, cur ? t('Remove link') : null);
   }
 
+  /** Draw a highlight's spec over [s, e) of a block (null takes it away). */
+  function highlight(v: View, s: number, e: number, spec: string | null): void {
+    const next = M.setHighlight(domInline(v.body), s, e, spec);
+    v.body.innerHTML = '';
+    v.body.appendChild(inlineDom(next));
+    fill(v.body);
+    v.body.focus();
+    setCaret(v.body, e);
+    edited(v, true);
+  }
+
+  /** Ctrl+U: a line under the selection, or away when it has one. */
+  function underline(v: View): void {
+    const sel = selection(v.body);
+    if (!sel || !v.body.isContentEditable) return;
+    const cur = M.highlightAt(domInline(v.body), sel.s);
+    const on = !!cur && hlSpec(cur.spec).underline;
+    const { s, e } = sel.s === sel.e && cur ? cur : sel;
+    if (s !== e) highlight(v, s, e, on ? null : 'underline');
+  }
+
   /** Ctrl+Shift+H: a colour for the selection (or the highlight at the caret), and what it means. */
   function highlightPrompt(v: View): void {
     const sel = selection(v.body);
@@ -1531,7 +1558,15 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     ];
     closeChipPop();
     const box = el('div', 'cv-pop cv-hl');
-    box.innerHTML = `<div class="cv-hl-c" role="radiogroup" aria-label="${attr(t('Highlight'))}">${names
+    let line = now.underline;
+    let picked = !!cur;
+    if (line && now.color === 'currentcolor') color = '';
+    box.innerHTML = `<div class="cv-hl-k" role="radiogroup" aria-label="${attr(t('Appearance'))}">${[
+      ['', t('Highlight')],
+      ['1', t('Underline')],
+    ]
+      .map(([k, label]) => `<button type="button" role="radio" data-k="${k}" aria-checked="${!!k === line}">${esc(label)}</button>`)
+      .join('')}</div><div class="cv-hl-c" role="radiogroup" aria-label="${attr(t('Highlight'))}">${names
       .map(([k, label]) => `<button type="button" role="radio" data-c="${k}" aria-checked="${k === color}" aria-label="${attr(label)}" title="${attr(label)}" style="--hl:${HL_COLORS[k]}"></button>`)
       .join('')}</div>
       <input class="cv-pop-in" type="text" maxlength="300" value="${attr(now.note)}" aria-label="${attr(t('What it means (optional)'))}" placeholder="${attr(t('What it means (optional)'))}">
@@ -1543,23 +1578,26 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     const finish = (spec: string | null): void => {
       closeChipPop();
       const vv = views.find((x) => x.b.id === id);
-      if (!vv) return;
-      const next = M.setHighlight(domInline(vv.body), range.s, range.e, spec);
-      vv.body.innerHTML = '';
-      vv.body.appendChild(inlineDom(next));
-      fill(vv.body);
-      vv.body.focus();
-      setCaret(vv.body, range.e);
-      edited(vv, true);
+      if (vv) highlight(vv, range.s, range.e, spec);
     };
     const apply = (): void => {
       const note = input.value.replace(/[{}]/g, '').trim();
-      finish(note ? `${color}: ${note}` : color === 'yellow' ? '' : color);
+      // An underline has the text's colour until one is picked.
+      const look = line ? ['underline', picked ? color : ''].filter(Boolean).join(' ') : color || 'yellow';
+      finish(note ? `${look}: ${note}` : look === 'yellow' ? '' : look);
     };
     box.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => {
       b.onclick = () => {
         color = b.dataset.c!;
+        picked = true;
         box.querySelectorAll('[data-c]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      };
+    });
+    box.querySelectorAll<HTMLElement>('[data-k]').forEach((b) => {
+      b.onclick = () => {
+        line = !!b.dataset.k;
+        box.querySelectorAll('[data-k]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        box.querySelectorAll<HTMLElement>('[data-c]').forEach((x) => x.setAttribute('aria-checked', String((!line || picked) && x.dataset.c === (color || 'yellow'))));
       };
     });
     box.onkeydown = (e) => {

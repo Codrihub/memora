@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "เพิ่มแหล่งที่มา",
   "A link, a file or note path, or a few words": "ลิงก์ เส้นทางไฟล์หรือโน้ต หรือข้อความสั้นๆ",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI ของคุณควรบอกเสมอไหมว่าโน้ตมาจากไหน คุณเลือกได้สำหรับแต่ละตัว",
+  "Underline": "ขีดเส้นใต้",
 };
 export default lines;

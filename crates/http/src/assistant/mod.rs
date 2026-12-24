@@ -2018,7 +2018,7 @@ as cards the owner can open (still name them in your text).\n\
 - When you create or edit a note, give its `sources`: every URL, file or note path the information came from \
 (also those the owner names in the chat), or a few words on how you know it for progress and recaps. Never make one up.\n\
 - You can highlight text in notes and in your answers: ==text==, =={{blue}}text== in any color (a name or a hex code), or \
-=={{blue: what this means}}text== to say what the highlight means. Use it sparingly, for what the owner should see first.\n\
+=={{blue: what this means}}text== to say what the highlight means; =={{underline}}text== or =={{underline red: why}}text== draws a line under it instead. Use it sparingly, for what the owner should see first.\n\
 - Prefer patch_memory for small edits. You cannot delete for good; soft_delete moves a note to the Trash, which \
 the owner can undo.\n\
 - Name notes as [[Note title]] wikilinks and folders by their path.\n\

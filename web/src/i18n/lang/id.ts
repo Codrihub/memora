@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Tambah sumber",
   "A link, a file or note path, or a few words": "Tautan, path file atau catatan, atau beberapa kata",
   "Should your AIs always say where a note comes from? You choose for each one.": "Haruskah AI kamu selalu menyebutkan dari mana catatan berasal? Kamu bisa memilih untuk masing-masing.",
+  "Underline": "Garis bawah",
 };
 export default lines;

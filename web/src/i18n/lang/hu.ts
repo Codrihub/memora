@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Forrás hozzáadása",
   "A link, a file or note path, or a few words": "Hivatkozás, fájl vagy jegyzet útvonala, vagy néhány szó",
   "Should your AIs always say where a note comes from? You choose for each one.": "Mindig mondják meg az MI-k, honnan származik egy jegyzet? Mindegyiknél te döntesz.",
+  "Underline": "Aláhúzás",
 };
 export default lines;

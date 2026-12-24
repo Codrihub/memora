@@ -531,7 +531,7 @@ test('web addresses on their own are links, and stay as typed', () => {
 });
 
 test('highlights keep their colour and meaning', () => {
-  for (const s of ['a ==b **c**== d', '=={blue}x==', '=={#00ffaa: see https://e.com}x y==', '==[a](https://e.com)==', '==a===={red}b=='])
+  for (const s of ['a ==b **c**== d', '=={blue}x==', '=={underline red: due}x y==', '=={#00ffaa: see https://e.com}x y==', '==[a](https://e.com)==', '==a===={red}b=='])
     assert.equal(serializeInline(parseInline(s)), s);
   assert.deepEqual(parseInline('=={blue: why}x=='), [{ t: 'hl', spec: 'blue: why', c: [{ t: 'text', v: 'x' }] }]);
   for (const s of ['a == b == c', 'x==1==2', '`==a==`', '\\==a==']) assert.ok(!parseInline(s).some((n) => n.t === 'hl'), s);
@@ -544,9 +544,12 @@ test('highlights keep their colour and meaning', () => {
 });
 
 test('a colour is a name or a hex code; anything else is the meaning', () => {
-  assert.deepEqual(hlSpec('blue: why: this'), { color: '#60a5fa', note: 'why: this' });
-  assert.deepEqual(hlSpec('#0Fa'), { color: '#00ffaa', note: '' });
-  assert.deepEqual(hlSpec('Important'), { color: '#facc15', note: 'Important' });
+  assert.deepEqual(hlSpec('blue: why: this'), { color: '#60a5fa', underline: false, note: 'why: this' });
+  assert.deepEqual(hlSpec('underline'), { color: 'currentcolor', underline: true, note: '' });
+  assert.deepEqual(hlSpec('red underline: due'), { color: '#f87171', underline: true, note: 'due' });
+  assert.deepEqual(hlSpec('underline this'), { color: '#facc15', underline: false, note: 'underline this' });
+  assert.deepEqual(hlSpec('#0Fa'), { color: '#00ffaa', underline: false, note: '' });
+  assert.deepEqual(hlSpec('Important'), { color: '#facc15', underline: false, note: 'Important' });
   const html = numberHighlights('<mark class="hl" style="--hl:#60a5fa" data-note="a &amp; b">x</mark> <mark class="hl" style="--hl:#60a5fa" data-note="a &amp; b">y</mark>', 'T', (n) => n);
   assert.equal(html.match(/data-n="1"/g)?.length, 5);
   assert.ok(html.includes('<q>x</q><span>a & b</span>'));

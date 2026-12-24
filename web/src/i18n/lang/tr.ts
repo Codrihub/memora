@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Kaynak ekle",
   "A link, a file or note path, or a few words": "Bir bağlantı, dosya veya not yolu ya da birkaç kelime",
   "Should your AIs always say where a note comes from? You choose for each one.": "Yapay zekâların bir notun nereden geldiğini her zaman söylesin mi? Her biri için sen seçersin.",
+  "Underline": "Altı çizili",
 };
 export default lines;

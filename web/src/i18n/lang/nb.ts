@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Legg til en kilde",
   "A link, a file or note path, or a few words": "En lenke, en fil- eller notatbane, eller noen få ord",
   "Should your AIs always say where a note comes from? You choose for each one.": "Skal AI-ene dine alltid si hvor et notat kommer fra? Du velger for hver av dem.",
+  "Underline": "Understreking",
 };
 export default lines;

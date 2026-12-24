@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Přidat zdroj",
   "A link, a file or note path, or a few words": "Odkaz, cesta k souboru nebo poznámce, nebo pár slov",
   "Should your AIs always say where a note comes from? You choose for each one.": "Mají tvoje AI vždy uvádět, odkud poznámka pochází? Vybereš u každé zvlášť.",
+  "Underline": "Podtržení",
 };
 export default lines;

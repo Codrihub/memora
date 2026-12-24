@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "ماخذ شامل کریں",
   "A link, a file or note path, or a few words": "لنک، فائل یا نوٹ کا پاتھ، یا چند الفاظ",
   "Should your AIs always say where a note comes from? You choose for each one.": "کیا آپ کے AI ہمیشہ بتائیں کہ نوٹ کی معلومات کہاں سے آئی؟ آپ ہر ایک کے لیے الگ چنتے ہیں۔",
+  "Underline": "خط کشیدہ",
 };
 export default lines;

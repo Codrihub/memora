@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Προσθήκη πηγής",
   "A link, a file or note path, or a few words": "Σύνδεσμος, διαδρομή αρχείου ή σημείωσης, ή λίγες λέξεις",
   "Should your AIs always say where a note comes from? You choose for each one.": "Να λένε πάντα τα AI σου από πού προέρχεται μια σημείωση; Επιλέγεις για το καθένα.",
+  "Underline": "Υπογράμμιση",
 };
 export default lines;

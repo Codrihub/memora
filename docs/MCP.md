@@ -341,7 +341,8 @@ Needs you on the Overview): a note such an agent leaves without any is saved wit
 Text is highlighted with `==text==`, in a colour with `=={blue}text==` (yellow, orange, red,
 pink, purple, blue, cyan, teal, green, lime, brown, gray or a hex code), and explained with
 `=={blue: what it means}text==`, which numbers it and lists the meaning under the note. The
-`highlight` op of `patch_memory` does this for the first place `find` stands that is not
+`underline`, alone or with a colour (`=={underline red: due Friday}text==`), draws a line under
+the text instead. The `highlight` op of `patch_memory` does this for the first place `find` stands that is not
 highlighted yet; `find` is text inside one line, and `color: "none"` takes a highlight away.
 
 A note may carry a cover, one line of its frontmatter (`patch_memory` with

@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Lisää lähde",
   "A link, a file or note path, or a few words": "Linkki, tiedoston tai muistiinpanon polku tai muutama sana",
   "Should your AIs always say where a note comes from? You choose for each one.": "Pitääkö tekoälyjesi aina kertoa, mistä muistiinpano on peräisin? Valitset jokaiselle erikseen.",
+  "Underline": "Alleviivaus",
 };
 export default lines;

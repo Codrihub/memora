@@ -1531,9 +1531,9 @@ fn inline_md(s: &str, ctx: &RenderCtx) -> String {
     };
 
     // The tags of a highlight are parked, its text goes on through the passes below.
-    out = highlight::replace(&out, |color, note, text| {
-        let note = unesc(&detok(note));
-        let open = park(&mut frags, highlight::open_tag(color, &note));
+    out = highlight::replace(&out, |mut look, text| {
+        look.note = unesc(&detok(&look.note));
+        let open = park(&mut frags, highlight::open_tag(&look));
         format!("{open}{text}{}", park(&mut frags, "</mark>".into()))
     });
 

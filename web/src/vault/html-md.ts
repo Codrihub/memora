@@ -159,9 +159,13 @@ function inline(n: Node, lines: M.Inline[][], root = false): void {
     into().push(...(/^https?:\/\//i.test(href) ? [{ t: 'link', href, tail: '', c } as M.Inline] : c));
     return;
   }
+  if (tag === 'U') {
+    into().push({ t: 'hl', spec: 'underline', c: kids() });
+    return;
+  }
   if (tag === 'MARK') {
     const hex = st.getPropertyValue('--hl').trim();
-    into().push({ t: 'hl', spec: /^#[0-9a-f]{6}$/i.test(hex) && hex !== HL_COLORS.yellow ? hex : '', c: kids() });
+    into().push({ t: 'hl', spec: [n.classList.contains('ul') ? 'underline' : '', /^#[0-9a-f]{6}$/i.test(hex) && hex !== HL_COLORS.yellow ? hex : ''].filter(Boolean).join(' '), c: kids() });
     return;
   }
   if (!root && (bold || italic || strike)) {

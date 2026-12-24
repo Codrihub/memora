@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "출처 추가",
   "A link, a file or note path, or a few words": "링크, 파일이나 노트 경로, 또는 짧은 글",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI가 노트 내용이 어디서 왔는지 항상 밝혀야 할까요? AI마다 따로 정할 수 있어요.",
+  "Underline": "밑줄",
 };
 export default lines;

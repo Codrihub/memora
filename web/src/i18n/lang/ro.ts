@@ -4991,5 +4991,6 @@ const lines: Record<string, string> = {
   "Add a source": "Adaugă o sursă",
   "A link, a file or note path, or a few words": "Un link, calea unui fișier sau a unei notițe ori câteva cuvinte",
   "Should your AIs always say where a note comes from? You choose for each one.": "Ar trebui ca AI-urile tale să spună mereu de unde provine o notiță? Alegi pentru fiecare.",
+  "Underline": "Subliniere",
 };
 export default lines;

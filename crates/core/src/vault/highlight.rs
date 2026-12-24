@@ -1,5 +1,6 @@
 //! Highlighted text in a note: `==text==`, in a colour with `=={blue}text==`, and with what it
-//! means: `=={blue: why it matters}text==`. A highlight with a meaning gets a small number, and
+//! means: `=={blue: why it matters}text==`. `underline` draws a line under the text instead, in
+//! its own colour or another one: `=={underline red: due Friday}text==`. A highlight with a meaning gets a small number, and
 //! the note ends with the list of them.
 
 use super::*;
@@ -33,7 +34,7 @@ fn re_highlight() -> &'static Regex {
 fn re_noted() -> &'static Regex {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r##"<mark class="hl" style="--hl:(#[0-9a-f]{6})" data-note="([^"]*)">"##)
+        Regex::new(r##"<mark class="(hl(?: ul)?)" style="--hl:(#[0-9a-f]{6}|currentcolor)" data-note="([^"]*)">"##)
             .unwrap()
     })
 }
@@ -58,22 +59,57 @@ fn color(name: &str) -> Option<String> {
     }
 }
 
-/// What stands in the braces: a colour, a colour and a meaning, or only a meaning.
-fn spec(s: &str) -> (String, String) {
+/// The word in the braces that draws a line under the text instead of a background.
+const UNDERLINE: &str = "underline";
+/// An underline without a colour of its own has the text's.
+const TEXT_COLOR: &str = "currentcolor";
+
+/// How a highlight looks and what it means.
+pub(super) struct Look {
+    color: String,
+    underline: bool,
+    pub(super) note: String,
+}
+
+/// A colour, `underline`, or both in any order.
+fn look(s: &str) -> Option<(String, bool)> {
+    let mut hue = None;
+    let mut underline = false;
+    for w in s.split_whitespace() {
+        if w.eq_ignore_ascii_case(UNDERLINE) {
+            underline = true;
+        } else {
+            hue = Some(color(w).filter(|_| hue.is_none())?);
+        }
+    }
+    let hue = match (hue, underline) {
+        (Some(c), _) => c,
+        (None, true) => TEXT_COLOR.into(),
+        (None, false) => return None,
+    };
+    Some((hue, underline))
+}
+
+/// What stands in the braces: a look, a look and a meaning, or only a meaning.
+fn spec(s: &str) -> Look {
     let s = s.trim();
-    if let Some(c) = color(s) {
-        return (c, String::new());
+    let of = |(color, underline): (String, bool), note: &str| Look {
+        color,
+        underline,
+        note: note.trim().to_string(),
+    };
+    if let Some(l) = look(s) {
+        return of(l, "");
     }
     let (head, rest) = s.split_once(':').unwrap_or((s, ""));
-    match color(head) {
-        Some(c) => (c, rest.trim().to_string()),
-        None => (DEFAULT.into(), s.trim_start_matches(':').trim().to_string()),
+    match look(head) {
+        Some(l) => of(l, rest),
+        None => of((DEFAULT.into(), false), s.trim_start_matches(':')),
     }
 }
 
-/// Every highlight of a line as `open` + its text + `close`; `open` gets the colour and the
-/// meaning. `==` inside a word or with spaces inside it (`a == b`) is text.
-pub(super) fn replace(s: &str, mut wrap: impl FnMut(&str, &str, &str) -> String) -> String {
+/// `s` with every highlight replaced by `wrap(look, text)`. `==` inside a word or with spaces inside it (`a == b`) is text.
+pub(super) fn replace(s: &str, mut wrap: impl FnMut(Look, &str) -> String) -> String {
     let mut out = String::with_capacity(s.len());
     let mut at = 0;
     for c in re_highlight().captures_iter(s) {
@@ -86,9 +122,8 @@ pub(super) fn replace(s: &str, mut wrap: impl FnMut(&str, &str, &str) -> String)
         if glued || text.ends_with(char::is_whitespace) {
             continue;
         }
-        let (color, note) = spec(c.get(1).map_or("", |x| x.as_str()));
         out.push_str(&s[at..m.start()]);
-        out.push_str(&wrap(&color, &note, text));
+        out.push_str(&wrap(spec(c.get(1).map_or("", |x| x.as_str())), text));
         at = m.end();
     }
     out.push_str(&s[at..]);
@@ -97,17 +132,18 @@ pub(super) fn replace(s: &str, mut wrap: impl FnMut(&str, &str, &str) -> String)
 
 /// `s` without the marks of its highlights, for titles and other plain lines.
 pub fn without_highlights(s: &str) -> String {
-    replace(s, |_, _, text| text.to_string())
+    replace(s, |_, text| text.to_string())
 }
 
 /// The opening tag of a highlight; [`number`] turns `data-note` into its number.
-pub(super) fn open_tag(color: &str, note: &str) -> String {
-    let note = if note.is_empty() {
+pub(super) fn open_tag(l: &Look) -> String {
+    let note = if l.note.is_empty() {
         String::new()
     } else {
-        format!(r#" data-note="{}""#, attr(note))
+        format!(r#" data-note="{}""#, attr(&l.note))
     };
-    format!(r#"<mark class="hl" style="--hl:{color}"{note}>"#)
+    let class = if l.underline { "hl ul" } else { "hl" };
+    format!(r#"<mark class="{class}" style="--hl:{}"{note}>"#, l.color)
 }
 
 /// Number the highlights that say what they mean and list them at the end. The same colour and
@@ -118,6 +154,7 @@ pub(super) fn number(html: String, ctx: &RenderCtx) -> String {
         return html;
     }
     let mut out = String::with_capacity(html.len() + 256);
+    // The class and style of a highlight, its meaning (as in the tag) and its first words.
     let mut list: Vec<(String, String, String)> = Vec::new();
     let mut at = 0;
     for c in re.captures_iter(&html) {
@@ -125,24 +162,25 @@ pub(super) fn number(html: String, ctx: &RenderCtx) -> String {
         let Some(len) = html[m.end()..].find("</mark>") else {
             break;
         };
-        let (inner, color, note) = (&html[m.end()..m.end() + len], &c[1], &c[2]);
-        let known = list.iter().position(|(k, n, _)| k == color && n == note);
+        let (inner, note) = (&html[m.end()..m.end() + len], &c[3]);
+        let looks = format!(r#"class="{}" style="--hl:{}""#, &c[1], &c[2]);
+        let known = list.iter().position(|(k, n, _)| *k == looks && n == note);
         let n = known.unwrap_or_else(|| {
-            list.push((color.into(), note.into(), excerpt(inner)));
+            list.push((looks.clone(), note.into(), excerpt(inner)));
             list.len() - 1
         }) + 1;
         out.push_str(&html[at..m.start()]);
         out.push_str(&format!(
-            r#"<mark class="hl" style="--hl:{color}" data-n="{n}" title="{note}">{inner}<sup data-n="{n}"></sup>"#
+            r#"<mark {looks} data-n="{n}" title="{note}">{inner}<sup data-n="{n}"></sup>"#
         ));
         at = m.end() + len;
     }
     out.push_str(&html[at..]);
     out.push_str("\n<section class=\"hl-notes\"><ol>");
-    for (i, (color, note, words)) in list.iter().enumerate() {
+    for (i, (looks, note, words)) in list.iter().enumerate() {
         let note = unesc(&note.replace("&quot;", "\"").replace("&#39;", "'"));
         out.push_str(&format!(
-            r#"<li data-n="{}" style="--hl:{color}"><q>{words}</q><span>{}</span></li>"#,
+            r#"<li {looks} data-n="{}"><q>{words}</q><span>{}</span></li>"#,
             i + 1,
             inline_md(&note, ctx)
         ));
@@ -173,6 +211,7 @@ fn excerpt(html: &str) -> String {
 
 /// Patch op `highlight`: mark the first place `find` stands in `body` that is not marked yet,
 /// or take its highlight away (`color` "none").
+/// `hue` may be `underline`, with or without a colour.
 pub(super) fn patch(body: &str, find: &str, hue: &str, note: &str) -> MResult<String> {
     if find.trim().is_empty() || find.contains('\n') || find.contains("==") {
         return err(
@@ -195,10 +234,10 @@ pub(super) fn patch(body: &str, find: &str, hue: &str, note: &str) -> MResult<St
         }
         return err(format!("patch op `highlight`: {find:?} is not highlighted"));
     }
-    if !hue.is_empty() && color(hue).is_none() {
+    if !hue.is_empty() && look(hue).is_none() {
         let names: Vec<&str> = COLORS.iter().map(|c| c.0).collect();
         return err(format!(
-            "patch op `highlight`: unknown color {hue:?}; use {}, a hex code such as #60a5fa, or none",
+            "patch op `highlight`: unknown color {hue:?}; use {}, a hex code such as #60a5fa, underline (alone or with a color), or none",
             names.join(", ")
         ));
     }
@@ -245,6 +284,14 @@ mod tests {
         assert!(html("=={blue}x==").contains("--hl:#60a5fa"));
         assert!(html("=={#0Fa}x==").contains("--hl:#00ffaa"));
         assert!(html("==a==== =={red}b==").contains("--hl:#f87171"));
+        for (spec, hue) in [
+            ("underline", "currentcolor"),
+            ("underline red", "#f87171"),
+            ("#0fa underline", "#00ffaa"),
+        ] {
+            let want = format!(r#"<mark class="hl ul" style="--hl:{hue}">x</mark>"#);
+            assert!(html(&format!("=={{{spec}}}x==")).contains(&want), "{spec}");
+        }
         for plain in ["a == b == c", "x==1==2", "== a==", "`==a==`", r"\==a=="] {
             assert!(!html(plain).contains("<mark"), "{plain}");
         }
@@ -258,6 +305,15 @@ mod tests {
         assert!(h.contains("<q>one</q><span>from the report</span>"), "{h}");
         assert!(h.contains("check \"this\" <a href="), "{h}");
         assert!(!h.contains("data-note"));
+        let u = html("=={underline blue: due}a== =={blue: due}b==");
+        assert!(
+            u.contains(r#"<li class="hl ul" style="--hl:#60a5fa" data-n="1">"#),
+            "{u}"
+        );
+        assert!(
+            u.contains(r#"data-n="2""#),
+            "a line and a background differ: {u}"
+        );
         assert!(inline_tags("=={#60a5fa: ask #sales}x== #real") == ["real"]);
         let bad = html(r#"=={red: "><img src=x onerror=alert(1)>}x=="#);
         assert!(!bad.contains("<img"), "{bad}");
@@ -269,9 +325,9 @@ mod tests {
     fn nothing_written_in_a_note_becomes_code() {
         let own = Regex::new(concat!(
             r#"^(?:<a href="https?://[^"<>]*" target="_blank" rel="noopener noreferrer">|"#,
-            r##"<mark class="hl" style="--hl:#[0-9a-f]{6}"(?: data-n="\d+" title="[^"<>]*")?>|"##,
+            r##"<mark class="hl(?: ul)?" style="--hl:(?:#[0-9a-f]{6}|currentcolor)"(?: data-n="\d+" title="[^"<>]*")?>|"##,
             r#"<sup data-n="\d+">|<section class="hl-notes">|"#,
-            r##"<li data-n="\d+" style="--hl:#[0-9a-f]{6}">|"##,
+            r##"<li class="hl(?: ul)?" style="--hl:(?:#[0-9a-f]{6}|currentcolor)" data-n="\d+">|"##,
             r#"</?(?:p|li|ul|ol|q|span|strong|em|del|code|mark|a|sup|section)>)$"#
         ))
         .unwrap();
@@ -297,6 +353,8 @@ mod tests {
             "=={#fff\"onclick=\"alert(1)}x==",
             "=={#fff;background:url(https://e.com/x)}x==",
             "==<img src=x onerror=alert(1)>==",
+            "=={underline \"onclick=\"alert(1)}x==",
+            "=={underline red\"><script>: x}x==",
             "=={red: a}**https://e.com/\"onclick=\"x**==",
             "- =={red: \u{0}H0\u{0}}x== \u{0}H0\u{0}",
         ] {
@@ -331,5 +389,9 @@ mod tests {
         assert_eq!(patch(&one, "on Friday", "none", "").unwrap(), body);
         assert!(patch(body, "Monday", "blue", "").is_err());
         assert!(patch(body, "Pay", "blurple", "").is_err());
+        assert_eq!(
+            patch(body, "Pay", "underline red", "now").unwrap(),
+            "=={underline red: now}Pay== on Friday. Pay on Friday.\n"
+        );
     }
 }
