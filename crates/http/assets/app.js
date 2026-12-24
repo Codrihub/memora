@@ -18537,7 +18537,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.4.4] - Unreleased
+## [3.4.4] - 2026-12-24
 
 Every note can say where it comes from, agents can highlight what matters and explain it,
 and the newest OpenAI models work in Mnemo without knowing which API they need.
