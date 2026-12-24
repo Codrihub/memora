@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "ノートの出典",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "どのノートにも下に「出典」の一覧があります。リンク、ノート、短い言葉を入れられます。どの AI に記入を必須にするかはあなたが決めます。",
   "Highlights with a meaning": "意味のあるハイライト",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "あなたも Mnemo もエージェントも、どんなテキストでも好きな色でハイライトできます。意味を書き添えると小さな番号が付き、ノートの下に説明が出ます。",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "あなたも Mnemo もエージェントも、どんなテキストでも好きな色でハイライトしたり下線を引いたりできます。意味を書き添えると小さな番号が付き、ノートの下に説明が出ます。",
   "More thinking levels": "思考レベルを追加",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "対応するモデルで「極高」と「最大」を選べるようになり、「オフ」で思考が確実にオフになります。",
   "Every web address is a link": "ウェブアドレスはすべてリンクに",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "リンク、ファイルやノートのパス、または短い言葉",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI に毎回ノートの出典を示させますか？ AI ごとに選べます。",
   "Underline": "下線",
+  "Contents in a place of its own": "目次が専用の場所に",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "全幅のノートの横で、目次が本文を隠さなくなりました。左右どちらにも置けます。",
+  "Links and images get the whole page": "リンクと画像をページいっぱいに",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "リンク、メンション、画像、詳細はノートの場所に開きます。スマートフォンでも同じで、元の位置に戻れます。",
 };
 export default lines;

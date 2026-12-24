@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Mistä muistiinpano on peräisin",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Jokaisen muistiinpanon alla on Lähteet-luettelo: linkkejä, muistiinpanoja tai muutama sana. Sinä päätät, minkä tekoälyjen on täytettävä se.",
   "Highlights with a meaning": "Korostukset, joilla on merkitys",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Sinä, Mnemo ja agenttisi voitte korostaa mitä tahansa tekstiä millä tahansa värillä. Lisää merkitys, niin se saa pienen numeron, joka selitetään muistiinpanon alla.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Sinä, Mnemo ja agenttisi voitte korostaa tai alleviivata mitä tahansa tekstiä millä tahansa värillä. Lisää merkitys, niin se saa pienen numeron, joka selitetään muistiinpanon alla.",
   "More thinking levels": "Lisää ajattelutasoja",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Malleissa, jotka tukevat niitä, on nyt Erittäin korkea ja Maksimi, ja Pois todella kytkee ajattelun pois.",
   "Every web address is a link": "Jokainen verkko-osoite on linkki",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Linkki, tiedoston tai muistiinpanon polku tai muutama sana",
   "Should your AIs always say where a note comes from? You choose for each one.": "Pitääkö tekoälyjesi aina kertoa, mistä muistiinpano on peräisin? Valitset jokaiselle erikseen.",
   "Underline": "Alleviivaus",
+  "Contents in a place of its own": "Sisällöllä on oma paikkansa",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Täysleveän muistiinpanon vieressä Sisältö ei enää peitä tekstiä. Pidä se vasemmalla tai oikealla.",
+  "Links and images get the whole page": "Linkit ja kuvat saavat koko sivun",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Linkit, Maininnat, Kuvat ja Tiedot avautuvat muistiinpanon paikalle, myös puhelimessa, ja pääset takaisin siihen, missä olit.",
 };
 export default lines;

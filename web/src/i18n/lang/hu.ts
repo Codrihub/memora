@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Honnan származik egy jegyzet",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Minden jegyzet alatt van egy Források lista: hivatkozások, jegyzetek vagy néhány szó. Te döntöd el, mely MI-knek kell kitölteniük.",
   "Highlights with a meaning": "Kiemelések jelentéssel",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Te, Mnemo és az ügynökeid bármilyen szöveget bármilyen színnel kiemelhettek. Add meg, mit jelent, és kap egy kis számot, amelynek magyarázata a jegyzet alatt áll.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Te, Mnemo és az ügynökeid bármilyen szöveget bármilyen színnel kiemelhettek vagy aláhúzhattok. Add meg, mit jelent, és kap egy kis számot, amelynek magyarázata a jegyzet alatt áll.",
   "More thinking levels": "Több gondolkodási szint",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Az ezt támogató modelleknél már van Nagyon magas és Max, a Ki pedig tényleg kikapcsolja a gondolkodást.",
   "Every web address is a link": "Minden webcím hivatkozás",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Hivatkozás, fájl vagy jegyzet útvonala, vagy néhány szó",
   "Should your AIs always say where a note comes from? You choose for each one.": "Mindig mondják meg az MI-k, honnan származik egy jegyzet? Mindegyiknél te döntesz.",
   "Underline": "Aláhúzás",
+  "Contents in a place of its own": "A Tartalomnak saját helye van",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "A teljes szélességű jegyzet mellett a Tartalom már nem takarja el a szöveget. Tartsd bal vagy jobb oldalon.",
+  "Links and images get the whole page": "A hivatkozások és képek teljes oldalt kapnak",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "A Hivatkozások, Említések, Képek és Részletek a jegyzet helyén nyílnak meg, telefonon is, és visszatérhetsz oda, ahol voltál.",
 };
 export default lines;

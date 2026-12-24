@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Odkud poznámka pochází",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Pod každou poznámkou je seznam Zdroje: odkazy, poznámky nebo pár slov. Ty rozhoduješ, které AI ho musí vyplnit.",
   "Highlights with a meaning": "Zvýraznění s významem",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Ty, Mnemo i tvoji agenti můžete zvýraznit jakýkoli text jakoukoli barvou. Doplň, co znamená, a dostane malé číslo s vysvětlením pod poznámkou.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Ty, Mnemo i tvoji agenti můžete zvýraznit nebo podtrhnout jakýkoli text jakoukoli barvou. Doplň, co znamená, a dostane malé číslo s vysvětlením pod poznámkou.",
   "More thinking levels": "Více úrovní přemýšlení",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Modely, které je nabízejí, teď mají úrovně Velmi vysoká a Max a Vypnuto přemýšlení opravdu vypne.",
   "Every web address is a link": "Každá webová adresa je odkaz",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Odkaz, cesta k souboru nebo poznámce, nebo pár slov",
   "Should your AIs always say where a note comes from? You choose for each one.": "Mají tvoje AI vždy uvádět, odkud poznámka pochází? Vybereš u každé zvlášť.",
   "Underline": "Podtržení",
+  "Contents in a place of its own": "Obsah má své vlastní místo",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Vedle poznámky na celou šířku už Obsah nezakrývá text. Nech si ho vlevo nebo vpravo.",
+  "Links and images get the whole page": "Odkazy a obrázky mají celou stránku",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Odkazy, Zmínky, Obrázky a Podrobnosti se otevřou na místě poznámky, i na telefonu, a vrátíš se tam, kde jsi byl.",
 };
 export default lines;

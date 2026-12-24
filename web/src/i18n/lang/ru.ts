@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Откуда взята заметка",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Под каждой заметкой есть список «Источники»: ссылки, заметки или несколько слов. Вы решаете, какие ИИ должны его заполнять.",
   "Highlights with a meaning": "Цветные выделения со смыслом",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Вы, Mnemo и ваши агенты можете выделить любой текст любым цветом. Добавьте, что это значит, и выделение получит маленький номер с пояснением под заметкой.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Вы, Mnemo и ваши агенты можете выделить или подчеркнуть любой текст любым цветом. Добавьте, что это значит, и выделение получит маленький номер с пояснением под заметкой.",
   "More thinking levels": "Больше уровней размышления",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "У моделей, которые это поддерживают, появились уровни «Очень высокий» и «Максимальный», а «Выкл.» действительно отключает размышление.",
   "Every web address is a link": "Каждый веб-адрес — ссылка",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Ссылка, путь к файлу или заметке либо несколько слов",
   "Should your AIs always say where a note comes from? You choose for each one.": "Должны ли ваши ИИ всегда указывать, откуда взята заметка? Вы выбираете для каждого.",
   "Underline": "Подчеркнуть",
+  "Contents in a place of its own": "У Содержания теперь своё место",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Рядом с заметкой во всю ширину Содержание больше не закрывает текст. Держите его слева или справа.",
+  "Links and images get the whole page": "Ссылки и изображения на всю страницу",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Ссылки, Упоминания, Изображения и Подробности открываются на месте заметки, на телефоне тоже, и можно вернуться туда, где вы были.",
 };
 export default lines;

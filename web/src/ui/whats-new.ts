@@ -36,13 +36,15 @@ const RELEASES: Release[] = [
         kind: 'new',
         items: [
           { icon: 'link', title: t('Where a note comes from'), text: t('Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.') },
-          { icon: 'palette', title: t('Highlights with a meaning'), text: t('You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.') },
+          { icon: 'palette', title: t('Highlights with a meaning'), text: t('You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.') },
+          { icon: 'sidebar', title: t('Contents in a place of its own'), text: t('Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.') },
           { icon: 'brain', title: t('More thinking levels'), text: t('Models that offer them now have Extra high and Max, and Off really turns thinking off.') },
         ],
       },
       {
         kind: 'better',
         items: [
+          { icon: 'book', title: t('Links and images get the whole page'), text: t("Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.") },
           { icon: 'expand', title: t('Every web address is a link'), text: t('An address in a note is a link even without Markdown around it, and opens in a new tab.') },
           { icon: 'bolt', title: t('A Test that really tests'), text: t('Test on a provider also asks the model you use for a reply, and shows one result: the latest.') },
           { icon: 'image', title: t('Pictures in sub folders'), text: t('Agents see which notes use a picture kept in a folder beside them.') },

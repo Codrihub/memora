@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Bir notun nereden geldiği",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Her notun altında bir Kaynaklar listesi var: bağlantılar, notlar veya birkaç kelime. Hangi yapay zekâların bunu doldurmak zorunda olduğuna sen karar verirsin.",
   "Highlights with a meaning": "Anlamı olan vurgular",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Sen, Mnemo ve ajanların herhangi bir metni istediğiniz renkle vurgulayabilirsiniz. Ne anlama geldiğini ekle; vurgu, notun altında açıklanan küçük bir numara alır.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Sen, Mnemo ve ajanların herhangi bir metni istediğiniz renkle vurgulayabilir veya altını çizebilirsiniz. Ne anlama geldiğini ekle; vurgu, notun altında açıklanan küçük bir numara alır.",
   "More thinking levels": "Daha fazla düşünme seviyesi",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Destekleyen modellerde artık Çok yüksek ve Maksimum var; Kapalı ise düşünmeyi gerçekten kapatır.",
   "Every web address is a link": "Her web adresi bir bağlantı",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Bir bağlantı, dosya veya not yolu ya da birkaç kelime",
   "Should your AIs always say where a note comes from? You choose for each one.": "Yapay zekâların bir notun nereden geldiğini her zaman söylesin mi? Her biri için sen seçersin.",
   "Underline": "Altı çizili",
+  "Contents in a place of its own": "İçindekiler artık kendi yerinde",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Tam genişlikteki notun yanında İçindekiler artık metni kapatmıyor. Solda ya da sağda tut.",
+  "Links and images get the whole page": "Bağlantılar ve görseller tüm sayfada",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Bağlantılar, Anmalar, Görseller ve Ayrıntılar notun yerinde açılır, telefonda da, ve kaldığın yere dönebilirsin.",
 };
 export default lines;

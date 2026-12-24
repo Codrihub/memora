@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Από πού προέρχεται μια σημείωση",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Κάθε σημείωση έχει από κάτω μια λίστα Πηγές: σύνδεσμοι, σημειώσεις ή λίγες λέξεις. Εσύ αποφασίζεις ποια AI πρέπει να τη συμπληρώνουν.",
   "Highlights with a meaning": "Επισημάνσεις με νόημα",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Εσύ, το Mnemo και οι πράκτορές σου μπορείτε να επισημάνετε κάθε κείμενο με όποιο χρώμα θέλετε. Πρόσθεσε τι σημαίνει και παίρνει έναν μικρό αριθμό, με εξήγηση κάτω από τη σημείωση.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Εσύ, το Mnemo και οι πράκτορές σου μπορείτε να επισημάνετε ή να υπογραμμίσετε κάθε κείμενο με όποιο χρώμα θέλετε. Πρόσθεσε τι σημαίνει και παίρνει έναν μικρό αριθμό, με εξήγηση κάτω από τη σημείωση.",
   "More thinking levels": "Περισσότερα επίπεδα σκέψης",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Τα μοντέλα που τα προσφέρουν έχουν τώρα «Πολύ υψηλό» και «Μέγιστο», και το «Ανενεργό» απενεργοποιεί πραγματικά τη σκέψη.",
   "Every web address is a link": "Κάθε διεύθυνση web είναι σύνδεσμος",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Σύνδεσμος, διαδρομή αρχείου ή σημείωσης, ή λίγες λέξεις",
   "Should your AIs always say where a note comes from? You choose for each one.": "Να λένε πάντα τα AI σου από πού προέρχεται μια σημείωση; Επιλέγεις για το καθένα.",
   "Underline": "Υπογράμμιση",
+  "Contents in a place of its own": "Τα Περιεχόμενα έχουν δικό τους χώρο",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Δίπλα σε σημείωση πλήρους πλάτους, τα Περιεχόμενα δεν καλύπτουν πια το κείμενο. Κράτησέ τα αριστερά ή δεξιά.",
+  "Links and images get the whole page": "Σύνδεσμοι και εικόνες σε όλη τη σελίδα",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Οι Σύνδεσμοι, οι Αναφορές, οι Εικόνες και οι Λεπτομέρειες ανοίγουν στη θέση της σημείωσης, και στο κινητό, με επιστροφή εκεί που ήσουν.",
 };
 export default lines;

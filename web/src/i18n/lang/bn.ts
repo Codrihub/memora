@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "নোট কোথা থেকে এসেছে",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "প্রতিটি নোটের নিচে উৎসের তালিকা থাকে: লিংক, নোট বা কয়েকটি শব্দ। কোন AI-কে এটি পূরণ করতেই হবে তা আপনি ঠিক করেন।",
   "Highlights with a meaning": "অর্থসহ হাইলাইট",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "আপনি, Mnemo ও আপনার এজেন্টরা যেকোনো লেখা যেকোনো রঙে হাইলাইট করতে পারেন। এর অর্থ যোগ করলে একটি ছোট নম্বর বসে, যার ব্যাখ্যা নোটের নিচে থাকে।",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "আপনি, Mnemo ও আপনার এজেন্টরা যেকোনো লেখা যেকোনো রঙে হাইলাইট বা আন্ডারলাইন করতে পারেন। এর অর্থ যোগ করলে একটি ছোট নম্বর বসে, যার ব্যাখ্যা নোটের নিচে থাকে।",
   "More thinking levels": "ভাবনার আরও স্তর",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "যেসব মডেলে আছে সেগুলোতে এখন “অতি উচ্চ” ও “সর্বোচ্চ” পাওয়া যায়, আর “বন্ধ” সত্যিই ভাবনা বন্ধ করে।",
   "Every web address is a link": "প্রতিটি ওয়েব ঠিকানাই লিংক",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "একটি লিংক, ফাইল বা নোটের পাথ, অথবা কয়েকটি শব্দ",
   "Should your AIs always say where a note comes from? You choose for each one.": "আপনার AI-রা কি সবসময় বলবে নোট কোথা থেকে এসেছে? প্রতিটির জন্য আপনি বেছে নিন।",
   "Underline": "নিচে দাগ",
+  "Contents in a place of its own": "বিষয়বস্তুর নিজস্ব জায়গা",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "পুরো চওড়া নোটের পাশে বিষয়বস্তু আর লেখা ঢেকে রাখে না। এটি বাঁয়ে বা ডানে রাখুন।",
+  "Links and images get the whole page": "লিংক ও ছবি পুরো পাতা পায়",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "লিংক, মেনশন, ছবি ও বিস্তারিত নোটের জায়গায় খোলে, ফোনেও, আর যেখানে ছিলেন সেখানে ফেরা যায়।",
 };
 export default lines;

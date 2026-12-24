@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Dari mana catatan berasal",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Setiap catatan punya daftar Sumber di bawahnya: tautan, catatan, atau beberapa kata. Kamu yang menentukan AI mana yang wajib mengisinya.",
   "Highlights with a meaning": "Sorotan yang punya arti",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Kamu, Mnemo, dan agenmu bisa menyorot teks apa pun dengan warna apa pun. Tambahkan artinya, lalu muncul nomor kecil yang dijelaskan di bawah catatan.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Kamu, Mnemo, dan agenmu bisa menyorot atau menggarisbawahi teks apa pun dengan warna apa pun. Tambahkan artinya, lalu muncul nomor kecil yang dijelaskan di bawah catatan.",
   "More thinking levels": "Lebih banyak tingkat berpikir",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Model yang mendukungnya kini punya Sangat tinggi dan Maks, dan Mati benar-benar mematikan berpikir.",
   "Every web address is a link": "Setiap alamat web jadi tautan",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Tautan, path file atau catatan, atau beberapa kata",
   "Should your AIs always say where a note comes from? You choose for each one.": "Haruskah AI kamu selalu menyebutkan dari mana catatan berasal? Kamu bisa memilih untuk masing-masing.",
   "Underline": "Garis bawah",
+  "Contents in a place of its own": "Isi punya tempat sendiri",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Di samping catatan selebar layar, Isi tidak lagi menutupi teks. Taruh di kiri atau kanan.",
+  "Links and images get the whole page": "Tautan dan gambar dapat satu halaman penuh",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Tautan, Sebutan, Gambar, dan Detail terbuka di tempat catatan, di ponsel juga, dan kamu bisa kembali ke posisi semula.",
 };
 export default lines;

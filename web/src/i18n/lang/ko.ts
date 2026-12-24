@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "노트 내용이 어디서 왔는지",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "모든 노트 아래에 출처 목록이 있습니다. 링크, 노트, 짧은 글을 넣을 수 있습니다. 어떤 AI가 꼭 채워야 하는지는 직접 정합니다.",
   "Highlights with a meaning": "의미가 담긴 하이라이트",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "나와 Mnemo, 에이전트가 어떤 텍스트든 원하는 색으로 하이라이트할 수 있습니다. 의미를 적으면 작은 번호가 붙고 노트 아래에 설명이 나옵니다.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "나와 Mnemo, 에이전트가 어떤 텍스트든 원하는 색으로 하이라이트하거나 밑줄을 그을 수 있습니다. 의미를 적으면 작은 번호가 붙고 노트 아래에 설명이 나옵니다.",
   "More thinking levels": "더 많은 생각 수준",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "지원하는 모델에 매우 높음과 최대가 추가되었고, 끔을 고르면 생각이 정말로 꺼집니다.",
   "Every web address is a link": "모든 웹 주소가 링크로",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "링크, 파일이나 노트 경로, 또는 짧은 글",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI가 노트 내용이 어디서 왔는지 항상 밝혀야 할까요? AI마다 따로 정할 수 있어요.",
   "Underline": "밑줄",
+  "Contents in a place of its own": "목차에 전용 자리가 생겼습니다",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "전체 너비 노트 옆에서 목차가 더 이상 글을 가리지 않습니다. 왼쪽이나 오른쪽에 두세요.",
+  "Links and images get the whole page": "링크와 이미지를 페이지 전체로",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "링크, 멘션, 이미지, 상세가 노트 자리에서 열립니다. 휴대폰에서도 같으며, 보던 위치로 돌아갈 수 있습니다.",
 };
 export default lines;

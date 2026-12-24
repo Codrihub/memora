@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "من أين جاءت الملاحظة",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "تحت كل ملاحظة قائمة مصادر: روابط أو ملاحظات أو بضع كلمات. أنت تقرر أي ذكاء اصطناعي يجب أن يملأها.",
   "Highlights with a meaning": "تمييزات لها معنى",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "يمكنك أنت وMnemo ووكلائك تمييز أي نص بأي لون. أضف معناه فيحصل على رقم صغير يُشرح أسفل الملاحظة.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "يمكنك أنت وMnemo ووكلائك تمييز أي نص أو تسطيره بأي لون. أضف معناه فيحصل على رقم صغير يُشرح أسفل الملاحظة.",
   "More thinking levels": "مستويات تفكير أكثر",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "النماذج التي تدعمها لديها الآن «عالٍ جدًا» و«أقصى»، و«متوقف» يوقف التفكير فعلًا.",
   "Every web address is a link": "كل عنوان ويب رابط",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "رابط، أو مسار ملف أو ملاحظة، أو بضع كلمات",
   "Should your AIs always say where a note comes from? You choose for each one.": "هل يجب أن يذكر الذكاء الاصطناعي دائمًا من أين جاءت الملاحظة؟ أنت تختار لكل واحد.",
   "Underline": "تسطير",
+  "Contents in a place of its own": "المحتويات في مكان خاص بها",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "بجانب ملاحظة بالعرض الكامل، لم تعد المحتويات تغطي النص. أبقها على اليسار أو اليمين.",
+  "Links and images get the whole page": "الروابط والصور تأخذ الصفحة كاملة",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "تُفتح الروابط والإشارات والصور والتفاصيل مكان الملاحظة، وعلى الهاتف أيضًا، مع طريق للعودة إلى حيث كنت.",
 };
 export default lines;

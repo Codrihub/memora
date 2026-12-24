@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "नोट कहाँ से आया है",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "हर नोट के नीचे स्रोतों की सूची होती है: लिंक, नोट या कुछ शब्द। आप तय करते हैं कि किन AI को इसे भरना होगा।",
   "Highlights with a meaning": "मतलब वाले हाइलाइट",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "आप, Mnemo और आपके एजेंट किसी भी टेक्स्ट को किसी भी रंग में हाइलाइट कर सकते हैं। उसका मतलब जोड़ें और उसे एक छोटा नंबर मिलता है, जिसे नोट के नीचे समझाया जाता है।",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "आप, Mnemo और आपके एजेंट किसी भी टेक्स्ट को किसी भी रंग में हाइलाइट या अंडरलाइन कर सकते हैं। उसका मतलब जोड़ें और उसे एक छोटा नंबर मिलता है, जिसे नोट के नीचे समझाया जाता है।",
   "More thinking levels": "सोचने के और स्तर",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "जिन मॉडल में ये स्तर हैं, उनमें अब \"बहुत उच्च\" और \"अधिकतम\" मिलते हैं, और \"बंद\" सच में सोचना बंद कर देता है।",
   "Every web address is a link": "हर वेब पता एक लिंक है",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "लिंक, फ़ाइल या नोट का पाथ, या कुछ शब्द",
   "Should your AIs always say where a note comes from? You choose for each one.": "क्या आपके AI को हमेशा बताना चाहिए कि नोट कहाँ से आया है? आप हर एक के लिए चुनते हैं।",
   "Underline": "रेखांकन",
+  "Contents in a place of its own": "विषय-सूची की अपनी जगह",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "पूरी चौड़ाई वाले नोट के साथ विषय-सूची अब टेक्स्ट को नहीं ढकती। इसे बाईं या दाईं ओर रखें।",
+  "Links and images get the whole page": "लिंक और तस्वीरों को पूरा पेज",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "लिंक, मेंशन, तस्वीरें और ब्योरा नोट की जगह पर खुलते हैं, फ़ोन पर भी, और आप वहीं लौट सकते हैं जहाँ थे।",
 };
 export default lines;

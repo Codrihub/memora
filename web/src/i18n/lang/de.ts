@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Woher eine Notiz stammt",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Unter jeder Notiz steht eine Liste mit Quellen: Links, Notizen oder ein paar Worte. Du entscheidest, welche KIs sie ausfüllen müssen.",
   "Highlights with a meaning": "Markierungen mit Bedeutung",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Du, Mnemo und deine Agenten könnt jeden Text in jeder Farbe markieren. Schreib dazu, was es bedeutet, und er bekommt eine kleine Nummer, die unter der Notiz erklärt wird.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Du, Mnemo und deine Agenten könnt jeden Text in jeder Farbe markieren oder unterstreichen. Schreib dazu, was es bedeutet, und er bekommt eine kleine Nummer, die unter der Notiz erklärt wird.",
   "More thinking levels": "Mehr Denkstufen",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Modelle, die das anbieten, haben jetzt „Sehr hoch“ und „Max“, und „Aus“ schaltet das Nachdenken wirklich aus.",
   "Every web address is a link": "Jede Webadresse ist ein Link",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Ein Link, ein Datei- oder Notizpfad oder ein paar Worte",
   "Should your AIs always say where a note comes from? You choose for each one.": "Sollen deine KIs immer angeben, woher eine Notiz stammt? Du entscheidest für jede einzeln.",
   "Underline": "Unterstreichen",
+  "Contents in a place of its own": "Inhalt hat seinen eigenen Platz",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Neben einer Notiz in voller Breite verdeckt der Inhalt den Text nicht mehr. Lass ihn links oder rechts stehen.",
+  "Links and images get the whole page": "Links und Bilder bekommen die ganze Seite",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Links, Erwähnungen, Bilder und Details öffnen sich an der Stelle der Notiz, auch auf dem Handy, mit einem Weg zurück dorthin, wo du warst.",
 };
 export default lines;

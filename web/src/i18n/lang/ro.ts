@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "De unde provine o notiță",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Fiecare notiță are dedesubt o listă de Surse: linkuri, notițe sau câteva cuvinte. Tu decizi ce AI-uri trebuie să o completeze.",
   "Highlights with a meaning": "Evidențieri cu un sens",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Tu, Mnemo și agenții tăi puteți evidenția orice text în orice culoare. Adaugă ce înseamnă și primește un număr mic, explicat sub notiță.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Tu, Mnemo și agenții tăi puteți evidenția sau sublinia orice text în orice culoare. Adaugă ce înseamnă și primește un număr mic, explicat sub notiță.",
   "More thinking levels": "Mai multe niveluri de gândire",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Modelele care le oferă au acum Foarte ridicat și Maxim, iar Oprit chiar oprește gândirea.",
   "Every web address is a link": "Fiecare adresă web este un link",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Un link, calea unui fișier sau a unei notițe ori câteva cuvinte",
   "Should your AIs always say where a note comes from? You choose for each one.": "Ar trebui ca AI-urile tale să spună mereu de unde provine o notiță? Alegi pentru fiecare.",
   "Underline": "Subliniere",
+  "Contents in a place of its own": "Conținutul are locul lui",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Lângă o notiță pe toată lățimea, Conținutul nu mai acoperă textul. Ține-l în stânga sau în dreapta.",
+  "Links and images get the whole page": "Legături și imagini pe toată pagina",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Legături, Mențiuni, Imagini și Detalii se deschid în locul notiței, și pe telefon, cu o cale înapoi unde erai.",
 };
 export default lines;

@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Ghi chú đến từ đâu",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Mỗi ghi chú có danh sách Nguồn ở bên dưới: liên kết, ghi chú hoặc vài từ. Bạn quyết định AI nào phải điền.",
   "Highlights with a meaning": "Tô sáng có ý nghĩa",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Bạn, Mnemo và các tác nhân của bạn có thể tô sáng bất kỳ văn bản nào bằng bất kỳ màu nào. Thêm ý nghĩa và phần đó sẽ có một số nhỏ, được giải thích bên dưới ghi chú.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Bạn, Mnemo và các tác nhân của bạn có thể tô sáng hoặc gạch chân bất kỳ văn bản nào bằng bất kỳ màu nào. Thêm ý nghĩa và phần đó sẽ có một số nhỏ, được giải thích bên dưới ghi chú.",
   "More thinking levels": "Thêm mức suy nghĩ",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Các mô hình có hỗ trợ nay có thêm Rất cao và Tối đa, và Tắt thực sự tắt suy nghĩ.",
   "Every web address is a link": "Mọi địa chỉ web đều là liên kết",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Một liên kết, đường dẫn tệp hoặc ghi chú, hoặc vài từ",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI của bạn có nên luôn cho biết ghi chú đến từ đâu không? Bạn chọn cho từng AI.",
   "Underline": "Gạch chân",
+  "Contents in a place of its own": "Nội dung có chỗ riêng",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Bên cạnh ghi chú toàn chiều rộng, Nội dung không còn che chữ. Đặt nó ở bên trái hoặc bên phải.",
+  "Links and images get the whole page": "Liên kết và ảnh được cả trang",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Liên kết, Lượt nhắc, Ảnh và Chi tiết mở ngay tại chỗ của ghi chú, trên điện thoại cũng vậy, và bạn có thể quay lại chỗ đang đọc.",
 };
 export default lines;

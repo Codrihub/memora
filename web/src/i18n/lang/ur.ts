@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "نوٹ کی معلومات کہاں سے آئی",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "ہر نوٹ کے نیچے ماخذ کی فہرست ہوتی ہے: لنک، نوٹ یا چند الفاظ۔ آپ طے کرتے ہیں کہ کن AI کو اسے بھرنا لازمی ہے۔",
   "Highlights with a meaning": "معنی والی ہائی لائٹس",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "آپ، Mnemo اور آپ کے ایجنٹس کوئی بھی متن کسی بھی رنگ میں ہائی لائٹ کر سکتے ہیں۔ اس کا مطلب لکھیں تو اسے ایک چھوٹا نمبر ملتا ہے، جس کی وضاحت نوٹ کے نیچے ہوتی ہے۔",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "آپ، Mnemo اور آپ کے ایجنٹس کوئی بھی متن کسی بھی رنگ میں ہائی لائٹ یا انڈر لائن کر سکتے ہیں۔ اس کا مطلب لکھیں تو اسے ایک چھوٹا نمبر ملتا ہے، جس کی وضاحت نوٹ کے نیچے ہوتی ہے۔",
   "More thinking levels": "سوچ کی مزید سطحیں",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "جن ماڈلز میں یہ سطحیں ہیں ان میں اب بہت بلند اور زیادہ سے زیادہ موجود ہیں، اور بند واقعی سوچ کو بند کر دیتا ہے۔",
   "Every web address is a link": "ہر ویب ایڈریس ایک لنک ہے",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "لنک، فائل یا نوٹ کا پاتھ، یا چند الفاظ",
   "Should your AIs always say where a note comes from? You choose for each one.": "کیا آپ کے AI ہمیشہ بتائیں کہ نوٹ کی معلومات کہاں سے آئی؟ آپ ہر ایک کے لیے الگ چنتے ہیں۔",
   "Underline": "خط کشیدہ",
+  "Contents in a place of its own": "مواد کی اپنی جگہ",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "پوری چوڑائی والے نوٹ کے ساتھ مواد اب متن کو نہیں ڈھانپتا۔ اسے بائیں یا دائیں رکھیں۔",
+  "Links and images get the whole page": "لنکس اور تصاویر کو پورا صفحہ",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "لنکس، ذکر، تصاویر اور تفصیلات نوٹ کی جگہ پر کھلتے ہیں، فون پر بھی، اور آپ وہیں واپس جا سکتے ہیں جہاں تھے۔",
 };
 export default lines;

@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "笔记的内容来自哪里",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "每条笔记下方都有来源列表：链接、笔记或几个字。由你决定哪些 AI 必须填写。",
   "Highlights with a meaning": "有含义的高亮",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "你、Mnemo 和你的智能体可以用任何颜色高亮任何文字。加上含义后，高亮会有一个小编号，并在笔记下方说明。",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "你、Mnemo 和你的智能体可以用任何颜色高亮任何文字，或添加下划线。加上含义后，高亮会有一个小编号，并在笔记下方说明。",
   "More thinking levels": "更多思考级别",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "支持的模型现在有“极高”和“最高”，而“已关闭”会真正关闭思考。",
   "Every web address is a link": "每个网址都是链接",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "链接、文件或笔记路径，或几个字",
   "Should your AIs always say where a note comes from? You choose for each one.": "你的 AI 是否始终要说明笔记的内容来自哪里？你可以为每个 AI 单独选择。",
   "Underline": "下划线",
+  "Contents in a place of its own": "目录有了自己的位置",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "在全宽笔记旁，目录不再遮住文字。可以放在左侧或右侧。",
+  "Links and images get the whole page": "链接和图片使用整个页面",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "链接、提及、图片和详情会在笔记的位置打开，手机上也一样，并可回到原来的位置。",
 };
 export default lines;

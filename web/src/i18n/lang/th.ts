@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "โน้ตมาจากไหน",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "ทุกโน้ตมีรายการแหล่งที่มาอยู่ด้านล่าง: ลิงก์ โน้ต หรือข้อความสั้นๆ คุณเลือกได้ว่า AI ตัวไหนต้องกรอก",
   "Highlights with a meaning": "ไฮไลต์ที่มีความหมาย",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "คุณ Mnemo และเอเจนต์ของคุณไฮไลต์ข้อความใดก็ได้ด้วยสีใดก็ได้ เพิ่มความหมายแล้วจะมีหมายเลขเล็กๆ พร้อมคำอธิบายใต้โน้ต",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "คุณ Mnemo และเอเจนต์ของคุณไฮไลต์หรือขีดเส้นใต้ข้อความใดก็ได้ด้วยสีใดก็ได้ เพิ่มความหมายแล้วจะมีหมายเลขเล็กๆ พร้อมคำอธิบายใต้โน้ต",
   "More thinking levels": "ระดับการคิดมากขึ้น",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "โมเดลที่รองรับมีระดับ สูงมาก และ สูงสุด แล้ว และ ปิด จะปิดการคิดจริงๆ",
   "Every web address is a link": "ทุกที่อยู่เว็บเป็นลิงก์",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "ลิงก์ เส้นทางไฟล์หรือโน้ต หรือข้อความสั้นๆ",
   "Should your AIs always say where a note comes from? You choose for each one.": "AI ของคุณควรบอกเสมอไหมว่าโน้ตมาจากไหน คุณเลือกได้สำหรับแต่ละตัว",
   "Underline": "ขีดเส้นใต้",
+  "Contents in a place of its own": "เนื้อหามีที่ของตัวเอง",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "ข้างโน้ตแบบเต็มความกว้าง เนื้อหาไม่บังข้อความอีกต่อไป วางไว้ทางซ้ายหรือขวาก็ได้",
+  "Links and images get the whole page": "ลิงก์และรูปภาพได้เต็มหน้า",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "ลิงก์ การกล่าวถึง รูปภาพ และรายละเอียดเปิดในตำแหน่งของโน้ต บนโทรศัพท์ก็เช่นกัน และกลับไปยังจุดเดิมได้",
 };
 export default lines;

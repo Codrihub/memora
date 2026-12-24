@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "מאיפה הגיעה הערה",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "מתחת לכל הערה יש רשימת מקורות: קישורים, הערות או כמה מילים. אתה מחליט אילו AI חייבים למלא אותה.",
   "Highlights with a meaning": "הדגשות עם משמעות",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "אתה, Mnemo והסוכנים שלך יכולים להדגיש כל טקסט בכל צבע. הוסף מה זה אומר, והוא יקבל מספר קטן עם הסבר מתחת להערה.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "אתה, Mnemo והסוכנים שלך יכולים להדגיש כל טקסט או למתוח תחתיו קו בכל צבע. הוסף מה זה אומר, והוא יקבל מספר קטן עם הסבר מתחת להערה.",
   "More thinking levels": "עוד רמות חשיבה",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "במודלים שתומכים בכך יש עכשיו \"גבוה מאוד\" ו\"מרבי\", ו\"כבוי\" באמת מכבה את החשיבה.",
   "Every web address is a link": "כל כתובת אינטרנט היא קישור",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "קישור, נתיב של קובץ או הערה, או כמה מילים",
   "Should your AIs always say where a note comes from? You choose for each one.": "האם ה-AI שלך צריכים תמיד לציין מאיפה הגיעה הערה? אתה בוחר לכל אחד.",
   "Underline": "קו תחתון",
+  "Contents in a place of its own": "לתוכן יש מקום משלו",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "ליד הערה ברוחב מלא, התוכן כבר לא מסתיר את הטקסט. השאר אותו משמאל או מימין.",
+  "Links and images get the whole page": "קישורים ותמונות מקבלים את כל הדף",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "קישורים, אזכורים, תמונות ופרטים נפתחים במקום ההערה, גם בטלפון, עם דרך חזרה למקום שבו היית.",
 };
 export default lines;

@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Var en anteckning kommer ifrån",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Varje anteckning har en källista under sig: länkar, anteckningar eller några ord. Du bestämmer vilka AI:er som måste fylla i den.",
   "Highlights with a meaning": "Markeringar med en betydelse",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Du, Mnemo och dina agenter kan markera vilken text som helst i vilken färg som helst. Lägg till vad det betyder så får markeringen ett litet nummer som förklaras under anteckningen.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Du, Mnemo och dina agenter kan markera eller stryka under vilken text som helst i vilken färg som helst. Lägg till vad det betyder så får markeringen ett litet nummer som förklaras under anteckningen.",
   "More thinking levels": "Fler tankenivåer",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Modeller som erbjuder dem har nu Mycket hög och Max, och Av stänger verkligen av tänkandet.",
   "Every web address is a link": "Varje webbadress är en länk",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "En länk, en sökväg till en fil eller anteckning, eller några ord",
   "Should your AIs always say where a note comes from? You choose for each one.": "Ska dina AI:er alltid säga var en anteckning kommer ifrån? Du väljer för var och en.",
   "Underline": "Understrykning",
+  "Contents in a place of its own": "Innehåll har fått en egen plats",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Bredvid en anteckning i full bredd täcker Innehåll inte längre texten. Ha det till vänster eller höger.",
+  "Links and images get the whole page": "Länkar och bilder får hela sidan",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Länkar, Omnämnanden, Bilder och Detaljer öppnas på anteckningens plats, även i telefonen, med en väg tillbaka dit du var.",
 };
 export default lines;

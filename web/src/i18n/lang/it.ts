@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Da dove viene una nota",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Ogni nota ha sotto un elenco Fonti: link, note o qualche parola. Decidi tu quali AI devono compilarlo.",
   "Highlights with a meaning": "Evidenziazioni con un significato",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Tu, Mnemo e i tuoi agenti potete evidenziare qualsiasi testo in qualsiasi colore. Aggiungi cosa significa e riceve un piccolo numero, spiegato sotto la nota.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Tu, Mnemo e i tuoi agenti potete evidenziare o sottolineare qualsiasi testo in qualsiasi colore. Aggiungi cosa significa e riceve un piccolo numero, spiegato sotto la nota.",
   "More thinking levels": "Più livelli di ragionamento",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "I modelli che li offrono ora hanno Molto alto e Max, e Spento disattiva davvero il ragionamento.",
   "Every web address is a link": "Ogni indirizzo web è un link",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Un link, il percorso di un file o di una nota, o qualche parola",
   "Should your AIs always say where a note comes from? You choose for each one.": "Le tue AI devono sempre dire da dove viene una nota? Scegli tu per ognuna.",
   "Underline": "Sottolineato",
+  "Contents in a place of its own": "I Contenuti hanno un posto tutto loro",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Accanto a una nota a tutta larghezza, i Contenuti non coprono più il testo. Tienili a sinistra o a destra.",
+  "Links and images get the whole page": "Link e immagini a tutta pagina",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Link, Menzioni, Immagini e Dettagli si aprono al posto della nota, anche sul telefono, e puoi tornare dov'eri.",
 };
 export default lines;

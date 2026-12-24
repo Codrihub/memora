@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Звідки взято нотатку",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Під кожною нотаткою є список «Джерела»: посилання, нотатки або кілька слів. Ти вирішуєш, які ШІ мають його заповнювати.",
   "Highlights with a meaning": "Кольорові виділення зі змістом",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Ти, Mnemo і твої агенти можете виділити будь-який текст будь-яким кольором. Додай, що це означає, і виділення отримає маленький номер з поясненням під нотаткою.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Ти, Mnemo і твої агенти можете виділити або підкреслити будь-який текст будь-яким кольором. Додай, що це означає, і виділення отримає маленький номер з поясненням під нотаткою.",
   "More thinking levels": "Більше рівнів міркування",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Моделі, які це підтримують, тепер мають рівні «Дуже висока» і «Максимальна», а «Вимк.» справді вимикає міркування.",
   "Every web address is a link": "Кожна веб-адреса — посилання",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Посилання, шлях до файлу чи нотатки або кілька слів",
   "Should your AIs always say where a note comes from? You choose for each one.": "Чи мають твої ШІ завжди вказувати, звідки взято нотатку? Ти вибираєш для кожного.",
   "Underline": "Підкреслити",
+  "Contents in a place of its own": "Зміст має власне місце",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Поруч із нотаткою на всю ширину Зміст більше не закриває текст. Тримай його ліворуч або праворуч.",
+  "Links and images get the whole page": "Посилання й зображення на всю сторінку",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Посилання, Згадки, Зображення й Подробиці відкриваються на місці нотатки, на телефоні теж, і можна повернутися туди, де ти був.",
 };
 export default lines;

@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "កំណត់ចំណាំមកពីណា",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "កំណត់ចំណាំនីមួយៗមានបញ្ជីប្រភពនៅខាងក្រោម៖ តំណ កំណត់ចំណាំ ឬពាក្យពីរបី។ អ្នកសម្រេចថា AI ណាត្រូវបំពេញវា។",
   "Highlights with a meaning": "ការរំលេចដែលមានអត្ថន័យ",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "អ្នក Mnemo និងភ្នាក់ងាររបស់អ្នកអាចរំលេចអត្ថបទណាក៏បាន ដោយពណ៌ណាក៏បាន។ បន្ថែមអត្ថន័យរបស់វា នោះវានឹងមានលេខតូចមួយ ដែលពន្យល់នៅខាងក្រោមកំណត់ចំណាំ។",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "អ្នក Mnemo និងភ្នាក់ងាររបស់អ្នកអាចរំលេច ឬគូសបន្ទាត់ក្រោមអត្ថបទណាក៏បាន ដោយពណ៌ណាក៏បាន។ បន្ថែមអត្ថន័យរបស់វា នោះវានឹងមានលេខតូចមួយ ដែលពន្យល់នៅខាងក្រោមកំណត់ចំណាំ។",
   "More thinking levels": "កម្រិតគិតកាន់តែច្រើន",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "ម៉ូដែលដែលគាំទ្រ ឥឡូវមាន «ខ្ពស់ណាស់» និង «អតិបរមា» ហើយ «បិទ» ពិតជាបិទការគិតមែន។",
   "Every web address is a link": "អាសយដ្ឋានគេហទំព័រនីមួយៗជាតំណ",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "តំណ ផ្លូវឯកសារ ឬកំណត់ចំណាំ ឬពាក្យពីរបី",
   "Should your AIs always say where a note comes from? You choose for each one.": "តើ AI របស់អ្នកគួរប្រាប់ជានិច្ចថាកំណត់ចំណាំមកពីណាឬទេ? អ្នកជ្រើសសម្រាប់ AI នីមួយៗ។",
   "Underline": "គូសបន្ទាត់ក្រោម",
+  "Contents in a place of its own": "មាតិកាមានកន្លែងផ្ទាល់ខ្លួន",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "នៅក្បែរកំណត់ចំណាំពេញទទឹង មាតិកាលែងបាំងអត្ថបទទៀតហើយ។ ដាក់វានៅខាងឆ្វេង ឬខាងស្ដាំ។",
+  "Links and images get the whole page": "តំណ និងរូបភាពបានទំព័រពេញ",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "តំណ ការលើកឡើង រូបភាព និងលម្អិត បើកនៅកន្លែងកំណត់ចំណាំ លើទូរសព្ទក៏ដូចគ្នា ហើយអ្នកអាចត្រឡប់ទៅកន្លែងដែលអ្នកនៅមុននេះ។",
 };
 export default lines;

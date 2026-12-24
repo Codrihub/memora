@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Kung saan galing ang note",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "May listahan ng Pinagmulan sa ilalim ng bawat note: mga link, note o ilang salita. Ikaw ang magpapasya kung aling mga AI ang dapat magpuno nito.",
   "Highlights with a meaning": "Mga highlight na may kahulugan",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Ikaw, si Mnemo at ang mga agent mo ay puwedeng mag-highlight ng anumang text sa anumang kulay. Idagdag ang ibig sabihin at magkakaroon ito ng maliit na numero, na ipinapaliwanag sa ilalim ng note.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Ikaw, si Mnemo at ang mga agent mo ay puwedeng mag-highlight o magsalungguhit ng anumang text sa anumang kulay. Idagdag ang ibig sabihin at magkakaroon ito ng maliit na numero, na ipinapaliwanag sa ilalim ng note.",
   "More thinking levels": "Mas maraming antas ng pag-iisip",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "May Napakataas at Max na ngayon ang mga model na may ganito, at talagang pinapatay ng Off ang pag-iisip.",
   "Every web address is a link": "Link ang bawat web address",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Isang link, path ng file o note, o ilang salita",
   "Should your AIs always say where a note comes from? You choose for each one.": "Dapat bang laging sabihin ng mga AI mo kung saan galing ang note? Ikaw ang pipili para sa bawat isa.",
   "Underline": "Salungguhit",
+  "Contents in a place of its own": "May sariling lugar na ang Nilalaman",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Sa tabi ng note na buong lapad, hindi na tinatakpan ng Nilalaman ang text. Ilagay ito sa kaliwa o kanan.",
+  "Links and images get the whole page": "Buong page para sa mga link at larawan",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Bumubukas ang Mga link, Mga mention, Mga larawan at Mga detalye sa lugar ng note, pati sa phone, at makakabalik ka kung nasaan ka kanina.",
 };
 export default lines;

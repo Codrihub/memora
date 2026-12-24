@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Hvor en note kommer fra",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Hver note har en liste med kilder under sig: links, noter eller et par ord. Du bestemmer, hvilke AI'er der skal udfylde den.",
   "Highlights with a meaning": "Fremhævninger med en betydning",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Du, Mnemo og dine agenter kan fremhæve enhver tekst i enhver farve. Tilføj, hvad det betyder, så får den et lille tal, der forklares under noten.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Du, Mnemo og dine agenter kan fremhæve eller understrege enhver tekst i enhver farve. Tilføj, hvad det betyder, så får den et lille tal, der forklares under noten.",
   "More thinking levels": "Flere tænkeniveauer",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Modeller, der tilbyder dem, har nu Ekstra høj og Maks., og Fra slår virkelig tænkning fra.",
   "Every web address is a link": "Alle webadresser er links",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Et link, en sti til en fil eller note, eller et par ord",
   "Should your AIs always say where a note comes from? You choose for each one.": "Skal dine AI'er altid angive, hvor en note kommer fra? Du vælger for hver enkelt.",
   "Underline": "Understregning",
+  "Contents in a place of its own": "Indhold har fået sin egen plads",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Ved siden af en note i fuld bredde dækker Indhold ikke længere teksten. Hav det til venstre eller højre.",
+  "Links and images get the whole page": "Links og billeder får hele siden",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Links, Omtaler, Billeder og Detaljer åbner på notens plads, også på telefonen, med en vej tilbage til der, hvor du var.",
 };
 export default lines;

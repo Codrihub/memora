@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "یادداشت از کجا آمده است",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "زیر هر یادداشت فهرست منابع هست: پیوند، یادداشت یا چند کلمه. شما تعیین می‌کنید کدام هوش مصنوعی‌ها باید آن را پر کنند.",
   "Highlights with a meaning": "برجسته‌سازی‌های معنادار",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "شما، Mnemo و عامل‌هایتان می‌توانید هر متنی را با هر رنگی برجسته کنید. معنایش را اضافه کنید تا یک شمارهٔ کوچک بگیرد که زیر یادداشت توضیح داده می‌شود.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "شما، Mnemo و عامل‌هایتان می‌توانید هر متنی را با هر رنگی برجسته کنید یا زیرش خط بکشید. معنایش را اضافه کنید تا یک شمارهٔ کوچک بگیرد که زیر یادداشت توضیح داده می‌شود.",
   "More thinking levels": "سطوح بیشتر فکر کردن",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "مدل‌هایی که پشتیبانی می‌کنند اکنون «خیلی زیاد» و «حداکثر» دارند، و «خاموش» واقعاً فکر کردن را خاموش می‌کند.",
   "Every web address is a link": "هر نشانی وب یک پیوند است",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "یک پیوند، مسیر فایل یا یادداشت، یا چند کلمه",
   "Should your AIs always say where a note comes from? You choose for each one.": "آیا هوش مصنوعی‌هایتان همیشه باید بگویند یادداشت از کجا آمده است؟ برای هرکدام شما انتخاب می‌کنید.",
   "Underline": "زیرخط",
+  "Contents in a place of its own": "محتویات جای خودش را دارد",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "کنار یادداشتِ تمام‌عرض، محتویات دیگر متن را نمی‌پوشاند. آن را چپ یا راست نگه دارید.",
+  "Links and images get the whole page": "پیوندها و تصویرها تمام صفحه را می‌گیرند",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "پیوندها، اشاره‌ها، تصویرها و جزئیات به جای یادداشت باز می‌شوند، روی گوشی هم، و می‌توانید به همان جایی که بودید برگردید.",
 };
 export default lines;

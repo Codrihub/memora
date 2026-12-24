@@ -4964,7 +4964,7 @@ const lines: Record<string, string> = {
   "Where a note comes from": "Waar een notitie vandaan komt",
   "Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.": "Onder elke notitie staat een lijst Bronnen: links, notities of een paar woorden. Jij bepaalt welke AI’s die moeten invullen.",
   "Highlights with a meaning": "Markeringen met een betekenis",
-  "You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.": "Jij, Mnemo en je agents kunnen elke tekst in elke kleur markeren. Voeg toe wat het betekent en de markering krijgt een klein nummer, met uitleg onder de notitie.",
+  "You, Mnemo and your agents can highlight or underline any text in any colour. Add what it means and it gets a small number, explained under the note.": "Jij, Mnemo en je agents kunnen elke tekst in elke kleur markeren of onderstrepen. Voeg toe wat het betekent en de markering krijgt een klein nummer, met uitleg onder de notitie.",
   "More thinking levels": "Meer denkniveaus",
   "Models that offer them now have Extra high and Max, and Off really turns thinking off.": "Modellen die ze aanbieden hebben nu Zeer hoog en Max, en Uit zet het denken echt uit.",
   "Every web address is a link": "Elk webadres is een link",
@@ -4992,5 +4992,9 @@ const lines: Record<string, string> = {
   "A link, a file or note path, or a few words": "Een link, een pad naar een bestand of notitie, of een paar woorden",
   "Should your AIs always say where a note comes from? You choose for each one.": "Moeten je AI’s altijd zeggen waar een notitie vandaan komt? Je kiest het per AI.",
   "Underline": "Onderstrepen",
+  "Contents in a place of its own": "Inhoud heeft een eigen plek",
+  "Beside a full-width note, Contents no longer covers the text. Keep it on the left or the right.": "Naast een notitie op volle breedte bedekt Inhoud de tekst niet meer. Zet het links of rechts.",
+  "Links and images get the whole page": "Links en afbeeldingen krijgen de hele pagina",
+  "Links, Mentions, Images and Details open in the note's place, on phones too, with a way back to where you were.": "Links, Vermeldingen, Afbeeldingen en Details openen op de plek van de notitie, ook op je telefoon, met een weg terug naar waar je was.",
 };
 export default lines;
