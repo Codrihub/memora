@@ -1842,7 +1842,7 @@ fn title_from(r: Result<providers::Turn, String>) -> Option<String> {
                 .map(str::trim)
                 .find(|l| !l.is_empty())
                 .unwrap_or("");
-            let clean: String = line
+            let clean: String = memora_core::vault::without_highlights(line)
                 .trim_matches(|c: char| {
                     matches!(c, '"' | '\'' | '*' | '#' | '`' | '“' | '”' | '«' | '»')
                 })
@@ -2015,6 +2015,10 @@ which note when it is not clear).
 - When the owner refers to an earlier conversation, look it up with search_chats and read_chat.\n\
 - When your answer is about particular notes, folders or images, hand them over with show_items so they appear \
 as cards the owner can open (still name them in your text).\n\
+- When you create or edit a note, give its `sources`: every URL, file or note path the information came from \
+(also those the owner names in the chat), or a few words on how you know it for progress and recaps. Never make one up.\n\
+- You can highlight text in notes and in your answers: ==text==, =={{blue}}text== in any color (a name or a hex code), or \
+=={{blue: what this means}}text== to say what the highlight means. Use it sparingly, for what the owner should see first.\n\
 - Prefer patch_memory for small edits. You cannot delete for good; soft_delete moves a note to the Trash, which \
 the owner can undo.\n\
 - Name notes as [[Note title]] wikilinks and folders by their path.\n\
@@ -4338,11 +4342,11 @@ fn run_agent(
         max_output: Some(stp.max_out),
         ..Default::default()
     };
+    opts.set_level(&ep, &model, &level);
     // Models to carry on with when this one fails, in the owner's order.
     let mut fallbacks = fallback_chain(store, &provider, &model).into_iter();
     // The model that failed before a fallback took over (noted on the next stored reply).
     let mut fell_from: Option<String> = None;
-    opts.set_level(&ep, &model, &level);
     let auto = prefs.get("permission").and_then(Value::as_str) == Some("auto");
     let steps = prefs
         .get("max_steps")
@@ -4539,11 +4543,11 @@ fn run_agent(
                 (provider, model, ep, key) = (p, m, x, to);
                 stp = setup(st, store, id, scope, &provider, &model);
                 opts.max_output = Some(stp.max_out);
+                opts.set_level(&ep, &model, &level);
                 continue;
             }
             Err(e) => return fail_turn(store, id, tx, &model, &e),
         };
-                opts.set_level(&ep, &model, &level);
         tin += turn.input_tokens.unwrap_or(0);
         tout += turn.output_tokens.unwrap_or(0);
         // Delegating before the owner's OK: the step asks them first instead (stored as the

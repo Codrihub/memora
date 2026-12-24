@@ -212,9 +212,9 @@ pub fn extra_specs() -> Vec<ToolSpec> {
         spec(
             "batch_create",
             "write",
-            "Create many notes in one call. Each item is {title (required), content, folder (default Memory)}; titles follow create_memory's rules. Items are checked first: when any is malformed (no title, a wrong type, an unknown key) nothing is created. Then each note is created on its own and the reply lists one result per item ({ok, path} or {ok:false, item, error}).",
+            "Create many notes in one call. Each item is {title (required), content, folder (default Memory), sources}; titles follow create_memory's rules. Items are checked first: when any is malformed (no title, a wrong type, an unknown key) nothing is created. Then each note is created on its own and the reply lists one result per item ({ok, path} or {ok:false, item, error}).",
             "For migrations or bulk imports.",
-            json!({"notes":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"content":{"type":"string"},"folder":{"type":"string","default":"Memory"}},"required":["title"],"additionalProperties":false}}}),
+            json!({"notes":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"content":{"type":"string"},"folder":{"type":"string","default":"Memory"},"sources":crate::sources_schema()},"required":["title"],"additionalProperties":false}}}),
             &["notes"],
         ),
         spec(
@@ -238,7 +238,7 @@ pub fn extra_specs() -> Vec<ToolSpec> {
             "write",
             "Create a note from a template, a note in Templates/. {{name}} placeholders are filled from `variables`; {{title}} (the note title) and {{date}} (today, YYYY-MM-DD) are built in unless given.",
             "So new notes match the folder's format.",
-            json!({"template":{"type":"string","description":"Template name in Templates/, e.g. 'Meeting' or 'Meeting.md'"},"title":{"type":"string"},"folder":{"type":"string","default":"Root"},"variables":{"type":"object"}}),
+            json!({"template":{"type":"string","description":"Template name in Templates/, e.g. 'Meeting' or 'Meeting.md'"},"title":{"type":"string"},"folder":{"type":"string","default":"Root"},"variables":{"type":"object"},"sources":crate::sources_schema()}),
             &["template", "title"],
         ),
         spec(
@@ -651,6 +651,7 @@ pub fn call_extra(
     args: &Value,
     actor: &str,
     exchange: &Path,
+    needs: bool,
 ) -> Option<anyhow::Result<Value>> {
     if !extra_specs().iter().any(|t| t.name == name) {
         return None;
@@ -796,7 +797,11 @@ pub fn call_extra(
 
             // ---------------- write ----------------
             "batch_create" => {
-                let out = store.batch_create_impl(&arr("notes"))?;
+                let out: Vec<Value> = store
+                    .batch_create_impl(&arr("notes"), needs)?
+                    .into_iter()
+                    .map(|v| crate::source_note(v, store, needs))
+                    .collect();
                 // One node_created per note, as create_memory sends, so open browsers
                 // and digest see them.
                 for r in &out {
@@ -829,9 +834,20 @@ pub fn call_extra(
                 if title.trim().is_empty() {
                     anyhow::bail!("title is required");
                 }
-                let created =
-                    store.template_create_impl(&s("template"), &title, &folder, Some(&vars))?;
-                crate::with_title_notice(json!({"ok": true, "path": created}), &title, &created)
+                let src = memora_core::vault::Sources::from_arg(args.get("sources"), needs)?;
+                let created = store.template_create_impl(
+                    &s("template"),
+                    &title,
+                    &folder,
+                    Some(&vars),
+                    &src,
+                )?;
+                let v = crate::with_title_notice(
+                    json!({"ok": true, "path": created}),
+                    &title,
+                    &created,
+                );
+                crate::source_note(v, store, needs)
             }
             "bulk_replace" => store.bulk_replace_impl(
                 &s("find"),
@@ -1457,7 +1473,7 @@ mod tests {
         }
         let store = memora_core::MemoryStore::new(&d);
         let call = |args: serde_json::Value| {
-            super::call_extra(&store, "delete_folder", &args, "test", &d.join("x")).unwrap()
+            super::call_extra(&store, "delete_folder", &args, "test", &d.join("x"), false).unwrap()
         };
         let v = call(json!({"folder": "A/B", "into": "Keep"})).unwrap();
         assert_eq!(v["moved_to"], "Keep");

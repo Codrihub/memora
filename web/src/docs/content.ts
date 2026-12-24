@@ -519,6 +519,7 @@ function shortcuts(c: PageCtx): string {
       [keys(mod, 'B'), 'Bold'],
       [keys(mod, 'I'), 'Italic'],
       [keys(mod, 'K'), 'Link'],
+      [keys(mod, 'Shift', 'H'), 'Highlight, with a colour and what it means'],
       [keys(mod, '`'), 'Inline code'],
       [keys(mod, alt, 'H'), 'Heading'],
       [keys(mod, 'Shift', '8'), 'Bullet list'],

@@ -1,7 +1,8 @@
 // Styles of the Canvas editor (the note drawn the way the reader draws it, editable in place).
 // Text looks come from `.vx-prose`; these add the block handles, chips, fields and popups.
 
-export const CANVAS_CSS = `
+import { highlightCSS } from '../ui/highlight';
+export const CANVAS_CSS = `${highlightCSS('.cv')}
 .cv{position:relative;padding:18px 0 8px;--cv-gut:44px}
 .cv-doc.vx-prose{margin-top:0;outline:none;min-height:240px}
 .cv-b{position:relative;border-radius:6px}
@@ -64,7 +65,16 @@ export const CANVAS_CSS = `
 .cv-im .vx-i{width:1em;height:1em;vertical-align:-.15em;margin-inline-end:.25em}
 .cv-im:has(span){line-height:inherit;color:var(--muted);font-size:.9em}
 .cv-raw-in{font-family:var(--mono);font-size:.86em;color:var(--text-2);background:color-mix(in srgb,var(--fg) 5%,transparent);border-radius:4px;padding:0 .2em}
-.cv-t a[data-href]{cursor:text}
+.cv-t a[data-href]{cursor:pointer}
+.cv-t a[data-href]:hover{text-decoration-color:currentColor;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:3px}
+.cv-hl{display:flex;flex-direction:column;gap:10px;padding:12px;width:min(280px,calc(100vw - 32px));box-sizing:border-box}
+.cv-hl .cv-pop-in{width:100%;box-sizing:border-box}
+.cv-hl-c{display:flex;gap:6px;flex-wrap:wrap}
+.cv-hl .cv-hl-c button{width:26px;height:26px;min-height:0;padding:0;border:0;border-radius:8px;background:color-mix(in srgb,var(--hl) 62%,transparent);cursor:pointer}
+.cv-hl-c button[aria-checked=true]{outline:2px solid var(--fg);outline-offset:2px}
+.cv-hl-c button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cv-hl-f{display:flex;justify-content:flex-end;gap:8px}
+@media (hover:none){.cv-hl .cv-hl-c button{width:34px;height:34px}}
 
 /* code, Markdown and property fields */
 .cv-code{position:relative;margin:.9em 0 1.1em;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--fg) 3%,transparent)}
@@ -139,9 +149,10 @@ export const CANVAS_CSS = `
 .cv-pop button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cv-pop button small{color:var(--muted);font-size:11.5px;font-family:var(--mono);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cv-pop-none{margin:0;padding:8px 10px;color:var(--muted);font-size:13px}
-.cv-field{flex-direction:row;align-items:center;gap:6px;padding:6px;min-width:280px}
-.cv-field input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-size:13px;padding:7px 9px;border-radius:7px;outline:none}
-.cv-field input:focus{border-color:var(--accent)}
+.cv-field,.cv-hl{background:var(--panel);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 12px 32px rgb(0 0 0/.22)}
+.cv-field{display:flex;flex-direction:row;align-items:center;gap:6px;padding:6px;min-width:280px}
+.cv-field input,.cv-hl input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-size:13px;padding:7px 9px;border-radius:7px;outline:none}
+.cv-field input:focus,.cv-hl input:focus{border-color:var(--accent)}
 
 /* narrow layouts: the handles sit in a gutter inside the page */
 @container vxnote (max-width:1099px){.cv{--cv-gut:34px}}
@@ -155,7 +166,7 @@ export const CANVAS_CSS = `
   .cv-field{min-width:0;width:calc(100% - 12px);flex-wrap:wrap}
 }
 /* Phones: fields at 16px, so focusing one does not zoom the page. */
-@media (max-width:760px){.cv-lang,.cv-ta,.cv-raw,.cv-prow input,.cv-field input{font-size:16px}}
+@media (max-width:760px){.cv-lang,.cv-ta,.cv-raw,.cv-prow input,.cv-field input,.cv-hl input{font-size:16px}}
 @media (hover:none){
   .cv-b.on>.cv-h{opacity:1}
   .cv-b:not(.on)>.cv-h{opacity:.35}

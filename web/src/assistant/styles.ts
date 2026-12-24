@@ -1,5 +1,6 @@
 // Mnemo's look: the mark, the chat (bubbles, tool cards, composer) and shared bits.
 
+import { highlightCSS } from '../ui/highlight';
 import { icon } from '../ui/icons';
 import { TEXT_SIZE_CSS } from './textsize';
 import { ART_CSS } from './art';
@@ -9,7 +10,7 @@ export function markHTML(cls = ''): string {
   return `<span class="mn-mark ${cls}" aria-hidden="true">${icon('mnemo', 'i mn-mark-g')}</span>`;
 }
 
-export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}
+export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-mark{--s:28px;position:relative;display:inline-grid;place-items:center;flex:none;width:var(--s);height:var(--s);border-radius:calc(var(--s) * .32);
   color:#fff;background:linear-gradient(145deg,#5eead4 0%,#14b8a6 30%,#4f46e5 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(15,23,42,.18),0 1px 2px rgba(15,23,42,.16)}

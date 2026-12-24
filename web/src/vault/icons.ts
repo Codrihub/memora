@@ -39,6 +39,7 @@ export const I = {
   warn: svg('<path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5M12 17.5h.01"/>'),
   copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
   bold: svg('<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>'),
+  marker: svg('<path d="M9 14l-3 3 1 2H4.5M9 14l7.5-9.5 3.5 3L12 17z"/><path d="M12 20h8"/>'),
   italic: svg('<path d="M10 5h8M6 19h8M14 5l-4 14"/>'),
   heading: svg('<path d="M6 5v14M18 5v14M6 12h12"/>'),
   list: svg('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),

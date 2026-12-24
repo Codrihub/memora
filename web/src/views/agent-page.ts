@@ -14,7 +14,8 @@ import { setAgentApp } from '../control/agent-apps';
 import { appById, appIconHTML, appSearchText, mountConnectWizard, snippets, type ClientSnippet, type Wizard } from '../control/connect';
 import { onLive, pushLive, type ActivityItem } from '../control/feed';
 import { loadCatalog, permsHTML, SCOPES, summarize, wirePerms, type PermEditor } from '../control/perms';
-import { ago, clock, ICO, openMenu, sparkSVG, whileVisible, wireCopy } from '../control/ui';
+import { ago, clock, ICO, openMenu, sparkSVG, switchHTML, whileVisible, wireCopy } from '../control/ui';
+import { sourcesHelp, wireSourceSwitch } from '../control/source-rules';
 import { colorPickHTML, wireColorPick } from '../ui/color-pick';
 import { skBlock } from '../ui/skeleton';
 import { onAgents, loadKeys } from '../realtime';
@@ -1064,11 +1065,14 @@ function paintSettingsLive(): void {
         <button type="button" class="btn" data-s="roll">${ICO.key}${t('Make a new key')}</button></div>
       <details class="ap-tech" style="border-top:1px solid var(--line)"><summary>${ICO_CHEV}${t('Technical details')}<small>${t('Key ID, last IP')}</small></summary>
         <div class="ap-card-b"><dl class="ap-kv">${techRows(k)}</dl></div></details></section>
+    <section class="ap-card"><div class="ap-card-h"><h2>${t('Notes')}</h2></div>
+      <div class="ap-row"><span class="tx"><b>${t('Always give sources')}</b><small>${sourcesHelp()}</small></span>${switchHTML('apSources', false, t('Always give sources'), ' disabled')}</div></section>
     <section class="ap-card"><div class="ap-card-h"><h2>${t('Status')}</h2></div>
       <div class="ap-row"><span class="tx"><b>${off ? t('Turned off') : t('Turned on')}</b><small>${
         off ? t('Its key is refused. Turn it on to let it connect again with the same key.') : t('Turn it off to block it without deleting anything.')
       }</small></span><button type="button" class="btn" data-s="toggle">${off ? ICO.check + t('Turn on') : ICO_POWER + t('Turn off')}</button></div></section>`;
   wireCopy(box);
+  void wireSourceSwitch(box.querySelector<HTMLButtonElement>('#apSources')!, k.id);
   box.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.s;

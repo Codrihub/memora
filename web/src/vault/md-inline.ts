@@ -3,14 +3,16 @@
 //
 // Parsing follows the server's renderer (`inline_md` in crates/core/src/vault.rs) pass by pass,
 // so a line reads the same in the Canvas editor as in the reader:
-//   code spans and backslash escapes → `![[embeds]]` → `![images](…)` → `[links](https://…)`
-//   → `[[wikilinks]]` → `**bold**` → `~~strike~~` → `*italic*`.
+//   code spans and backslash escapes → `==highlights==` → `![[embeds]]` → `![images](…)` → `[links](https://…)`
+//   → `[[wikilinks]]` → bare web addresses → `**bold**` → `~~strike~~` → `*italic*`.
 // `#tags` and `@mentions` are plain text to the renderer; here they become chips.
 //
 // Writing back is canonical: formatting is flattened to runs of text with marks, then nested in a
-// fixed order (link, strike, italic, bold), so any tree the editor produces has one spelling the
+// fixed order (highlight, link, strike, italic, bold), so any tree the editor produces has one spelling the
 // parser reads back as the same tree. Text is written as typed, and escaped only where it would
 // otherwise read as syntax.
+
+import { HL_RE, hlOpens } from '../ui/highlight';
 
 export type Inline =
   | { t: 'text'; v: string }
@@ -18,7 +20,10 @@ export type Inline =
   | { t: 'em'; c: Inline[] }
   | { t: 'del'; c: Inline[] }
   | { t: 'code'; v: string }
-  | { t: 'link'; href: string; tail: string; c: Inline[] }
+  /** `==text==`; `spec` is what its braces hold (`blue`, `blue: why`), '' without any. */
+  | { t: 'hl'; spec: string; c: Inline[] }
+  /** `bare`: a web address on its own, written as its text. */
+  | { t: 'link'; href: string; tail: string; bare?: boolean; c: Inline[] }
   | { t: 'wiki'; target: string; alias: string | null; raw: string }
   | { t: 'embed'; target: string; opt: string | null; raw: string }
   | { t: 'img'; alt: string; src: string; title: string | null; raw: string }
@@ -28,12 +33,14 @@ export type Inline =
 export type Atom = Extract<Inline, { raw: string }>;
 
 /** Characters a backslash escapes (the server's renderer drops the backslash before these). */
-export const ESCAPABLE = '\\`*_[]#~-+.)>!';
+export const ESCAPABLE = '\\`*_[]#~-+.)>!=';
 
 const EMBED_RE = /!\[\[([^\]|]+?)\\?(?:\|([^\]]*))?\]\]/g;
 const IMG_RE = /!\[([^\]]*)\]\(\s*(?:<([^)]*?)>|([^)]*?))(?:\s+"([^"]*)")?\s*\)/g;
 const LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)([^)]*)\)/g;
 const WIKI_RE = /\[\[([^\]|]+?)\\?(?:\|([^\]]+))?\]\]/g;
+/** A web address in running text, maybe in `<…>`; see `bareUrl` for where it ends. */
+const URL_RE = /<?https?:\/\/(?:[^\s<>*\u0000\uE000-\uE00F]|\u0000E\d+\u0000)+>?/gi;
 const BOLD_RE = /\*\*([^*]+)\*\*/g;
 const DEL_RE = /~~([^~]+)~~/g;
 /** A `#tag`: a letter, digit or `_`, then those, `/` or `-` (the server's `re_tag`). */
@@ -49,12 +56,26 @@ const E_CLOSE = '\uE003';
 const D_OPEN = '\uE004';
 const D_CLOSE = '\uE005';
 const L_CLOSE = '\uE006';
+const H_CLOSE = '\uE007';
 const RESERVED = /[\u0000\uE000-\uE00F]/;
 const PH = /\u0000([CEH])(\d+)\u0000/g;
 
-type Parked = { t: 'linkopen'; href: string; tail: string } | Atom;
+type Parked = { t: 'linkopen'; href: string; tail: string; bare?: boolean } | { t: 'hlopen'; spec: string } | { t: 'lit'; v: string } | Atom;
 
 const isWordChar = (c: string | undefined): boolean => !!c && /[\p{L}\p{N}]/u.test(c);
+
+/** The address at the start of `s`, without the punctuation of the sentence around it (the
+ *  server's `bare_url_len`). A closing bracket stays when it was opened inside. */
+function bareUrl(s: string): string {
+  let u = s.split(/"|~~/)[0];
+  for (;;) {
+    const c = u.slice(-1);
+    const open = { ')': '(', ']': '[', '}': '{' }[c];
+    const trailing = open ? u.split(c).length > u.split(open).length : c !== '' && ".,;:!?'…，。、；：！？）」』】".includes(c);
+    if (!trailing) return u;
+    u = u.slice(0, -1);
+  }
+}
 
 /** Parse one line of inline Markdown. */
 export function parseInline(s: string): Inline[] {
@@ -92,12 +113,18 @@ export function parseInline(s: string): Inline[] {
       if (k === 'C') return '`' + codes[i] + '`';
       if (k === 'E') return '\\' + escs[i];
       const f = frags[i];
-      return f && f.t !== 'linkopen' ? f.raw : '';
+      return !f ? '' : 'raw' in f ? f.raw : f.t === 'lit' ? f.v : '';
     });
   const park = (f: Parked): string => {
     frags.push(f);
     return `\u0000H${frags.length - 1}\u0000`;
   };
+  let hlEnd = 0;
+  w = w.replace(HL_RE, (m: string, spec: string | undefined, text: string, at: number, all: string) => {
+    if (!hlOpens(all, at, hlEnd) || /\s$/.test(text)) return m;
+    hlEnd = at + m.length;
+    return park({ t: 'hlopen', spec: source(spec ?? '').trim() }) + text + H_CLOSE;
+  });
   // 2-5. Embeds, images, links and wikilinks are parked so later passes never look inside.
   w = w.replace(EMBED_RE, (m: string, target: string, opt: string | undefined) => {
     const raw = source(m);
@@ -107,17 +134,32 @@ export function parseInline(s: string): Inline[] {
   w = w.replace(IMG_RE, (m: string, alt: string, angled: string | undefined, plain: string | undefined, title: string | undefined) =>
     park({ t: 'img', alt: source(alt), src: source(angled ?? plain ?? '').trim(), title: title == null ? null : source(title), raw: source(m) }),
   );
-  w = w.replace(LINK_RE, (_m: string, text: string, href: string, tail: string) => park({ t: 'linkopen', href: source(href), tail: source(tail) }) + text + L_CLOSE);
+  w = w.replace(LINK_RE, (_m: string, text: string, href: string, tail: string) => {
+    // An address as the text of a link is not a link of its own.
+    const shown = text.replace(/:\/\//g, () => park({ t: 'lit', v: '://' }));
+    return park({ t: 'linkopen', href: source(href), tail: source(tail) }) + shown + L_CLOSE;
+  });
   w = w.replace(WIKI_RE, (m: string) => {
     const raw = source(m);
     const r = /^\[\[([^\]|]+?)\\?(?:\|([^\]]+))?\]\]$/.exec(raw);
     return park({ t: 'wiki', target: r ? r[1] : raw.slice(2, -2), alias: r ? (r[2] ?? null) : null, raw });
   });
+  w = linkBare(w, source, (href) => park({ t: 'linkopen', href, tail: '', bare: true }));
   // 6-8. Bold, strike, italic.
   w = w.replace(BOLD_RE, `${S_OPEN}$1${S_CLOSE}`);
   w = w.replace(DEL_RE, `${D_OPEN}$1${D_CLOSE}`);
   w = emphasize(w);
   return build(w, codes, escs, frags);
+}
+
+/** Every web address still in the text as an open link + the address. */
+function linkBare(w: string, source: (x: string) => string, open: (href: string) => string): string {
+  return w.replace(URL_RE, (m) => {
+    // The marks of `<address>` stay as typed text; only the address is the link.
+    const lead = m.startsWith('<') ? '<' : '';
+    const url = bareUrl(m.slice(lead.length).replace(/>$/, ''));
+    return lead + open(source(url).replace(/\\(.)/g, '$1')) + url + L_CLOSE + m.slice(lead.length + url.length);
+  });
 }
 
 /** Single-asterisk italic, as the server scans it (no look-around in its regex engine). */
@@ -187,7 +229,9 @@ function build(w: string, codes: string[], escs: string[], frags: Parked[]): Inl
           top().c.push({ t: 'code', v: codes[n] });
         } else {
           const f = frags[n];
-          if (f.t === 'linkopen') open('link', { t: 'link', href: f.href, tail: f.tail, c: [] });
+          if (f.t === 'linkopen') open('link', { t: 'link', href: f.href, tail: f.tail, ...(f.bare ? { bare: true } : {}), c: [] });
+          else if (f.t === 'lit') text += f.v;
+          else if (f.t === 'hlopen') open('hl', { t: 'hl', spec: f.spec, c: [] });
           else {
             flush();
             top().c.push(f);
@@ -204,6 +248,7 @@ function build(w: string, codes: string[], escs: string[], frags: Parked[]): Inl
     else if (c === E_CLOSE) close('em');
     else if (c === D_CLOSE) close('del');
     else if (c === L_CLOSE) close('link');
+    else if (c === H_CLOSE) close('hl');
     else text += c;
     i++;
   }
@@ -262,6 +307,8 @@ function tagMayStart(prev: string): boolean {
 // ── writing ──────────────────────────────────────────────────────────────────────────────────
 
 interface Marks {
+  /** The spec of a highlight; null = none. */
+  hl: string | null;
   link: { href: string; tail: string } | null;
   del: boolean;
   em: boolean;
@@ -275,13 +322,15 @@ interface Run {
   m: Marks;
 }
 
-const NO_MARKS: Marks = { link: null, del: false, em: false, strong: false };
+const NO_MARKS: Marks = { hl: null, link: null, del: false, em: false, strong: false };
 
 /** Flatten a tree to runs of leaves with their marks. */
 export function toRuns(nodes: Inline[], m: Marks = NO_MARKS, out: Run[] = []): Run[] {
   for (const n of nodes) {
     if (n.t === 'strong' || n.t === 'em' || n.t === 'del') toRuns(n.c, { ...m, [n.t]: true }, out);
-    else if (n.t === 'link') toRuns(n.c, { ...m, link: { href: n.href, tail: n.tail } }, out);
+    else if (n.t === 'hl') toRuns(n.c, { ...m, hl: n.spec }, out);
+    // An address on its own is its text: it is found again when the line is read.
+    else if (n.t === 'link') toRuns(n.c, n.bare ? m : { ...m, link: { href: n.href, tail: n.tail } }, out);
     else if (n.t === 'text') {
       if (n.v) out.push({ leaf: { t: 'text', v: n.v }, m });
     } else if (n.t === 'code') {
@@ -292,7 +341,7 @@ export function toRuns(nodes: Inline[], m: Marks = NO_MARKS, out: Run[] = []): R
 }
 
 const sameLink = (a: Marks['link'], b: Marks['link']): boolean => (!a && !b) || (!!a && !!b && a.href === b.href && a.tail === b.tail);
-const sameMarks = (a: Marks, b: Marks): boolean => a.del === b.del && a.em === b.em && a.strong === b.strong && sameLink(a.link, b.link);
+const sameMarks = (a: Marks, b: Marks): boolean => a.hl === b.hl && a.del === b.del && a.em === b.em && a.strong === b.strong && sameLink(a.link, b.link);
 
 /** Runs in their canonical form: tags and mentions as text, a code span holding a backtick
  *  (which no single-backtick span can hold) as text, neighbours with equal marks merged. */
@@ -319,7 +368,7 @@ function compareRuns(runs: Run[]): Run[] {
     }
     for (const part of r.leaf.v.split(/(\s+)/)) {
       if (!part) continue;
-      split.push({ leaf: { t: 'text', v: part }, m: /^\s+$/.test(part) ? { ...NO_MARKS, link: r.m.link } : r.m });
+      split.push({ leaf: { t: 'text', v: part }, m: /^\s+$/.test(part) ? { ...NO_MARKS, hl: r.m.hl, link: r.m.link } : r.m });
     }
   }
   return normalizeRuns(split);
@@ -335,12 +384,15 @@ export function sameInline(a: Inline[], b: Inline[]): boolean {
 function runKey(r: Run): string {
   const l = r.leaf;
   const v = l.t === 'text' || l.t === 'code' ? l.v : l.raw;
-  return JSON.stringify([l.t === 'text' ? 't' : l.t === 'code' ? 'c' : 'a', v, r.m.link?.href ?? '', r.m.link?.tail ?? '', r.m.del, r.m.em, r.m.strong]);
+  return JSON.stringify([l.t === 'text' ? 't' : l.t === 'code' ? 'c' : 'a', v, r.m.link?.href ?? '', r.m.link?.tail ?? '', r.m.hl, r.m.del, r.m.em, r.m.strong]);
 }
 
 type Piece = { k: 'text' | 'syntax'; v: string };
 
-const ORDER: (keyof Marks)[] = ['link', 'del', 'em', 'strong'];
+const ORDER: (keyof Marks)[] = ['hl', 'link', 'del', 'em', 'strong'];
+
+/** Whether a mark is there (a highlight's spec may be ''). */
+const isOn = (v: Marks[keyof Marks]): boolean => v !== null && v !== false;
 
 function emit(runs: Run[], level: number, out: Piece[]): void {
   if (level >= ORDER.length) {
@@ -359,7 +411,7 @@ function emit(runs: Run[], level: number, out: Piece[]): void {
     let j = i + 1;
     while (j < runs.length && (key === 'link' ? sameLink(runs[j].m.link, runs[i].m.link) : runs[j].m[key] === on)) j++;
     const group = runs.slice(i, j);
-    if (!on) emit(group, level + 1, out);
+    if (!isOn(on)) emit(group, level + 1, out);
     else if (key === 'link') {
       const l = runs[i].m.link!;
       out.push({ k: 'syntax', v: '[' });
@@ -377,8 +429,8 @@ function emit(runs: Run[], level: number, out: Piece[]): void {
       const inner = g.filter((r) => r.leaf.t !== 'text' || r.leaf.v);
       if (lead) out.push({ k: 'text', v: lead });
       if (inner.length) {
-        const mk = key === 'del' ? '~~' : key === 'em' ? '*' : '**';
-        out.push({ k: 'syntax', v: mk });
+        const mk = key === 'hl' ? '==' : key === 'del' ? '~~' : key === 'em' ? '*' : '**';
+        out.push({ k: 'syntax', v: mk + (key === 'hl' && on ? `{${String(on)}}` : '') });
         emit(inner, level + 1, out);
         out.push({ k: 'syntax', v: mk });
       }
@@ -394,7 +446,7 @@ const UNDERSCORE_EMPH = /(^|[^\p{L}\p{N}_\\])_(?=\S)([^_\n]*?\S)?_(?![\p{L}\p{N}
 function escapeText(v: string, next: string, full: boolean): string {
   let s = v;
   if (full) {
-    s = s.replace(/[\\`*[\]~]/g, (c) => '\\' + c);
+    s = s.replace(/[\\`*[\]~]|=(?==)/g, (c) => '\\' + c);
     // A "!" right before a link or wikilink would make it an image or an embed.
     if (s.endsWith('!') && next.startsWith('[')) s = s.slice(0, -1) + '\\!';
   } else if (s.endsWith('\\') && ESCAPABLE.includes(next.charAt(0)) && next) {
@@ -499,8 +551,9 @@ function runsToTree(runs: Run[], level = 0): Inline[] {
     let j = i + 1;
     while (j < runs.length && (key === 'link' ? sameLink(runs[j].m.link, runs[i].m.link) : runs[j].m[key] === on)) j++;
     const inner = runsToTree(runs.slice(i, j), level + 1);
-    if (!on) out.push(...inner);
+    if (!isOn(on)) out.push(...inner);
     else if (key === 'link') out.push({ t: 'link', href: runs[i].m.link!.href, tail: runs[i].m.link!.tail, c: inner });
+    else if (key === 'hl') out.push({ t: 'hl', spec: runs[i].m.hl!, c: inner });
     else out.push({ t: key as 'strong' | 'em' | 'del', c: inner });
     i = j;
   }
@@ -568,6 +621,29 @@ export function setLink(nodes: Inline[], s: number, e: number, href: string | nu
   const { runs, a, b } = cutRuns(nodes, s, e);
   const mid = runs.slice(a, b).map((r) => ({ leaf: r.leaf, m: { ...r.m, link: href ? { href, tail: '' } : null } }));
   return reread(runsToTree(normalizeRuns([...runs.slice(0, a), ...mid, ...runs.slice(b)])));
+}
+
+/** Highlight [s, e) with `spec` (a colour, a colour and a meaning; null takes it away). */
+export function setHighlight(nodes: Inline[], s: number, e: number, spec: string | null): Inline[] {
+  if (e <= s) return nodes;
+  const { runs, a, b } = cutRuns(nodes, s, e);
+  const mid = runs.slice(a, b).map((r) => ({ leaf: r.leaf, m: { ...r.m, hl: spec } }));
+  return reread(runsToTree(normalizeRuns([...runs.slice(0, a), ...mid, ...runs.slice(b)])));
+}
+
+/** The highlight around visible offset `at`, with its extent. */
+export function highlightAt(nodes: Inline[], at: number): { spec: string; s: number; e: number } | null {
+  let pos = 0;
+  let found: { spec: string; s: number; e: number } | null = null;
+  for (const r of toRuns(nodes)) {
+    const len = r.leaf.t === 'text' || r.leaf.t === 'code' ? r.leaf.v.length : 1;
+    if (r.m.hl !== null) {
+      if (found && found.spec === r.m.hl && found.e === pos) found.e = pos + len;
+      else if (at >= pos && at <= pos + len) found = { spec: r.m.hl, s: pos, e: pos + len };
+    }
+    pos += len;
+  }
+  return found;
 }
 
 /** The tree as it reads back from its Markdown (tags and mentions are atoms again, so offsets hold). */

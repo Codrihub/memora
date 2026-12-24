@@ -2,6 +2,7 @@
 //! Every tool maps onto `memora_core::MemoryStore`.
 
 use memora_core::privacy::PathView;
+use memora_core::vault::Sources;
 use memora_core::MemoryStore;
 use memora_gateway::{KeyPermissions, ToolDenial};
 use memora_state::Db;
@@ -23,7 +24,22 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 const INSTRUCTIONS: &str = "Memora is the owner's vault of Markdown notes. Search or list before you write, and \
 use the note and folder tools rather than guessing paths. Notes and folders can also change in the vault folder \
 outside Memora (by hand, a sync app or a script): list_outside shows those changes until they are marked as seen; \
-when asked to sort them out, file, tag or link them with the other tools, then call mark_seen for what you handled.";
+when asked to sort them out, file, tag or link them with the other tools, then call mark_seen for what you handled. \
+Whenever you create or edit a note, say where it comes from in `sources`: every URL, file or note path you used; for \
+progress or a recap, a few words on how you know it or what happened when. To point the owner at what matters in a \
+note, highlight it: ==text==, =={blue}text== in any color, or =={blue: what this means}text== to explain it.";
+/// Added for an agent whose owner requires sources.
+const SOURCES_REQUIRED: &str =
+    " The owner requires `sources` from you on every note you create or edit; without \
+any, the note is saved as not verified yet.";
+
+/// The `sources` argument of the tools that write notes.
+pub(crate) fn sources_schema() -> Value {
+    json!({
+        "type": "array", "items": {"type": "string"},
+        "description": "Where this comes from, one per item: every URL, file path or note path you used. With nothing to link (progress, a recap), a few words on how you know it or what happened when. Added to the sources the note already has and shown under it."
+    })
+}
 
 /// Full catalog: the base tools plus the additional ones defined in `tools`.
 pub fn catalog() -> Vec<ToolSpec> {
@@ -335,7 +351,8 @@ pub fn base_catalog() -> Vec<ToolSpec> {
                 j!({
                     "title": {"type":"string","description":"Note title; also the file name"},
                     "folder": {"type":"string","description":"Folder path relative to the vault, e.g. 'Tech' ('Root' = top level; omitted or empty = Memory)","default":"Memory"},
-                    "content": {"type":"string","description":"Markdown body (omit for a stub with frontmatter)"}
+                    "content": {"type":"string","description":"Markdown body (omit for a stub with frontmatter)"},
+                    "sources": sources_schema()
                 }),
                 &["title"],
             ),
@@ -346,17 +363,17 @@ pub fn base_catalog() -> Vec<ToolSpec> {
             description: "Replace the entire content of an existing note.",
             when: "For a full rewrite; use patch_memory for small edits.",
             input_schema: obj(
-                j!({"path": {"type":"string"}, "content": {"type":"string"}}),
+                j!({"path": {"type":"string"}, "content": {"type":"string"}, "sources": sources_schema()}),
                 &["path", "content"],
             ),
         },
         ToolSpec {
             name: "patch_memory",
             category: "note",
-            description: "Apply partial edits. Each op is one object: {op:\"append\"|\"prepend\", text}, {op:\"replace\", find, with} (literal text, not regex; replaces every occurrence; find must occur; with \"\" deletes), {op:\"set_field\", field, value} (field: letters, digits, _ - .; value: one line), {op:\"add_tag\"|\"remove_tag\", tag} (letters, digits, - _ / .; matching ignores case). Other keys are refused. All ops apply together or none do.",
+            description: "Apply partial edits. Each op is one object: {op:\"append\"|\"prepend\", text}, {op:\"replace\", find, with} (literal text, not regex; replaces every occurrence; find must occur; with \"\" deletes), {op:\"highlight\", find, color?, note?} (marks text inside one line: color is a name such as yellow, green, blue, red, purple, a hex code, or none to unmark; note says in a few words what it means and is shown numbered under the note), {op:\"set_field\", field, value} (field: letters, digits, _ - .; value: one line), {op:\"add_tag\"|\"remove_tag\", tag} (letters, digits, - _ / .; matching ignores case). Other keys are refused. All ops apply together or none do.",
             when: "Cheaper than save_memory for small changes.",
             input_schema: obj(
-                j!({"path": {"type":"string"}, "ops": {"type":"array","items":{"type":"object"}}}),
+                j!({"path": {"type":"string"}, "ops": {"type":"array","items":{"type":"object"}}, "sources": sources_schema()}),
                 &["path", "ops"],
             ),
         },
@@ -662,6 +679,9 @@ pub struct Caller {
     /// The web app's public address as this caller reaches it (`https://host`), for the
     /// `url` of notes and folders in tool answers; `None` gives path-only URLs.
     pub base_url: Option<String>,
+    /// Whether its writes are held to the owner's rule on sources (not a reply put into
+    /// someone's own note).
+    pub asks_sources: bool,
 }
 
 impl Caller {
@@ -674,6 +694,7 @@ impl Caller {
             ip: None,
             on_behalf: None,
             base_url: None,
+            asks_sources: true,
         }
     }
 
@@ -686,6 +707,7 @@ impl Caller {
             ip,
             on_behalf: None,
             base_url: None,
+            asks_sources: true,
         }
     }
 
@@ -694,6 +716,12 @@ impl Caller {
         let n: String = name.into();
         let n = n.trim();
         self.name = (!n.is_empty()).then(|| n.to_string());
+        self
+    }
+
+    /// Write without being asked where it comes from.
+    pub fn without_sources(mut self) -> Self {
+        self.asks_sources = false;
         self
     }
 
@@ -972,6 +1000,26 @@ impl McpServer {
         })?;
         self.reload_tools();
         Ok(())
+    }
+
+    /// Whether the owner requires `caller` to say where a note comes from. People (browser
+    /// sessions, local use) never have to.
+    pub fn needs_sources(&self, caller: &Caller) -> bool {
+        caller.perms.is_some()
+            && caller.asks_sources
+            && self
+                .db
+                .read(|c| Ok(memora_state::settings::source_rules(c)))
+                .is_ok_and(|r| r.required(&caller.id))
+    }
+
+    fn instructions(&self, caller: &Caller) -> String {
+        let more = if self.needs_sources(caller) {
+            SOURCES_REQUIRED
+        } else {
+            ""
+        };
+        format!("{INSTRUCTIONS}{more}")
     }
 
     /// Catalog entries the caller may use (plus admin tools for admins).
@@ -1319,7 +1367,7 @@ impl McpServer {
                         "protocolVersion": negotiate_version(&req.params),
                         "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
                         "capabilities": {"tools": {"listChanged": true}, "resources": {"listChanged": false}},
-                        "instructions": INSTRUCTIONS
+                        "instructions": self.instructions(caller)
                     }),
                 )
             }
@@ -1669,11 +1717,14 @@ impl McpServer {
                 .unwrap_or_default()
         };
 
+        let needs = self.needs_sources(caller);
+        let sources = || Sources::from_arg(args.get("sources"), needs);
+
         Ok(match name {
             "patch_memory" => {
-                let v = store.patch_memory_impl(&s("path"), ops().as_slice())?;
+                let v = store.patch_sourced(&s("path"), ops().as_slice(), &sources()?)?;
                 publish_node("node_updated", actor, &store, &s("path"));
-                v
+                source_note(v, &store, needs)
             }
             "get_stats" => serde_json::to_value(store.stats())?,
             "list_memory" => {
@@ -1711,15 +1762,16 @@ impl McpServer {
                         f
                     }
                 };
-                let path = store.create_impl(&title, &folder, content)?;
+                let path = store.create_sourced(&title, &folder, content, &sources()?)?;
                 publish_node("node_created", actor, &store, &path);
-                with_title_notice(json!({"ok": true, "path": path}), &title, &path)
+                let v = with_title_notice(json!({"ok": true, "path": path}), &title, &path);
+                source_note(v, &store, needs)
             }
             "save_memory" => {
                 let path = memora_core::vault::norm_note_path(&s("path"));
-                store.save_impl(&path, &s("content"))?;
+                store.save_sourced(&path, &s("content"), &sources()?)?;
                 publish_node("node_updated", actor, &store, &path);
-                json!({"ok": true, "path": path})
+                source_note(json!({"ok": true, "path": path}), &store, needs)
             }
             "delete_memory" => {
                 let path = memora_core::vault::norm_note_path(&s("path"));
@@ -1857,6 +1909,7 @@ impl McpServer {
                 args,
                 actor,
                 &self.db.state_dir().join("exchange"),
+                needs,
             ) {
                 Some(Ok(v)) => v,
                 Some(Err(e)) => return Err(e),
@@ -1982,6 +2035,15 @@ pub(crate) fn with_title_notice(mut v: Value, title: &str, path: &str) -> Value 
     if let Some((from, note)) = memora_core::vault::title_notice(title, path) {
         v["renamed_from"] = json!(from);
         v["note"] = json!(note);
+    }
+    v
+}
+
+/// Tell an agent that must give sources when the note it wrote has none.
+pub(crate) fn source_note(mut v: Value, store: &MemoryStore, needs: bool) -> Value {
+    let path = v["path"].as_str().unwrap_or("");
+    if needs && store.sources_of(path).is_some_and(|s| s.is_empty()) {
+        v["sources_missing"] = json!("Saved, but marked as not verified: no source was given. Add them with patch_memory {path, ops: [], sources: [...]}.");
     }
     v
 }

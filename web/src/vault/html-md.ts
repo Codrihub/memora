@@ -4,6 +4,7 @@
 
 import { escapeCell, escapeLineStart } from './blocks';
 import * as M from './md-inline';
+import { HL_COLORS } from '../ui/highlight';
 
 const SKIP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'META', 'LINK', 'TEMPLATE', 'NOSCRIPT', 'IFRAME', 'OBJECT', 'SVG', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
 const BLOCKS = new Set(['P', 'DIV', 'SECTION', 'ARTICLE', 'MAIN', 'HEADER', 'FOOTER', 'ASIDE', 'NAV', 'FIGURE', 'FIGCAPTION', 'DL', 'DT', 'DD', 'BODY', 'CENTER', 'DETAILS', 'SUMMARY']);
@@ -156,6 +157,11 @@ function inline(n: Node, lines: M.Inline[][], root = false): void {
     const href = n.getAttribute('href') || '';
     const c = kids();
     into().push(...(/^https?:\/\//i.test(href) ? [{ t: 'link', href, tail: '', c } as M.Inline] : c));
+    return;
+  }
+  if (tag === 'MARK') {
+    const hex = st.getPropertyValue('--hl').trim();
+    into().push({ t: 'hl', spec: /^#[0-9a-f]{6}$/i.test(hex) && hex !== HL_COLORS.yellow ? hex : '', c: kids() });
     return;
   }
   if (!root && (bold || italic || strike)) {

@@ -57,6 +57,7 @@ export function toExcerpt(md: string): string {
     .replace(/!\[\[[^\]]*\]\]/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\bhttps?:\/\/\S+\.(png|jpe?g|gif|webp|avif|svg|bmp)(\?\S*)?/gi, ' ')
+    .replace(/==\{[^{}\n]*\}/g, '==')
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

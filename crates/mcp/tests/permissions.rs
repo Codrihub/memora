@@ -492,3 +492,102 @@ fn pin_tools_follow_scopes_grants_and_privacy() {
     assert_eq!(v["count"], 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The owner's rule on sources: asked of every agent, required of the ones it is on for, never
+/// of people; a write without any is kept and marked.
+#[test]
+fn sources_follow_the_owners_rule() {
+    let dir = scratch("sources");
+    let srv = server(&dir);
+    let agent = key(&["mcp", "read", "write"], ToolGrant::All);
+    let call = |c: &Caller, name: &str, args: Value| -> Value {
+        let r = rpc(
+            &srv,
+            c,
+            "tools/call",
+            json!({"name": name, "arguments": args}),
+        );
+        assert_eq!(r["result"]["isError"], false, "{r}");
+        serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let text = |p: &str| std::fs::read_to_string(dir.join("vault").join(p)).unwrap();
+    let intro = |c: &Caller| -> String {
+        rpc(&srv, c, "initialize", json!({}))["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+
+    // Until the owner chooses, sources are welcome and nothing is marked.
+    assert!(intro(&agent).contains("`sources`") && !intro(&agent).contains("requires"));
+    call(
+        &agent,
+        "create_memory",
+        json!({"title": "Free", "folder": "Plan", "content": "x\n"}),
+    );
+    assert_eq!(text("Plan/Free.md"), "x\n");
+
+    let rules = |on: bool| {
+        srv.db()
+            .write(|tx| {
+                let mut r = memora_state::settings::SourceRules {
+                    chosen: true,
+                    ..Default::default()
+                };
+                r.agents.insert("k_test".into(), on);
+                memora_state::settings::set_source_rules(tx, &r)
+            })
+            .unwrap()
+    };
+    rules(true);
+    assert!(intro(&agent).contains("The owner requires `sources`"));
+    let r = call(
+        &agent,
+        "create_memory",
+        json!({"title": "Bare", "folder": "Plan", "content": "x\n"}),
+    );
+    assert!(r["sources_missing"].is_string(), "{r}");
+    assert_eq!(text("Plan/Bare.md"), "---\nsources: \"-\"\n---\nx\n");
+    let r = call(
+        &agent,
+        "patch_memory",
+        json!({"path": "Plan/Bare.md", "ops": [], "sources": ["https://e.com/a, b"]}),
+    );
+    assert!(r.get("sources_missing").is_none(), "{r}");
+    let read = call(&agent, "read_memory", json!({"path": "Plan/Bare.md"}));
+    assert_eq!(
+        read["frontmatter"]["sources"],
+        json!(["https://e.com/a, b"])
+    );
+    // A rewrite that says nothing about them keeps them.
+    call(
+        &agent,
+        "save_memory",
+        json!({"path": "Plan/Bare.md", "content": "new\n"}),
+    );
+    assert!(text("Plan/Bare.md").contains("https://e.com/a, b"));
+    let r = call(
+        &agent,
+        "batch_create",
+        json!({"notes": [{"title": "One", "sources": ["Plan/Index.md"]}, {"title": "Two"}]}),
+    );
+    assert!(r[0].get("sources_missing").is_none() && r[1]["sources_missing"].is_string());
+
+    // People are never asked, nor an agent the owner switched it off for.
+    call(
+        &Caller::full("owner"),
+        "create_memory",
+        json!({"title": "Mine", "folder": "Plan", "content": "x\n"}),
+    );
+    rules(false);
+    call(
+        &agent,
+        "create_memory",
+        json!({"title": "Off", "folder": "Plan", "content": "x\n"}),
+    );
+    assert_eq!(
+        (text("Plan/Mine.md"), text("Plan/Off.md")),
+        ("x\n".into(), "x\n".into())
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

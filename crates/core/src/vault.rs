@@ -15,15 +15,19 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
 
+mod highlight;
 mod history;
 mod images;
 mod purge;
+mod sources;
 mod trash;
 mod zip;
+pub use highlight::without_highlights;
 use history::newest_first;
 #[cfg(test)]
 use history::{with_unversioned_excluded, UNVERSIONED_MARK};
 pub use history::{CommitAuthor, HISTORY_OFF};
+pub use sources::{sources_in, Sources};
 pub use trash::DeletedBy;
 #[cfg(test)]
 mod relink_tests;
@@ -788,15 +792,55 @@ pub fn parse_fm_value(v: &str) -> Value {
     json!(v.trim_matches('"').trim_matches('\''))
 }
 
-/// Parse frontmatter into an ordered list of `(key, value)` pairs.
+/// Parse frontmatter into an ordered list of `(key, value)` pairs. A list may be inline
+/// (`[a, b]`) or one `- item` per line under its key.
 pub fn parse_frontmatter(fm_text: &str) -> Vec<(String, Value)> {
-    let mut out = Vec::new();
+    let mut out: Vec<(String, Value)> = Vec::new();
+    // Whether the last key takes `- item` lines: it has no value of its own.
+    let mut open = false;
     for line in fm_text.trim().split('\n') {
+        if let Some(item) = block_item(line).filter(|_| open) {
+            if let Some((_, v)) = out.last_mut() {
+                if !v.is_array() {
+                    *v = json!([]);
+                }
+                if let (Some(a), false) = (v.as_array_mut(), item.is_empty()) {
+                    a.push(json!(item));
+                }
+            }
+            continue;
+        }
+        open = line.trim_end().ends_with(':');
         if let Some((k, v)) = line.split_once(':') {
             out.push((k.trim().to_string(), parse_fm_value(v)));
         }
     }
     out
+}
+
+/// The text of a `- item` line, without its quotes.
+fn block_item(line: &str) -> Option<String> {
+    let t = line.trim();
+    let t = match t.strip_prefix('-')? {
+        "" => "",
+        rest => rest.strip_prefix([' ', '\t'])?.trim(),
+    };
+    let inside = |q: char| t.len() > 1 && t.starts_with(q) && t.ends_with(q);
+    Some(if inside('"') {
+        let mut out = String::new();
+        let mut chars = t[1..t.len() - 1].chars();
+        while let Some(c) = chars.next() {
+            out.push(match c {
+                '\\' => chars.next().unwrap_or(c),
+                c => c,
+            });
+        }
+        out
+    } else if inside('\'') {
+        t[1..t.len() - 1].replace("''", "'")
+    } else {
+        t.to_string()
+    })
 }
 
 /// Render a note to `(html, tags, frontmatter)`. Vault-relative images are not
@@ -827,7 +871,7 @@ pub fn render_markdown_ctx(text: &str, ctx: &RenderCtx) -> (String, Vec<String>,
     }
 
     let tags = body_and_fm_tags(&body, &fm);
-    let html = render_body(&body, ctx);
+    let html = highlight::number(render_body(&body, ctx), ctx);
     (html, tags, Value::Object(fm))
 }
 
@@ -863,7 +907,8 @@ pub fn inline_tags(body: &str) -> Vec<String> {
 ///
 /// A tag is `#` + letters, digits, `_`, `-`, `/` (not ending in `/`), at a line start
 /// or after a space or punctuation such as `(` `,` `*` `"`. Code, link targets,
-/// autolinks, bare URLs and `[[wikilinks]]` hold no tags.
+/// autolinks, bare URLs, `[[wikilinks]]` and the braces of a highlight (`=={#60a5fa}`) hold no
+/// tags.
 pub fn inline_tag_spans(body: &str) -> Vec<std::ops::Range<usize>> {
     let masked = tag_scan_mask(body);
     let mut out = Vec::new();
@@ -930,7 +975,7 @@ fn tag_scan_mask(text: &str) -> String {
     // the bytes stay valid UTF-8.
     let s = String::from_utf8(b).unwrap_or_else(|_| text.to_string());
     let links = static_re!(
-        r"(?i)\]\([^)\n]*\)|<[a-z][a-z0-9+.-]{1,31}:[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>|\b[a-z][a-z0-9+.-]*://[^\s<>]*|\bwww\.[^\s<>]*|\b(?:mailto|tel):[^\s<>]*|!?\[\[[^\]\n]*\]\]"
+        r"(?i)\]\([^)\n]*\)|<[a-z][a-z0-9+.-]{1,31}:[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>|\b[a-z][a-z0-9+.-]*://[^\s<>]*|\bwww\.[^\s<>]*|\b(?:mailto|tel):[^\s<>]*|!?\[\[[^\]\n]*\]\]|==\{[^{}\n]*\}"
     );
     let ranges: Vec<_> = links.find_iter(&s).map(|m| m.range()).collect();
     let mut b = s.into_bytes();
@@ -1485,6 +1530,13 @@ fn inline_md(s: &str, ctx: &RenderCtx) -> String {
         format!("\u{0}H{}\u{0}", frags.len() - 1)
     };
 
+    // The tags of a highlight are parked, its text goes on through the passes below.
+    out = highlight::replace(&out, |color, note, text| {
+        let note = unesc(&detok(note));
+        let open = park(&mut frags, highlight::open_tag(color, &note));
+        format!("{open}{text}{}", park(&mut frags, "</mark>".into()))
+    });
+
     out = re_embed()
         .replace_all(&out, |c: &regex::Captures| {
             let detoked = detok(c.get(0).unwrap().as_str());
@@ -1524,7 +1576,9 @@ fn inline_md(s: &str, ctx: &RenderCtx) -> String {
                     attr(&href)
                 ),
             );
-            let mut h = format!("{open}{}</a>", &c[1]);
+            // An address as the text of a link is not a link of its own.
+            let text = c[1].replace("://", &park(&mut frags, "://".into()));
+            let mut h = format!("{open}{text}</a>");
             if url_is_image(&href) {
                 let img = image_html(ImgSrc::Url(href.clone()), "", "", None, false).replacen(
                     r#"class="md-img-i""#,
@@ -1550,6 +1604,34 @@ fn inline_md(s: &str, ctx: &RenderCtx) -> String {
                 None => r#"<a class="wl broken" >"#.to_string(),
             };
             format!("{}{display}</a>", park(&mut frags, open))
+        })
+        .to_string();
+
+    // A web address on its own (`https://…` or `<https://…>`) is a link too.
+    let bare = static_re!("(?:&lt;)?(?i:https?)://(?:[^\\s<>*\u{0}]|\u{0}E\\d+\u{0})+");
+    out = bare
+        .replace_all(&out, |c: &regex::Captures| {
+            let found = &c[0];
+            let (lead, url) = match found.strip_prefix("&lt;") {
+                Some(u) if u.contains("&gt;") => ("", u),
+                Some(u) => ("&lt;", u),
+                None => ("", found),
+            };
+            let angled = lead.is_empty() && found.starts_with("&lt;");
+            let url = &url[..bare_url_len(url)];
+            let used = found.len() - found.strip_prefix("&lt;").unwrap_or(found).len() + url.len();
+            let rest = &found[used..];
+            let rest = rest.strip_prefix("&gt;").filter(|_| angled).unwrap_or(rest);
+            // An escaped character in it is the character.
+            let shown = code_ph.replace_all(url, |c: &regex::Captures| {
+                let i: usize = c[2].parse().unwrap_or(0);
+                escs.get(i).cloned().unwrap_or_default()
+            });
+            let link = format!(
+                r#"<a href="{}" target="_blank" rel="noopener noreferrer">{shown}</a>"#,
+                attr(&unesc(&shown))
+            );
+            format!("{lead}{}{rest}", park(&mut frags, link))
         })
         .to_string();
 
@@ -1582,8 +1664,37 @@ fn inline_md(s: &str, ctx: &RenderCtx) -> String {
     out
 }
 
+/// How much of `s` (escaped text starting with a web address) is the address: it ends before
+/// `<`, `>`, a quote or `~~`, and punctuation that closes the sentence around it is not part of
+/// it. A closing bracket stays when it was opened inside.
+fn bare_url_len(s: &str) -> usize {
+    let mut end = ["&lt;", "&gt;", "\"", "~~"]
+        .iter()
+        .filter_map(|x| s.find(x))
+        .min()
+        .unwrap_or(s.len());
+    while let Some(c) = s[..end].chars().next_back() {
+        let open = match c {
+            ')' => Some('('),
+            ']' => Some('['),
+            '}' => Some('{'),
+            _ => None,
+        };
+        let count = |x: char| s[..end].matches(x).count();
+        let trailing = match open {
+            Some(o) => count(c) > count(o),
+            None => ".,;:!?'…，。、；：！？）」』】".contains(c) && !s[..end].ends_with("&amp;"),
+        };
+        if !trailing {
+            break;
+        }
+        end -= c.len_utf8();
+    }
+    end
+}
+
 /// Characters a backslash escapes in note text (the editor writes `\*` for a literal `*`).
-const ESCAPABLE: &str = "\\`*_[]#~-+.)!";
+const ESCAPABLE: &str = "\\`*_[]#~-+.)!=";
 
 /// `s` (already `&<>`-escaped) with every code span replaced by `\0C<n>\0` and every
 /// backslash escape by `\0E<n>\0`, scanning left to right so a backslash inside code
@@ -2869,7 +2980,7 @@ impl MemoryStore {
 }
 
 /// Every `patch_memory` op, for error messages.
-const PATCH_OPS: &str = "append, prepend, replace, set_field, add_tag, remove_tag";
+const PATCH_OPS: &str = "append, prepend, replace, highlight, set_field, add_tag, remove_tag";
 
 /// What a tag may contain, for error messages.
 const TAG_RULE: &str = "a tag may contain only letters, digits and - _ / . (no spaces, commas, colons, quotes, brackets, # after the start, `---` or line breaks)";
@@ -3023,6 +3134,19 @@ impl FmLines {
                 key: Some(key.to_string()),
                 lines,
             }),
+        }
+    }
+
+    /// Replace (or add) `key` with a list, one item per line.
+    fn set_block(&mut self, key: &str, items: impl Iterator<Item = String>) {
+        self.set(key, String::new());
+        if let Some(e) = self
+            .entries
+            .iter_mut()
+            .find(|e| e.key.as_deref() == Some(key))
+        {
+            e.lines = vec![format!("{key}:")];
+            e.lines.extend(items.map(|i| format!("  - {i}")));
         }
     }
 
@@ -3211,6 +3335,11 @@ impl MemoryStore {
 
     /// Apply a flat list of patch operations.
     pub fn patch_memory_impl(&self, path: &str, ops: &[Value]) -> MResult<Value> {
+        self.patch_sourced(path, ops, &Sources::default())
+    }
+
+    /// [`Self::patch_memory_impl`], with what the writer says about sources.
+    pub fn patch_sourced(&self, path: &str, ops: &[Value], src: &Sources) -> MResult<Value> {
         let ap = self.resolve(path)?;
         if !ap.is_file() {
             return err(format!("not found: {path}"));
@@ -3246,6 +3375,7 @@ impl MemoryStore {
             let keys: &[&str] = match t {
                 "append" | "prepend" => &["text"],
                 "replace" => &["find", "with", "replace"],
+                "highlight" => &["find", "color", "note"],
                 "set_field" => &["field", "value"],
                 "add_tag" | "remove_tag" => &["tag"],
                 other => {
@@ -3344,6 +3474,11 @@ impl MemoryStore {
                     replaced_size_ok(literal_replaced_len(&body, &find, &with), path)?;
                     body = body.replace(&find, &with);
                 }
+                "highlight" => {
+                    let find = need(op, "find", t)?;
+                    let text = |k: &str| op.get(k).and_then(Value::as_str).unwrap_or("").trim();
+                    body = highlight::patch(&body, &find, text("color"), text("note"))?;
+                }
                 other => return err(format!("op {n}: unknown patch op `{other}`")),
             }
         }
@@ -3353,7 +3488,7 @@ impl MemoryStore {
         } else {
             body
         };
-        self.save_impl(path, &out)?;
+        self.save_sourced(path, &out, src)?;
         Ok(json!({"ok": true, "path": path, "ops": ops.len()}))
     }
 }
@@ -3514,6 +3649,17 @@ impl MemoryStore {
     }
 
     pub fn create_impl(&self, title: &str, folder: &str, content: Option<&str>) -> MResult<String> {
+        self.create_sourced(title, folder, content, &Sources::default())
+    }
+
+    /// [`Self::create_impl`], with what the writer says about sources.
+    pub fn create_sourced(
+        &self,
+        title: &str,
+        folder: &str,
+        content: Option<&str>,
+        src: &Sources,
+    ) -> MResult<String> {
         let name = note_filename(title)?;
         let fn_ = &name.file;
         let folder = self.dest_folder(folder)?;
@@ -3528,6 +3674,7 @@ impl MemoryStore {
             Some(c) => self.localize_images(&rel, c),
             None => format!("---\ncreated: {}\n---\n\n# {}\n\n", now_iso(), name.title),
         };
+        let body = src.stamp(None, body);
         if let Some(parent) = ap.parent() {
             fs::create_dir_all(parent).ok();
         }
@@ -3540,15 +3687,28 @@ impl MemoryStore {
     }
 
     pub fn save_impl(&self, rel_path: &str, content: &str) -> MResult<()> {
+        self.write_note(rel_path, content, None)
+    }
+
+    /// [`Self::save_impl`], with what the writer says about sources.
+    pub fn save_sourced(&self, rel_path: &str, content: &str, src: &Sources) -> MResult<()> {
+        self.write_note(rel_path, content, Some(src))
+    }
+
+    fn write_note(&self, rel_path: &str, content: &str, src: Option<&Sources>) -> MResult<()> {
         let rel_path = &norm_note_path(rel_path);
         let ap = self.resolve(rel_path)?;
         if !ap.is_file() {
             return err(format!("not found: {rel_path}"));
         }
-        let content = self.localize_images(rel_path, content);
+        let mut content = self.localize_images(rel_path, content);
+        let old = fs::read_to_string(&ap).ok();
+        if let Some(src) = src {
+            content = src.stamp(old.as_deref(), content);
+        }
         // A save that changes nothing skips the write and the commit (the index is still
         // refreshed, in case the file changed outside and back).
-        if fs::read_to_string(&ap).is_ok_and(|old| old == content) {
+        if old.is_some_and(|old| old == content) {
             self.refresh_notes(&[&ap]);
             return Ok(());
         }
@@ -4254,8 +4414,9 @@ impl MemoryStore {
     /// defaults to `Memory` like `create_memory`). Items are checked first and
     /// nothing is created when one is malformed; then each note is created on its
     /// own and the reply has one result per item.
-    pub fn batch_create_impl(&self, notes: &[Value]) -> MResult<Vec<Value>> {
-        const KEYS: [&str; 3] = ["title", "content", "folder"];
+    /// `required`: the writer must give sources (see [`Sources`]).
+    pub fn batch_create_impl(&self, notes: &[Value], required: bool) -> MResult<Vec<Value>> {
+        const KEYS: [&str; 4] = ["title", "content", "folder", "sources"];
         if notes.is_empty() {
             return err("notes is required: a list of {title, content, folder} objects");
         }
@@ -4270,7 +4431,7 @@ impl MemoryStore {
             };
             for key in o.keys().filter(|key| !KEYS.contains(&key.as_str())) {
                 problems.push(format!(
-                    "item {k}: unknown key `{key}` (allowed: title, content, folder)"
+                    "item {k}: unknown key `{key}` (allowed: title, content, folder, sources)"
                 ));
             }
             match o.get("title") {
@@ -4289,6 +4450,13 @@ impl MemoryStore {
                     None | Some(Value::Null) | Some(Value::String(_)) => {}
                     Some(_) => problems.push(format!("item {k}: {key} must be a string")),
                 }
+            }
+            if o.get("sources")
+                .is_some_and(|v| !v.is_null() && !v.is_array())
+            {
+                problems.push(format!("item {k}: sources must be a list of strings"));
+            } else if let Err(e) = Sources::from_arg(o.get("sources"), false) {
+                problems.push(format!("item {k}: {e}"));
             }
             if let Some(Value::String(f)) = o.get("folder") {
                 if let Err(e) = self.dest_folder(f) {
@@ -4310,7 +4478,8 @@ impl MemoryStore {
                 _ => "Memory",
             };
             let content = n.get("content").and_then(|v| v.as_str());
-            match self.create_impl(title, folder, content) {
+            let src = Sources::from_arg(n.get("sources"), required)?;
+            match self.create_sourced(title, folder, content, &src) {
                 Ok(rel) => {
                     let mut r = json!({"ok": true, "path": rel});
                     if let Some((from, note)) = title_notice(title, &rel) {
@@ -4603,6 +4772,7 @@ impl MemoryStore {
         }
         let mut body = String::new();
         let mut tags: Vec<String> = Vec::new();
+        let mut origins: Vec<String> = Vec::new();
         for (ps, ap) in &sources {
             let raw = self.read_raw(ap).unwrap_or_default();
             let (fm, text) = if frontmatter_problem(&raw).is_none() {
@@ -4610,6 +4780,7 @@ impl MemoryStore {
             } else {
                 (String::new(), raw.clone())
             };
+            origins.extend(sources_in(&raw).unwrap_or_default());
             for t in FmLines::parse(&fm).list("tags") {
                 let t = t
                     .trim_matches(['"', '\''])
@@ -4637,12 +4808,17 @@ impl MemoryStore {
             self.save_impl(&into, &format!("{}{body}\n", cur.trim_end_matches('\n')))?;
             into
         };
-        if !tags.is_empty() {
+        origins.retain(|s| s.chars().count() <= 1000);
+        if !tags.is_empty() || !origins.is_empty() {
             let ops: Vec<Value> = tags
                 .iter()
                 .map(|t| json!({"op": "add_tag", "tag": t}))
                 .collect();
-            self.patch_memory_impl(&into, &ops)?;
+            self.patch_sourced(
+                &into,
+                &ops,
+                &Sources::from_arg(Some(&json!(origins)), false)?,
+            )?;
         }
         let merged: Vec<&str> = sources.iter().map(|(p, _)| p.as_str()).collect();
         Ok(json!({
@@ -4662,6 +4838,7 @@ impl MemoryStore {
         title: &str,
         folder: &str,
         variables: Option<&Map<String, Value>>,
+        src: &Sources,
     ) -> MResult<String> {
         let t = template.trim().replace('\\', "/");
         if t.is_empty() {
@@ -4710,7 +4887,7 @@ impl MemoryStore {
             replaced_size_ok(literal_replaced_len(&content, &slot, &val), title)?;
             content = content.replace(&slot, &val);
         }
-        self.create_impl(title, folder, Some(&content))
+        self.create_sourced(title, folder, Some(&content), src)
     }
 
     /// Tag the last commit as `snap-<label>`, after committing what is not yet
@@ -6095,9 +6272,9 @@ mod image_render_tests {
             h.contains(r#"src="https://example.com/pic.JPG?size=large""#),
             "{h}"
         );
-        // A bare non-image URL stays a paragraph.
+        // Any other address on its own is a link, not a picture.
         let h = render("https://example.com/page", "");
-        assert_eq!(h, "<p>https://example.com/page</p>");
+        assert!(!h.contains("<img"), "{h}");
     }
 
     #[test]
@@ -6143,6 +6320,42 @@ mod image_render_tests {
         // Links stay http(s) only.
         let h = render("[x](javascript:alert(1))", "");
         assert!(!h.contains("<a"), "{h}");
+    }
+
+    /// Every web address is a link that opens in a new tab, also without `[text](…)`.
+    #[test]
+    fn bare_addresses_are_links() {
+        let link = |href: &str, shown: &str| {
+            format!(r#"<a href="{href}" target="_blank" rel="noopener noreferrer">{shown}</a>"#)
+        };
+        let html = |t: &str| render_markdown(t, &|_| None).0;
+        for (text, url, after) in [
+            (
+                "see https://e.com/a_b_c?x=1&y=2.",
+                "https://e.com/a_b_c?x=1&amp;y=2",
+                ".",
+            ),
+            ("see (http://e.com/a)", "http://e.com/a", ")"),
+            ("see https://e.com/A_(b), ok", "https://e.com/A_(b)", ", ok"),
+            ("see <https://e.com/a>!", "https://e.com/a", "!"),
+            ("see HTTPS://E.com", "HTTPS://E.com", ""),
+            (r"see https://e.com/a\_b", "https://e.com/a_b", ""),
+            ("see https://e.com/x?q=a==", "https://e.com/x?q=a==", ""),
+        ] {
+            let h = html(text);
+            assert!(
+                h.contains(&format!("{}{after}</p>", link(url, url))),
+                "{text}: {h}"
+            );
+        }
+        assert!(html("**https://e.com**").contains("<strong><a href=\"https://e.com\""));
+        assert!(html("==https://e.com==").contains("\"><a href=\"https://e.com\""));
+        assert!(html("- https://e.com\n- b").contains("<li><a href"));
+        assert!(html("| a |\n| --- |\n| https://e.com |").contains("<td><a href"));
+        let once = html("[https://e.com/x](https://e.com/x)");
+        assert_eq!(once.matches("<a ").count(), 1, "{once}");
+        assert!(!html("`https://e.com`").contains("<a "));
+        assert!(html(r#"https://e.com/"onclick="x"#).contains(r#"href="https://e.com/" target"#));
     }
 
     #[test]
@@ -6554,17 +6767,24 @@ mod note_ops_tests {
     #[test]
     fn templates_come_only_from_the_templates_folder() {
         let (d, s) = vault("tpl");
-        let e = msg(s.template_create_impl("Private/Secret.md", "x", "Root", None));
+        let e = msg(s.template_create_impl(
+            "Private/Secret.md",
+            "x",
+            "Root",
+            None,
+            &Sources::default(),
+        ));
         assert!(e.starts_with("template not found"), "{e}");
         assert!(!d.join("x.md").exists());
         assert_eq!(
-            msg(s.template_create_impl("", "x", "Root", None))
+            msg(s.template_create_impl("", "x", "Root", None, &Sources::default()))
                 .split(':')
                 .next(),
             Some("template is required")
         );
         assert!(
-            msg(s.template_create_impl("/etc/passwd", "x", "Root", None)).contains("Templates/")
+            msg(s.template_create_impl("/etc/passwd", "x", "Root", None, &Sources::default()))
+                .contains("Templates/")
         );
         let vars: Map<String, Value> = [("who".to_string(), json!("Ana"))].into_iter().collect();
         for (i, name) in ["Meeting", "Meeting.md", "Templates/Meeting.md"]
@@ -6573,7 +6793,7 @@ mod note_ops_tests {
         {
             let title = format!("Sync {i}");
             let p = s
-                .template_create_impl(name, &title, "Notes", Some(&vars))
+                .template_create_impl(name, &title, "Notes", Some(&vars), &Sources::default())
                 .unwrap();
             let body = fs::read_to_string(d.join(&p)).unwrap();
             let today = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -6582,15 +6802,21 @@ mod note_ops_tests {
         // A given variable wins over the built-in.
         let vars: Map<String, Value> = [("title".to_string(), json!("T"))].into_iter().collect();
         let p = s
-            .template_create_impl("Meeting", "Other", "Notes", Some(&vars))
+            .template_create_impl(
+                "Meeting",
+                "Other",
+                "Notes",
+                Some(&vars),
+                &Sources::default(),
+            )
             .unwrap();
         assert!(fs::read_to_string(d.join(p)).unwrap().starts_with("# T on"));
         // A template hidden from the caller answers exactly like a missing one.
         fs::write(d.join("Templates/Hidden.md"), "h").unwrap();
         let m = Mutex::new(s);
         let v = lock_as(&m, Some(Arc::new(View)));
-        let hidden = msg(v.template_create_impl("Hidden", "a", "Root", None));
-        let missing = msg(v.template_create_impl("Nope", "a", "Root", None));
+        let hidden = msg(v.template_create_impl("Hidden", "a", "Root", None, &Sources::default()));
+        let missing = msg(v.template_create_impl("Nope", "a", "Root", None, &Sources::default()));
         assert_eq!(hidden.replace("Hidden", "X"), missing.replace("Nope", "X"));
         fs::remove_dir_all(&d).ok();
     }
@@ -6837,13 +7063,18 @@ mod note_ops_tests {
     #[test]
     fn batch_create_checks_every_item_first() {
         let (d, s) = vault("batch");
-        let e = msg(s.batch_create_impl(&[
-            json!({"title": "Good"}),
-            json!("str"),
-            json!({"contnet": "x"}),
-            json!({"title": "T", "content": 5}),
-            json!({"title": "U", "folder": "/etc"}),
-        ]));
+        let e = msg(s.batch_create_impl(
+            &[
+                json!({"title": "Good"}),
+                json!("str"),
+                json!({"contnet": "x"}),
+                json!({"title": "T", "content": 5}),
+                json!({"title": "U", "folder": "/etc"}),
+                json!({"title": "V", "sources": "x"}),
+            ],
+            false,
+        ));
+        assert!(e.contains("item 6: sources must be a list"), "{e}");
         assert!(e.starts_with("nothing was created"), "{e}");
         for part in [
             "item 2: must be an object",
@@ -6855,14 +7086,17 @@ mod note_ops_tests {
             assert!(e.contains(part), "{part} missing in {e}");
         }
         assert!(!d.join("Memory/Good.md").exists() && !d.join("Untitled.md").exists());
-        assert!(s.batch_create_impl(&[]).is_err());
+        assert!(s.batch_create_impl(&[], false).is_err());
         let r = s
-            .batch_create_impl(&[
-                json!({"title": "Good"}),
-                json!({"title": "Two", "folder": "Notes", "content": "c"}),
-                json!({"title": "ideas", "folder": "Notes"}),
-                json!({"title": "Bad: 🚀?"}),
-            ])
+            .batch_create_impl(
+                &[
+                    json!({"title": "Good"}),
+                    json!({"title": "Two", "folder": "Notes", "content": "c"}),
+                    json!({"title": "ideas", "folder": "Notes"}),
+                    json!({"title": "Bad: 🚀?"}),
+                ],
+                false,
+            )
             .unwrap();
         assert_eq!(r[0]["path"], "Memory/Good.md");
         assert_eq!(r[1]["path"], "Notes/Two.md");

@@ -2,7 +2,8 @@
 // Run: node scripts/run-tests.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkAt, rangeHas, setLink, toggleMark } from '../src/vault/md-inline';
+import { highlightAt, linkAt, rangeHas, setHighlight, setLink, toggleMark } from '../src/vault/md-inline';
+import { hlSpec, numberHighlights } from '../src/ui/highlight';
 import {
   escapeLineStart,
   indentItem,
@@ -510,4 +511,51 @@ test('a shortcut typed into a paragraph turns it into that block', () => {
   const doc = parseDoc('Intro\n\nplain\n');
   const b = doc.blocks[1];
   assert.equal(replaceBlock(doc, 1, 'plain')[0], b);
+});
+
+test('web addresses on their own are links, and stay as typed', () => {
+  const href = (s: string): string[] => parseInline(s).flatMap((n) => (n.t === 'link' ? [n.href] : []));
+  for (const [text, url] of [
+    ['see https://e.com/a_b?x=1&y=2.', 'https://e.com/a_b?x=1&y=2'],
+    ['(http://e.com/a)', 'http://e.com/a'],
+    ['https://e.com/A_(b), ok', 'https://e.com/A_(b)'],
+    ['<https://e.com/a>!', 'https://e.com/a'],
+    ['https://e.com/x?q=a==', 'https://e.com/x?q=a=='],
+  ]) {
+    assert.deepEqual(href(text), [url], text);
+    assert.equal(serializeInline(parseInline(text)), text);
+  }
+  assert.deepEqual(href('[https://e.com/x](https://e.com/y)'), ['https://e.com/y']);
+  assert.equal(serializeInline(parseInline('[https://e.com/x](https://e.com/y)')), '[https://e.com/x](https://e.com/y)');
+  assert.deepEqual(href('`https://e.com`'), []);
+});
+
+test('highlights keep their colour and meaning', () => {
+  for (const s of ['a ==b **c**== d', '=={blue}x==', '=={#00ffaa: see https://e.com}x y==', '==[a](https://e.com)==', '==a===={red}b=='])
+    assert.equal(serializeInline(parseInline(s)), s);
+  assert.deepEqual(parseInline('=={blue: why}x=='), [{ t: 'hl', spec: 'blue: why', c: [{ t: 'text', v: 'x' }] }]);
+  for (const s of ['a == b == c', 'x==1==2', '`==a==`', '\\==a==']) assert.ok(!parseInline(s).some((n) => n.t === 'hl'), s);
+  const typed = serializeInline([{ t: 'text', v: '==a==' }]);
+  assert.deepEqual(parseInline(typed), [{ t: 'text', v: '==a==' }]);
+  const on = setHighlight(parseInline('pay on Friday'), 4, 13, 'green: agreed');
+  assert.equal(serializeInline(on), 'pay =={green: agreed}on Friday==');
+  assert.deepEqual(highlightAt(on, 6), { spec: 'green: agreed', s: 4, e: 13 });
+  assert.equal(serializeInline(setHighlight(on, 4, 13, null)), 'pay on Friday');
+});
+
+test('a colour is a name or a hex code; anything else is the meaning', () => {
+  assert.deepEqual(hlSpec('blue: why: this'), { color: '#60a5fa', note: 'why: this' });
+  assert.deepEqual(hlSpec('#0Fa'), { color: '#00ffaa', note: '' });
+  assert.deepEqual(hlSpec('Important'), { color: '#facc15', note: 'Important' });
+  const html = numberHighlights('<mark class="hl" style="--hl:#60a5fa" data-note="a &amp; b">x</mark> <mark class="hl" style="--hl:#60a5fa" data-note="a &amp; b">y</mark>', 'T', (n) => n);
+  assert.equal(html.match(/data-n="1"/g)?.length, 5);
+  assert.ok(html.includes('<q>x</q><span>a & b</span>'));
+});
+
+test('the editor links only to the web', () => {
+  const hrefs = (nodes: Inline[]): string[] => nodes.flatMap((n) => ('c' in n ? [...(n.t === 'link' ? [n.href] : []), ...hrefs(n.c)] : []));
+  for (const s of ['javascript:alert(1)', '[x](javascript:alert(1))', '<javascript:alert(1)>', '[x](data:text/html,x)', '=={blue: javascript:alert(1)}[x](javascript:1)=='])
+    assert.deepEqual(hrefs(parseInline(s)), [], s);
+  assert.equal(hlSpec('#fff;background:url(x)').color, '#facc15');
+  assert.equal(hlSpec('__proto__').color, '#facc15');
 });

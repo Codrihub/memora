@@ -3,6 +3,7 @@
 // works (default model, your instructions, floating button) and the tools it may use.
 
 import { attr, el, esc, useStyles } from '../dom';
+import { MNEMO_ID, sourcesHelp, wireSourceSwitch } from '../control/source-rules';
 import { openMenu, switchHTML } from '../control/ui';
 import { relTs } from '../format';
 import { hooks } from '../hooks';
@@ -523,6 +524,7 @@ function behaviourCard(s: A.MnemoState): string {
       <div class="st-c">${textSizeHTML('settings')}</div></div>
     <div class="st-row full"><div class="st-l"><b>${t('Your instructions')}</b><small>${t('Tell {mnemo} how you like things, in your own words: the language to answer in, how to name notes, folders to leave alone…', { mnemo: A.MNEMO })}</small></div>
       <div class="st-c"><textarea class="ui-input mns-instr" name="system_prompt" rows="3" maxlength="4000" placeholder="${t('e.g. Answer briefly, in plain words. Keep meeting notes in Meetings/YYYY.')}">${esc(p.system_prompt || '')}</textarea></div></div>
+    <div class="st-row sw"><div class="st-l"><b>${t('Always give sources')}</b><small>${sourcesHelp()}</small></div><div class="st-c end">${switchHTML('mnsSources', false, t('Always give sources'), ' disabled')}</div></div>
     <div class="st-row sw"><div class="st-l"><b>${t('Floating button')}</b><small>${t('The {mnemo} button on every page (Ctrl+J). Saved at once. You can also hide or show it from More, or hide it by dragging it onto the X.', { mnemo: A.MNEMO })}</small></div><div class="st-c end">${switchHTML('mnsLauncher', hooks.mnemoButton(), t('Floating button'))}</div></div>
     <div class="st-row mns-save"><button type="submit" class="btn primary">${t('Save')}</button></div>
   </form>`;
@@ -580,10 +582,10 @@ function fail(e: unknown): void {
 function providerDialog(p?: A.Provider): void {
   let kind: A.ProviderKind = p?.kind ?? 'openai';
   let idTouched = !!p;
-  const body = el('form', 'mns-form');
-  body.setAttribute('novalidate', '');
   // A new provider starts on the API that suits its type: OpenAI's own models want Responses.
   let styleTouched = !!p;
+  const body = el('form', 'mns-form');
+  body.setAttribute('novalidate', '');
   body.setAttribute('autocomplete', 'off');
   body.innerHTML = `
     <div class="mns-f"><span>${t('Type')}</span><div class="mns-seg" role="radiogroup" aria-label="${t('Type')}">${KINDS.map(
@@ -625,17 +627,17 @@ function providerDialog(p?: A.Provider): void {
   body.querySelectorAll<HTMLInputElement>('[name=kind]').forEach((r) => {
     r.onchange = () => {
       kind = r.value as A.ProviderKind;
+      if (!styleTouched) q<HTMLInputElement>(`[name=api_style][value=${kind === 'openai' ? 'responses' : 'chat'}]`).checked = true;
       sync();
     };
-      if (!styleTouched) q<HTMLInputElement>(`[name=api_style][value=${kind === 'openai' ? 'responses' : 'chat'}]`).checked = true;
   });
-  label.oninput = () => {
-    if (!idTouched) idIn.value = slug(label.value);
   body.querySelectorAll<HTMLInputElement>('[name=api_style]').forEach((r) => {
     r.onchange = () => {
       styleTouched = true;
     };
   });
+  label.oninput = () => {
+    if (!idTouched) idIn.value = slug(label.value);
   };
   idIn.oninput = () => {
     idTouched = true;
@@ -764,8 +766,6 @@ async function runRefresh(id: string, auto: boolean): Promise<void> {
   }
 }
 
-/** Paint the section again from the state (when it is on screen). */
-function repaint(): void {
 /** A Test's answer in one line: the connection, and whether the model you use replied. */
 function testLine(r: A.ProviderTest): { ok: boolean; text: string } {
   if (!r.ok) return { ok: false, text: (r.error && ts(r.error)) || t('The provider did not answer') };
@@ -775,6 +775,8 @@ function testLine(r: A.ProviderTest): { ok: boolean; text: string } {
   return { ok: true, text: reply ? `${line} · ${t('{model} replied', { model: reply.model })}` : line };
 }
 
+/** Paint the section again from the state (when it is on screen). */
+function repaint(): void {
   const box = document.querySelector<HTMLElement>('#sMnemo');
   const s = A.mnemoState();
   if (box && s) paint(box, s);
@@ -928,6 +930,7 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
     }
   }
   if (beh) {
+    void wireSourceSwitch(beh.querySelector<HTMLButtonElement>('#mnsSources')!, MNEMO_ID);
     const launcher = beh.querySelector<HTMLElement>('#mnsLauncher')!;
     wireTextSize(beh);
     beh.querySelectorAll<HTMLInputElement>('[name=mnsPerm]').forEach((r) => {

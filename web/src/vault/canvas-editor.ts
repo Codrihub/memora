@@ -16,6 +16,7 @@ import { htmlToMarkdown } from './html-md';
 import { I } from './icons';
 import { IMAGE_ACCEPT, noteImages, type VaultImage } from './images';
 import * as M from './md-inline';
+import { HL_COLORS, hlSpec } from '../ui/highlight';
 import { baseName, dirOf, ROOT_LABEL } from './store';
 import { openMenu } from './ui';
 
@@ -287,6 +288,15 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
         const e = document.createElement(n.t);
         e.appendChild(inlineDom(n.c));
         f.appendChild(e);
+      } else if (n.t === 'hl') {
+        const e = document.createElement('mark');
+        const { color, note } = hlSpec(n.spec);
+        e.className = 'hl';
+        e.dataset.hl = n.spec;
+        e.style.setProperty('--hl', color);
+        if (note) e.title = note;
+        e.appendChild(inlineDom(n.c));
+        f.appendChild(e);
       } else if (n.t === 'code') {
         const e = document.createElement('code');
         e.textContent = n.v;
@@ -296,6 +306,7 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
         a.href = n.href;
         a.dataset.href = n.href;
         if (n.tail) a.dataset.tail = n.tail;
+        if (n.bare) a.dataset.bare = '';
         a.title = n.href;
         a.appendChild(inlineDom(n.c));
         f.appendChild(a);
@@ -350,7 +361,7 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
 
   /** The inline tree of an editable element, line by line (`<br>` and block elements end a line). */
   function domLines(e: HTMLElement): M.Inline[][] {
-    type Proto = { t: 'strong' | 'em' | 'del' } | { t: 'link'; href: string; tail: string };
+    type Proto = { t: 'strong' | 'em' | 'del' } | { t: 'hl'; spec: string } | { t: 'link'; href: string; tail: string };
     const lines: M.Inline[][] = [];
     const open: Proto[] = [];
     let stack: M.Inline[][] = [];
@@ -404,8 +415,10 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
         let proto: Proto | null = null;
         if (tag === 'A') {
           const href = n.dataset.href || n.getAttribute('href') || '';
-          if (/^https?:\/\//i.test(href)) proto = { t: 'link', href, tail: n.dataset.tail || '' };
-        } else if (tag === 'STRONG' || tag === 'B' || /^(bold|[6-9]00)$/.test(st.fontWeight)) proto = { t: 'strong' };
+          // An address on its own is its text, which may have been edited.
+          if (/^https?:\/\//i.test(href) && n.dataset.bare == null) proto = { t: 'link', href, tail: n.dataset.tail || '' };
+        } else if (tag === 'MARK') proto = { t: 'hl', spec: n.dataset.hl ?? '' };
+        else if (tag === 'STRONG' || tag === 'B' || /^(bold|[6-9]00)$/.test(st.fontWeight)) proto = { t: 'strong' };
         else if (tag === 'EM' || tag === 'I' || st.fontStyle === 'italic') proto = { t: 'em' };
         else if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE' || st.textDecoration.includes('line-through')) proto = { t: 'del' };
         if (!proto) {
@@ -778,7 +791,7 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     return true;
   }
 
-  /** `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `[[link]]` and `[text](url)` typed in full become formatting. */
+  /** `**bold**`, `*italic*`, `~~strike~~`, `==highlight==`, `` `code` ``, `[[link]]` and `[text](url)` typed in full become formatting. */
   function autoFormat(v: View): void {
     const sel = document.getSelection();
     const node = sel?.focusNode;
@@ -790,6 +803,7 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
       [/(?:^|[^\p{L}\p{N}_*])(\*[^*\s](?:[^*]*[^*\s])?\*)$/u, 1],
       [/~~[^~\s](?:[^~]*[^~\s])?~~$/, 0],
       [/`[^`]+`$/, 0],
+      [/(?:^|[^\p{L}\p{N}=])(==(?:\{[^{}]*\})?[^\s=](?:=?[^=])*(?<!\s)==)$/u, 1],
       [/\[\[[^[\]|]+(?:\|[^[\]]+)?\]\]$/, 0],
       [/\[[^[\]]+\]\(https?:\/\/[^)\s]+\)$/, 0],
     ];
@@ -817,7 +831,7 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     const s2 = document.getSelection();
     const r = s2?.rangeCount ? s2.getRangeAt(0) : null;
     const at = r ? (r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentElement : (r.startContainer as Element)) : null;
-    const fmt = at?.closest('strong,em,del,code,a');
+    const fmt = at?.closest('strong,em,del,mark,code,a');
     if (r && s2 && fmt && v.body.contains(fmt)) {
       const after = document.createTextNode(FILLER);
       fmt.after(after);
@@ -1125,6 +1139,11 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     if (mod && e.shiftKey && (k === 'x' || e.code === 'KeyX')) {
       e.preventDefault();
       mark(v, 'del');
+      return;
+    }
+    if (mod && e.shiftKey && !e.altKey && e.code === 'KeyH') {
+      e.preventDefault();
+      highlightPrompt(v);
       return;
     }
     if (mod && e.altKey && e.code === 'KeyH') {
@@ -1487,6 +1506,78 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     }, cur ? t('Remove link') : null);
   }
 
+  /** Ctrl+Shift+H: a colour for the selection (or the highlight at the caret), and what it means. */
+  function highlightPrompt(v: View): void {
+    const sel = selection(v.body);
+    if (!sel) return;
+    const cur = M.highlightAt(domInline(v.body), sel.s);
+    const range = cur && sel.s === sel.e ? cur : sel;
+    if (range.s === range.e) {
+      toast(t('Select the text to highlight first'), 'warn');
+      return;
+    }
+    const id = v.b.id;
+    const now = hlSpec(cur?.spec ?? '');
+    let color = Object.keys(HL_COLORS).find((k) => HL_COLORS[k] === now.color) ?? now.color;
+    const names: [string, string][] = [
+      ['yellow', t('Yellow')],
+      ['green', t('Green')],
+      ['blue', t('Blue')],
+      ['purple', t('Purple')],
+      ['pink', t('Pink')],
+      ['red', t('Red')],
+      ['orange', t('Orange')],
+      ['gray', t('Grey')],
+    ];
+    closeChipPop();
+    const box = el('div', 'cv-pop cv-hl');
+    box.innerHTML = `<div class="cv-hl-c" role="radiogroup" aria-label="${attr(t('Highlight'))}">${names
+      .map(([k, label]) => `<button type="button" role="radio" data-c="${k}" aria-checked="${k === color}" aria-label="${attr(label)}" title="${attr(label)}" style="--hl:${HL_COLORS[k]}"></button>`)
+      .join('')}</div>
+      <input class="cv-pop-in" type="text" maxlength="300" value="${attr(now.note)}" aria-label="${attr(t('What it means (optional)'))}" placeholder="${attr(t('What it means (optional)'))}">
+      <div class="cv-hl-f">${cur ? `<button type="button" class="btn sm ghost" data-rm>${t('Remove')}</button>` : ''}<button type="button" class="btn sm primary" data-ok>${t('Apply')}</button></div>`;
+    root.appendChild(box);
+    placeAtCaret(box);
+    chipPop = box;
+    const input = box.querySelector('input')!;
+    const finish = (spec: string | null): void => {
+      closeChipPop();
+      const vv = views.find((x) => x.b.id === id);
+      if (!vv) return;
+      const next = M.setHighlight(domInline(vv.body), range.s, range.e, spec);
+      vv.body.innerHTML = '';
+      vv.body.appendChild(inlineDom(next));
+      fill(vv.body);
+      vv.body.focus();
+      setCaret(vv.body, range.e);
+      edited(vv, true);
+    };
+    const apply = (): void => {
+      const note = input.value.replace(/[{}]/g, '').trim();
+      finish(note ? `${color}: ${note}` : color === 'yellow' ? '' : color);
+    };
+    box.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => {
+      b.onclick = () => {
+        color = b.dataset.c!;
+        box.querySelectorAll('[data-c]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      };
+    });
+    box.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeChipPop();
+        v.body.focus();
+      } else if (e.key === 'Enter' && e.target === input) {
+        e.preventDefault();
+        apply();
+      }
+    };
+    box.querySelector<HTMLElement>('[data-ok]')!.onclick = apply;
+    box.querySelector<HTMLElement>('[data-rm]')?.addEventListener('click', () => finish(null));
+    requestAnimationFrame(() => box.querySelector<HTMLElement>('[aria-checked=true],[data-c]')?.focus());
+  }
+
   /** A small field under the caret (a link address); `done` gets the value, '' for "remove". */
   function openField(label: string, value: string, done: (v: string) => void, removeLabel: string | null): void {
     closeChipPop();
@@ -1559,7 +1650,8 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     const link = target.closest<HTMLAnchorElement>('a[data-href]');
     if (link) {
       e.preventDefault();
-      if (e.ctrlKey || e.metaKey) window.open(link.dataset.href, '_blank', 'noopener,noreferrer');
+      // Selecting text over a link is not a click on it.
+      if (document.getSelection()?.isCollapsed !== false) window.open(link.dataset.href, '_blank', 'noopener,noreferrer');
       return;
     }
     if (v.b.kind === 'embed' && (e.ctrlKey || e.metaKey || target.closest('[data-open]'))) {
@@ -2218,6 +2310,9 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
       case 'task':
       case 'quote':
         if (text) turnView(v, k);
+        break;
+      case 'hl':
+        if (text) highlightPrompt(v);
         break;
       case 'link':
         if (text) linkPrompt(v);

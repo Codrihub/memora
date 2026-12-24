@@ -1,6 +1,6 @@
 // Settings: personal sections, then server (admin) sections. One section shows at a time; /settings#<slug> names one.
 
-import { RELEASES_URL, takeSettingsSection, updateInfo } from '../version';
+import { RELEASES_URL, takeSettingsSection, updateInfo, type UpdateInfo } from '../version';
 import { apiGet, apiPost } from '../api';
 import { agentColor, setAgentColors } from '../control/agents';
 import { setAccountName } from '../account';
@@ -1269,7 +1269,7 @@ export async function renderSettings(): Promise<void> {
     e.preventDefault();
     hooks.go('docs');
   });
-  void updateInfo(version, cfg).then((u) => {
+  const paintVersion = (u: UpdateInfo): void => {
     const stateEl = host.querySelector<HTMLElement>('#sVerState');
     const hint = host.querySelector<HTMLElement>('#sVerHint');
     const link = host.querySelector<HTMLAnchorElement>('#sVerLink');
@@ -1298,7 +1298,14 @@ export async function renderSettings(): Promise<void> {
       stateEl.classList.add('warn');
       hint.textContent = t('The server could not reach GitHub. It tries again later.');
     }
-  });
+  };
+  // What the server knows first, then its answer after looking again.
+  void updateInfo(version, cfg)
+    .then(paintVersion)
+    .then(() => apiGet<Config>('/api/config?update=fresh'))
+    .then((c) => updateInfo(version, c))
+    .then(paintVersion)
+    .catch(() => undefined);
 
   // Sections: the index and the one open section
   const page = host.querySelector<HTMLElement>('.st-page')!;

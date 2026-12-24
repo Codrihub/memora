@@ -1,6 +1,7 @@
 // A small, safe Markdown renderer for the documentation page. Everything is escaped, so raw HTML shows as text;
 // images are dropped because the docs page never loads remote or repository files.
 
+import { hlSpec } from '../ui/highlight';
 import { attr, esc } from '../dom';
 import { t } from '../i18n';
 
@@ -62,7 +63,7 @@ export function calloutHTML(kind: 'note' | 'warning' | 'tip', title: string, bod
 type Refs = Map<string, string>;
 
 const INLINE =
-  /\\([\\`*_{}[\]()#+\-.!|<>~])|(`+)([\s\S]*?[^`]|[^`])\2(?!`)|!\[((?:[^[\]]|\[[^\]]*\])*)\](?:\(([^()\s]*)(?:\s+"[^"]*")?\)|\[([^\]]*)\])?|\[((?:[^[\]]|\[[^\]]*\])*)\](?:\(([^()\s]*(?:\([^()\s]*\))?[^()\s]*)(?:\s+"[^"]*")?\)|\[([^\]]*)\])?|<(https?:\/\/[^\s<>]+)>|\*\*(?=\S)([\s\S]*?\S)\*\*|__(?=\S)([\s\S]*?\S)__(?!\w)|(?<![\w*])\*(?=[^\s*])([\s\S]*?[^\s*])\*(?![\w*])|(?<![\w_])_(?=[^\s_])([\s\S]*?[^\s_])_(?![\w_])/g;
+  /\\([\\`*_{}[\]()#+\-.!|<>~])|(`+)([\s\S]*?[^`]|[^`])\2(?!`)|!\[((?:[^[\]]|\[[^\]]*\])*)\](?:\(([^()\s]*)(?:\s+"[^"]*")?\)|\[([^\]]*)\])?|\[((?:[^[\]]|\[[^\]]*\])*)\](?:\(([^()\s]*(?:\([^()\s]*\))?[^()\s]*)(?:\s+"[^"]*")?\)|\[([^\]]*)\])?|<(https?:\/\/[^\s<>]+)>|\*\*(?=\S)([\s\S]*?\S)\*\*|__(?=\S)([\s\S]*?\S)__(?!\w)|(?<![\w*])\*(?=[^\s*])([\s\S]*?[^\s*])\*(?![\w*])|(?<![\w_])_(?=[^\s_])([\s\S]*?[^\s_])_(?![\w_])|(?<![\w=])==(?:\{([^{}\n]*)\})?([^\s=](?:=?[^=])*?(?<!\s))==/g;
 
 const BARE_URL = /https?:\/\/[^\s<>()]*[^\s<>().,;:!?"'\]]/g;
 
@@ -120,6 +121,9 @@ export function inline(src: string, o: MdOptions, refs: Refs = new Map(), inLink
       out += `<strong>${inline(m[11] ?? m[12], o, refs, inLink)}</strong>`;
     } else if (m[13] !== undefined || m[14] !== undefined) {
       out += `<em>${inline(m[13] ?? m[14], o, refs, inLink)}</em>`;
+    } else if (m[16] !== undefined) {
+      const { color, note } = hlSpec(m[15] ?? '');
+      out += `<mark class="hl" style="--hl:${color}"${note ? ` data-note="${esc(note)}"` : ''}>${inline(m[16], o, refs, inLink)}</mark>`;
     }
   }
   out += inLink ? esc(src.slice(last)) : textHTML(src.slice(last), o);

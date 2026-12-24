@@ -16,6 +16,7 @@ import { loadFeed, onLive, pushLive, settleRunning, type ActivityItem } from '..
 import { groupBursts, isSystem, plainText, predicate, problemOf, whoOf, whoText } from '../control/sentence';
 import { folderCount } from '../core-data';
 import { requestSettingsSection, updateInfo, type UpdateInfo } from '../version';
+import { loadSourceRules, MNEMO_ID, openSourceRules } from '../control/source-rules';
 import { ago, copyText, ICO, sparkSVG, useControlStyles, whileVisible } from '../control/ui';
 import { RT } from '../realtime';
 import type { KeyRow, KeysResult } from '../types';
@@ -564,13 +565,15 @@ async function pump(): Promise<void> {
 }
 
 async function loadOnce(): Promise<void> {
-  const [k, f, o, u] = await Promise.all([
+  const [k, f, o, u, rules] = await Promise.all([
     apiGet<KeysResult | KeyRow[]>('/api/keys').catch(() => null),
     loadFeed('1d', 500).catch(() => [] as ActivityItem[]),
     apiGet<{ connections?: { key_id: string }[] }>('/api/oauth/clients').catch(() => null),
     update ? Promise.resolve(update) : updateInfo(state.health.version || '').catch(() => null),
+    loadSourceRules().catch(() => null),
   ]);
   update = u;
+  askSources = rules?.chosen === false;
   if (k) {
     keys = Array.isArray(k) ? k : k.keys || [];
     keysLoaded = true;
@@ -1222,7 +1225,7 @@ interface Need {
   /** Dismissed under this key (a refusal comes back when a newer one happens). */
   id: string;
   /** What kind of thing needs you: sets the label. */
-  kind: 'refused' | 'waiting' | 'update';
+  kind: 'refused' | 'waiting' | 'sources' | 'update';
   html: string;
   action: string;
   run: () => void;
@@ -1262,6 +1265,9 @@ function undismissAll(): void {
   hiddenNow.clear();
   paintNeeds();
 }
+
+/** The owner has not chosen yet which agents must give sources. */
+let askSources = false;
 
 /** What needs you now, and how many of those were dismissed. */
 function needs(): { shown: Need[]; hidden: number } {
@@ -1313,6 +1319,20 @@ function needs(): { shown: Need[]; hidden: number } {
       run: () => hooks.go('keys'),
     });
   }
+  // Until the owner has said which agents must give sources.
+  const writers = keys.filter((k) => k.enabled !== false && k.scopes?.includes('write'));
+  if (askSources && writers.length)
+    out.push({
+      id: 'sources',
+      kind: 'sources',
+      html: t('Should your AIs always say where a note comes from? You choose for each one.'),
+      action: t('Choose'),
+      run: () =>
+        openSourceRules([...writers.map((k) => ({ id: k.id, name: k.name || k.id })), { id: MNEMO_ID, name: 'Mnemo' }], () => {
+          askSources = false;
+          paintNeeds();
+        }),
+    });
   if (update?.available && update.latest)
     out.push({
       id: `update:${update.latest}`,
@@ -1329,7 +1349,7 @@ function needs(): { shown: Need[]; hidden: number } {
   return { shown, hidden: out.length - shown.length };
 }
 
-const NEED_LABEL: Record<Need['kind'], string> = { refused: t('Access refused today'), waiting: t('Not connected yet'), update: t('Update available') };
+const NEED_LABEL: Record<Need['kind'], string> = { refused: t('Access refused today'), waiting: t('Not connected yet'), sources: t('Sources for notes'), update: t('Update available') };
 
 /** How many items the Overview shows; the rest wait behind Show all, so the card never outgrows its row. */
 const NEEDS_MAX = 2;

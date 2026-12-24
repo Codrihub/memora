@@ -19,6 +19,7 @@ import { openMenu } from '../vault/ui';
 import { nav } from '../vault/nav';
 import { openLightbox } from '../ui/lightbox';
 import * as A from './api';
+import { followHighlight } from '../ui/highlight';
 import { renderReply, resolveNote } from './md';
 import { friendlyError, plainError } from './errors';
 import { eventTime, fmtSecs, runStart, turnTook } from './clock';
@@ -402,12 +403,12 @@ const THINK_LEVELS: { v: A.ThinkLevel; label: string; hint: string }[] = [
   { v: 'low', label: t('Low'), hint: t('A little thinking, quick') },
   { v: 'medium', label: t('Medium'), hint: t('Balanced') },
   { v: 'high', label: t('High'), hint: t('Think it through, slower') },
-];
   { v: 'xhigh', label: t('Extra high'), hint: t('For hard problems, much slower') },
   { v: 'max', label: t('Max'), hint: t('All the thinking it can do, costs the most') },
-
+];
 /** The levels a model gets when nothing is known about it. */
 const COMMON_LEVELS = THINK_LEVELS.slice(0, 5);
+
 /** Permission modes: what Mnemo may do without asking (one setting for every chat). */
 type PermMode = 'ask' | 'auto' | 'read';
 const PERM_MODES: { v: PermMode; label: string; hint: string; icon: string; toast: string }[] = [
@@ -3116,6 +3117,8 @@ export class ChatView {
 
   private onLogClick(e: MouseEvent): void {
     const tg = e.target as HTMLElement;
+    const answer = tg.closest<HTMLElement>('.mn-md');
+    if (answer && followHighlight(tg, answer)) return;
     const skill = tg.closest<HTMLElement>('[data-skill]');
     if (skill) {
       this.prefill(skill.dataset.skill || '');

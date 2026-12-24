@@ -19,6 +19,8 @@ pub const REPO_URL: &str = "https://github.com/Codrihub/memora";
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 /// Refresh interval after a successful check.
 const REFRESH: Duration = Duration::from_secs(6 * 3600);
+/// How old an answer may be when the owner looks at the version themselves.
+const LOOK: i64 = 600;
 /// Retry interval after a failed check.
 const RETRY: Duration = Duration::from_secs(3600);
 const TIMEOUT: Duration = Duration::from_secs(8);
@@ -212,6 +214,25 @@ pub fn spawn() {
             tokio::time::sleep(wait).await;
         }
     });
+}
+
+/// Ask GitHub now when the last answer is more than ten minutes old (blocking).
+pub fn refresh_if_old() {
+    if !enabled() {
+        return;
+    }
+    let old = |c: &Option<Cached>| {
+        c.as_ref()
+            .is_none_or(|c| memora_state::now() - c.checked_at > LOOK)
+    };
+    if !old(&CACHE.lock().unwrap_or_else(|e| e.into_inner())) {
+        return;
+    }
+    // A failed look keeps the last good answer.
+    match fetch() {
+        Outcome::Failed(why) => tracing::warn!("release check failed: {why}"),
+        o => store(o),
+    }
 }
 
 /// `{current, latest, available, url, checked_at, state, repo, stars}` for the UI;

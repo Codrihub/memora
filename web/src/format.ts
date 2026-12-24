@@ -100,7 +100,8 @@ export function parseTags(content?: string | null): string[] {
       .filter(Boolean)
       .forEach((t) => out.add(t));
   }
-  (src.match(/(^|\s)#([A-Za-z0-9_][\w/-]{1,48})/g) || []).forEach((m) =>
+  // The braces of a highlight hold a colour (`=={#60a5fa}`), not a tag.
+  (src.replace(/==\{[^{}\n]*\}/g, '==').match(/(^|\s)#([A-Za-z0-9_][\w/-]{1,48})/g) || []).forEach((m) =>
     out.add(m.trim().replace(/^#/, '')),
   );
   return Array.from(out);

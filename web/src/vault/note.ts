@@ -30,6 +30,8 @@ import { BOARD_ICON, boardFor, IC, isBoardNote, mountBoard, unmountBoard, type K
 import { boardCardsIn, boardInfos, sweepEmbeds } from '../views/board-card';
 import { boardText } from './board-text';
 import { noteFooter } from './note-footer';
+import { sourcesIn, withSources } from './sources-model';
+import { followHighlight, titleHighlights } from '../ui/highlight';
 import { pickNote } from './pick-note';
 import { isSelfTarget } from './self-ref';
 import { CHIP_ICONS } from '../ui/chips';
@@ -401,7 +403,12 @@ function draw(): void {
   const heads = art ? Array.from(art.querySelectorAll<HTMLElement>('h1,h2,h3,h4')).filter((h) => (h.textContent || '').trim()) : [];
   const links = art ? Array.from(art.querySelectorAll<HTMLElement>('a.wl')) : [];
   if (!state.editing && !pv) {
-    const footAct = { open: (p: string) => nav.openNote(p), create: (name: string, at: HTMLElement) => offerCreate(name, at) };
+    const footAct = {
+      open: (p: string) => nav.openNote(p),
+      create: (name: string, at: HTMLElement) => offerCreate(name, at),
+      find: (name: string) => findNote(name)?.path || null,
+      setSources: (list: string[]) => void rewrite(path, (text) => withSources(text, list)),
+    };
     const back = backlinks.map((b) => b.path);
     if (isBoard) {
       // A board's foot tells the notes that embed it from those that only link to it.
@@ -412,7 +419,7 @@ function draw(): void {
         const b = list.find((x) => x.path === path);
         slot.replaceWith(noteFooter({ backlinks: back, outs: outRefs, embedded: b?.embedded_in || [] }, footAct));
       });
-    } else col.appendChild(noteFooter({ backlinks: back, outs: outRefs }, footAct));
+    } else col.appendChild(noteFooter({ backlinks: back, outs: outRefs, sources: sourcesIn(d.content || '') }, footAct));
   }
   const paper = el('div', 'vx-paper');
   paper.appendChild(col);
@@ -577,10 +584,15 @@ async function setCover(path: string, value: string): Promise<void> {
     putEditorText(withCover(editorText(), value), true);
     return;
   }
+  await rewrite(path, (text) => withCover(text, value));
+}
+
+/** Change the saved text of the open note, then show it again. */
+async function rewrite(path: string, change: (text: string) => string): Promise<void> {
   try {
     // The latest text, so an agent's change made meanwhile stays.
     const cur = (await apiGet<FullNote>('/api/note?path=' + encodeURIComponent(path))).content || '';
-    const next = withCover(cur, value);
+    const next = change(cur);
     if (next !== cur) await saveNote(path, next);
   } catch (e) {
     undoToast(t('Could not save the note: {error}', { error: (e as Error).message }), null, 'err');
@@ -938,6 +950,8 @@ function wireProse(art: HTMLElement): void {
     if (box.checked) li.classList.add('done');
   });
   art.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((x) => (x.disabled = true));
+  titleHighlights(art, t('Highlights'));
+  art.addEventListener('click', (e) => void followHighlight(e.target as HTMLElement, art));
   boardCardsIn(art, embedHost, !art.classList.contains('vh-old'), ed.path);
 }
 
@@ -1153,6 +1167,7 @@ const TOOLS: { k: string; icon: string; label: string; key?: string }[] = [
   { k: 'h', icon: I.heading, label: t('Heading'), key: 'Ctrl+Alt+H' },
   { k: 'b', icon: I.bold, label: t('Bold'), key: 'Ctrl+B' },
   { k: 'i', icon: I.italic, label: t('Italic'), key: 'Ctrl+I' },
+  { k: 'hl', icon: I.marker, label: t('Highlight'), key: 'Ctrl+Shift+H' },
   { k: 'ul', icon: I.list, label: t('Bulleted list'), key: 'Ctrl+Shift+8' },
   { k: 'task', icon: I.task, label: t('Task'), key: 'Ctrl+Shift+9' },
   { k: 'quote', icon: I.quote, label: t('Quote') },
@@ -1504,6 +1519,7 @@ function prefixLines(ta: HTMLTextAreaElement, prefix: string): void {
 function format(ta: HTMLTextAreaElement, k: string): void {
   if (k === 'b') wrapSel(ta, '**');
   else if (k === 'i') wrapSel(ta, '*');
+  else if (k === 'hl') wrapSel(ta, '==');
   else if (k === 'code') {
     const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
     if (sel.includes('\n')) wrapSel(ta, '```\n', '\n```', 'code');

@@ -1,8 +1,9 @@
 // Vault UI styles (theme tokens only; light theme overrides at the end).
 
+import { highlightCSS } from '../ui/highlight';
 import { SERIF_FACES } from '../ui/serif';
 
-export const VAULT_CSS = `
+export const VAULT_CSS = `${highlightCSS('.vx-prose')}
 #view-vault.vx-view{padding:0;overflow:hidden}
 .vx-i{width:16px;height:16px;flex:none;display:inline-block;vertical-align:-3px}
 .vx-grow{flex:1 1 auto}

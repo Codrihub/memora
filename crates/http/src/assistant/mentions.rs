@@ -422,7 +422,7 @@ fn answer_all(st: &AppState, path: &str, by: &str) {
         let Some(next) = answered(&now, &m, &reply) else {
             continue;
         };
-        let who = caller_for(&format!("{by} · @mnemo in {name}"));
+        let who = caller_for(&format!("{by} · @mnemo in {name}")).without_sources();
         let args = json!({"path": path, "content": next});
         if let Err(e) = st.mcp.call_tool_by("save_memory", &args, &who) {
             tracing::warn!(path, "could not write Mnemo's reply: {e}");

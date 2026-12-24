@@ -3,6 +3,8 @@
 
 use crate::{Error, Result};
 use rusqlite::{params, Connection, Transaction};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Vault folder used when neither the DB nor `MEMORA_VAULT` names one.
 pub const DEFAULT_VAULT: &str = "data";
@@ -209,6 +211,50 @@ pub fn ui_language(conn: &Connection) -> String {
     .ok()
     .filter(|v| language_ok(v))
     .unwrap_or_else(|| "en".into())
+}
+
+/// Which agents must give sources for the notes they write.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceRules {
+    /// The owner has chosen; until then nobody must, and the web app asks.
+    #[serde(default)]
+    pub chosen: bool,
+    /// For agents without a choice of their own (added later).
+    #[serde(default)]
+    pub others: bool,
+    /// By key id; `mnemo` is Mnemo.
+    #[serde(default)]
+    pub agents: BTreeMap<String, bool>,
+}
+
+impl SourceRules {
+    pub fn required(&self, id: &str) -> bool {
+        self.agents.get(id).copied().unwrap_or(self.others)
+    }
+}
+
+/// Kept in `meta` (no schema change).
+const SOURCE_RULES: &str = "source_rules";
+
+pub fn source_rules(conn: &Connection) -> SourceRules {
+    conn.query_row(
+        "SELECT value FROM meta WHERE key = ?1",
+        [SOURCE_RULES],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .and_then(|v| serde_json::from_str(&v).ok())
+    .unwrap_or_default()
+}
+
+pub fn set_source_rules(conn: &Connection, rules: &SourceRules) -> Result<()> {
+    let value = serde_json::to_string(rules)
+        .map_err(|_| Error::invalid("sources", "a choice for each agent"))?;
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![SOURCE_RULES, value],
+    )?;
+    Ok(())
 }
 
 /// Set the server's default interface language.

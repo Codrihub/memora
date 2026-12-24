@@ -1,7 +1,8 @@
 // Markdown for Mnemo's replies: the docs renderer, plus [[wikilinks]] and note paths that open notes.
 
 import { attr, esc } from '../dom';
-import { renderMarkdown } from '../docs/markdown';
+import { inline, renderMarkdown, type MdOptions } from '../docs/markdown';
+import { numberHighlights } from '../ui/highlight';
 import { allNotes, isBoard, noteTitle } from '../state';
 import { icon } from '../ui/icons';
 import { t, tn } from '../i18n';
@@ -85,10 +86,8 @@ export function renderReply(src: string, live = false): string {
           }),
     )
     .join('');
-  let html = renderMarkdown(prepped, {
-    link: (href) => (/^https?:\/\//i.test(href) ? { kind: 'external', href } : null),
-    slugs: new Map(),
-  });
+  const opts: MdOptions = { link: (href) => (/^https?:\/\//i.test(href) ? { kind: 'external', href } : null), slugs: new Map() };
+  let html = numberHighlights(renderMarkdown(prepped, opts), t('Highlights'), (note) => inline(note, opts));
   html = html.replace(new RegExp(`${TOKEN}(\\d+)X`, 'g'), (_m, n: string) => linkFor(links[Number(n)] ?? ''));
   // `Folder/Note.md` in code opens the note when it exists.
   html = html.replace(/<code>([^<]{1,300}?)<\/code>/g, (m, inner: string) => {

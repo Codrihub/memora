@@ -915,7 +915,7 @@ function kindIcon(s: A.Session): string {
 function previewHTML(s: A.Session): string {
   if (!s.preview?.text) return '';
   // The server cuts long messages, so a mark can be left without its pair.
-  const text = plainText(s.preview.text).replace(/\*\*|`/g, '').replace(/(^|\s)#{1,6}\s+/g, '$1');
+  const text = plainText(s.preview.text.replace(/==(?:\{[^{}]*\})?(?=\S)|(?<=\S)==/g, '')).replace(/\*\*|`/g, '').replace(/(^|\s)#{1,6}\s+/g, '$1');
   return `${s.preview.role === 'user' ? `<em>${t('You:')}</em> ` : ''}${esc(text)}`;
 }
 

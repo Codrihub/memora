@@ -545,7 +545,14 @@ async fn h_api_server_settings_set(
 }
 
 /// `GET /api/config` -> `{realm,min_password_len,session_ttl,vault,version,gateway,update}`.
-async fn h_api_config(State(st): State<AppState>) -> Response {
+async fn h_api_config(
+    State(st): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    // `?update=fresh`: look for a new release first when the last look was a while ago.
+    if q.get("update").is_some_and(|v| v == "fresh") {
+        crate::blocking(crate::release::refresh_if_old).await;
+    }
     Json(json!({
         "realm": realm(&st),
         "language": server_language(&st),
@@ -1643,6 +1650,66 @@ async fn h_api_key_presets() -> Response {
         })
         .collect();
     Json(json!({"presets": presets})).into_response()
+}
+
+/// `GET /api/keys/sources` -> `{chosen, others, agents: {id: bool}}`: which agents must say
+/// where the notes they write come from (`mnemo` is Mnemo, `others` covers agents added later).
+async fn h_source_rules(State(st): State<AppState>) -> Response {
+    match st.db.read(|c| Ok(memora_state::settings::source_rules(c))) {
+        Ok(rules) => Json(rules).into_response(),
+        Err(e) => db_err(e, "not found"),
+    }
+}
+
+/// `POST /api/keys/sources` `{agents?: {id: bool}, others?: bool}` -> the rules after the
+/// change; agents left out keep theirs.
+async fn h_source_rules_set(
+    State(st): State<AppState>,
+    key: Option<Extension<ApiKeyCaller>>,
+    headers: HeaderMap,
+    Json(b): Json<Value>,
+) -> Response {
+    if !csrf_ok(&headers) {
+        return csrf_fail();
+    }
+    let agents: std::collections::BTreeMap<String, bool> =
+        match b.get("agents").map(|a| serde_json::from_value(a.clone())) {
+            None => Default::default(),
+            Some(Ok(a)) => a,
+            Some(Err(_)) => return bad("agents must be an object of key id to true or false"),
+        };
+    let others = match b.get("others") {
+        None => None,
+        Some(Value::Bool(v)) => Some(*v),
+        Some(_) => return bad("others must be true or false"),
+    };
+    let keys = cache::rd(&st.cache.keys).clone();
+    if let Some(id) = agents
+        .keys()
+        .find(|id| *id != "mnemo" && !keys.iter().any(|k| k.id == **id))
+    {
+        return bad(&format!("no agent {id}"));
+    }
+    let user = actor_name(&st, &headers, &key);
+    let res = st.db.write(|tx| {
+        let mut rules = memora_state::settings::source_rules(tx);
+        rules.chosen = true;
+        rules.others = others.unwrap_or(rules.others);
+        // Keys deleted since then drop out.
+        rules
+            .agents
+            .retain(|id, _| id == "mnemo" || keys.iter().any(|k| k.id == *id));
+        for (id, on) in &agents {
+            rules.agents.insert(id.clone(), *on);
+            act_tx(tx, &headers, "key_updated", user.as_deref(), id)?;
+        }
+        memora_state::settings::set_source_rules(tx, &rules)?;
+        Ok(rules)
+    });
+    match res {
+        Ok(rules) => Json(rules).into_response(),
+        Err(e) => db_err(e, "not found"),
+    }
 }
 
 /// `POST /api/keys` `{name}` -> `{ok:true,id,key}` (the key is shown ONCE).
@@ -3231,6 +3298,10 @@ pub fn api_router() -> Router<AppState> {
         // Keys
         .route("/api/keys", post(h_api_key_create))
         .route("/api/keys/presets", get(h_api_key_presets))
+        .route(
+            "/api/keys/sources",
+            get(h_source_rules).post(h_source_rules_set),
+        )
         .route("/api/keys/roll", post(h_api_key_roll))
         .route("/api/keys/reveal", post(h_api_key_reveal))
         .route("/api/keys/update", post(h_api_key_update))

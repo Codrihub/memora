@@ -1455,7 +1455,9 @@ mod resource_tests {
             let e = s.patch_memory_impl("n.md", &[bad]).unwrap_err().to_string();
             assert!(
                 e.contains("op 1 has no `op`")
-                    && e.contains("append, prepend, replace, set_field, add_tag, remove_tag"),
+                    && e.contains(
+                        "append, prepend, replace, highlight, set_field, add_tag, remove_tag"
+                    ),
                 "{e}"
             );
         }
