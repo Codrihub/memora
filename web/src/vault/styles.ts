@@ -633,6 +633,24 @@ ${SERIF_FACES}
   .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing) .vx-facts{display:block;position:sticky;top:0;padding-top:10px}
   .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing) .vx-insp [data-s=info]{display:none}
 }}
+/* A full-width page and Contents: two panels side by side, each scrolling on its own. */
+.vx-read{flex:1;min-height:0;display:flex}
+.vx-read>.vx-note-scroll{min-width:0}
+.vx-insp-h{display:none}
+@media (min-width:1100px){@container vxnote (min-width:940px){
+  .vx-read.docked{gap:12px;padding:12px;background:#080807}
+  :root[data-theme=light] .vx-read.docked{background:#e8ecf2}
+  .vx-read.docked>:is(.vx-note-scroll,.vx-insp){box-sizing:border-box;border:1px solid var(--line);border-radius:14px}
+  .vx-read.docked>.vx-insp{display:flex;flex:none;width:clamp(264px,22%,320px);gap:0;background:var(--surface-1);overflow:hidden}
+  .vx-read.docked .vx-insp-h{display:flex;align-items:center;justify-content:space-between;flex:none;height:52px;padding:0 10px 0 18px;border-bottom:1px solid var(--line);font-size:14px}
+  .vx-read.docked .vx-insp-h .vx-icon-btn{width:32px;height:32px;border-radius:9px}
+  .vx-read.docked .vx-ct{flex:1;max-height:none;padding:18px 18px 88px}
+  .vx-focus .vx-read.docked{gap:0;padding:0}
+  .vx-focus .vx-read.docked>.vx-note-scroll{border:0;border-radius:0}
+  .vx-focus .vx-read.docked>.vx-insp{display:none}
+}
+@container vxnote (min-width:940px) and (max-width:1299px){.vx-read.docked>.vx-note-scroll.vx-desk[data-rwidth=full]{--vx-px:52px;--vx-pt:48px}}
+}
 /* Smaller panes: slimmer margins, so the text keeps a comfortable width. */
 @container vxnote (max-width:1079px){
   .vx-note-scroll.vx-desk{--vx-px:64px;--vx-pt:56px}

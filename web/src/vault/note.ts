@@ -469,7 +469,10 @@ function draw(): void {
     );
   scroller.appendChild(page);
   if (pvBar) c.appendChild(pvBar);
-  c.appendChild(scroller);
+  // The page, and beside a full-width one Contents in a panel of its own.
+  const panes = el('div', 'vx-read');
+  panes.appendChild(scroller);
+  c.appendChild(panes);
   if (prevScroll) scroller.scrollTop = prevScroll;
 
   bar.querySelector<HTMLElement>('[data-back]')!.onclick = () => {
@@ -504,7 +507,8 @@ function draw(): void {
     target.classList.add('vx-hit');
     if (target.tagName === 'A') target.focus({ preventScroll: true });
   };
-  // Contents: a sticky column beside the page on wide readers, a panel under its button elsewhere.
+  // Contents: a sticky column beside the page on wide readers (a side panel beside a full-width
+  // page), a panel under its button elsewhere.
   const shownImages = art ? art.querySelectorAll('img[src^="/api/vault/file"]').length : 0;
   const cdata: ContentsData = { heads, backlinks, outs: outRefs, links, details: detailsHTML, path, images: shownImages };
   const cact = {
@@ -520,11 +524,15 @@ function draw(): void {
   };
   const ctBtn = bar.querySelector<HTMLElement>('[data-contents]');
   if (ctBtn && !state.editing) {
-    side.append(contentsBody(cdata, cact, false));
-    const wide = (): boolean => window.matchMedia('(min-width: 1100px)').matches && c.clientWidth >= WIDE_READER && scroller.dataset.rwidth !== 'full';
+    const sideHead = el('div', 'vx-insp-h', `<b>${t('This note')}</b><button type="button" class="vx-icon-btn" aria-label="${attr(t('Close'))}" title="${attr(t('Close'))}">${I.close}</button>`);
+    side.append(sideHead, contentsBody(cdata, cact, false));
+    const full = (): boolean => scroller.dataset.rwidth === 'full';
+    const wide = (): boolean => window.matchMedia('(min-width: 1100px)').matches && c.clientWidth >= (full() ? WIDE_FULL : WIDE_READER);
     syncContents = () => {
       const open = contentsOpen();
       page.classList.toggle('toc-open', open);
+      panes.classList.toggle('docked', open && full());
+      (full() ? panes : page).append(side);
       if (wide()) {
         ctBtn.setAttribute('aria-pressed', String(open));
         ctBtn.removeAttribute('aria-haspopup');
@@ -535,6 +543,11 @@ function draw(): void {
       }
     };
     syncContents();
+    sideHead.querySelector('button')!.onclick = () => {
+      setContentsOpen(false);
+      syncContents();
+      ctBtn.focus();
+    };
     ctBtn.onclick = () => {
       if (!wide()) {
         openContentsPanel(ctBtn, cdata, cact);
@@ -602,6 +615,8 @@ async function rewrite(path: string, change: (text: string) => string): Promise<
 
 /** Reading pane width from which Contents sits beside the page instead of in a panel. */
 const WIDE_READER = 820;
+/** The same for a full-width page, where it takes a panel of its own (`vx-read.docked`). */
+const WIDE_FULL = 940;
 
 function historyHost(path: string): HistoryHost {
   return {

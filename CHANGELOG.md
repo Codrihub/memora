@@ -36,6 +36,8 @@ and the newest OpenAI models work in Mnemo without knowing which API they need.
   chat does, so a model that lists fine but cannot answer is found before you write to it.
 - Reasoning that OpenAI returns sealed goes back with the next step of the same task, as
   OpenAI advises, so the model does not start its thinking over after every tool call.
+- **Contents beside a full-width note** has a panel of its own on the right, with its own
+  scroll and a close button. It used to open as a popup over the text.
 - Settings, Version looks for a new release when you open it. It could be up to six hours
   behind.
 
