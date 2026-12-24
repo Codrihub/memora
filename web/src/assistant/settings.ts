@@ -43,10 +43,11 @@ let jobSels: Select[] = [];
 let mem: { items: A.OwnerMemory[]; learn: boolean } | null = null;
 let memErr = '';
 let memEditing = '';
-/** The last Test result per provider, shown under its row until the page is left. */
-const tested = new Map<string, { ok: boolean; text: string }>();
-/** Refresh models per provider: at work (`busy`), or what came of it, shown under its row. */
-const refreshed = new Map<string, { busy: true } | { busy?: false; ok: boolean; text: string }>();
+/** What came of the last Test or Refresh models per provider: one line under its row, about the
+ *  settings it has now. */
+const checked = new Map<string, { ok: boolean; text: string }>();
+/** Providers whose models are being read. */
+const refreshing = new Set<string>();
 
 /** The section body; `wireMnemo` fills it. */
 export function mnemoSectionHTML(): string {
@@ -432,10 +433,8 @@ function providersCard(s: A.MnemoState): string {
         : p.kind === 'custom'
           ? `<span class="mns-pill">${t('No key')}</span>`
           : `<span class="mns-pill warn">${t('No key')}</span>`;
-      const tr = tested.get(p.id);
-      const rf = refreshed.get(p.id);
-      const busy = !!rf?.busy;
-      const rfLine = rf && !rf.busy ? `<div class="mns-test ${rf.ok ? 'ok' : 'err'}" role="status">${icon(rf.ok ? 'check' : 'alert')}<span>${esc(rf.text)}</span></div>` : '';
+      const last = checked.get(p.id);
+      const busy = refreshing.has(p.id);
       return `<div class="mns-prov${p.enabled ? '' : ' off'}" data-id="${attr(p.id)}">
         <div class="mns-prov-h">
           <span class="mns-logo" data-p="${p.kind}">${p.kind === 'openai' ? 'O' : p.kind === 'anthropic' ? 'A' : esc((p.label || '?').charAt(0).toUpperCase())}</span>
@@ -452,7 +451,7 @@ function providersCard(s: A.MnemoState): string {
           <button type="button" class="btn sm ghost danger" data-del>${icon('trash')}<span>${t('Delete')}</span></button>
           <button type="button" class="mn-ibtn mns-prov-more" data-more aria-haspopup="menu" aria-label="${t('Actions for {name}', { name: attr(p.label) })}">${icon('more')}</button>
         </div>
-        ${tr ? `<div class="mns-test ${tr.ok ? 'ok' : 'err'}" role="status">${icon(tr.ok ? 'check' : 'alert')}<span>${esc(tr.text)}</span></div>` : ''}${rfLine}
+        ${last ? `<div class="mns-test ${last.ok ? 'ok' : 'err'}" role="status">${icon(last.ok ? 'check' : 'alert')}<span>${esc(last.text)}</span></div>` : ''}
       </div>`;
     })
     .join('');
@@ -583,6 +582,8 @@ function providerDialog(p?: A.Provider): void {
   let idTouched = !!p;
   const body = el('form', 'mns-form');
   body.setAttribute('novalidate', '');
+  // A new provider starts on the API that suits its type: OpenAI's own models want Responses.
+  let styleTouched = !!p;
   body.setAttribute('autocomplete', 'off');
   body.innerHTML = `
     <div class="mns-f"><span>${t('Type')}</span><div class="mns-seg" role="radiogroup" aria-label="${t('Type')}">${KINDS.map(
@@ -594,7 +595,7 @@ function providerDialog(p?: A.Provider): void {
     <div class="mns-f" data-style><span>API</span><div class="mns-seg" role="radiogroup" aria-label="API">${(['chat', 'responses'] as const)
       .map(
         (v) =>
-          `<label><input type="radio" name="api_style" value="${v}"${(p?.api_style || 'chat') === v ? ' checked' : ''}><span>${v === 'chat' ? 'Chat Completions' : 'Responses'}</span></label>`,
+          `<label><input type="radio" name="api_style" value="${v}"${(p?.api_style || 'responses') === v ? ' checked' : ''}><span>${v === 'chat' ? 'Chat Completions' : 'Responses'}</span></label>`,
       )
       .join('')}</div></div>
     <label class="mns-f"><span data-base-l>${t('Base URL')}</span><input class="ui-input" name="base_url" type="url" inputmode="url" spellcheck="false" value="${attr(p?.base_url || '')}"></label>
@@ -626,9 +627,15 @@ function providerDialog(p?: A.Provider): void {
       kind = r.value as A.ProviderKind;
       sync();
     };
+      if (!styleTouched) q<HTMLInputElement>(`[name=api_style][value=${kind === 'openai' ? 'responses' : 'chat'}]`).checked = true;
   });
   label.oninput = () => {
     if (!idTouched) idIn.value = slug(label.value);
+  body.querySelectorAll<HTMLInputElement>('[name=api_style]').forEach((r) => {
+    r.onchange = () => {
+      styleTouched = true;
+    };
+  });
   };
   idIn.oninput = () => {
     idTouched = true;
@@ -669,10 +676,13 @@ function providerDialog(p?: A.Provider): void {
       Modal.close();
       const saved = st.saved || id;
       toast(t('{name} saved', { name }), 'ok');
-      // Connected for the first time (a new provider, or a key given to one that had none or
-      // no models yet): its models are listed straight away, no click needed.
-      const hadModels = !!p && st.models.some((m) => m.provider_id === p.id);
-      if (saved && (!p || (!!key && (!p.key_hint || !hadModels)))) void runRefresh(saved, true);
+      if (!saved) return;
+      // The last check was about the old settings. A new address, type or key means the models
+      // are read again straight away, no click needed.
+      checked.delete(saved);
+      const now = st.providers.find((x) => x.id === saved);
+      if (!p || key || now?.base_url !== p.base_url || now.kind !== p.kind) void runRefresh(saved, true);
+      else repaint();
     } catch (e) {
       fail(e);
     }
@@ -739,11 +749,13 @@ function modelDialog(s: A.MnemoState): void {
 /** Read provider `id`'s models again: busy under its row, then "{n} models" or the error in
  *  plain words. `auto`: right after it was connected (a toast says how it went too). */
 async function runRefresh(id: string, auto: boolean): Promise<void> {
-  if (refreshed.get(id)?.busy) return;
-  refreshed.set(id, { busy: true });
+  if (refreshing.has(id)) return;
+  refreshing.add(id);
+  checked.delete(id);
   repaint();
   const r = await A.refreshModels([id]);
-  refreshed.set(id, { ok: r.ok, text: r.text });
+  refreshing.delete(id);
+  checked.set(id, { ok: r.ok, text: r.text });
   repaint();
   if (auto) {
     const name = A.providerLabel(A.mnemoState(), id);
@@ -754,6 +766,15 @@ async function runRefresh(id: string, auto: boolean): Promise<void> {
 
 /** Paint the section again from the state (when it is on screen). */
 function repaint(): void {
+/** A Test's answer in one line: the connection, and whether the model you use replied. */
+function testLine(r: A.ProviderTest): { ok: boolean; text: string } {
+  if (!r.ok) return { ok: false, text: (r.error && ts(r.error)) || t('The provider did not answer') };
+  const reply = r.reply;
+  if (reply && !reply.ok) return { ok: false, text: t('Connected, but {model} did not reply: {error}', { model: reply.model, error: ts(reply.error || '') }) };
+  const line = t('Connected in {ms} ms · {n} models available', { ms: r.ms ?? 0, n: r.models ?? 0 });
+  return { ok: true, text: reply ? `${line} · ${t('{model} replied', { model: reply.model })}` : line };
+}
+
   const box = document.querySelector<HTMLElement>('#sMnemo');
   const s = A.mnemoState();
   if (box && s) paint(box, s);
@@ -776,13 +797,9 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
       b.disabled = true;
       b.querySelector('span')!.textContent = t('Testing…');
       try {
-        const r = await A.testProvider(id);
-        tested.set(id, {
-          ok: r.ok,
-          text: r.ok ? t('Connected in {ms} ms · {n} models available', { ms: r.ms ?? 0, n: r.models ?? 0 }) : (r.error && ts(r.error)) || t('The provider did not answer'),
-        });
+        checked.set(id, testLine(await A.testProvider(id)));
       } catch (err) {
-        tested.set(id, { ok: false, text: (err as Error).message });
+        checked.set(id, { ok: false, text: (err as Error).message });
       }
       paint(box, A.mnemoState() ?? s);
     };
@@ -792,8 +809,7 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
       Modal.confirm(t('Delete {name}?', { name: p.label }), t('Its API key and its models are removed. Chats stay; a chat that used one of its models switches to the default.'), t('Delete'), async () => {
         try {
           await A.deleteProvider(id);
-          tested.delete(id);
-          refreshed.delete(id);
+          checked.delete(id);
           Modal.close();
           toast(t('{name} deleted', { name: p.label }), 'ok');
         } catch (e) {

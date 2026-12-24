@@ -28,7 +28,7 @@ use axum::{
 };
 use memora_gateway::{KeyPermissions, ToolGrant};
 use memora_mcp::Caller;
-use memora_state::assistant::{NewMessage, Store};
+use memora_state::assistant::{Message, NewMessage, Store};
 use providers::{Endpoint, Msg, Options, ToolCall, ToolDef};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -314,11 +314,13 @@ async fn h_provider_save(
                 .map(|p| p.api_style.clone())
         })
         .unwrap_or_else(|| {
-            if kind == "anthropic" {
-                "messages".into()
-            } else {
-                "chat".into()
+            // OpenAI's newer models take tools together with thinking only on Responses.
+            match kind.as_str() {
+                "anthropic" => "messages",
+                "openai" => "responses",
+                _ => "chat",
             }
+            .into()
         });
     let style_ok = match kind.as_str() {
         "anthropic" => style == "messages",
@@ -424,7 +426,8 @@ fn unique_id(base: &str, taken: &[String]) -> String {
         .expect("some free id")
 }
 
-/// `POST /api/assistant/providers/test {id}`: can Mnemo reach the provider with its key?
+/// `POST /api/assistant/providers/test {id}`: can Mnemo reach the provider with its key, and
+/// does the model it would use answer?
 /// Lists the models as the cheapest call every provider answers.
 async fn h_provider_test(
     State(st): State<AppState>,
@@ -449,13 +452,72 @@ async fn h_provider_test(
         Ok(e) => e,
         Err(e) => return Json(json!({"ok": false, "error": e})).into_response(),
     };
+    let ms = |t: Instant| u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX);
     let started = Instant::now();
-    let res = crate::blocking(move || providers::list_models(&ep)).await;
-    let ms = started.elapsed().as_millis() as u64;
-    match res {
-        Ok(list) => Json(json!({"ok": true, "models": list.len(), "ms": ms})).into_response(),
-        Err(e) => Json(json!({"ok": false, "error": e, "ms": ms})).into_response(),
+    let to = ep.clone();
+    let list = match crate::blocking(move || providers::list_models(&to)).await {
+        Ok(l) => l,
+        Err(e) => return Json(json!({"ok": false, "error": e, "ms": ms(started)})).into_response(),
+    };
+    let mut out = json!({"ok": true, "models": list.len(), "ms": ms(started)});
+    if let Some(model) = test_model(store, &id) {
+        let level = store
+            .prefs()
+            .ok()
+            .and_then(|p| Some(p.get(THINKING)?.as_str()?.to_string()))
+            .unwrap_or_else(|| "auto".into());
+        let began = Instant::now();
+        let name = model.clone();
+        let res = crate::blocking(move || say_hello(&ep, &name, &level)).await;
+        out["reply"] =
+            json!({"model": model, "ok": res.is_ok(), "ms": ms(began), "error": res.err()});
     }
+    Json(out).into_response()
+}
+
+/// The model a provider's test talks to: the default model when it is this provider's, else its
+/// first pinned one. `None` when the owner uses none of them yet (any other pick could be a
+/// model that does not chat).
+fn test_model(store: &Store, provider: &str) -> Option<String> {
+    let prefs = store.prefs().unwrap_or_default();
+    let default = prefs
+        .get("default_model")
+        .and_then(Value::as_str)
+        .and_then(|d| d.strip_prefix(provider)?.strip_prefix('/'));
+    let models = store.models().unwrap_or_default();
+    let mut mine = models.iter().filter(|m| m.provider_id == provider);
+    mine.clone()
+        .find(|m| Some(m.model_id.as_str()) == default)
+        .or_else(|| mine.find(|m| m.pinned && !m.hidden))
+        .map(|m| m.model_id.clone())
+}
+
+/// One short turn shaped like a chat's (a tool on offer, the owner's thinking level), so a
+/// model that lists fine but refuses such a turn is found before the owner writes to it.
+fn say_hello(ep: &Endpoint, model: &str, level: &str) -> Result<(), String> {
+    let tool = ToolDef {
+        name: "get_stats".into(),
+        description: "Count the notes in the vault.".into(),
+        parameters: json!({"type": "object", "properties": {}}),
+    };
+    let mut opts = Options {
+        max_output: Some(2000),
+        ..Default::default()
+    };
+    opts.set_level(ep, model, level);
+    let ask = [Msg::User("Say hi.".into())];
+    providers::with_read_timeout(45, || {
+        providers::run(
+            ep,
+            model,
+            "Answer in one word.",
+            &ask,
+            &[tool],
+            &opts,
+            &mut |_| true,
+        )
+    })
+    .map(drop)
 }
 
 async fn h_provider_delete(
@@ -730,7 +792,7 @@ async fn h_prefs(
             THINKING => {
                 v.is_null()
                     || v.as_str()
-                        .is_some_and(|x| ["auto", "off", "low", "medium", "high"].contains(&x))
+                        .is_some_and(|x| providers::THINK_LEVELS.contains(&x))
             }
             FALLBACKS => {
                 v.is_null()
@@ -1743,12 +1805,12 @@ fn chat_title(store: &Store, id: &str, model: &str, ep: &Endpoint) -> String {
         .unwrap_or_default();
     // Room for models that think before they answer (a small budget can end before the
     // title is written); the title itself stays a few words.
-    let opts = Options {
-        temperature: None,
+    let mut opts = Options {
         max_output: Some(600),
-        think: false,
-        effort: None,
+        ..Default::default()
     };
+    opts.set_level(ep, model, "off");
+    opts.think = false;
     let prompt = format!(
         "Owner: {}\n\n{NAME}: {}",
         clip(&ask, 800),
@@ -3748,7 +3810,7 @@ async fn h_branch(
             if changed {
                 live::notify(&id, &json!({"type": "reload"}));
             }
-            Json(json!({"messages": store.messages(&id).unwrap_or_default()})).into_response()
+            Json(json!({"messages": sessions::for_browser(store, &id)})).into_response()
         }
         Err(e) => bad(&e),
     }
@@ -4271,20 +4333,16 @@ fn run_agent(
         .and_then(Value::as_str)
         .unwrap_or("auto")
         .to_string();
-    // A level this model does not take becomes the nearest one it does.
-    let level = providers::fit_level(&ep.kind, &ep.style, &model, &level);
     let mut opts = Options {
         temperature: prefs.get("temperature").and_then(Value::as_f64),
         max_output: Some(stp.max_out),
-        think: level != "off",
-        effort: ["low", "medium", "high"]
-            .contains(&level.as_str())
-            .then(|| level.clone()),
+        ..Default::default()
     };
     // Models to carry on with when this one fails, in the owner's order.
     let mut fallbacks = fallback_chain(store, &provider, &model).into_iter();
     // The model that failed before a fallback took over (noted on the next stored reply).
     let mut fell_from: Option<String> = None;
+    opts.set_level(&ep, &model, &level);
     let auto = prefs.get("permission").and_then(Value::as_str) == Some("auto");
     let steps = prefs
         .get("max_steps")
@@ -4485,6 +4543,7 @@ fn run_agent(
             }
             Err(e) => return fail_turn(store, id, tx, &model, &e),
         };
+                opts.set_level(&ep, &model, &level);
         tin += turn.input_tokens.unwrap_or(0);
         tout += turn.output_tokens.unwrap_or(0);
         // Delegating before the owner's OK: the step asks them first instead (stored as the

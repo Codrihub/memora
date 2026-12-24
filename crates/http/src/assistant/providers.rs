@@ -61,7 +61,7 @@ pub struct Options {
     pub max_output: Option<u64>,
     /// Ask for the model's thinking (summaries) where the provider offers it.
     pub think: bool,
-    /// How hard the model thinks (`low`, `medium`, `high`); `None` = the model's own default.
+    /// How hard the model thinks (see [`Options::set_level`]); `None` = the model's own default.
     pub effort: Option<String>,
 }
 
@@ -146,16 +146,67 @@ pub fn may_think(kind: &str, style: &str, model: &str) -> bool {
     can_think(kind, style, model) || takes_effort(model) || thinks(model)
 }
 
-/// Every thinking level the chat knows, in order: what a model gets when nothing narrower is known.
-pub const THINK_LEVELS: &[&str] = &["auto", "off", "low", "medium", "high"];
+/// Every thinking level the chat knows, in order.
+pub const THINK_LEVELS: &[&str] = &["auto", "off", "low", "medium", "high", "xhigh", "max"];
+
+impl Options {
+    /// Take the owner's thinking level as this model has it: the nearest level it takes, and
+    /// `none` for off where the model can be told not to think.
+    pub fn set_level(&mut self, ep: &Endpoint, model: &str, level: &str) {
+        let level = fit_level(&ep.kind, &ep.style, model, level);
+        self.think = level != "off";
+        self.effort = match level.as_str() {
+            "auto" => None,
+            "off" => reasoning_model(model).then(|| NO_EFFORT.to_string()),
+            _ => Some(level),
+        };
+    }
+}
+
+/// OpenAI's word for "do not think".
+const NO_EFFORT: &str = "none";
+
+/// A GPT model's version: `gpt-6.1-terra` is (6, 1), `gpt-5-mini` is (5, 0).
+fn gpt_version(m: &str) -> Option<(u32, u32)> {
+    let v = m.strip_prefix("gpt-")?.split('-').next()?;
+    let (major, minor) = v.split_once('.').unwrap_or((v, "0"));
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+/// The levels of an OpenAI reasoning model, from its page in OpenAI's model list. A newer model
+/// than those gets no off: one that cannot stop thinking refuses `none`.
+fn openai_levels(m: &str) -> &'static [&'static str] {
+    let v = gpt_version(m).unwrap_or((0, 0));
+    if m.contains("-pro") {
+        return if v >= (5, 2) {
+            &["auto", "medium", "high", "xhigh"]
+        } else {
+            &["auto", "high"]
+        };
+    }
+    let off = match v {
+        (5, minor) => (1..=6).contains(&minor) && !m.contains("codex"),
+        (6, minor) => {
+            m.contains("luna") || m.contains("terra") || (minor == 0 && m.contains("sol"))
+        }
+        _ => false,
+    };
+    match (off, v >= (5, 2), v >= (5, 6)) {
+        (true, _, true) => THINK_LEVELS,
+        (true, true, _) => &["auto", "off", "low", "medium", "high", "xhigh"],
+        (true, ..) => &["auto", "off", "low", "medium", "high"],
+        (_, _, true) => &["auto", "low", "medium", "high", "xhigh", "max"],
+        (_, true, _) => &["auto", "low", "medium", "high", "xhigh"],
+        _ => &["auto", "low", "medium", "high"],
+    }
+}
 
 /// The thinking levels a model takes, from what its maker documents (model lists say whether a
 /// model reasons, not which levels it takes, so this goes by the model's name, behind any router
-/// prefix). `None` = nothing narrower is known: every level, as before.
+/// prefix). `None` = nothing narrower is known: auto, off, low, medium and high.
 ///
 /// - Claude 3.7 and later: thinking on or off, with a budget (every level).
-/// - OpenAI reasoning models (o1, o3, o4, gpt-5) and gpt-oss: `reasoning_effort` low, medium,
-///   high; their thinking cannot be switched off.
+/// - OpenAI reasoning models: see [`openai_levels`]; gpt-oss takes low, medium and high, no off.
 /// - Gemini 2.5 / 3 Pro: a thinking budget that cannot be zero (no off); Flash can.
 /// - Grok 3 mini: `reasoning_effort` low or high only; Grok 4 always reasons, no control.
 /// - DeepSeek R1 / reasoner, QwQ, Magistral, Sonar Reasoning, Phi-4 reasoning: always think,
@@ -172,8 +223,11 @@ pub fn think_levels(kind: &str, style: &str, model: &str) -> Option<&'static [&'
     }
     const NO_OFF: &[&str] = &["auto", "low", "medium", "high"];
     const FIXED: &[&str] = &["auto"];
-    if m.starts_with("gpt-oss") || reasoning_model(m) {
+    if m.starts_with("gpt-oss") {
         return Some(NO_OFF);
+    }
+    if reasoning_model(m) {
+        return Some(openai_levels(m));
     }
     if m.starts_with("gemini-2.5-pro") || (m.starts_with("gemini-3") && m.contains("pro")) {
         return Some(NO_OFF);
@@ -200,10 +254,8 @@ pub fn think_levels(kind: &str, style: &str, model: &str) -> Option<&'static [&'
 
 /// The owner's thinking level fitted to what the model takes: a level it lacks becomes the
 /// nearest one it has (off falls back to the model's own default).
-pub fn fit_level(kind: &str, style: &str, model: &str, level: &str) -> String {
-    let Some(ok) = think_levels(kind, style, model) else {
-        return level.to_string();
-    };
+fn fit_level(kind: &str, style: &str, model: &str, level: &str) -> String {
+    let ok = think_levels(kind, style, model).unwrap_or(&["auto", "off", "low", "medium", "high"]);
     if ok.contains(&level) {
         return level.to_string();
     }
@@ -211,6 +263,8 @@ pub fn fit_level(kind: &str, style: &str, model: &str, level: &str) -> String {
         "medium" => &["high", "low"],
         "low" => &["medium", "high"],
         "high" => &["medium", "low"],
+        "xhigh" => &["max", "high", "medium", "low"],
+        "max" => &["xhigh", "high", "medium", "low"],
         _ => &[],
     };
     near.iter()
@@ -240,6 +294,20 @@ fn refuse_thinking(model: &str) {
     if let Ok(mut s) = no_think().lock() {
         s.insert(model.to_string());
     }
+}
+
+/// Models an OpenAI-style server only answers on the Responses API, by server and model.
+fn on_responses() -> &'static std::sync::Mutex<std::collections::HashSet<(String, String)>> {
+    static SET: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<(String, String)>>> =
+        std::sync::OnceLock::new();
+    SET.get_or_init(Default::default)
+}
+
+/// Chat Completions refused the request and named the Responses API as the place for it (newer
+/// OpenAI models take tools together with thinking only there).
+fn wants_responses(err: &str) -> bool {
+    let e = err.to_ascii_lowercase();
+    (e.contains("answered 400") || e.contains("answered 404")) && e.contains("v1/responses")
 }
 
 /// A 400 that names a field we sent for thinking or reasoning.
@@ -604,52 +672,89 @@ pub fn run(
         ("anthropic", _) | (_, "messages") => {
             anthropic(ep, model, system, history, tools, opts, on)
         }
-        (_, "responses") => {
-            let think = opts.think && reasoning_model(model) && thinks(model);
-            match responses(ep, model, system, history, tools, opts, think, on) {
-                Err(e) if think && rejects_field(&e, "reasoning") => {
-                    refuse_thinking(model);
-                    responses(ep, model, system, history, tools, opts, false, on)
-                }
-                other => other,
-            }
-        }
+        (_, "responses") => responses(ep, model, system, history, tools, opts, on),
         _ => {
-            // OpenAI-compatible servers (OpenRouter, LiteLLM routers…) send a model's raw
-            // reasoning when asked; one that refuses the field is not asked again.
-            let ask = opts.think && ep.kind == "custom" && thinks(model);
-            let mut o = opts.clone();
-            if !opts.think || !takes_effort(model) {
-                o.effort = None;
+            let here = (ep.base_url.clone(), model.to_string());
+            if on_responses().lock().is_ok_and(|s| s.contains(&here)) {
+                return responses(ep, model, system, history, tools, opts, on);
             }
-            match chat(ep, model, system, history, tools, &o, ask, on) {
-                // Any 400 while asking: once more without the fields; remember which when that
-                // works (the effort first, when one was sent).
-                Err(e)
-                    if (ask || o.effort.is_some())
-                        && (rejects_field(&e, "reasoning")
-                            || e.to_ascii_lowercase().contains("answered 400")) =>
-                {
-                    if o.effort.is_some() {
-                        let mut o2 = o.clone();
-                        o2.effort = None;
-                        let again = chat(ep, model, system, history, tools, &o2, ask, on);
-                        if again.is_ok() {
-                            refuse_effort(model);
-                            return again;
+            let first = chat_completions(ep, model, system, history, tools, opts, on);
+            if !first.as_ref().is_err_and(|e| wants_responses(e)) {
+                return first;
+            }
+            let again = responses(ep, model, system, history, tools, opts, on);
+            match &again {
+                // This server has no Responses API: Chat Completions takes tools without thinking.
+                Err(e) if e.contains("answered 404") || e.contains("answered 405") => {
+                    let mut plain = opts.clone();
+                    plain.think = false;
+                    plain.effort = Some(NO_EFFORT.into());
+                    chat_completions(ep, model, system, history, tools, &plain, on).or(first)
+                }
+                _ => {
+                    if again.is_ok() {
+                        if let Ok(mut s) = on_responses().lock() {
+                            s.insert(here);
                         }
-                    }
-                    let mut o3 = o.clone();
-                    o3.effort = None;
-                    let again = chat(ep, model, system, history, tools, &o3, false, on);
-                    if again.is_ok() && ask {
-                        refuse_thinking(model);
                     }
                     again
                 }
-                other => other,
             }
         }
+    }
+}
+
+/// The name an off (`none`) is remembered under when a model refuses it: its levels still work.
+fn effort_key(model: &str, opts: &Options) -> String {
+    if opts.effort.as_deref() == Some(NO_EFFORT) {
+        format!("{model} {NO_EFFORT}")
+    } else {
+        model.to_string()
+    }
+}
+
+/// One turn on Chat Completions, asked again without the thinking fields a model refuses.
+fn chat_completions(
+    ep: &Endpoint,
+    model: &str,
+    system: &str,
+    history: &[Msg],
+    tools: &[ToolDef],
+    opts: &Options,
+    on: &mut dyn FnMut(Stream) -> bool,
+) -> Result<Turn, String> {
+    // OpenAI-compatible servers (OpenRouter, LiteLLM routers…) send a model's raw
+    // reasoning when asked; one that refuses the field is not asked again.
+    let ask = opts.think && ep.kind == "custom" && thinks(model);
+    let mut o = opts.clone();
+    let key = effort_key(model, opts);
+    let off = opts.effort.as_deref() == Some(NO_EFFORT);
+    if !(opts.think || off) || !takes_effort(&key) {
+        o.effort = None;
+    }
+    match chat(ep, model, system, history, tools, &o, ask, on) {
+        Err(e) if wants_responses(&e) => Err(e),
+        // Any 400 while asking: once more without the fields; remember which when that
+        // works (the effort first, when one was sent).
+        Err(e) if (ask || o.effort.is_some()) && e.contains("answered 400") => {
+            if o.effort.is_some() {
+                let mut o2 = o.clone();
+                o2.effort = None;
+                let again = chat(ep, model, system, history, tools, &o2, ask, on);
+                if again.is_ok() {
+                    refuse_effort(&key);
+                    return again;
+                }
+            }
+            let mut o3 = o.clone();
+            o3.effort = None;
+            let again = chat(ep, model, system, history, tools, &o3, false, on);
+            if again.is_ok() && ask {
+                refuse_thinking(model);
+            }
+            again
+        }
+        other => other,
     }
 }
 
@@ -660,7 +765,17 @@ fn reasoning_model(model: &str) -> bool {
         .next()
         .unwrap_or(model)
         .to_ascii_lowercase();
-    m.starts_with("o1") || m.starts_with("o3") || m.starts_with("o4") || m.starts_with("gpt-5")
+    m.starts_with("o1")
+        || m.starts_with("o3")
+        || m.starts_with("o4")
+        || gpt_version(m.split(':').next().unwrap_or(&m)).is_some_and(|v| v >= (5, 0))
+}
+
+/// The temperature to send: OpenAI's reasoning models refuse one while they think.
+fn temperature(model: &str, opts: &Options) -> Option<f64> {
+    let quiet = opts.effort.as_deref() == Some(NO_EFFORT);
+    opts.temperature
+        .filter(|_| quiet || !reasoning_model(model))
 }
 
 /// Read a server-sent event stream: `on_event(event name, data)` for each event; stops when
@@ -878,7 +993,7 @@ fn chat(
             .map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.parameters}}))
             .collect::<Vec<_>>());
     }
-    if let Some(t) = opts.temperature {
+    if let Some(t) = temperature(model, opts) {
         body["temperature"] = json!(t);
     }
     if ask_reasoning {
@@ -887,8 +1002,8 @@ fn chat(
             None => json!({"enabled": true}),
         };
     } else if let Some(e) = &opts.effort {
-        // OpenAI and OpenAI-style routers: the standard field.
-        body["reasoning_effort"] = json!(e);
+        // OpenAI and OpenAI-style routers: the standard field (it stops at xhigh here).
+        body["reasoning_effort"] = json!(if e == "max" { "xhigh" } else { e });
     }
     if let Some(n) = opts.max_output {
         // OpenAI's newer models only take max_completion_tokens; compatible servers take max_tokens.
@@ -997,10 +1112,21 @@ fn chat(
 
 // ---------------- OpenAI Responses ----------------
 
-fn responses_input(history: &[Msg]) -> Vec<Value> {
+/// Whether a reply's own blocks come from the Responses API (Claude's have `thinking` instead).
+fn has_reasoning(blocks: &[Value]) -> bool {
+    blocks.iter().any(|b| b["type"] == "reasoning")
+}
+
+/// The history as input items. `replay` sends a reply's own items, its sealed reasoning
+/// included, so the model picks its thinking up where it stopped to call a tool.
+fn responses_input(history: &[Msg], replay: bool) -> Vec<Value> {
     let mut out = Vec::new();
     for m in history {
         match m {
+            Msg::Assistant {
+                raw: Some(Value::Array(items)),
+                ..
+            } if replay && has_reasoning(items) => out.extend(items.iter().cloned()),
             Msg::User(t) => out.push(json!({"role": "user", "content": t})),
             Msg::UserImages { text, images } => {
                 let mut parts = vec![json!({"type": "input_text", "text": text})];
@@ -1030,7 +1156,8 @@ fn responses_input(history: &[Msg]) -> Vec<Value> {
     out
 }
 
-#[allow(clippy::too_many_arguments)]
+/// One turn on the Responses API, asked again without whatever thinking field the model or the
+/// account refuses (a summary needs a verified organisation, a level may not exist).
 fn responses(
     ep: &Endpoint,
     model: &str,
@@ -1038,13 +1165,67 @@ fn responses(
     history: &[Msg],
     tools: &[ToolDef],
     opts: &Options,
-    think: bool,
+    on: &mut dyn FnMut(Stream) -> bool,
+) -> Result<Turn, String> {
+    let named = reasoning_model(model);
+    let key = effort_key(model, opts);
+    let mut o = opts.clone();
+    if !named || !takes_effort(&key) {
+        o.effort = None;
+    }
+    let mut summary = opts.think && named && thinks(model);
+    let mut replay = history.iter().any(
+        |m| matches!(m, Msg::Assistant { raw: Some(Value::Array(a)), .. } if has_reasoning(a)),
+    );
+    let (mut no_level, mut no_summary) = (false, false);
+    loop {
+        let res = responses_once(ep, model, system, history, tools, &o, summary, replay, on);
+        let e = match &res {
+            Ok(_) => {
+                if no_level {
+                    refuse_effort(&key);
+                }
+                if no_summary {
+                    refuse_thinking(model);
+                }
+                return res;
+            }
+            Err(e) if e.contains("answered 400") => e.to_ascii_lowercase(),
+            Err(_) => return res,
+        };
+        let about = ["reasoning", "effort", "unsupported value"]
+            .iter()
+            .any(|w| e.contains(w));
+        if replay && (e.contains("encrypted") || e.contains("reasoning item")) {
+            replay = false;
+        } else if summary && e.contains("summar") {
+            (summary, no_summary) = (false, true);
+        } else if about && o.effort.is_some() {
+            (o.effort, no_level) = (None, true);
+        } else if about && summary {
+            (summary, no_summary) = (false, true);
+        } else {
+            return res;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn responses_once(
+    ep: &Endpoint,
+    model: &str,
+    system: &str,
+    history: &[Msg],
+    tools: &[ToolDef],
+    opts: &Options,
+    summary: bool,
+    replay: bool,
     on: &mut dyn FnMut(Stream) -> bool,
 ) -> Result<Turn, String> {
     let mut body = json!({
         "model": model,
         "instructions": system,
-        "input": responses_input(history),
+        "input": responses_input(history, replay),
         "stream": true,
         "store": false,
     });
@@ -1054,17 +1235,17 @@ fn responses(
             .map(|t| json!({"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters}))
             .collect::<Vec<_>>());
     }
-    if let Some(t) = opts.temperature {
+    if let Some(t) = temperature(model, opts) {
         body["temperature"] = json!(t);
     }
     if let Some(n) = opts.max_output {
         body["max_output_tokens"] = json!(n);
     }
-    if think {
-        body["reasoning"] = json!({"summary": "auto"});
-        if let Some(e) = &opts.effort {
-            body["reasoning"]["effort"] = json!(e);
-        }
+    if summary {
+        body["reasoning"]["summary"] = json!("auto");
+    }
+    if let Some(e) = &opts.effort {
+        body["reasoning"]["effort"] = json!(e);
     }
     let resp = authed(ep, agent().post(&url(ep, "responses")))
         .set("Accept", "text/event-stream")
@@ -1072,6 +1253,7 @@ fn responses(
         .send_string(&body.to_string())
         .map_err(call_error)?;
     let mut turn = Turn::default();
+    let mut items: Vec<Value> = Vec::new();
     let mut stopped = false;
     let mut failure: Option<String> = None;
     read_sse(resp, |event, data| {
@@ -1079,6 +1261,9 @@ fn responses(
             return true;
         };
         let kind = v["type"].as_str().unwrap_or(event);
+        if kind == "response.output_item.done" {
+            items.push(sent_back(&v["item"]));
+        }
         match kind {
             "response.output_text.delta" => {
                 if let Some(t) = v["delta"].as_str() {
@@ -1133,7 +1318,28 @@ fn responses(
     if let Some(f) = failure {
         return Err(f);
     }
+    // Kept only when the reply carried reasoning that can be sent back.
+    let sealed = |i: &Value| {
+        i["encrypted_content"]
+            .as_str()
+            .is_some_and(|c| !c.is_empty())
+    };
+    items.retain(|i| i["type"] != "reasoning" || sealed(i));
+    if has_reasoning(&items) {
+        turn.raw = Some(Value::Array(items));
+    }
     Ok(turn)
+}
+
+/// An output item as the next request takes it: nothing is stored on the server, so ids that
+/// point there go.
+fn sent_back(item: &Value) -> Value {
+    let mut item = item.clone();
+    if let Some(o) = item.as_object_mut() {
+        o.remove("id");
+        o.remove("status");
+    }
+    item
 }
 
 // ---------------- Anthropic Messages ----------------
@@ -1166,7 +1372,7 @@ fn anthropic_messages(history: &[Msg], replay: bool) -> Vec<Value> {
             Msg::Assistant {
                 raw: Some(Value::Array(blocks)),
                 ..
-            } if replay && !blocks.is_empty() => {
+            } if replay && !blocks.is_empty() && !has_reasoning(blocks) => {
                 // The reply exactly as the model gave it, thinking blocks included.
                 for b in blocks {
                     push("assistant", b.clone());
@@ -1410,6 +1616,249 @@ mod tests {
         assert_eq!(fit_level("custom", "", "llama3", "off"), "off");
     }
 
+    /// Each row is a model's page in OpenAI's docs.
+    #[test]
+    fn openai_models_offer_the_levels_on_their_pages() {
+        let has = |m: &str, l: &str| think_levels("openai", "", m).unwrap().contains(&l);
+        for m in [
+            "gpt-5.1",
+            "gpt-5.5",
+            "gpt-5.6-luna",
+            "gpt-6-luna",
+            "gpt-6-sol",
+            "openai/gpt-6.1-terra",
+        ] {
+            assert!(has(m, "off"), "{m} can stop thinking");
+        }
+        for m in [
+            "o3",
+            "gpt-5",
+            "gpt-5-mini",
+            "gpt-5.4-pro",
+            "gpt-6-astra",
+            "gpt-6.1-sol",
+            "gpt-6.3-astra",
+            "gpt-7",
+        ] {
+            assert!(!has(m, "off"), "{m} always thinks");
+        }
+        assert!(has("gpt-5.2", "xhigh") && !has("gpt-5.1", "xhigh"));
+        assert!(has("gpt-5.6", "max") && !has("gpt-5.5-2026-04-23", "max"));
+        assert!(!has("gpt-5.4-pro", "low"));
+        assert!(!reasoning_model("gpt-4.1") && !reasoning_model("gpt-4o"));
+        assert_eq!(think_levels("openai", "", "gpt-4.1"), None);
+    }
+
+    #[test]
+    fn a_level_becomes_the_effort_a_model_takes() {
+        let effort = |m: &str, l: &str| {
+            let mut o = Options::default();
+            o.set_level(&ep("http://x", "responses"), m, l);
+            (o.think, o.effort)
+        };
+        assert_eq!(effort("gpt-6-luna", "off"), (false, Some("none".into())));
+        assert_eq!(effort("gpt-6-astra", "off"), (true, None));
+        assert_eq!(effort("gpt-6-luna", "max"), (true, Some("max".into())));
+        assert_eq!(effort("gpt-5.1", "max"), (true, Some("high".into())));
+        assert_eq!(effort("llama3", "xhigh"), (true, Some("high".into())));
+        assert_eq!(effort("llama3", "off"), (false, None));
+    }
+
+    fn ep(base: &str, style: &str) -> Endpoint {
+        Endpoint {
+            kind: "openai".into(),
+            style: style.into(),
+            base_url: base.into(),
+            api_key: "k".into(),
+        }
+    }
+
+    /// A server that answers each request with the next reply, and what it was asked.
+    fn server(
+        replies: Vec<(u16, String)>,
+    ) -> (String, std::thread::JoinHandle<Vec<(String, Value)>>) {
+        use std::io::{BufReader, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/v1", l.local_addr().unwrap());
+        let seen = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for (code, body) in replies {
+                let (mut c, _) = l.accept().unwrap();
+                let mut r = BufReader::new(c.try_clone().unwrap());
+                let (mut path, mut len) = (String::new(), 0);
+                loop {
+                    let mut line = String::new();
+                    r.read_line(&mut line).unwrap();
+                    if path.is_empty() {
+                        path = line.split(' ').nth(1).unwrap_or("").to_string();
+                    }
+                    if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = n.trim().parse().unwrap();
+                    }
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut buf = vec![0; len];
+                r.read_exact(&mut buf).unwrap();
+                asked.push((path, serde_json::from_slice(&buf).unwrap_or(Value::Null)));
+                write!(
+                    c,
+                    "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+            asked
+        });
+        (base, seen)
+    }
+
+    fn refusal(msg: &str) -> (u16, String) {
+        (400, json!({"error": {"message": msg}}).to_string())
+    }
+
+    fn sse(events: &[Value]) -> (u16, String) {
+        let body = events.iter().map(|e| format!("data: {e}\n\n")).collect();
+        (200, body)
+    }
+
+    fn answer(text: &str) -> (u16, String) {
+        sse(&[
+            json!({"type": "response.output_text.delta", "delta": text}),
+            json!({"type": "response.completed", "response": {"usage": {}}}),
+        ])
+    }
+
+    const CONFLICT: &str = "On this model, function tools conflict with the default 'reasoning_effort' in Chat Completions. For reasoning across tool turns, check whether /v1/responses supports your model and settings.";
+
+    fn tool() -> Vec<ToolDef> {
+        vec![ToolDef {
+            name: "search_memory".into(),
+            description: "Search".into(),
+            parameters: json!({"type": "object"}),
+        }]
+    }
+
+    /// Codrihub/memora#66: tools and thinking together, on Chat Completions.
+    #[test]
+    fn a_model_that_needs_the_responses_api_is_moved_there() {
+        let (base, seen) = server(vec![refusal(CONFLICT), answer("hi"), answer("again")]);
+        let e = ep(&base, "chat");
+        let mut o = Options {
+            temperature: Some(0.4),
+            ..Default::default()
+        };
+        o.set_level(&e, "gpt-6-luna", "low");
+        let ask = |o: &Options| {
+            run(&e, "gpt-6-luna", "", &history(), &tool(), o, &mut |_| true).map(|t| t.text)
+        };
+        assert_eq!(ask(&o).as_deref(), Ok("hi"));
+        assert_eq!(ask(&o).as_deref(), Ok("again"));
+        let seen = seen.join().unwrap();
+        let paths: Vec<&str> = seen.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["/v1/chat/completions", "/v1/responses", "/v1/responses"],
+            "the second turn goes straight there"
+        );
+        assert_eq!(seen[1].1["reasoning"]["effort"], "low");
+        assert!(
+            seen[1].1.get("temperature").is_none(),
+            "refused while thinking"
+        );
+    }
+
+    #[test]
+    fn a_server_without_the_responses_api_gets_tools_without_thinking() {
+        let done = sse(&[json!({"choices": [{"delta": {"content": "ok"}}]})]);
+        let (base, seen) = server(vec![refusal(CONFLICT), (404, "{}".into()), done]);
+        let e = ep(&base, "chat");
+        let got = run(
+            &e,
+            "gpt-6-luna",
+            "",
+            &history(),
+            &tool(),
+            &Options::default(),
+            &mut |_| true,
+        );
+        assert_eq!(got.unwrap().text, "ok");
+        assert_eq!(seen.join().unwrap()[2].1["reasoning_effort"], "none");
+    }
+
+    /// An unverified organisation gets no summaries; the level it picked still counts.
+    #[test]
+    fn a_refused_summary_keeps_the_level() {
+        let no = "Your organization must be verified to generate reasoning summaries.";
+        let (base, seen) = server(vec![refusal(no), answer("ok")]);
+        let e = ep(&base, "responses");
+        let mut o = Options::default();
+        o.set_level(&e, "gpt-6-luna-unverified", "high");
+        let got = run(
+            &e,
+            "gpt-6-luna-unverified",
+            "",
+            &history(),
+            &[],
+            &o,
+            &mut |_| true,
+        );
+        assert_eq!(got.unwrap().text, "ok");
+        let seen = seen.join().unwrap();
+        assert_eq!(
+            seen[0].1["reasoning"],
+            json!({"summary": "auto", "effort": "high"})
+        );
+        assert_eq!(seen[1].1["reasoning"], json!({"effort": "high"}));
+    }
+
+    #[test]
+    fn sealed_reasoning_goes_back_with_the_tool_result() {
+        let item = |v: Value| json!({"type": "response.output_item.done", "item": v});
+        let (base, seen) = server(vec![
+            sse(&[
+                item(
+                    json!({"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "abc"}),
+                ),
+                item(
+                    json!({"type": "function_call", "id": "fc_1", "status": "completed", "call_id": "c1", "name": "search_memory", "arguments": "{}"}),
+                ),
+                json!({"type": "response.completed", "response": {"usage": {}}}),
+            ]),
+            refusal("The encrypted content could not be verified."),
+            answer("done"),
+        ]);
+        let e = ep(&base, "responses");
+        let o = Options::default();
+        let mut h = vec![Msg::User("find it".into())];
+        let t = run(&e, "gpt-6-sol", "", &h, &tool(), &o, &mut |_| true).unwrap();
+        h.push(Msg::Assistant {
+            text: t.text,
+            calls: t.calls,
+            raw: t.raw,
+        });
+        h.push(Msg::Tool {
+            call_id: "c1".into(),
+            name: "search_memory".into(),
+            output: "[]".into(),
+        });
+        let t = run(&e, "gpt-6-sol", "", &h, &tool(), &o, &mut |_| true).unwrap();
+        assert_eq!(t.text, "done");
+        let seen = seen.join().unwrap();
+        assert_eq!(
+            seen[1].1["input"][1],
+            json!({"type": "reasoning", "summary": [], "encrypted_content": "abc"})
+        );
+        // Refused (another account's key, say): once more as plain messages.
+        assert_eq!(seen[2].1["input"][1]["type"], "function_call");
+        // Claude is never sent another maker's blocks.
+        assert_eq!(
+            anthropic_messages(&h, true)[1]["content"][0]["type"],
+            "tool_use"
+        );
+    }
+
     #[test]
     fn router_aliases_get_a_thinking_level_until_refused() {
         assert!(may_think("openai", "chat", "hai-test-alias"));
@@ -1549,7 +1998,7 @@ mod tests {
             2,
             "an image without bytes is left out"
         );
-        let r = responses_input(&h);
+        let r = responses_input(&h, true);
         assert_eq!(r[0]["content"][1]["type"], "input_image");
         let a = anthropic_messages(&h, false);
         assert_eq!(a[0]["content"][0]["source"]["media_type"], "image/png");
@@ -1591,7 +2040,7 @@ mod tests {
 
     #[test]
     fn responses_history_uses_function_call_items() {
-        let m = responses_input(&history());
+        let m = responses_input(&history(), true);
         assert_eq!(m[2]["type"], "function_call");
         assert_eq!(m[3]["type"], "function_call_output");
         assert_eq!(m[3]["call_id"], "c1");

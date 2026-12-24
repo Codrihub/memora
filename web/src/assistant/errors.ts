@@ -25,6 +25,7 @@ export function friendlyError(msg: string, fallback = t('Something went wrong wi
   if (code >= 500) return DOWN;
   const m = plainError(msg).toLowerCase().slice(0, 400);
   const has = (...xs: string[]): boolean => xs.some((x) => m.includes(x));
+  if (has('v1/responses')) return { text: t('This model needs the Responses API. Switch this provider to Responses in Settings.'), setup: true };
   if (has('unauthori', 'forbidden', 'api key', 'invalid key')) return KEY;
   if (has('no such model', 'model_not_found', 'model not found')) return LOST;
   if (has('rate limit', 'quota', 'too many requests')) return BUSY;

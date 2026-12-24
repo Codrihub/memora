@@ -403,7 +403,11 @@ const THINK_LEVELS: { v: A.ThinkLevel; label: string; hint: string }[] = [
   { v: 'medium', label: t('Medium'), hint: t('Balanced') },
   { v: 'high', label: t('High'), hint: t('Think it through, slower') },
 ];
+  { v: 'xhigh', label: t('Extra high'), hint: t('For hard problems, much slower') },
+  { v: 'max', label: t('Max'), hint: t('All the thinking it can do, costs the most') },
 
+/** The levels a model gets when nothing is known about it. */
+const COMMON_LEVELS = THINK_LEVELS.slice(0, 5);
 /** Permission modes: what Mnemo may do without asking (one setting for every chat). */
 type PermMode = 'ask' | 'auto' | 'read';
 const PERM_MODES: { v: PermMode; label: string; hint: string; icon: string; toast: string }[] = [
@@ -2207,12 +2211,12 @@ export class ChatView {
       slot.innerHTML = '';
       return;
     }
-    // Only the levels this model takes (all of them when nothing narrower is known); a saved
-    // level it lacks shows as Auto here, and the server sends the nearest one it takes.
+    // Only the levels this model takes (the common ones when nothing narrower is known); a saved
+    // level it lacks shows as the one the server sends instead.
     const known = m.think_levels?.length ? THINK_LEVELS.filter((l) => m.think_levels!.includes(l.v)) : [];
-    const levels = known.length ? known : THINK_LEVELS;
+    const levels = known.length ? known : COMMON_LEVELS;
     const saved = (s.prefs.thinking || 'auto') as A.ThinkLevel;
-    const level: A.ThinkLevel = levels.some((l) => l.v === saved) ? saved : 'auto';
+    const level: A.ThinkLevel = levels.some((l) => l.v === saved) ? saved : saved === 'xhigh' || saved === 'max' ? levels[levels.length - 1].v : 'auto';
     const opts: SelectOption[] = levels.map((l) => ({ value: l.v, label: l.label, hint: l.hint }));
     const tip = (v: string): void => {
       if (!this.thinkSel) return;

@@ -430,7 +430,7 @@ pub(super) async fn h_session(
     };
     match store.session(&id) {
         Ok(Some(sess)) => {
-            let messages = store.messages(&id).unwrap_or_default();
+            let messages = for_browser(store, &id);
             if sess.model.is_empty() {
                 if let Some(m) = messages
                     .iter()
@@ -461,6 +461,18 @@ pub(super) async fn h_session(
         }
         _ => fail(StatusCode::NOT_FOUND, "chat not found"),
     }
+}
+
+/// A chat's messages as the browser gets them: a reply's own blocks (sealed thinking, kept to
+/// send back to its provider) stay here.
+pub(super) fn for_browser(store: &Store, id: &str) -> Vec<Message> {
+    let mut messages = store.messages(id).unwrap_or_default();
+    for m in &mut messages {
+        if let Some(meta) = m.meta.as_mut().and_then(Value::as_object_mut) {
+            meta.remove("raw");
+        }
+    }
+    messages
 }
 
 /// The chat's memory for the model it would use now (`None` without a usable model).

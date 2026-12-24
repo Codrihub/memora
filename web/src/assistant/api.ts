@@ -40,7 +40,7 @@ export interface Model {
 }
 
 /** How hard models think: the model's own default, off, or a level. */
-export type ThinkLevel = 'auto' | 'off' | 'low' | 'medium' | 'high';
+export type ThinkLevel = 'auto' | 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export interface Prefs {
   default_model?: string | null;
@@ -344,7 +344,15 @@ async function postState(path: string, body: unknown): Promise<MnemoState> {
 export const saveProvider = (b: Partial<Omit<Provider, 'key_hint'>> & { api_key?: string }): Promise<MnemoState & { saved?: string }> =>
   postState('/api/assistant/providers', b) as Promise<MnemoState & { saved?: string }>;
 export const deleteProvider = (id: string): Promise<MnemoState> => postState('/api/assistant/providers/delete', { id });
-export const testProvider = (id: string): Promise<{ ok: boolean; models?: number; ms?: number; error?: string }> =>
+/** A connection check, and whether the model in use there answered. */
+export interface ProviderTest {
+  ok: boolean;
+  models?: number;
+  ms?: number;
+  error?: string;
+  reply?: { model: string; ok: boolean; ms: number; error?: string | null };
+}
+export const testProvider = (id: string): Promise<ProviderTest> =>
   apiPost('/api/assistant/providers/test', { id });
 /** Read a provider's model list again (`fetched`: how many it listed). */
 export const fetchModels = (provider: string): Promise<MnemoState> => postState('/api/assistant/models/fetch', { provider });
