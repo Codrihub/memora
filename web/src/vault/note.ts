@@ -12,11 +12,12 @@ import { folderGlyph, I } from './icons';
 import { askMoveNotes, copyPath, copyWikilink, deleteNotesToTrash, duplicateBoard, pinToggle } from './menus';
 import { nav } from './nav';
 import { createNote, onRelocate, relocating, reload, renameNote, saveNote } from './ops';
-import { contentsBody, contentsOpen, markHead, openContentsPanel, setContentsOpen, type ContentsData } from './contents';
+import { contentsBody, contentsOpen, markHead, markSection, openContentsPanel, sectionPage, sectionsOf, setContentsOpen, type ContentsData, type SectionId } from './contents';
 import { mountCover, type CoverSpot } from './cover';
 import { coverIn, withCover } from './cover-model';
 import { closePanel } from './panel';
-import { applyReading, openReadingPanel } from './reading';
+import { applyReading, setContentsSide, openReadingPanel } from './reading';
+import { glide, swipe } from '../ui/glide';
 import { baseName, dirOf, folderColor, folderIcon, initials, isPinned, mutationInfo, ROOT_LABEL, touched } from './store';
 import { inlineEdit, openMenu, undoToast } from './ui';
 import { nodeUrl, replaceHistory, setLeaveGuard, setMapFocus } from '../router';
@@ -499,6 +500,16 @@ function draw(): void {
   let syncContents = (): void => {};
   const toc = heads.length ? watchToc(scroller, heads, c) : null;
   const jump = (target: HTMLElement): void => {
+    if (shown) {
+      // Back in the note first, at once where the target is.
+      show(null, false, () => {
+        const hi = heads.indexOf(target);
+        if (hi >= 0) toc?.pick(hi);
+        target.scrollIntoView({ block: hi >= 0 ? 'start' : 'center' });
+        target.classList.add('vx-hit');
+      });
+      return;
+    }
     const hi = heads.indexOf(target);
     if (hi >= 0) toc?.pick(hi);
     target.scrollIntoView({ behavior: smooth(), block: hi >= 0 ? 'start' : 'center' });
@@ -516,23 +527,71 @@ function draw(): void {
     create: (name: string, at: HTMLElement) => offerCreate(name, at),
     jump,
     current: () => toc?.current() ?? -1,
+    section: () => (shown?.path === path ? shown.k : null),
+    show: (k: SectionId | null) => show(k),
     folder: (f: string) => nav.selectFolder(f),
     tag: (x: string) => {
       state.tags.active = x || null;
       void flushEditor().then(() => hooks.go('tags'));
     },
   };
+  // A section of the note (its images, say) in the note's place, until Back to the note.
+  let readAt = 0;
+  const show = (k: SectionId | null, again = false, then?: () => void): void => {
+    const was = shown?.path === path ? shown.k : null;
+    if (k === was && !again) {
+      then?.();
+      return;
+    }
+    if (k && !was) readAt = scroller.scrollTop;
+    shown = k ? { path, k } : null;
+    markSection(c, k);
+    const put = (): void => {
+      paper.querySelector('.vx-secp')?.remove();
+      paper.classList.toggle('away', !!k);
+      if (k) paper.append(sectionPage(k, cdata, cact));
+      if (again) return;
+      scroller.scrollTop = k ? 0 : readAt;
+      if (k) paper.querySelector<HTMLElement>('.vx-secp-t')?.focus({ preventScroll: true });
+      then?.();
+    };
+    if (again) return put();
+    // In the order of the list: further down comes from the end side, back from the start.
+    const order = [null, ...sectionsOf(cdata).map((x) => x.k)];
+    const forward = order.indexOf(k) > order.indexOf(was);
+    const rtl = getComputedStyle(scroller).direction === 'rtl';
+    swipe(put, scroller, side.offsetWidth ? side : null, forward !== rtl ? 'right' : 'left');
+  };
   const ctBtn = bar.querySelector<HTMLElement>('[data-contents]');
   if (ctBtn && !state.editing) {
-    const sideHead = el('div', 'vx-insp-h', `<b>${t('This note')}</b><button type="button" class="vx-icon-btn" aria-label="${attr(t('Close'))}" title="${attr(t('Close'))}">${I.close}</button>`);
+    const sideHead = el('div', 'vx-insp-h', `<b>${t('This note')}</b><button type="button" class="vx-icon-btn" data-swap>${I.swap}</button><button type="button" class="vx-icon-btn" data-shut aria-label="${attr(t('Close'))}" title="${attr(t('Close'))}">${I.close}</button>`);
     side.append(sideHead, contentsBody(cdata, cact, false));
     const full = (): boolean => scroller.dataset.rwidth === 'full';
     const wide = (): boolean => window.matchMedia('(min-width: 1100px)').matches && c.clientWidth >= (full() ? WIDE_FULL : WIDE_READER);
-    syncContents = () => {
+    // Its side: the one picked, else right beside a full-width page and left in the column.
+    const at = (): 'left' | 'right' => (scroller.dataset.rside as 'left' | 'right' | undefined) ?? (full() ? 'right' : 'left');
+    const swap = sideHead.querySelector<HTMLElement>('[data-swap]')!;
+    const place = (): void => {
       const open = contentsOpen();
       page.classList.toggle('toc-open', open);
+      page.classList.toggle('toc-right', at() === 'right');
       panes.classList.toggle('docked', open && full());
-      (full() ? panes : page).append(side);
+      panes.classList.toggle('from-left', at() === 'left');
+      const box = full() ? panes : page;
+      if (side.parentElement !== box) box.append(side);
+      const other = `${t('Contents')}: ${at() === 'left' ? t('Right') : t('Left')}`;
+      swap.setAttribute('aria-label', other);
+      swap.title = other;
+      if (open) markHead(side, toc?.current() ?? -1, true);
+    };
+    let was = '';
+    syncContents = () => {
+      const open = contentsOpen();
+      const now = `${full()} ${open} ${at()}`;
+      // Only opening, closing and changing sides glide: not the note being drawn, nor a new width.
+      if (now !== was && was.startsWith(`${full()} `) && wide()) glide(place, full() ? scroller : paper, side, at(), full());
+      else place();
+      was = now;
       if (wide()) {
         ctBtn.setAttribute('aria-pressed', String(open));
         ctBtn.removeAttribute('aria-haspopup');
@@ -543,7 +602,14 @@ function draw(): void {
       }
     };
     syncContents();
-    sideHead.querySelector('button')!.onclick = () => {
+    if (shown && (shown.path !== path || !sectionsOf(cdata).some((x) => x.k === shown?.k))) shown = null;
+    if (shown) show(shown.k, true);
+    swap.onclick = () => {
+      setContentsSide(path, at() === 'left' ? 'right' : 'left');
+      applyReading(scroller, state.editing, path);
+      syncContents();
+    };
+    sideHead.querySelector<HTMLElement>('[data-shut]')!.onclick = () => {
       setContentsOpen(false);
       syncContents();
       ctBtn.focus();
@@ -555,7 +621,6 @@ function draw(): void {
       }
       setContentsOpen(!contentsOpen());
       syncContents();
-      if (contentsOpen()) markHead(side, toc?.current() ?? -1, true);
     };
   }
   const bBtn = bar.querySelector<HTMLElement>('[data-brain]');
@@ -612,6 +677,9 @@ async function rewrite(path: string, change: (text: string) => string): Promise<
   }
   if (host && ed.path === path && !state.editing) await renderNote(host, path, mobileBack, true);
 }
+
+/** The section shown in the place of its note; the note drawn again (an agent changed it) keeps it. */
+let shown: { path: string; k: SectionId } | null = null;
 
 /** Reading pane width from which Contents sits beside the page instead of in a panel. */
 const WIDE_READER = 820;
@@ -789,7 +857,8 @@ function watchToc(scroller: HTMLElement, heads: HTMLElement[], pane: HTMLElement
     return at;
   };
   const mark = (): void => {
-    if (held >= 0 || !scroller.isConnected) return;
+    // Nothing is being read while a section stands in for the note.
+    if (held >= 0 || !scroller.isConnected || shown) return;
     const at = find();
     if (at !== cur) paint(at, true);
   };
@@ -1149,6 +1218,11 @@ function onPaneKey(e: KeyboardEvent): void {
     // Esc leaves the hidden-toolbar mode (the editor's own Esc closes the editor first).
     e.preventDefault();
     setFocus(false);
+    return;
+  }
+  if (e.key === 'Escape' && shown && !state.editing && !document.querySelector('.vx-sheet,.vx-pop,.vx-menu,#modalHost:not(.hidden)')) {
+    e.preventDefault();
+    host?.querySelector<HTMLElement>('.vx-secp-back')?.click();
     return;
   }
   if (e.key === 'Escape' && hist.v && !state.editing && !document.querySelector('.vx-sheet,.vx-pop,#modalHost:not(.hidden)')) {

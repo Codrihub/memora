@@ -626,12 +626,16 @@ ${SERIF_FACES}
 @media (min-width:1100px){@container vxnote (min-width:820px){
   .vx-desk:not([data-rwidth=full]) .vx-page.toc-open:not(.editing){grid-template-columns:168px minmax(0,calc(var(--rw) + 2 * var(--vx-px)));justify-content:center;justify-items:stretch;align-items:start;gap:32px;padding-inline:24px}
   .vx-desk:not([data-rwidth=full]) .vx-page.toc-open:not(.editing) .vx-insp{display:flex;order:-1;position:sticky;top:0;padding-top:6px}
+  .vx-desk:not([data-rwidth=full]) .vx-page.toc-open.toc-right:not(.editing){grid-template-columns:minmax(0,calc(var(--rw) + 2 * var(--vx-px))) 168px}
+  .vx-desk:not([data-rwidth=full]) .vx-page.toc-open.toc-right:not(.editing) .vx-insp{order:1}
+  .vx-page .vx-insp .vx-ct{margin-inline:-8px;padding-inline:8px}
   .vx-insp .vx-ct{max-height:calc(100dvh - var(--topbar) - 56px - 48px)}
 }
 @container vxnote (min-width:1080px){
   .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing){grid-template-columns:168px minmax(0,calc(var(--rw) + 2 * var(--vx-px))) 168px}
   .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing) .vx-facts{display:block;position:sticky;top:0;padding-top:10px}
-  .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open:not(.editing) .vx-insp [data-s=info]{display:none}
+  .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open.toc-right:not(.editing){grid-template-columns:168px minmax(0,calc(var(--rw) + 2 * var(--vx-px))) 168px}
+  .vx-desk:not([data-rwidth=full],[data-rwidth=wide]) .vx-page.toc-open.toc-right:not(.editing) .vx-facts{order:-1}
 }}
 /* A full-width page and Contents: two panels side by side, each scrolling on its own. */
 .vx-read{flex:1;min-height:0;display:flex}
@@ -642,7 +646,9 @@ ${SERIF_FACES}
   :root[data-theme=light] .vx-read.docked{background:#e8ecf2}
   .vx-read.docked>:is(.vx-note-scroll,.vx-insp){box-sizing:border-box;border:1px solid var(--line);border-radius:14px}
   .vx-read.docked>.vx-insp{display:flex;flex:none;width:clamp(264px,22%,320px);gap:0;background:var(--surface-1);overflow:hidden}
-  .vx-read.docked .vx-insp-h{display:flex;align-items:center;justify-content:space-between;flex:none;height:52px;padding:0 10px 0 18px;border-bottom:1px solid var(--line);font-size:14px}
+  .vx-read.docked.from-left>.vx-insp{order:-1}
+  .vx-read.docked .vx-insp-h b{flex:1}
+  .vx-read.docked .vx-insp-h{display:flex;align-items:center;gap:2px;flex:none;height:52px;padding:0 10px 0 18px;border-bottom:1px solid var(--line);font-size:14px}
   .vx-read.docked .vx-insp-h .vx-icon-btn{width:32px;height:32px;border-radius:9px}
   .vx-read.docked .vx-ct{flex:1;max-height:none;padding:18px 18px 88px}
   .vx-focus .vx-read.docked{gap:0;padding:0}
@@ -658,16 +664,36 @@ ${SERIF_FACES}
 @container vxnote (max-width:900px){
   .vx-desk:not([data-rwidth=full]) .vx-page{padding:24px 24px 120px}
 }
-.vx-ct-scope{display:flex;gap:14px;margin:2px 0 10px}
-.vx-ct-scope button{padding:4px 0;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+/* A section of the note in the note's place. */
+.vx-paper.away>:not(.vx-secp){display:none}
+.vx-secp-bar{position:sticky;top:0;z-index:4;margin:-14px 0 18px;padding:6px 0;background:var(--paper)}
+.vx-secp-back{display:inline-flex;align-items:center;gap:8px;max-width:100%;height:36px;margin-inline-start:-10px;padding:0 12px 0 10px;border:0;border-radius:9px;background:none;color:var(--text-2);font:inherit;font-size:13.5px;font-weight:550;cursor:pointer}
+.vx-secp-back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vx-secp-back .vx-i{width:16px;height:16px;flex:none}
+[dir=rtl] .vx-secp-back .vx-i{transform:scaleX(-1)}
+.vx-secp-back:hover{background:var(--hover);color:var(--fg)}
+.vx-secp-back:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.vx-secp-t{display:flex;align-items:baseline;gap:10px;margin:0 0 20px;font-size:26px;font-weight:650;letter-spacing:-.02em;line-height:1.2;outline:none}
+.vx-secp-t small{font-size:15px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.vx-secp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.vx-secp-list .vx-ct-row{padding:2px 6px 2px 14px;border:1px solid var(--line);border-radius:12px}
+.vx-secp-list .vx-ct-row:hover{border-color:var(--line-strong)}
+.vx-secp-list .vx-ct-i{min-height:54px}
+.vx-secp .vx-gal{grid-template-columns:repeat(auto-fill,minmax(min(46%,190px),1fr));gap:16px}
+.vx-secp .vx-info{max-width:620px;font-size:14px}
+.vx-secp .vx-info dt{line-height:40px}
+.vx-secp .vx-info dd{min-height:40px}
+.vx-secp .vx-igroup{column-gap:0}
+.vx-secp .vx-igroup>*{border-bottom:1px solid var(--line)}
+.vx-secp .vx-info dt{padding-inline-end:24px}
+@media (hover:none){.vx-secp-back{height:44px}}
+.vx-ct-scope{display:flex;gap:18px;margin:-4px 0 16px}
+.vx-ct-scope button{padding:6px 0;border:0;background:none;color:var(--muted);font:inherit;font-size:14px;cursor:pointer}
 .vx-ct-scope button:hover{color:var(--fg)}
 .vx-ct-scope button[aria-pressed=true]{color:var(--fg);font-weight:600}
 .vx-galsec{display:flex;flex-direction:column;gap:14px}
 .vx-galhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px}
 .vx-galhead em{font-style:normal;font-size:12.5px;color:var(--muted)}
-.vx-ct .vx-gal{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
-.vx-ct .vx-gal-th{border-radius:9px}
-.vx-ct .vx-gal-cap b{font-size:11.5px}.vx-ct .vx-gal-cap small{font-size:10.5px}
 
 /* reading colours: only inside the reading area, for both app themes */
 .vx-note-scroll[data-rtone=sepia]{--bg:#1d1913;--fg:#eadcc4;--text-2:#d6c6aa;--muted:#a8977b;--text-3:#7f705a;--line:rgba(234,220,196,.13);
@@ -720,7 +746,6 @@ ${SERIF_FACES}
   animation:vxPop .14s var(--ease)}
 .vx-pop.vx-pop-ct .vx-pop-card{width:320px}
 .vx-pop.vx-pop-ct .vx-ct{padding:4px 16px 16px}
-.vx-pop .vx-ct-s>summary{min-height:32px;font-size:14px}
 .vx-pop .vx-ct-h{padding-block:6px;font-size:14px}
 .vx-pop.vx-side .vx-pop-card{right:12px;bottom:12px;width:372px;max-height:none;animation:vxSideIn .18s var(--ease-out)}
 @keyframes vxSideIn{from{transform:translateX(16px);opacity:0}}
@@ -792,15 +817,22 @@ ${SERIF_FACES}
 /* Contents: sections of plain text, no frames. The heading being read is simply the dark one. */
 .vx-ct{display:flex;flex-direction:column;gap:18px;overflow:auto;min-height:0;scrollbar-width:none;overscroll-behavior:contain}
 .vx-ct::-webkit-scrollbar{display:none}
-.vx-ct-s>summary{display:flex;align-items:center;gap:7px;min-height:26px;font-size:13px;font-weight:600;color:var(--fg);cursor:pointer;list-style:none;user-select:none}
-.vx-ct-s>summary::-webkit-details-marker{display:none}
-.vx-ct-s>summary small{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
-.vx-ct-s>summary .vx-i{width:13px;height:13px;margin-inline-start:auto;color:var(--text-3);transition:transform .18s var(--ease)}
-.vx-ct-s:not([open])>summary{color:var(--muted);font-weight:550}
-.vx-ct-s[open]>summary .vx-i{transform:rotate(90deg)}
-.vx-ct-s>summary:hover{color:var(--fg)}
-.vx-ct-s>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-.vx-ct-s[open]>summary{margin-bottom:4px}
+.vx-ct-toc{display:flex;flex-direction:column}
+.vx-ct-toc>b{margin-bottom:4px;font-size:13px;font-weight:600;line-height:26px}
+.vx-ct-more{display:flex;flex-direction:column;gap:2px}
+.vx-ct-toc+.vx-ct-more{padding-top:14px;border-top:1px solid var(--line)}
+.vx-ct-go{display:flex;align-items:center;gap:10px;width:calc(100% + 16px);min-height:36px;margin-inline:-8px;padding:0 8px;box-sizing:border-box;border:0;border-radius:9px;background:none;color:var(--text-2);font:inherit;font-size:13px;font-weight:550;text-align:start;cursor:pointer}
+.vx-ct-go span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vx-ct-go small{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.vx-ct-go .vx-i{width:15px;height:15px;flex:none;color:var(--muted)}
+.vx-ct-go .vx-i:last-child{width:13px;height:13px;margin-inline-start:auto;color:var(--text-3)}
+[dir=rtl] .vx-ct-go .vx-i:last-child{transform:scaleX(-1)}
+.vx-ct-go:hover{background:var(--hover);color:var(--fg)}
+.vx-sheet .vx-ct-go{min-height:48px;font-size:15px}
+.vx-sheet .vx-ct-go .vx-i{width:18px;height:18px}
+.vx-pop .vx-ct-go{min-height:40px;font-size:14px}
+.vx-ct-go[aria-current]{background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg)}
+.vx-ct.away .vx-ct-h.on{color:var(--muted);font-weight:inherit}
 .vx-ct-none{margin:0;padding:6px 0;font-size:12.5px;color:var(--muted);line-height:1.5}
 .vx-ct-h{display:block;width:100%;box-sizing:border-box;padding:4px 0 4px calc(var(--lv,0) * 14px);border:0;background:none;color:var(--muted);
   font:inherit;font-size:13px;line-height:1.45;text-align:start;overflow-wrap:anywhere;text-wrap:pretty;cursor:pointer;transition:color .15s}
@@ -832,8 +864,6 @@ ${SERIF_FACES}
   .vx-sheet.vx-pop-hist .vx-sheet-grab{display:none}
 }
 .vx-sheet .vx-ct{flex:1 1 auto;gap:8px;padding:4px 20px calc(16px + var(--safe-b,0px))}
-.vx-sheet .vx-ct-s>summary{min-height:44px;font-size:15px}
-.vx-sheet .vx-ct-s>summary small{font-size:13px}
 .vx-sheet .vx-ct-h{min-height:44px;padding-block:10px;font-size:15px;line-height:1.4}
 .vx-sheet .vx-ct .vx-info{font-size:14.5px}
 .vx-sheet .vx-ct .vx-info dt{line-height:40px}

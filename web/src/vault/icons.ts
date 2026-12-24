@@ -48,6 +48,8 @@ export const I = {
   quote: svg('<path d="M6 10h4v6H5v-4a5 5 0 0 1 3-5M15 10h4v6h-5v-4a5 5 0 0 1 3-5"/>'),
   wiki: svg('<path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M10 12h4"/>'),
   toc: svg('<path d="M4 6h16M4 12h10M4 18h13"/>'),
+  info: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'),
+  swap: svg('<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>'),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
   brain: svg('<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>'),

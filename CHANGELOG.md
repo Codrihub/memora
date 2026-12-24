@@ -24,8 +24,9 @@ and the newest OpenAI models work in Mnemo without knowing which API they need.
 - **Highlights** in any colour, in notes and in Mnemo's answers: `==text==`,
   `=={blue}text==` or `=={#60a5fa}text==`. With a meaning, `=={blue: why it matters}text==`,
   a highlight gets a small number and the note ends with the list of what each one means.
-  Agents can use the new `highlight` op of `patch_memory`; in the editor it is a button and
-  Ctrl+Shift+H.
+  `=={underline}text==` and `=={underline red: due Friday}text==` draw a line under the text
+  instead. Agents can use the new `highlight` op of `patch_memory`; in the editor it is a
+  button and Ctrl+Shift+H, or Ctrl+U for a plain underline.
 - **Extra high** and **Max** thinking for the OpenAI models that take them.
 
 ### Changed
@@ -37,7 +38,12 @@ and the newest OpenAI models work in Mnemo without knowing which API they need.
 - Reasoning that OpenAI returns sealed goes back with the next step of the same task, as
   OpenAI advises, so the model does not start its thinking over after every tool call.
 - **Contents beside a full-width note** has a panel of its own on the right, with its own
-  scroll and a close button. It used to open as a popup over the text.
+  scroll and a close button. It used to open as a popup over the text. It glides in and
+  out, and can sit on the left or the right: a button in the panel swaps the side, and
+  Reading settings (Aa), Layout has the same choice for every text width.
+- **Links, Mentions, Images and Details** open in the note's place, with the room of the
+  whole page and a way back, on every screen. In Contents they are a short menu under the
+  outline; they used to unfold inside that narrow column.
 - Settings, Version looks for a new release when you open it. It could be up to six hours
   behind.
 

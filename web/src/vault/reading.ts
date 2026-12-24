@@ -48,6 +48,7 @@ const NOTE_CHOICES = {
   hyph: ['off', 'on'],
   code: ['app', 'light', 'dark', 'sepia'],
   img: ['fit', 'wide', 'bleed'],
+  side: ['auto', 'left', 'right'],
 } as const;
 type Choices = typeof NOTE_CHOICES;
 type ChoiceKey = keyof Choices;
@@ -84,6 +85,7 @@ const DEFAULTS: ReadPrefs = {
   hyph: 'off',
   code: 'app',
   img: 'fit',
+  side: 'auto',
 };
 
 /** The widest line of the text column: about 62, 72 and 86 characters, or the whole page. */
@@ -126,6 +128,11 @@ function legacyNote(): unknown {
 
 const notePrefs = new PrefStore<ReadPrefs>(LS, LS_NOTES, DEFAULTS, cleanNote, legacyNote);
 
+/** Put Contents on one side: for this note when it has a side of its own, else for every note. */
+export function setContentsSide(path: string, side: 'left' | 'right'): void {
+  notePrefs.set(notePrefs.override(path)?.side ? path : null, 'side', side);
+}
+
 /** The note settings that apply at `path` (global with its override). */
 export function readingPrefs(path?: string | null): Readonly<ReadPrefs> {
   return notePrefs.effective(path);
@@ -161,6 +168,7 @@ function paintNote(area: HTMLElement, p: ReadPrefs, editing: boolean): void {
   opt('rhyph', p.hyph, 'off');
   opt('rcode', p.code, 'app');
   opt('rimg', p.img, 'fit');
+  opt('rside', p.side, 'auto');
   if (p.accent && !editing) {
     d.raccent = '';
     area.style.setProperty('--raccent', p.accent);
@@ -276,6 +284,11 @@ function labels() {
       { v: 'fit', label: t('Fit the text') },
       { v: 'wide', label: t('Wide') },
       { v: 'bleed', label: t('Edge to edge') },
+    ],
+    side: [
+      { v: 'auto', label: t('Auto') },
+      { v: 'left', label: t('Left') },
+      { v: 'right', label: t('Right') },
     ],
     head: [
       { v: 'default', label: t('Default') },
@@ -456,8 +469,8 @@ export function openReadingPanel(anchor: HTMLElement, changed?: () => void, opts
     {
       id: 'layout',
       title: t('Layout'),
-      keys: ['width', 'img'],
-      html: seg('width', t('Text width'), L.width) + seg('img', t('Pictures'), L.img),
+      keys: ['width', 'side', 'img'],
+      html: seg('width', t('Text width'), L.width) + seg('side', t('Contents'), L.side) + seg('img', t('Pictures'), L.img),
     },
     {
       id: 'details',
