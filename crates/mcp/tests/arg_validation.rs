@@ -161,7 +161,12 @@ fn every_tool_refuses_unknown_missing_and_mistyped_arguments() {
 
         // Each argument with the wrong JSON type.
         for (k, spec) in &ps {
-            let bad = wrong(spec);
+            // Text is fine for `sources`: one source, or the list an older app sends as text.
+            let bad = if k == "sources" {
+                json!(5)
+            } else {
+                wrong(spec)
+            };
             if bad.is_null() {
                 continue;
             }

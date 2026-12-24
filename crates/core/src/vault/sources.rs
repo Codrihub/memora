@@ -22,10 +22,28 @@ pub struct Sources {
 }
 
 impl Sources {
+    /// A `sources` argument as a list. An app that has not read the tool's new shape yet sends
+    /// the list as text (`["https://…"]`), or one source on its own.
+    pub fn as_list(arg: &Value) -> Value {
+        match arg {
+            Value::String(s) => serde_json::from_str::<Value>(s)
+                .ok()
+                .filter(Value::is_array)
+                .unwrap_or_else(|| json!([s])),
+            other => other.clone(),
+        }
+    }
+
     /// From a tool's `sources` argument (a list of strings; absent = none given).
     pub fn from_arg(arg: Option<&Value>, required: bool) -> MResult<Self> {
         let mut given: Vec<String> = Vec::new();
-        for v in arg.and_then(Value::as_array).into_iter().flatten() {
+        let list = arg.map(Self::as_list);
+        for v in list
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let Some(s) = v.as_str() else {
                 return err("sources must be a list of strings (URLs, paths or a few words)");
             };
@@ -170,6 +188,16 @@ mod tests {
         let again = sources(&["https://example.com/new"], false).stamp(None, text.clone());
         assert_eq!(sources_in(&again).unwrap().len(), given.len() + 1);
         assert_eq!(sources(&given, true).stamp(None, text.clone()), text);
+    }
+
+    #[test]
+    fn a_list_sent_as_text_is_still_a_list() {
+        let of = |v: Value| Sources::from_arg(Some(&v), false).unwrap().given;
+        assert_eq!(of(json!("[\"a.md\", \"b, c\"]")), ["a.md", "b, c"]);
+        assert_eq!(of(json!("https://e.com/a, b")), ["https://e.com/a, b"]);
+        assert_eq!(of(json!("[[Plan]]")), ["[[Plan]]"]);
+        assert!(of(json!("")).is_empty() && of(Value::Null).is_empty());
+        assert!(Sources::from_arg(Some(&json!([5])), false).is_err());
     }
 
     #[test]

@@ -1409,7 +1409,10 @@ impl McpServer {
                             .find(|t| t.name == name)
                             .map(|t| (t.input_schema, false))
                     });
-                let args = if args.is_null() { json!({}) } else { args };
+                let mut args = if args.is_null() { json!({}) } else { args };
+                if let Some(s) = args.get_mut("sources") {
+                    *s = Sources::as_list(s);
+                }
                 let checked = match &spec {
                     None => Err(format!(
                         "unknown tool: {name}. Call tools/list to see the tools you can use."

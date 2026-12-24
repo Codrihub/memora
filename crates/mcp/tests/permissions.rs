@@ -559,6 +559,13 @@ fn sources_follow_the_owners_rule() {
         read["frontmatter"]["sources"],
         json!(["https://e.com/a, b"])
     );
+    // An app with the old list of tools sends the list as text.
+    call(
+        &agent,
+        "patch_memory",
+        json!({"path": "Plan/Bare.md", "ops": [], "sources": "[\"Plan/Index.md\"]"}),
+    );
+    assert!(text("Plan/Bare.md").contains("  - Plan/Index.md\n"));
     // A rewrite that says nothing about them keeps them.
     call(
         &agent,
