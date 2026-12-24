@@ -155,3 +155,31 @@ fn galleries_show_one_folder_with_the_notes_and_sections_using_each_image() {
     assert_eq!(n["images"][0]["name"], "pic.png");
     assert_eq!(s.storage_impl()["images"], 2);
 }
+
+/// `![](img/a.png)` and `![](../b.png)`: the image and the note that shows it are in
+/// different folders.
+#[test]
+fn an_image_in_a_sub_folder_knows_the_notes_above_that_show_it() {
+    let d = vault("relative");
+    fs::create_dir_all(d.join("A/img")).unwrap();
+    fs::write(d.join("A/img/a.png"), PNG).unwrap();
+    fs::write(d.join("B/b.png"), PNG).unwrap();
+    note(
+        &d,
+        "A/n.md",
+        "## Shots\n\n![a](img/a.png)\n\n![b](../B/b.png)\n",
+    );
+    let s = MemoryStore::new(&d);
+    let n = s.note_images_impl("A/n.md").unwrap();
+    let shown: Vec<&str> = n["images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(shown, ["A/img/a.png", "B/b.png"]);
+    assert_eq!(n["images"][0]["heading"], "Shots");
+    let g = s.folder_images_impl("A/img").unwrap();
+    assert_eq!(g[0]["used_in"][0]["note"], "A/n.md");
+    fs::remove_dir_all(&d).ok();
+}

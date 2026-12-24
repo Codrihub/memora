@@ -412,7 +412,8 @@ impl MemoryStore {
     }
 
     /// The images directly in `folder` (never its sub folders or parents), each with the
-    /// notes of that folder that show it and the section it sits in.
+    /// notes of that folder and the folders above it that show it (`img/a.png` from the
+    /// folder above), and the section it sits in.
     pub fn folder_images_impl(&self, folder: &str) -> MResult<Vec<Value>> {
         let folder = if is_root_alias(folder) {
             String::new()
@@ -451,6 +452,23 @@ impl MemoryStore {
             }
         }
         images.sort_by_key(|a| a.0.to_lowercase());
+        // Notes above mostly name a folder like `img/`: read only where there are images.
+        let mut above = folder.as_str();
+        while !images.is_empty() && !above.is_empty() {
+            above = parent_folder(above);
+            let Ok(rd) = fs::read_dir(self.root().join(above)) else {
+                break;
+            };
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                let rel = join_path(above, &name);
+                if name.ends_with(".md") && !name.starts_with('.') && self.visible(&rel) {
+                    if let Some(c) = self.read(&e.path()) {
+                        notes.push((rel, c));
+                    }
+                }
+            }
+        }
         Ok(images
             .into_iter()
             .map(|(name, meta)| {
@@ -461,7 +479,7 @@ impl MemoryStore {
                 };
                 let used: Vec<Value> = notes
                     .iter()
-                    .filter_map(|(n, c)| image_use(n, c, &name))
+                    .filter_map(|(n, c)| image_use(n, c, &rel))
                     .collect();
                 let mtime = meta
                     .modified()
@@ -484,21 +502,32 @@ impl MemoryStore {
         let content = self.read(&ap).unwrap_or_default();
         let folder = parent_folder(&note).to_string();
         let all = self.folder_images_impl(if folder.is_empty() { "Root" } else { &folder })?;
-        let mine: Vec<Value> = all
-            .iter()
-            .filter(|v| {
-                v["used_in"]
-                    .as_array()
-                    .is_some_and(|u| u.iter().any(|x| x["note"] == note.as_str()))
-            })
-            .map(|v| {
-                let mut v = v.clone();
-                if let Some(u) = image_use(&note, &content, v["name"].as_str().unwrap_or("")) {
-                    v["heading"] = u["heading"].clone();
-                }
-                v
-            })
-            .collect();
+        // Every image the note shows, from its own folder or another one, once.
+        let mut mine: Vec<Value> = Vec::new();
+        let mut lists: HashMap<String, Vec<Value>> = HashMap::new();
+        lists.insert(folder.clone(), all.clone());
+        for c in re_any_image().captures_iter(&content) {
+            let Some(path) = image_path(&note, named_image(&c)) else {
+                continue;
+            };
+            if mine.iter().any(|v| v["path"] == path.as_str()) {
+                continue;
+            }
+            let dir = parent_folder(&path).to_string();
+            let list = lists.entry(dir.clone()).or_insert_with(|| {
+                let dir = if dir.is_empty() { "Root" } else { &dir };
+                self.folder_images_impl(dir).unwrap_or_default()
+            });
+            let Some(v) = list.iter().find(|v| v["path"] == path.as_str()) else {
+                continue;
+            };
+            let mut v = v.clone();
+            if let Some(u) = image_use(&note, &content, &path) {
+                v["heading"] = u["heading"].clone();
+            }
+            mine.push(v);
+        }
+        mine.sort_by_key(|v| v["name"].as_str().unwrap_or("").to_lowercase());
         Ok(json!({"note": note, "folder": folder, "images": mine, "folder_images": all}))
     }
 
@@ -558,12 +587,45 @@ pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `{note, title, heading}` when the note `rel` (content `c`) shows the image `name` of its folder.
-fn image_use(rel: &str, c: &str, name: &str) -> Option<Value> {
+fn join_path(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_string()
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
+/// The vault path of the image a note names as `raw`: beside the note, or by a path from its
+/// folder (`img/a.png`, `../b.png`). `None` for the web and for a path out of the vault.
+fn image_path(note: &str, raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let raw = raw.strip_prefix("path:").unwrap_or(raw);
+    if raw.contains("://") || raw.starts_with("data:") {
+        return None;
+    }
+    let raw = pct_decode(raw);
+    let from = if raw.starts_with('/') {
+        ""
+    } else {
+        parent_folder(note)
+    };
+    let mut parts: Vec<&str> = from.split('/').filter(|p| !p.is_empty()).collect();
+    for p in raw.split('/') {
+        match p {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            p => parts.push(p),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// `{note, title, heading}` when the note `rel` (content `c`) shows the image at `path`.
+fn image_use(rel: &str, c: &str, path: &str) -> Option<Value> {
     for m in re_any_image().captures_iter(c) {
-        let raw = named_image(&m).trim();
-        let raw = raw.strip_prefix("path:").unwrap_or(raw);
-        if pct_decode(raw.trim_start_matches("./")) == name {
+        if image_path(rel, named_image(&m)).as_deref() == Some(path) {
             let at = m.get(0).map_or(0, |x| x.start());
             let stem = rel
                 .rsplit('/')
@@ -608,6 +670,16 @@ mod tests {
         assert_eq!(upload_name("My Photo (1).JPG", "webp"), "My-Photo-1.webp");
         assert_eq!(upload_name("../../etc/passwd", "png"), "passwd.png");
         assert_eq!(upload_name("...", "gif"), "image.gif");
+    }
+
+    #[test]
+    fn an_image_path_starts_at_the_notes_folder() {
+        let at = |raw: &str| image_path("A/B/n.md", raw);
+        assert_eq!(at("path:pic.png").as_deref(), Some("A/B/pic.png"));
+        assert_eq!(at("./img/a%20b.png").as_deref(), Some("A/B/img/a b.png"));
+        assert_eq!(at("../c.png").as_deref(), Some("A/c.png"));
+        assert_eq!(at("../../../c.png"), None);
+        assert_eq!(at("https://e.com/c.png"), None);
     }
 
     #[test]
