@@ -405,6 +405,15 @@ multi-arch image `ghcr.io/codrihub/memora:X.Y.Z`. Changes are listed in
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
 
+Ideas and well-described bugs count as much as code. Memora is better thanks to:
+
+- [@ast0ne1](https://github.com/ast0ne1): boards, the link graph for notes of the same
+  name, changes from outside Memora, and OpenAI's newer models in Mnemo
+- [@yowanda](https://github.com/yowanda): card dates, frontmatter and safer private files
+- [@betmenxsec](https://github.com/betmenxsec): atomic saves, key presets and fuller backups
+- [@gmisner](https://github.com/gmisner) and [@lamemustafa](https://github.com/lamemustafa):
+  signing in from Codex
+
 ## License
 
 Memora is free software under the [GNU Affero General Public License v3.0 or

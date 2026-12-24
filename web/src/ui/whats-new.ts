@@ -28,6 +28,29 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.4.4',
+    title: t('Notes that show their sources'),
+    lead: t('See where a note comes from, let your AIs highlight what matters and say why, and use the newest OpenAI models without a hitch.'),
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { icon: 'link', title: t('Where a note comes from'), text: t('Every note has a Sources list under it: links, notes or a few words. You decide which AIs must fill it in.') },
+          { icon: 'palette', title: t('Highlights with a meaning'), text: t('You, Mnemo and your agents can highlight any text in any colour. Add what it means and it gets a small number, explained under the note.') },
+          { icon: 'brain', title: t('More thinking levels'), text: t('Models that offer them now have Extra high and Max, and Off really turns thinking off.') },
+        ],
+      },
+      {
+        kind: 'better',
+        items: [
+          { icon: 'expand', title: t('Every web address is a link'), text: t('An address in a note is a link even without Markdown around it, and opens in a new tab.') },
+          { icon: 'bolt', title: t('A Test that really tests'), text: t('Test on a provider also asks the model you use for a reply, and shows one result: the latest.') },
+          { icon: 'image', title: t('Pictures in sub folders'), text: t('Agents see which notes use a picture kept in a folder beside them.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.4.3',
     title: t('Activity that tells the story'),
     lead: t('See what each AI did day by day and the text it changed, ask Mnemo about any folder, and see when every message was said.'),

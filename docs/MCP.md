@@ -215,7 +215,7 @@ The card is the same for every caller. To see what a given key may call, use
 
 | Method | Purpose |
 |---|---|
-| `initialize` | Handshake. Returns `protocolVersion`, `serverInfo` (`{name, version}`), `capabilities` (`tools` with `listChanged: true`, `resources` with `listChanged: false`) and `instructions`, a short orientation for the agent (search before writing; `list_outside` and `mark_seen` for changes made outside Memora). |
+| `initialize` | Handshake. Returns `protocolVersion`, `serverInfo` (`{name, version}`), `capabilities` (`tools` with `listChanged: true`, `resources` with `listChanged: false`) and `instructions`, a short orientation for the agent (search before writing; `sources` on every note it writes, and whether the owner requires them; highlights; `list_outside` and `mark_seen` for changes made outside Memora). |
 | `notifications/initialized` | Client notification. Without an `id` it gets `202 Accepted`. |
 | `tools/list` | The tools the caller may use, each with `name`, `description` (what it does and when to use it), `inputSchema`, and `_meta.category`. |
 | `tools/call` | Runs one tool. Params are `{name, arguments}`. |
@@ -321,14 +321,28 @@ carry no `url`; a `url` a tool already returns (an image's) is kept.
 |---|---|---|---|
 | `list_memory` | R | none | Every note grouped by its folder, the full parent path (`Projects/Atlas`; `Root` for the top level): `{folder: [{path, name, folder, mtime}]}`. |
 | `read_memory` | R | `path` (string, required) | Markdown body, frontmatter, tags and backlinks of one note. A `\` in a path is read as `/`; replies echo the normalized path. |
-| `create_memory` | W | `title` (string, required), `folder` (string relative to the vault, default `Memory` when omitted or empty; `Root` for the top level), `content` (string; default is a stub with `created` frontmatter and a heading) | Creates `<folder>/<title>.md` and returns `{ok, path}`. A trailing `.md` in the title is dropped; `/` and `\` in a title, an absolute folder and a folder that is a note are refused. Spaces are kept; `: * ? " < > | # ^ [ ]` and a leading dot are removed and names are cut at 80 characters; the reply then adds `renamed_from` and a `note`. A note whose name differs only in case from an existing one is refused. |
+| `create_memory` | W | `title` (string, required), `folder` (string relative to the vault, default `Memory` when omitted or empty; `Root` for the top level), `content` (string; default is a stub with `created` frontmatter and a heading), `sources` (array of strings, see below) | Creates `<folder>/<title>.md` and returns `{ok, path}`. A trailing `.md` in the title is dropped; `/` and `\` in a title, an absolute folder and a folder that is a note are refused. Spaces are kept; `: * ? " < > | # ^ [ ]` and a leading dot are removed and names are cut at 80 characters; the reply then adds `renamed_from` and a `note`. A note whose name differs only in case from an existing one is refused. |
 | `save_memory` | W | `path` (string, required), `content` (string, required) | Replaces the whole note. |
-| `patch_memory` | W | `path` (string, required), `ops` (array, required) | Partial edits. Each op is an object: `{op:"append", text}`, `{op:"prepend", text}`, `{op:"replace", find, with}`, `{op:"set_field", field, value}`, `{op:"add_tag", tag}`, `{op:"remove_tag", tag}`. |
+| `patch_memory` | W | `path` (string, required), `ops` (array, required), `sources` (array of strings) | Partial edits. Each op is an object: `{op:"append", text}`, `{op:"prepend", text}`, `{op:"replace", find, with}`, `{op:"highlight", find, color?, note?}`, `{op:"set_field", field, value}`, `{op:"add_tag", tag}`, `{op:"remove_tag", tag}`. |
 | `delete_memory` | W | `path` (string, required), `permanent` (boolean, default false) | Moves a note to the Trash (`.Trash`), remembering where it came from and who deleted it: `{ok, path, trashed, to}`. `list_trash` shows it and `restore_trash` brings it back. `permanent: true` deletes it for good instead (`{ok, path, permanent}`) and is refused for keys without the `admin` scope. With version history on, every earlier version is erased from the history as well (every name the note had, its trash record and the commit messages naming it; other notes keep their versions but their revision ids change), so no one, agents included, can read it again. |
 | `move_memory` | W | `path` (string, required), `folder` (string, required; relative to the vault, `Root` for the top level) | Moves a note into another folder. Wikilinks are rewritten where needed so each still names the note it named before (same-named notes included). |
 | `rename_memory` | W | `path` (string, required), `new_name` (string, required) | Renames a note in its folder. |
 | `upload_image` | W | `path` (string, required: the note the image belongs to), `name` (string, required, e.g. `diagram.png`), `data` (string, required: base64 or a `data:image/...;base64,` URL), `alt` (string), `append` (boolean, default false) | Stores a PNG, JPEG, WebP or GIF in the note's own folder (checked by content; the upload limit in Settings, Images applies, 5 MB by default). Identical bytes reuse the existing file; a taken name gets `-1`, `-2` ...: `{ok, path, name, bytes, url, markdown}`. Show it in the note with the returned `markdown` line, `![alt](path:name.png)`; `append: true` adds that line to the end of the note. The image then moves, goes to the Trash, is restored and is deleted with its note. |
 | `list_images` | R | `folder` (string; `Root` or empty for the top level) or `path` (a note) | The images of one folder (not its sub folders), each with `used_in` (the notes and sections that show it); with `path`, the images that note shows and every image of its folder. |
+
+`sources` says where a note comes from: every URL, file path or note path used, one per
+item, or a few words when there is nothing to link (progress, a recap). `create_memory`,
+`save_memory`, `patch_memory`, `batch_create` and `template_create` take it. New ones are
+added to those the note has, a rewrite that leaves them out keeps them, and they are stored
+as the note's `sources:` frontmatter. The owner can require them per agent (its page, or
+Needs you on the Overview): a note such an agent leaves without any is saved with
+`sources: "-"`, shown as not verified yet, and the result carries `sources_missing`.
+
+Text is highlighted with `==text==`, in a colour with `=={blue}text==` (yellow, orange, red,
+pink, purple, blue, cyan, teal, green, lime, brown, gray or a hex code), and explained with
+`=={blue: what it means}text==`, which numbers it and lists the meaning under the note. The
+`highlight` op of `patch_memory` does this for the first place `find` stands that is not
+highlighted yet; `find` is text inside one line, and `color: "none"` takes a highlight away.
 
 A note may carry a cover, one line of its frontmatter (`patch_memory` with
 `{op:"set_field", field:"cover", value:"sea"}`): a scene (`alps`, `sea`, `city`,
@@ -420,7 +434,7 @@ otherwise they answer "version history is off".
 
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
-| `batch_create` | W | `notes` (array, required) of `{title (required), folder (default `Memory`), content}` | Creates many notes in one call; titles and folders follow `create_memory`. Every item is checked first and nothing is created when one is malformed (missing title, wrong type, unknown key). The reply has one result per item: `{ok, path}` or `{ok: false, item, title, error}`. |
+| `batch_create` | W | `notes` (array, required) of `{title (required), folder (default `Memory`), content, sources}` | Creates many notes in one call; titles and folders follow `create_memory`. Every item is checked first and nothing is created when one is malformed (missing title, wrong type, unknown key). The reply has one result per item: `{ok, path}` or `{ok: false, item, title, error}`. |
 | `duplicate_memory` | W | `path` (string, required) | Copies a note as `<name>-copy` in the same folder (a long name is shortened so the suffix fits in 80 characters). |
 | `merge_memory` | W | `paths` (array of strings, required: existing notes, each once, not `into`), `into` (string, required; `.md` optional) | Appends the body of each source, without its frontmatter, to `into` under `## from <name>`, and adds the sources' tags to the target's tags. `into` is created when missing. The sources are kept. Returns `{ok, into, created, merged, sources, tags_added}`. |
 | `template_create` | W | `template` (string, required; a note in `Templates/`, as `Meeting` or `Meeting.md`), `title` (string, required), `folder` (string, default `Root`), `variables` (object) | Creates a note from a template with `{{var}}` substitution. `{{title}}` (the note title) and `{{date}}` (today, `YYYY-MM-DD`) are built in unless given in `variables`. Only notes in `Templates/` can be templates. |

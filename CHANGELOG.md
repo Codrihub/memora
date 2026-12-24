@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.4] - Unreleased
+
+Every note can say where it comes from, agents can highlight what matters and explain it,
+and the newest OpenAI models work in Mnemo without knowing which API they need.
+
+### Added
+
+- **Sources.** A note has a Sources list under it: web links, notes, file paths or a few
+  words ("recap of Monday's call"). It lives in the note's own frontmatter (`sources:`), so
+  it stays plain Markdown. Every tool that writes notes takes `sources`, every agent and
+  Mnemo are asked to fill it in, and you can add or remove sources by hand. An agent can be
+  set to **always give sources**, on its page or for all of them at once from Needs you on
+  the Overview: a note it saves without any shows "-" and "Source not verified yet".
+  Nothing is ever refused.
+- **Highlights** in any colour, in notes and in Mnemo's answers: `==text==`,
+  `=={blue}text==` or `=={#60a5fa}text==`. With a meaning, `=={blue: why it matters}text==`,
+  a highlight gets a small number and the note ends with the list of what each one means.
+  Agents can use the new `highlight` op of `patch_memory`; in the editor it is a button and
+  Ctrl+Shift+H.
+- **Extra high** and **Max** thinking for the OpenAI models that take them.
+
+### Changed
+
+- New OpenAI providers use the Responses API. OpenAI-compatible servers still start on
+  Chat Completions ([#66](https://github.com/Codrihub/memora/issues/66)).
+- **Test** on a provider also asks the model you use there for a short reply, the way a
+  chat does, so a model that lists fine but cannot answer is found before you write to it.
+- Reasoning that OpenAI returns sealed goes back with the next step of the same task, as
+  OpenAI advises, so the model does not start its thinking over after every tool call.
+- Settings, Version looks for a new release when you open it. It could be up to six hours
+  behind.
+
+### Fixed
+
+- **Web addresses in notes are always links**, with or without Markdown around them, in the
+  reader and in the editor, and a click opens a new tab. Only `[text](address)` used to work.
+- **GPT-6 and other newer OpenAI models answer in Mnemo** when the provider is set to Chat
+  Completions: when OpenAI says that a model needs the Responses API, Memora goes there by
+  itself and remembers it ([#66](https://github.com/Codrihub/memora/issues/66)).
+- The thinking level now reaches GPT-6 and newer models, and **Off** is sent as such to the
+  models that can stop thinking and hidden for those that cannot.
+- When a fallback model takes over, the thinking level is fitted to that model.
+- A provider shows one result, the latest: a failed Test no longer stays beside a refresh
+  that worked, and changing a provider clears it and reads its models again
+  ([#65](https://github.com/Codrihub/memora/issues/65)).
+- `list_images` finds the pictures a note shows from a sub folder (`![](img/a.png)`), and
+  those pictures know which notes use them.
+- Frontmatter lists written one item per line (`tags:` with `- a` below it) are read as lists.
+
+Thanks to @ast0ne1 for the two reports with their causes worked out.
+
 ## [3.4.3] - 2026-12-22
 
 Activity tells what each AI did and shows the text it changed, every folder can be
