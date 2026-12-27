@@ -33,6 +33,14 @@ The admin tools (`admin_list_tools`, `admin_set_tool`, `privacy_list`,
 switched off or granted through a tool list; only the `admin` scope controls
 them.
 
+## Tools on demand
+
+An agent can get a short `tools/list` with `find_tools` and `use_tool` instead of every tool
+(see [../MCP.md](../MCP.md#tools-on-demand)). Neither is in the catalog, and neither grants
+anything: `find_tools` answers only with tools the key may use, and `use_tool` is checked,
+refused and logged as the tool it names. The choice is kept per key id under `tool_lists` in
+the `meta` table.
+
 ## Global tool switches
 
 Table `tool_disabled` holds one row per switched-off tool. No row means the tool

@@ -16,6 +16,7 @@ import { onLive, pushLive, type ActivityItem } from '../control/feed';
 import { loadCatalog, permsHTML, SCOPES, summarize, wirePerms, type PermEditor } from '../control/perms';
 import { ago, clock, ICO, openMenu, sparkSVG, switchHTML, whileVisible, wireCopy } from '../control/ui';
 import { sourcesHelp, wireSourceSwitch } from '../control/source-rules';
+import { onDemandHelp, wireToolList } from '../control/tool-list';
 import { colorPickHTML, wireColorPick } from '../ui/color-pick';
 import { skBlock } from '../ui/skeleton';
 import { onAgents, loadKeys } from '../realtime';
@@ -1067,12 +1068,15 @@ function paintSettingsLive(): void {
         <div class="ap-card-b"><dl class="ap-kv">${techRows(k)}</dl></div></details></section>
     <section class="ap-card"><div class="ap-card-h"><h2>${t('Notes')}</h2></div>
       <div class="ap-row"><span class="tx"><b>${t('Always give sources')}</b><small>${sourcesHelp()}</small></span>${switchHTML('apSources', false, t('Always give sources'), ' disabled')}</div></section>
+    <section class="ap-card"><div class="ap-card-h"><h2>${t('Tools')}</h2></div>
+      <div class="ap-row"><span class="tx"><b>${t('Open tools when needed')}</b><small>${onDemandHelp()} <span id="apToolCost"></span></small></span>${switchHTML('apDemand', false, t('Open tools when needed'), ' disabled')}</div></section>
     <section class="ap-card"><div class="ap-card-h"><h2>${t('Status')}</h2></div>
       <div class="ap-row"><span class="tx"><b>${off ? t('Turned off') : t('Turned on')}</b><small>${
         off ? t('Its key is refused. Turn it on to let it connect again with the same key.') : t('Turn it off to block it without deleting anything.')
       }</small></span><button type="button" class="btn" data-s="toggle">${off ? ICO.check + t('Turn on') : ICO_POWER + t('Turn off')}</button></div></section>`;
   wireCopy(box);
   void wireSourceSwitch(box.querySelector<HTMLButtonElement>('#apSources')!, k.id);
+  void wireToolList(box.querySelector<HTMLButtonElement>('#apDemand')!, box.querySelector<HTMLElement>('#apToolCost')!, k.id);
   box.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.s;

@@ -787,7 +787,7 @@ async fn h_mcp(
     }
     // The key cache feeds /api/keys.
     if req.method == "tools/call"
-        && req.params.get("name").and_then(|v| v.as_str()) == Some("set_my_color")
+        && memora_mcp::called(&req.params).is_ok_and(|(name, _)| name == "set_my_color")
     {
         cache::reload(&st, memora_state::Domain::Keys);
     }

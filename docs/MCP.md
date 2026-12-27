@@ -287,6 +287,28 @@ HTTP errors before JSON-RPC runs:
 `tools/call` on a tool that `tools/list` would hide returns `-32003`. Details
 are in [Tool switches and per-key permissions](contracts/tools-permissions.md).
 
+### Tools on demand
+
+The descriptions of every tool take about 15,000 tokens of each request in an app that loads
+them all. Switch on **Open tools when needed** on an agent's page (Settings tab), or send
+`{agents: {"<key id>": true}}` to `POST /api/keys/tool-list`, and `tools/list` gives that agent
+eight core tools and two more:
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `find_tools` | `what` (string, required) | The full definition of tools by name (separated by commas), of a whole group, or the best matches for a few words. Its description lists every group with its tools. |
+| `use_tool` | `name` (string, required), `arguments` (object, or the same as JSON text) | Runs a tool. |
+
+The core tools are `search_memory`, `read_memory`, `list_memory`, `list_folders`,
+`create_memory`, `save_memory`, `patch_memory` and `move_memory`. A key with sixteen tools or
+fewer always sees them all.
+
+A tool run through `use_tool` is that tool: the same scopes, tool list, switches, privacy rules
+and argument checks apply, a refusal names it, and Activity shows it under its own name. An app
+that asks you before each tool sees only `use_tool`, though, so it cannot tell a tool that reads
+from one that writes; limit the key with scopes or a tool list if that matters. Leave it off for
+apps that load tool definitions on demand by themselves.
+
 ### Privacy rules
 
 The owner can hide notes and folders from specific agents (web UI,

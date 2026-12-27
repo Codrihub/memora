@@ -1672,16 +1672,9 @@ async fn h_source_rules_set(
     if !csrf_ok(&headers) {
         return csrf_fail();
     }
-    let agents: std::collections::BTreeMap<String, bool> =
-        match b.get("agents").map(|a| serde_json::from_value(a.clone())) {
-            None => Default::default(),
-            Some(Ok(a)) => a,
-            Some(Err(_)) => return bad("agents must be an object of key id to true or false"),
-        };
-    let others = match b.get("others") {
-        None => None,
-        Some(Value::Bool(v)) => Some(*v),
-        Some(_) => return bad("others must be true or false"),
+    let (agents, others) = match agent_choices(&b) {
+        Ok(x) => x,
+        Err(e) => return bad(&e),
     };
     let keys = cache::rd(&st.cache.keys).clone();
     if let Some(id) = agents
@@ -1710,6 +1703,83 @@ async fn h_source_rules_set(
         Ok(rules) => Json(rules).into_response(),
         Err(e) => db_err(e, "not found"),
     }
+}
+
+/// `GET /api/keys/tool-list` -> `{others, agents: {id: bool}, tokens: {id: {all, on_demand}}}`:
+/// which agents get their tools on demand, and about what each list costs per request.
+async fn h_tool_lists(State(st): State<AppState>) -> Response {
+    match st.db.read(|c| Ok(memora_state::settings::tool_lists(c))) {
+        Ok(lists) => Json(tool_lists_json(&st, &lists)).into_response(),
+        Err(e) => db_err(e, "not found"),
+    }
+}
+
+fn tool_lists_json(st: &AppState, lists: &memora_state::settings::ToolLists) -> Value {
+    let tokens: serde_json::Map<String, Value> = cache::rd(&st.cache.keys)
+        .iter()
+        .map(|k| {
+            let caller = memora_mcp::Caller::key(k.id.clone(), cache::perms_of(k), None);
+            let (all, on_demand) = st.mcp.tool_tokens(&caller);
+            (k.id.clone(), json!({"all": all, "on_demand": on_demand}))
+        })
+        .collect();
+    json!({"others": lists.others, "agents": lists.agents, "tokens": tokens})
+}
+
+/// `POST /api/keys/tool-list` `{agents?: {id: bool}, others?: bool}` -> as GET, after the change.
+async fn h_tool_lists_set(
+    State(st): State<AppState>,
+    key: Option<Extension<ApiKeyCaller>>,
+    headers: HeaderMap,
+    Json(b): Json<Value>,
+) -> Response {
+    if !csrf_ok(&headers) {
+        return csrf_fail();
+    }
+    let (agents, others) = match agent_choices(&b) {
+        Ok(x) => x,
+        Err(e) => return bad(&e),
+    };
+    let keys = cache::rd(&st.cache.keys).clone();
+    if let Some(id) = agents.keys().find(|id| !keys.iter().any(|k| k.id == **id)) {
+        return bad(&format!("no agent {id}"));
+    }
+    let user = actor_name(&st, &headers, &key);
+    let res = st.db.write(|tx| {
+        let mut lists = memora_state::settings::tool_lists(tx);
+        lists.others = others.unwrap_or(lists.others);
+        // Keys deleted since then drop out.
+        lists
+            .agents
+            .retain(|id, _| keys.iter().any(|k| k.id == *id));
+        for (id, on) in &agents {
+            lists.agents.insert(id.clone(), *on);
+            act_tx(tx, &headers, "key_updated", user.as_deref(), id)?;
+        }
+        memora_state::settings::set_tool_lists(tx, &lists)?;
+        Ok(lists)
+    });
+    match res {
+        Ok(lists) => Json(tool_lists_json(&st, &lists)).into_response(),
+        Err(e) => db_err(e, "not found"),
+    }
+}
+
+type AgentChoices = (std::collections::BTreeMap<String, bool>, Option<bool>);
+
+/// `{agents?: {id: bool}, others?: bool}`: a yes or no for some agents and for the rest.
+fn agent_choices(b: &Value) -> Result<AgentChoices, String> {
+    let agents = match b.get("agents").map(|a| serde_json::from_value(a.clone())) {
+        None => Default::default(),
+        Some(Ok(a)) => a,
+        Some(Err(_)) => return Err("agents must be an object of key id to true or false".into()),
+    };
+    let others = match b.get("others") {
+        None => None,
+        Some(Value::Bool(v)) => Some(*v),
+        Some(_) => return Err("others must be true or false".into()),
+    };
+    Ok((agents, others))
 }
 
 /// `POST /api/keys` `{name}` -> `{ok:true,id,key}` (the key is shown ONCE).
@@ -3301,6 +3371,10 @@ pub fn api_router() -> Router<AppState> {
         .route(
             "/api/keys/sources",
             get(h_source_rules).post(h_source_rules_set),
+        )
+        .route(
+            "/api/keys/tool-list",
+            get(h_tool_lists).post(h_tool_lists_set),
         )
         .route("/api/keys/roll", post(h_api_key_roll))
         .route("/api/keys/reveal", post(h_api_key_reveal))

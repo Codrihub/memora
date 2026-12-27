@@ -598,3 +598,83 @@ fn sources_follow_the_owners_rule() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Tools on demand: the short list opens the rest, and a tool run through `use_tool` obeys the
+/// same permissions, switches and checks as the tool itself.
+#[test]
+fn tools_on_demand_open_the_rest_under_the_same_rules() {
+    let dir = scratch("ondemand");
+    let srv = server(&dir);
+    let agent = key(&["mcp", "read", "write"], ToolGrant::All);
+    let call = |c: &Caller, name: &str, args: Value| {
+        rpc(
+            &srv,
+            c,
+            "tools/call",
+            json!({"name": name, "arguments": args}),
+        )
+    };
+    let text = |r: &Value| -> String {
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let epoch = srv.catalog_epoch(&agent);
+    srv.db()
+        .write(|tx| {
+            let mut l = memora_state::settings::ToolLists::default();
+            l.agents.insert("k_test".into(), true);
+            memora_state::settings::set_tool_lists(tx, &l)
+        })
+        .unwrap();
+    // Clients that hold the long list hear that it changed.
+    assert_ne!(epoch, srv.catalog_epoch(&agent));
+
+    let l = names(&rpc(&srv, &agent, "tools/list", json!({})));
+    assert_eq!(l.len(), memora_mcp::toolset::CORE.len() + 2, "{l:?}");
+    let (all, short) = srv.tool_tokens(&agent);
+    assert!(short * 3 < all, "{short} of {all}");
+    // People keep the whole list.
+    let owner = Caller::full("owner");
+    assert!(names(&rpc(&srv, &owner, "tools/list", json!({}))).len() > 80);
+
+    let found = text(&call(&agent, "find_tools", json!({"what": "tags"})));
+    assert!(found.contains("\"add_tags\""), "{found}");
+    let r = call(
+        &agent,
+        "use_tool",
+        json!({"name": "add_tags", "arguments": {"path": "Plan/Index.md", "tags": "alpha"}}),
+    );
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert!(std::fs::read_to_string(dir.join("vault/Plan/Index.md"))
+        .unwrap()
+        .contains("alpha"));
+    // A slip comes back with the arguments the tool takes.
+    let r = call(
+        &agent,
+        "use_tool",
+        json!({"name": "add_tags", "arguments": {}}),
+    );
+    assert!(text(&r).contains("path"), "{r}");
+
+    // What the key may not do stays out of the index and is refused by its own name.
+    let reader = key(&["mcp", "read"], ToolGrant::All);
+    let found = text(&call(&reader, "find_tools", json!({"what": "add_tags"})));
+    assert!(!found.contains("\"add_tags\""), "{found}");
+    let r = call(
+        &reader,
+        "use_tool",
+        json!({"name": "add_tags", "arguments": {"path": "Plan/Index.md", "tags": "beta"}}),
+    );
+    assert_eq!(r["error"]["code"], -32003, "{r}");
+    cli_set_tool(&dir, "pin", false);
+    srv.reload_tools();
+    let r = call(
+        &agent,
+        "use_tool",
+        json!({"name": "pin", "arguments": {"path": "Plan/Index.md"}}),
+    );
+    assert_eq!(r["error"]["code"], -32003, "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
