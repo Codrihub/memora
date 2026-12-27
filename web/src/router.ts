@@ -1,9 +1,11 @@
 // View router with real URLs (History API). Renderers register themselves, so this module imports no view.
 
+import { requestSettingsSection } from './version';
 import { $, $$ } from './dom';
 import { clearPeek } from './peek';
 import { allNotes, noteTitle, onNoteChange, state, type Page } from './state';
 import { t } from './i18n';
+import { navPage, railPage } from './ui/nav-model';
 import {
   folderUrl,
   nodeUrl,
@@ -41,14 +43,21 @@ export const PAGE_META: Record<Page, PageMeta> = {
   graph: { label: t('Graph'), title: t('Graph'), hint: t('Map of every link between notes'), icon: 'graph', group: 'content', path: '/brain?mode=graph' },
   canvas: { label: t('Canvas'), title: t('Canvas'), hint: t('Arrange notes on an open board'), icon: 'canvas', group: 'content', path: '/brain?mode=canvas' },
   logs: { label: t('Activity'), title: t('Activity'), hint: t('What your agents read and changed'), icon: 'activity', group: 'system', path: '/activity' },
-  keys: { label: t('Agents'), title: t('Agents & API keys'), hint: t('Connect AI apps and choose what they may do'), icon: 'key', group: 'system', path: '/agents' },
+  keys: { label: t('Agents'), title: t('Agents & API keys'), hint: t('Connect AI apps and choose what they may do'), icon: 'agents', group: 'system', path: '/agents' },
   tools: { label: t('Tools'), title: t('MCP tools'), hint: t('Turn agent tools on or off'), icon: 'tools', group: 'system', path: '/tools' },
   access: { label: t('Access rules'), title: t('Access rules'), hint: t('Which addresses may reach Memora'), icon: 'shield', group: 'system', path: '/access' },
+  webhooks: { label: t('Webhooks'), title: t('Webhooks'), hint: t('Tell your phone or another app when something happens'), icon: 'webhook', group: 'system', path: '/webhooks' },
   settings: { label: t('Settings'), title: t('Settings'), hint: t('Account, appearance and preferences'), icon: 'settings', group: 'system', path: '/settings' },
   docs: { label: t('Documentation'), title: t('Documentation'), hint: t('Guides, agent instructions and reference'), icon: 'book', group: 'system', path: '/docs' },
   assistant: { label: 'Mnemo', title: 'Mnemo', hint: t('Your notes agent: ask, find, write and tidy'), icon: 'mnemo', group: 'content', path: '/mnemo' },
   trash: { label: t('Trash'), title: t('Trash'), hint: t('Deleted notes, ready to restore'), icon: 'trash', group: 'system', path: '/trash' },
+  needs: { label: t('Needs you'), title: t('Needs you'), hint: t('Things only you can decide'), icon: 'hand', group: 'system', path: '/overview/needs' },
+  outside: { label: t('New changes from outside Memora'), title: t('New changes from outside Memora'), hint: t('Made in the vault folder by hand or by another app, such as a sync tool. Mnemo and agents connected over MCP see this list too.'), icon: 'folder-in', group: 'content', path: '/outside' },
   pinned: { label: t('Pinned'), title: t('Pinned'), hint: t('Every note, board and folder you pinned'), icon: 'pin', group: 'content', path: '/pinned' },
+  chats: { label: t('All chats'), title: t('All chats'), hint: t('Every chat with your notes agent'), icon: 'chat', group: 'content', path: '/mnemo/chats' },
+  mnemolog: { label: t('{mnemo} activity', { mnemo: 'Mnemo' }), title: t('{mnemo} activity', { mnemo: 'Mnemo' }), hint: t('Everything it did, and who it was for'), icon: 'activity', group: 'system', path: '/mnemo/activity' },
+  schedules: { label: t('Schedules'), title: t('Schedules'), hint: t('Mnemo on a schedule'), icon: 'routine', group: 'system', path: '/mnemo/schedules' },
+  approvals: { label: t('Approvals'), title: t('Approvals'), hint: t('Changes that wait for your approval'), icon: 'review', group: 'system', path: '/agents/approvals' },
 };
 
 export const PAGES = Object.keys(PAGE_META) as Page[];
@@ -61,7 +70,7 @@ export { folderUrl, nodeUrl, notesUrl, resolveRoute, safeNodePath };
 export type { Route, RouteFinders, RouteMissing };
 
 /** Where the Notes page is: the vault package answers (its folder and tab live there). */
-let notesWhere: () => { folder: string; view: NotesView } = () => ({ folder: '', view: 'nodes' });
+let notesWhere: () => { folder: string; view: NotesView } = () => ({ folder: '', view: 'structure' });
 
 export function bindNotesPlace(fn: () => { folder: string; view: NotesView }): void {
   notesWhere = fn;
@@ -87,10 +96,7 @@ BY_PATH.set('/keys', 'keys');
 BY_PATH.set('/graph', 'graph');
 BY_PATH.set('/canvas', 'canvas');
 
-/** The sidebar entry a page lights up: brain modes count as Brain. */
-function navPageOf(page: Page): Page {
-  return page === 'graph' || page === 'canvas' ? 'brain' : page;
-}
+const onPhone = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 760px)').matches;
 
 function brainMode(loc: Location): Page {
   const q = new URLSearchParams(loc.search);
@@ -143,48 +149,90 @@ export function takeRouteAgent(): string | null {
   return id;
 }
 
+/** The change that waits in the address (/agents/approvals/<id>); 0 is the list. */
+let approval = 0;
+/** The page's other tabs: what was decided (/agents/approvals/history), and which agents ask first
+ *  (/agents/approvals/agents). */
+export type ReviewTab = 'changes' | 'history' | 'agents';
+let review: ReviewTab = 'changes';
+
+export function reviewTab(): ReviewTab {
+  return review;
+}
+
+export function setReviewTab(tab: ReviewTab): void {
+  review = tab;
+  approval = 0;
+  if (state.page === 'approvals') syncUrl();
+}
+
+export function approvalOpen(): number {
+  return approval;
+}
+
+/** Open approval `id` (0: the list). `push` adds a history entry, so Back returns. */
+export function setApproval(id: number, push = false): void {
+  approval = id;
+  const url = urlFor('approvals');
+  if (state.page !== 'approvals' || location.pathname === url) return;
+  try {
+    if (push) history.pushState({ page: 'approvals' }, '', url);
+    else history.replaceState({ page: 'approvals' }, '', url);
+  } catch {
+    /* sandboxed frames can refuse history writes */
+  }
+}
+
 /** The Mnemo chat in the address (/mnemo/<id>): the open chat, so a reload, a link or Back
  *  shows the same one. `null` is a new chat (/mnemo). */
 let mnemoChat: string | null = null;
+/** The schedule whose page is open (/mnemo/schedules/<id>); empty on the list. */
+let schedule = '';
+
+export function scheduleOpen(): string {
+  return schedule;
+}
+
+/** Another schedule is open, or none: the address and the page follow. */
+export function setSchedule(id: string): void {
+  schedule = id;
+  go('schedules');
+  $('#views').scrollTop = 0;
+}
+
+/** What the Webhooks page shows, as in its address after /webhooks/: an id, `<id>/edit` or `new`;
+ *  empty on the list. */
+let webhook = '';
+
+export function webhookOpen(): string {
+  return webhook;
+}
+
+export function setWebhook(what: string): void {
+  webhook = what;
+  go('webhooks');
+  $('#views').scrollTop = 0;
+}
+
 /** A chat the address asked for that the Mnemo page has not opened yet. */
 let mnemoWanted: string | null = null;
-/** The list of every chat is on screen (/mnemo/chats). */
-let mnemoAll = false;
+/** Mnemo's activity page: its timeline (/mnemo/activity/timeline) instead of the summary. */
+let mnemoTimeline = false;
 
-export function mnemoAllOn(): boolean {
-  return mnemoAll;
+export function mnemoTimelineOn(): boolean {
+  return mnemoTimeline;
 }
 
-/** Show the list of every chat (/mnemo/chats) as a new history entry, so Back returns. */
-export function openMnemoAll(): void {
-  mnemoAll = true;
-  if (state.page !== 'assistant' || location.pathname === '/mnemo/chats') return;
-  try {
-    history.pushState({ page: 'assistant' }, '', '/mnemo/chats');
-  } catch {
-    /* sandboxed frames can refuse history writes */
-  }
-}
-
-/** Leave the list of every chat for chat `id` (null: a new chat); `push` adds a history entry. */
-export function closeMnemoAll(id: string | null, push: boolean): void {
-  mnemoAll = false;
-  mnemoChat = id;
-  if (state.page !== 'assistant') return;
-  const url = id ? `/mnemo/${id}` : '/mnemo';
-  try {
-    if (push) history.pushState({ page: 'assistant' }, '', url);
-    else history.replaceState({ page: 'assistant' }, '', url);
-  } catch {
-    /* sandboxed frames can refuse history writes */
-  }
+export function setMnemoTimeline(on: boolean): void {
+  mnemoTimeline = on;
+  if (state.page === 'mnemolog') syncUrl();
 }
 
 /** The Mnemo page opened chat `id` (or a new chat): the address follows, without a new
  *  history entry. */
 export function setMnemoChat(id: string | null): void {
   mnemoChat = id;
-  if (state.page !== 'assistant' || mnemoAll) return;
+  if (state.page !== 'assistant') return;
   const url = id ? `/mnemo/${id}` : '/mnemo';
   if (location.pathname === url) return;
   try {
@@ -202,7 +250,7 @@ export function takeMnemoChat(): string | null {
 }
 
 /** The tabs of an agent's own page, at /agents/<id>/<tab> (overview has no segment). */
-export const AGENT_TABS = ['overview', 'setup', 'activity', 'access', 'settings'] as const;
+export const AGENT_TABS = ['overview', 'setup', 'activity', 'timeline', 'access', 'settings'] as const;
 
 /** The address inside the Agents page to show next, used once by the next URL sync. */
 let routeKeys: string | null = null;
@@ -223,6 +271,8 @@ export function parseLocation(loc: Location = location): Route {
   const legacy = loc.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
   if (legacy && isPage(legacy) && !isDocs) return { page: legacy };
   if (isDocs) return { page: 'docs' };
+  // Memora starts with the brain; a phone starts with the Overview, which is far lighter.
+  if ((path === '/' || path === '/index.html') && !loc.search && onPhone()) return { page: 'home' };
   if (path === '/' || path === '/index.html' || path === '/brain') return { page: brainMode(loc) };
   // /node/<path> is a note, /nodes/<path> a folder of the Notes page (each segment decoded alone).
   const nodes = parseNodesPath(path);
@@ -241,6 +291,24 @@ export function parseLocation(loc: Location = location): Route {
     routeAgent = ag[1];
     return { page: 'logs' };
   }
+  const change = /^\/agents\/approvals(?:\/(\d{1,15}|agents|history))?$/.exec(path);
+  if (change) {
+    review = change[1] === 'agents' || change[1] === 'history' ? change[1] : 'changes';
+    approval = review === 'changes' ? Number(change[1] || 0) : 0;
+    return { page: 'approvals' };
+  }
+  // They lived under Agents and Settings for a while.
+  const wh = /^(?:\/agents|\/settings)?\/webhooks(?:\/(new|wh_[A-Za-z0-9_-]{1,80}(?:\/edit)?))?$/.exec(path);
+  if (wh) {
+    webhook = wh[1] || '';
+    return { page: 'webhooks' };
+  }
+  // A section of Settings in a link from elsewhere; the page itself keeps it after the #.
+  const st = /^\/settings\/([a-z-]{1,40})$/.exec(path);
+  if (st) {
+    requestSettingsSection('#' + st[1]);
+    return { page: 'settings' };
+  }
   // The Agents page and the addresses inside it; /keys is the old name.
   const ks = /^\/(?:agents|keys)(\/.*)?$/.exec(path);
   if (ks) {
@@ -253,20 +321,23 @@ export function parseLocation(loc: Location = location): Route {
     else routeKeys = null;
     return { page: 'keys' };
   }
-  if (path === '/mnemo/chats') {
-    mnemoAll = true;
-    return { page: 'assistant' };
+  if (path === '/mnemo/activity' || path === '/mnemo/activity/timeline') {
+    mnemoTimeline = path !== '/mnemo/activity';
+    return { page: 'mnemolog' };
+  }
+  const sc = /^\/mnemo\/schedules(?:\/([A-Za-z0-9_-]{1,80}))?$/.exec(path);
+  if (sc) {
+    schedule = sc[1] || '';
+    return { page: 'schedules' };
   }
   const mc = /^\/mnemo\/(c[0-9a-f]{12})$/.exec(path);
   if (mc) {
-    mnemoAll = false;
     mnemoWanted = mc[1];
     mnemoChat = mc[1];
     return { page: 'assistant' };
   }
   if (path === '/mnemo') {
     mnemoChat = null;
-    mnemoAll = false;
   }
   const page = BY_PATH.get(path);
   return page ? { page } : { page: 'brain', unknown: true };
@@ -298,10 +369,14 @@ function urlFor(page: Page): string {
   // An /activity/<id> address being opened keeps its agent (the page reads it).
   if (page === 'logs' && routeAgent) return '/activity/' + routeAgent;
   if (page === 'logs' && logsTimeline) return '/activity/timeline';
-  if (page === 'assistant' && mnemoAll) return '/mnemo/chats';
+  if (page === 'mnemolog' && mnemoTimeline) return '/mnemo/activity/timeline';
   if (page === 'assistant' && mnemoChat) return `/mnemo/${mnemoChat}`;
   // Already on /mnemo#fleeting-chat: the page reads the mark, and takes it off itself.
   if (page === 'assistant' && location.pathname === '/mnemo') return '/mnemo' + location.hash;
+  if (page === 'schedules' && schedule) return `${PAGE_META.schedules.path}/${schedule}`;
+  if (page === 'webhooks' && webhook) return `${PAGE_META.webhooks.path}/${webhook}`;
+  if (page === 'approvals' && approval) return `${PAGE_META.approvals.path}/${approval}`;
+  if (page === 'approvals' && review !== 'changes') return `${PAGE_META.approvals.path}/${review}`;
   if (page === 'keys' && routeKeys) {
     const to = routeKeys;
     routeKeys = null;
@@ -367,6 +442,18 @@ export function setLeaveGuard(fn: LeaveGuard): void {
   leaveGuard = fn;
 }
 
+/** Light up the open page in every menu, and in the sidebar's rail the area it belongs to. */
+function markNav(): void {
+  const page = navPage(state.page);
+  const area = railPage(state.page);
+  $$('[data-page]:is(.nav-item,.rail-item,.tab-item,.pm-item)').forEach((b) => {
+    const rail = b.classList.contains('rail-item');
+    b.classList.toggle('active', b.dataset.page === (rail ? area : page));
+    if (b.dataset.page === page) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+
 /** `keepEditing` lets openNote navigate to the vault without discarding the open note. */
 export function go(page: Page, keepEditing = false): void {
   if (!isPage(page)) page = 'brain';
@@ -380,12 +467,7 @@ export function go(page: Page, keepEditing = false): void {
   if (!keepEditing) state.editing = false;
   const prev = state.page;
   state.page = page;
-  $$('[data-page].nav-item,[data-page].tab-item,[data-page].pm-item').forEach((b) => {
-    const on = b.dataset.page === navPageOf(page);
-    b.classList.toggle('active', on);
-    if (on) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
-  });
+  markNav();
   for (const key of PAGES) {
     // A shell older than this app (cached) may lack a newer page's section.
     document.getElementById('view-' + key)?.classList.toggle('hidden', key !== page);
@@ -397,7 +479,12 @@ export function go(page: Page, keepEditing = false): void {
     state.graph.stop = null;
   }
   clearPeek();
-  if (page !== 'assistant') mnemoAll = false;
+  if (page !== 'mnemolog') mnemoTimeline = false;
+  if (page !== 'schedules') schedule = '';
+  if (page !== 'approvals') {
+    approval = 0;
+    review = 'changes';
+  }
   syncUrl();
   for (const fn of listeners) {
     try {

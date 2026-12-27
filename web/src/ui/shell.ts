@@ -1,3 +1,5 @@
+import { SIDEBAR_CSS } from './sidebar-css';
+
 export const SHELL_CSS = `
 #app{display:grid;grid-template-columns:var(--sb) minmax(0,1fr);height:100vh;height:100dvh;position:relative;
   background:var(--bg-grad),var(--bg);transition:grid-template-columns var(--dur-3) var(--ease-out)}
@@ -25,104 +27,8 @@ export const SHELL_CSS = `
 #app.side-resizing *{cursor:col-resize}
 #app.side-collapsed .side-resize{display:none}
 @media (max-width:760px){.side-resize{display:none}}
-#app.side-collapsed #sidebar{cursor:pointer}
-/* Shares add up to 100% so the rail stays opaque. */
-@media (min-width:761px) and (hover:hover){#app.side-collapsed #sidebar:hover{background:color-mix(in srgb,var(--side-bg) 97%,var(--fg) 3%)}}
-#app.side-collapsed #sidebar :is(button,a,input){cursor:pointer}
-#sidebar{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;z-index:30;position:relative;
-  background:var(--side-bg);border-right:1px solid var(--line)}
-.side-head{display:flex;align-items:center;gap:2px;height:64px;padding:0 10px 0 16px;flex:none}
-
-.brand{display:flex;align-items:center;gap:11px;padding:4px;margin-left:-4px;border-radius:12px;min-width:0;flex:1 1 auto;text-align:left}
-.brand:hover .brand-tile{border-color:rgba(94,234,212,.45)}
-.brand-text{display:flex;flex-direction:column;line-height:1.15;font-weight:720;font-size:15px;letter-spacing:-.015em;min-width:0;white-space:nowrap}
-.brand-wrap{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center}
-.brand-wrap .brand{flex:1 1 auto}
-.brand-wrap .brand-text{padding-bottom:19px}
-.brand-ver{position:absolute;left:45px;top:calc(50% + 4px);display:inline-flex;align-items:center;gap:6px;height:18px;padding:0 4px;
-  margin-left:-4px;border-radius:6px;font-size:11.5px;font-weight:500;color:var(--muted);white-space:nowrap;transition:color var(--dur-1),background var(--dur-1)}
-.brand-ver:hover{color:var(--fg);background:var(--hover)}
-.brand-upd{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.02em;
-  color:#0b0e14;background:var(--accent)}
-.brand-upd[hidden]{display:none}
-.brand-text small{font-weight:500;font-size:11.5px;color:var(--muted);letter-spacing:0;overflow:hidden;text-overflow:ellipsis;max-width:150px}
-.side-collapse .sc-chev{flex:none;transition:transform var(--dur-3) var(--ease-out)}
-.side-close{display:none}
-
-.side-tool{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border-radius:8px;color:var(--muted);
-  transition:background var(--dur-1),color var(--dur-1)}
-.side-tool:hover{background:var(--hover);color:var(--fg)}
-.side-tool:active{background:var(--press)}
-.side-tool .i{width:19px;height:19px;stroke-width:1.8}
-.side-tool .side-new-label{display:none}
-#app:not(.side-collapsed) #sideCollapse,#app.side-collapsed #sideCollapseTop{display:none}
-
-.side-actions{display:flex;padding:2px 12px 16px;flex:none}
-.side-new-label{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.side-find{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:40px;padding:0 8px 0 12px;border-radius:10px;font-size:14px;font-weight:450;
-  color:var(--muted);background:color-mix(in srgb,var(--fg) 5%,transparent);border:1px solid transparent;transition:border-color var(--dur-1),background var(--dur-1),color var(--dur-1)}
-.side-find .i{width:18px;height:18px;stroke-width:1.8}
-.side-find:hover{color:var(--text-2);border-color:var(--line-strong)}
-.side-find kbd{height:auto;min-width:0;padding:0;border:0;background:none;box-shadow:none;font:500 11.5px/1 var(--font);color:var(--text-3)}
-.nav-item .ni-badge{display:none;align-items:center;gap:6px;margin-left:auto;font-size:11.5px;font-weight:600;line-height:1;color:var(--text-3);font-variant-numeric:tabular-nums}
-.nav-item .ni-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:#5eead4;box-shadow:0 0 0 3px rgba(94,234,212,.16);animation:ni-live 2s ease-in-out infinite}
-@keyframes ni-live{50%{box-shadow:0 0 0 5px rgba(94,234,212,0)}}
-.nav-item .ni-badge.on{display:inline-flex}
-.nav-item.active .ni-badge{color:#cbd5e1}
-@media (prefers-reduced-motion:reduce){.nav-item .ni-badge::before{animation:none}}
-.nav-item .ni-badge.on~.ni-kbd{display:none}
-.ni-tile{position:relative}
-.ni-due{position:absolute;top:-7px;inset-inline-end:-9px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;box-sizing:border-box;display:grid;place-items:center;
-  font:700 10px/1 var(--font);font-variant-numeric:tabular-nums;color:#fff;background:var(--warn,#d97706);box-shadow:0 0 0 2px var(--side-bg,var(--bg))}
-.ni-due[hidden]{display:none}
-
-.side-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;padding-bottom:12px}
-.nav{display:flex;flex-direction:column;gap:2px;padding:0 12px}
-.nav-item{position:relative;display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;border-radius:10px;
-  color:var(--text-2);font-size:14.5px;font-weight:500;letter-spacing:-.005em;text-align:left;width:100%;white-space:nowrap;flex:none;border:1px solid transparent;
-  transition:background var(--dur-1),color var(--dur-1),border-color var(--dur-1)}
-.nav-item:hover{background:var(--hover);color:var(--fg)}
-.ni-tile{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--muted);transition:color var(--dur-1)}
-.ni-tile .i{width:20px;height:20px;stroke-width:1.7}
-.nav-item:hover .ni-tile{color:var(--text-2)}
-.nav-item .ni-label{flex:1;overflow:hidden;text-overflow:ellipsis}
-.nav-item.active{color:#f1f5f9;background:linear-gradient(180deg,#1b2433,#0d121b);border-color:transparent;font-weight:600;
-  box-shadow:inset 0 0 0 1px rgba(94,234,212,.22)}
-.nav-item.active .ni-tile{color:#5eead4}
-:root:not([data-theme=light]) .nav-item.active{color:var(--fg);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
-:root:not([data-theme=light]) .nav-item.active .ni-tile{color:var(--fg)}
 #app{--brand-mark:linear-gradient(180deg,#5eead4,#22d3ee)}
 :root[data-theme=light] #app{--brand-mark:linear-gradient(180deg,#14b8a6,#0891b2)}
-.nav-item .ni-kbd{font-size:10.5px;color:var(--text-3);font-weight:500;opacity:0;transition:opacity var(--dur-1)}
-.nav-item:hover .ni-kbd{opacity:1}
-
-#sidebar .nav{margin:0 12px;padding:0 0 16px;border-bottom:1px solid var(--line)}
-/* Nav groups (ui/nav-model.ts): a quiet label in the open sidebar, a hairline between groups in the rail. */
-.nav-group{display:flex;flex-direction:column;gap:2px}
-.nav-group+.nav-group{margin-top:10px}
-.nav-glabel{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 10px;border:0;border-radius:8px;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--text-3);letter-spacing:.01em;text-align:left;cursor:pointer;user-select:none}
-.nav-glabel:hover,.nav-glabel:focus-visible{color:var(--fg);background:var(--hover)}
-.nav-glabel .caret{flex:none;width:16px;height:16px;margin-left:auto;stroke-width:2.2;color:var(--text-2);opacity:.85;
-  transition:transform .3s cubic-bezier(.2,.8,.2,1)}
-.nav-glabel:hover .caret{opacity:1}
-.nav-group.folded .nav-glabel .caret{transform:rotate(-90deg)}
-/* Folding slides each item shut (the open page stays), instead of popping them away. */
-#nav .nav-group{gap:0}
-#nav .nav-group .nav-item{margin-top:2px;
-  transition:height .3s cubic-bezier(.2,.8,.2,1),margin .3s cubic-bezier(.2,.8,.2,1),opacity .22s ease .06s,visibility 0s}
-#nav .nav-group.folded .nav-item:not(.active){height:0;margin-top:0;opacity:0;visibility:hidden;overflow:hidden;
-  transition:height .3s cubic-bezier(.2,.8,.2,1),margin .3s cubic-bezier(.2,.8,.2,1),opacity .14s ease,visibility 0s linear .3s}
-.nav-group:first-child .nav-glabel{height:28px}
-#sidebar .side-vault{margin-top:16px}
-#sidebar .side-vault .sec-row{padding-bottom:2px;position:sticky;top:0;z-index:3;background:var(--side-bg);
-  transition:box-shadow var(--dur-1)}
-#sidebar .side-vault .sec-row.stuck{box-shadow:0 1px 0 var(--line)}
-/* While the Library row is stuck the top edge fade would veil it; keep only the bottom fade. */
-#sidebar .side-scroll.lib-stuck.can-up{-webkit-mask-image:none;mask-image:none}
-#sidebar .side-scroll.lib-stuck.can-up.can-down{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - var(--fade)),transparent);
-  mask-image:linear-gradient(to bottom,#000 calc(100% - var(--fade)),transparent)}
-#sidebar .sec-head{color:var(--muted)}
-#sidebar .sec-title{font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text-2)}
 #sidebar .vx-sec-head{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none}
 #sidebar .vx-sec-title>.vx-i{display:none}
 #sidebar .vx-sec-count{background:none;padding:0;font-weight:500;color:var(--text-3)}
@@ -159,27 +65,12 @@ export const SHELL_CSS = `
 #sidebar .vx-pin-list>.vx-pin.vx-drop-before::before{top:-1px;bottom:auto}
 #sidebar .vx-pin-list>.vx-pin.vx-drop-after::after{top:auto;bottom:-1px}
 @media (max-width:760px){#sidebar .vx-kids-inner>:last-child::before{top:12px}}
-.side-sec{display:flex;flex-direction:column;margin-top:18px;padding:0 12px}
-.sec-row{display:flex;align-items:center;gap:4px}
-.sec-row .sec-head{flex:1}
-.sec-head{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px 0 10px;color:var(--text-3);width:100%;text-align:left;border-radius:var(--r-xs);
-  transition:color var(--dur-1),background var(--dur-1)}
-.sec-head:hover{background:var(--hover);color:var(--text-2)}
-.sec-title{font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;flex:1}
-.sec-caret{width:14px;height:14px;transition:transform var(--dur-3) var(--ease-out);opacity:.8}
-.side-sec.collapsed .sec-caret,#libFold.folded .sec-caret{transform:rotate(-90deg)}
-.sec-row .lib-act{opacity:0;pointer-events:none;transition:opacity .15s}
-.sec-row:hover .lib-act,.sec-row:focus-within .lib-act{opacity:1;pointer-events:auto}
-@media (hover:none){.sec-row .lib-act{opacity:1;pointer-events:auto}}
-.sec-caret{transition:transform .25s cubic-bezier(.2,.8,.2,1)}
-.sec-body{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--dur-3) var(--ease-out),opacity var(--dur-2)}
-.side-sec.collapsed .sec-body{grid-template-rows:0fr;opacity:0}
-.sec-inner{min-height:0;overflow:hidden;display:flex;flex-direction:column;padding-top:2px}
 .icon-btn.sm{width:30px;height:30px;border-radius:var(--r-xs)}
 .icon-btn.sm .i{width:16px;height:16px}
 .sec-count{font-size:11px;font-weight:600;color:var(--muted);background:color-mix(in srgb,var(--fg) 6%,transparent);border-radius:var(--r-xs);padding:0 6px;line-height:18px}
 .pin-head{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 4px 13px;font-size:11.5px;font-weight:650;color:var(--text-3)}
 .pinned{display:flex;flex-direction:column;gap:1px;max-height:190px;overflow:auto;padding-bottom:6px}
+.side-vault{margin-top:14px;padding:0 10px}
 .side-vault.vx .side-search,.side-vault.vx .sec-pins{display:none}
 .side-search{display:flex;align-items:center;gap:7px;margin:4px 0 8px;padding:0 6px 0 10px;height:34px;
   background:color-mix(in srgb,var(--fg) 4%,transparent);border:1px solid transparent;border-radius:var(--r-sm);transition:border-color var(--dur-1),box-shadow var(--dur-1)}
@@ -193,44 +84,12 @@ export const SHELL_CSS = `
 .tree{flex:none;padding:0 0 6px}
 .tree-empty{padding:8px 13px;color:var(--muted);font-size:12px}
 
-.side-foot{flex:none;display:flex;flex-direction:column;gap:8px;padding:8px 12px calc(12px + var(--safe-b));border-top:1px solid var(--line)}
-.side-links{display:flex;flex-direction:column;gap:2px}
-.nav-item .ni-new{margin-left:auto;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:650;letter-spacing:.02em;line-height:1.3;color:#fff;
-  background:linear-gradient(135deg,#14b8a6,#4f46e5)}
-.side-mnemo .ni-tile .i{color:var(--accent)}
-#app.side-collapsed .nav-item .ni-new{display:none}
-.side-foot .user-avatar,.pm-head .user-avatar{background:linear-gradient(180deg,#3b82f6,#2563eb);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
-:root:not([data-theme=light]) :is(.side-foot,.pm-head) .user-avatar{background:var(--surface-3);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line-strong)}
-.side-foot .user-avatar{width:36px;height:36px;border-radius:10px;font-size:14px;font-weight:650}
-.profile-btn{display:flex;align-items:center;gap:11px;width:100%;min-width:0;height:58px;padding:0 10px 0 10px;border:1px solid var(--line);background:var(--side-active);border-radius:12px;text-align:left;
-  transition:background var(--dur-1)}
-.profile-btn:hover,.profile-btn[aria-expanded=true]{border-color:var(--line-strong)}
-.pb-main{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
-.pb-name{font-size:14px;line-height:1.35;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.side-stats{display:none}
-.side-stats-pop{position:fixed;z-index:60;min-width:168px;padding:10px 12px;border-radius:var(--r);
-  background:var(--ovl-bg);-webkit-backdrop-filter:var(--ovl-filter);backdrop-filter:var(--ovl-filter);border:1px solid var(--line-strong);
-  box-shadow:none;animation:ssp-in .18s var(--ease-out)}
-.side-stats-pop[hidden]{display:none}
-.side-stats-pop h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}
-.side-stats-pop dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 18px;font-size:13px}
-.side-stats-pop dt{color:var(--text-2)}
-.side-stats-pop dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
-@keyframes ssp-in{from{opacity:0;transform:translateX(-6px)}}
-.side-meta{position:relative;display:block;height:17px;font-size:12px;line-height:17px;color:var(--muted);overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
-.pb-stats,.pb-live{position:absolute;inset:0;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1)}
-.pb-stats{display:block}
-/* Both lines move one full line height together, so they never overlap mid-switch. */
-.pb-live{display:flex;align-items:center;gap:6px;font-weight:500;color:var(--text-2);opacity:0;transform:translateY(100%)}
-.pb-live::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--ok)}
-.side-meta.flip .pb-stats{opacity:0;transform:translateY(-100%)}
-.side-meta.flip .pb-live{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){.pb-stats,.pb-live{transition:none}}
-.pb-chev{width:16px;height:16px;flex:none;color:var(--muted);stroke-width:1.8}
+.pm-head .user-avatar{background:linear-gradient(180deg,#3b82f6,#2563eb);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+:root:not([data-theme=light]) .pm-head .user-avatar{background:var(--surface-3);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line-strong)}
 .pm-scrim{position:fixed;inset:0;z-index:74}
 .pm-scrim.dim{background:var(--scrim);-webkit-backdrop-filter:var(--scrim-filter);backdrop-filter:var(--scrim-filter);opacity:0;transition:opacity var(--dur-3) var(--ease-out)}
 .pm-scrim.dim.on{opacity:1}
-.pmenu{position:fixed;z-index:75;width:var(--sb);overflow:auto;overscroll-behavior:contain;padding:6px;
+.pmenu{position:fixed;z-index:75;width:280px;overflow:auto;overscroll-behavior:contain;padding:6px;
   background:var(--ovl-bg);-webkit-backdrop-filter:var(--ovl-filter);backdrop-filter:var(--ovl-filter);
   border:1px solid var(--line-strong);border-top-color:var(--ovl-edge);border-radius:14px;box-shadow:none;
   opacity:0;transform:translateY(8px);transition:opacity .18s var(--ease-out),transform .18s var(--ease-out)}
@@ -312,59 +171,7 @@ export const SHELL_CSS = `
 .nav-tip.on{opacity:1;transform:none}
 .nav-tip kbd{margin-left:8px;height:18px;min-width:18px;font-size:10px}
 .nav-tip small{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--muted)}
-
-@media (min-width:761px){
-  #app.side-collapsed{grid-template-columns:var(--rail) minmax(0,1fr)}
-  #app.side-collapsed .side-head{flex-direction:column;height:auto;padding:16px 0 8px;gap:8px}
-  #app.side-collapsed .brand{flex:none;margin:0;padding:0}
-  #app.side-collapsed .brand-text,#app.side-collapsed .brand-ver{display:none}
-  #app.side-collapsed .side-collapse .sc-chev{transform:rotate(180deg)}
-  #app.side-collapsed .side-actions{flex-direction:column;padding:0 0 12px;align-items:center;gap:4px}
-  #app.side-collapsed :is(.side-new,.side-find,.side-tool){flex:none;width:44px;height:44px;padding:0;justify-content:center;border-radius:12px}
-  #app.side-collapsed .side-find{background:transparent;color:var(--muted)}
-  #app.side-collapsed .side-find:hover{background:var(--hover);border-color:transparent;color:var(--fg)}
-  #app.side-collapsed .side-new-label,#app.side-collapsed .side-find kbd{display:none}
-  #app.side-collapsed :is(.side-head,.side-actions){display:contents}
-  #app.side-collapsed .brand-wrap{order:1;flex:none;align-self:center;margin:16px 0 10px}
-  #app.side-collapsed .side-find{order:2;align-self:center;margin-bottom:4px}
-  #app.side-collapsed .side-new{order:3;align-self:center;margin-bottom:12px}
-  #app.side-collapsed .side-scroll{order:4}
-  #app.side-collapsed .side-foot{order:5}
-  #app.side-collapsed #sidebar .nav{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 7px;padding:12px 0 0;border-bottom:0;border-top:1px solid var(--line)}
-  #app.side-collapsed #sidebar .nav-item{flex-direction:column;justify-content:center;gap:5px;width:62px;height:58px;padding:0;white-space:nowrap;border-radius:14px;
-    color:var(--muted);box-shadow:none}
-  #app.side-collapsed #sidebar .nav-item:hover{background:var(--hover);color:var(--fg)}
-  #app.side-collapsed #sidebar .nav-item .ni-label{flex:none;max-width:58px;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:500;line-height:1.35;text-align:center}
-  #app.side-collapsed #sidebar .nav-item .ni-tile{width:22px;height:22px;color:inherit}
-  #app.side-collapsed #sidebar .nav-item .ni-tile .i{width:20px;height:20px}
-  #app.side-collapsed #sidebar .nav-item.active{color:#f1f5f9;font-weight:600;background:linear-gradient(180deg,#1b2433,#0d121b);box-shadow:inset 0 0 0 1px rgba(94,234,212,.22)}
-  #app.side-collapsed #sidebar .nav-item.active .ni-tile{color:#5eead4}
-  :root:not([data-theme=light]) #app.side-collapsed #sidebar .nav-item.active{color:var(--fg);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
-  :root:not([data-theme=light]) #app.side-collapsed #sidebar .nav-item.active .ni-tile{color:var(--fg)}
-  #app.side-collapsed .nav-item .ni-kbd{display:none}
-  #app.side-collapsed .nav-glabel{display:none}
-  #app.side-collapsed #sidebar .nav-group .nav-item{margin-top:0;opacity:1;visibility:visible}
-  #app.side-collapsed #sidebar .nav-group{align-items:center;gap:4px;width:100%}
-  #app.side-collapsed #sidebar .nav-group+.nav-group{margin-top:6px;padding-top:8px;border-top:1px solid var(--line)}
-  #app.side-collapsed #sidebar .nav-item{height:54px}
-  #app.side-collapsed #sidebar .nav-item .ni-badge{position:absolute;top:9px;right:15px;margin:0;gap:0;font-size:0}
-  #app.side-collapsed #sidebar .nav-item .ni-badge::before{width:8px;height:8px;box-shadow:0 0 0 2px var(--side-bg)}
-  #app.side-collapsed .side-sec{display:none}
-  #app.side-collapsed .side-foot{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0 14px;margin:0 7px;border-top:1px solid var(--line)}
-  #app.side-collapsed .side-links{align-items:center;gap:4px}
-  #app.side-collapsed #sidebar .side-links .nav-item{width:44px;height:44px;border-radius:12px}
-  #app.side-collapsed .side-links .ni-label,#app.side-collapsed .side-stats,#app.side-collapsed .sc-label,#app.side-collapsed .side-meta{display:none !important}
-  #app.side-collapsed .profile-btn{width:44px;height:44px;margin-top:4px;padding:0;justify-content:center;background:transparent;border-color:transparent}
-  #app.side-collapsed .side-foot .user-avatar{width:44px;height:44px;border-radius:12px;font-size:15px}
-  #app.side-collapsed .pb-main,#app.side-collapsed .pb-chev{display:none}
-}
-/* Tablets on their side: the whole rail fits. Search is in the top bar and New board in the New menu. */
-@media (min-width:761px) and (max-width:1099px) and (max-height:820px){
-  #app.side-collapsed :is(.side-find,.side-new-board){display:none}
-  #app.side-collapsed #sidebar .nav{gap:2px;padding-top:8px}
-  #app.side-collapsed #sidebar .nav-group{gap:2px}
-  #app.side-collapsed #sidebar .nav-group .nav-item{gap:1px;height:42px}
-}
+${SIDEBAR_CSS}
 
 #topbar{display:flex;align-items:center;gap:8px;height:var(--topbar);padding:0 12px 0 24px;flex:none;position:relative;z-index:20;
   border-bottom:1px solid var(--line);background:var(--surface-0)}
@@ -578,7 +385,7 @@ export const SHELL_CSS = `
   /* The safe area is added under the bar, not inside it. --tabbar and --tb-gap are the room the bar
      takes (toasts, docks and page bottoms are placed from them), so they drop to 0 while it is away. */
   :root{--tabbar-h:54px;--tabbar-gap:12px;--tabbar:var(--tabbar-h);--tb-pad:var(--safe-b);--tb-gap:var(--tabbar-gap)}
-  :root:is(.kb-open,:has(#app .vx-page.editing),:has(#app :is(.page-bar,.vc-sheet-open,.nc.open,.vc-clean,.has-sel):not(.view.hidden,.view.hidden *)),:has(#app .view:not(.hidden) [data-pane=note] .vx-focus)){--tabbar:0px;--tb-gap:0px}
+  :root:is(.kb-open,:has(#app .vx-page.editing),:has(#app :is(.page-bar,.rv[data-open="1"] .rv-f,.vc-sheet-open,.nc.open,.vc-clean,.has-sel):not(.view.hidden,.view.hidden *)),:has(#app .view:not(.hidden) [data-pane=note] .vx-focus)){--tabbar:0px;--tb-gap:0px}
   #main{padding-bottom:calc(var(--tabbar) + var(--tb-pad) + var(--tb-gap))}
   #app:has(.vx-page.editing) .tabbar{display:none}
   #main:has(.vx-page.editing){padding-bottom:0}
@@ -590,16 +397,8 @@ export const SHELL_CSS = `
   #sideScrim{position:fixed;inset:0;z-index:55;background:var(--scrim);-webkit-backdrop-filter:var(--scrim-filter);backdrop-filter:var(--scrim-filter);
     opacity:0;pointer-events:none;transition:opacity var(--dur-3)}
   #app.side-open #sideScrim{opacity:1;pointer-events:auto}
-  .side-collapse{display:none}
   #recentSec{display:none}
-  .side-foot .profile-btn{height:60px}
-  .side-close{display:grid}
-  .side-find{height:44px;font-size:15px}
-  .side-tool{width:40px;height:40px}
-  .nav-item{height:46px;font-size:15.5px}
   #sidebar .vx-row,#sidebar .vx-pin{min-height:40px}
-  .side-find kbd{display:none}
-  .nav-item .ni-kbd{display:none}
 
   #topbar{height:calc(54px + var(--safe-t));padding:var(--safe-t) 8px 0 12px;gap:4px}
   #sideToggle{display:grid}
@@ -650,7 +449,7 @@ export const SHELL_CSS = `
   @media (prefers-reduced-motion:reduce){.tab-item{transition:none}}
   /* The keyboard is up: the bar slides away and gives its room back, so the field sits right above the keyboard. */
   .tabbar{transition:transform .24s var(--ease-out),opacity .18s}
-  :root.kb-open .tabbar,#app:has(.view:not(.hidden) [data-pane=note] .vx-focus) .tabbar{transform:translateY(calc(100% + var(--tabbar-gap) + var(--tb-pad) + 8px));opacity:0;pointer-events:none}
+  :root.kb-open .tabbar,#app:has(.vc-sheet-open:not(.view.hidden,.view.hidden *)) .tabbar,#app:has(.view:not(.hidden) [data-pane=note] .vx-focus) .tabbar{transform:translateY(calc(100% + var(--tabbar-gap) + var(--tb-pad) + 8px));opacity:0;pointer-events:none}
   :root.kb-open,:root:has(#app .view:not(.hidden) [data-pane=note] .vx-focus){--dock-space:0px}
   /* Where the browser does not shrink the page for the keyboard (iOS Safari), the app does:
      everything pinned to its bottom sits right above the keyboard. */
@@ -687,10 +486,11 @@ export const SHELL_CSS = `
   #app .cv-selbar{bottom:calc(40px + var(--dock-space))}
   #app .brain-foot{bottom:calc(18px + var(--dock-space))}
   #app .vc-drawer{bottom:calc(var(--vc-gap,10px) + var(--dock-space))}
-  #app:has(:is(.page-bar,.vc-sheet-open,.nc.open,.has-sel):not(.view.hidden,.view.hidden *)) .tabbar{display:none}
+  #app:has(:is(.page-bar,.rv[data-open="1"] .rv-f,.nc.open,.has-sel):not(.view.hidden,.view.hidden *)) .tabbar{display:none}
   /* One bar at the bottom at a time: a page with its own actions (Continue, Save) swaps the tab bar
      for them, edge to edge. */
-  .view:has(.page-bar){padding-bottom:0}
+  /* The bar runs to both edges; on a screen of fractional pixels that is a hair too wide. */
+  .view:has(.page-bar){padding-bottom:0;overflow-x:hidden}
   #app .page-bar{bottom:0;padding:10px 16px calc(10px + var(--safe-b));border-radius:0;border-top:1px solid var(--line);background:var(--surface-1)}
 }
 @media (max-width:380px){

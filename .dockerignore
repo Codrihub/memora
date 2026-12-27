@@ -34,5 +34,6 @@ internal.token
 
 # Documentation is not needed inside the image.
 *.md
+!CHANGELOG.md
 !docker/README.md
 docs/

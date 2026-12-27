@@ -5,14 +5,15 @@ import { $, attr, el, useStyles } from '../dom';
 import { t } from '../i18n';
 import { hooks } from '../hooks';
 import { allNotes, noteTitle, state } from '../state';
-import { listView, renderList, resetListQuery, resetListView, setListView } from './list';
+import { listView, renderList, resetListQuery, resetListView, setListView, pickFrom } from './list';
 import { renderMissing, type Missing } from './missing';
 import { bindNotesPlace, replaceHistory, setNotesMissing, syncUrl } from '../router';
 import { nodeUrl, type NotesView } from '../nodes-url';
 import { nav } from './nav';
-import { flushEditor, noteShown, renderNote } from './note';
+import { flushEditor, noteGone, noteShown, renderNote } from './note';
 import { createFolder, createNote, onRefresh, relocating } from './ops';
 import {
+  clearPicks,
   baseName,
   dirOf,
   folderAt,
@@ -24,7 +25,6 @@ import {
   prefs,
   saveOpen,
   savePrefs,
-  selection,
   wireBus,
 } from './store';
 import { TreeView, refreshTrees } from './tree';
@@ -139,6 +139,7 @@ async function drawNote(quiet = false): Promise<void> {
   if (!h) return;
   if (!state.note && missing) {
     setPane('note');
+    noteGone();
     renderMissing(h, missing);
     syncTop();
     return;
@@ -265,7 +266,7 @@ async function openInPane(path: string, edit = false): Promise<void> {
   missing = null;
   state.note = path;
   state.editing = false;
-  selection.clear();
+  clearPicks();
   // Keep the browser behind the reader on a folder that holds the node.
   if (!isInside(dirOf(path), prefs.folder || '')) {
     prefs.folder = dirOf(path);
@@ -304,7 +305,7 @@ function selectFolder(path: string): void {
     prefs.folder = path;
     savePrefs();
     resetListQuery();
-    selection.clear();
+    clearPicks();
     state.note = null;
     state.editing = false;
     setPane('list');
@@ -339,7 +340,7 @@ export function showFolderRoute(path: string, view: NotesView): void {
     savePrefs();
     setListView(view);
     if (changed) resetListQuery();
-    selection.clear();
+    clearPicks();
     replaceHistory();
     state.note = null;
     state.editing = false;
@@ -387,6 +388,7 @@ bindNotesPlace(() => ({ folder: prefs.folder || '', view: listView() }));
 
 nav.selectFolder = selectFolder;
 nav.allNotes = showAllNotes;
+nav.pick = pickFrom;
 nav.openNote = (p) => void openNote(p);
 nav.newNote = (folder) => askNew(folder, false);
 nav.newBoard = (folder, made) => askNew(folder, true, made);

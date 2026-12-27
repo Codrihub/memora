@@ -248,6 +248,8 @@ pub struct Usage {
     /// Everything sent, the part read from the provider's cache included.
     pub input: i64,
     pub cached: i64,
+    /// The requests whose provider said how much came from its cache; the others leave it unknown.
+    pub told: i64,
     /// Everything written, thinking included.
     pub output: i64,
     pub thinking: i64,
@@ -320,6 +322,14 @@ impl Store {
         if !has("usage", "day")? {
             conn.execute_batch(&format!("BEGIN; {USAGE_DDL} COMMIT;"))
                 .map_err(db_err)?;
+        }
+        if !has("usage", "told")? {
+            // Until now only the ones that read something from the cache are sure to have said so.
+            conn.execute_batch(
+                "BEGIN; ALTER TABLE usage ADD COLUMN told INTEGER NOT NULL DEFAULT 0;
+                 UPDATE usage SET told = requests WHERE cached > 0; COMMIT;",
+            )
+            .map_err(db_err)?;
         }
         Ok(())
     }
@@ -578,11 +588,11 @@ impl Store {
     pub fn add_usage(&self, session: &str, u: &Usage) -> Result<()> {
         self.c()
             .execute(
-                "INSERT INTO usage (day,session_id,model,job,requests,input,cached,output,thinking)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+                "INSERT INTO usage (day,session_id,model,job,requests,input,cached,output,thinking,told)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
                  ON CONFLICT(day,session_id,model,job) DO UPDATE SET
-                   requests=requests+?5, input=input+?6, cached=cached+?7, output=output+?8, thinking=thinking+?9",
-                params![u.day, session, u.model, u.job, u.requests, u.input, u.cached, u.output, u.thinking],
+                   requests=requests+?5, input=input+?6, cached=cached+?7, output=output+?8, thinking=thinking+?9, told=told+?10",
+                params![u.day, session, u.model, u.job, u.requests, u.input, u.cached, u.output, u.thinking, u.told],
             )
             .map_err(db_err)?;
         Ok(())
@@ -605,7 +615,7 @@ impl Store {
         let c = self.c();
         let mut st = c
             .prepare(&format!(
-                "SELECT day, model, job, SUM(requests), SUM(input), SUM(cached), SUM(output), SUM(thinking)
+                "SELECT day, model, job, SUM(requests), SUM(input), SUM(cached), SUM(output), SUM(thinking), SUM(told)
                  FROM usage {which}"
             ))
             .map_err(db_err)?;
@@ -620,6 +630,7 @@ impl Store {
                     cached: r.get(5)?,
                     output: r.get(6)?,
                     thinking: r.get(7)?,
+                    told: r.get(8)?,
                 })
             })
             .map_err(db_err)?;
@@ -654,6 +665,22 @@ impl Store {
         rows.collect::<std::result::Result<_, _>>().map_err(db_err)
     }
 
+    /// What scheduled runs wrote. It belongs to the schedule and its page, not to the owner's
+    /// chats; one the owner wrote in is a chat like any other.
+    pub fn run_chats(&self) -> Vec<String> {
+        let c = self.c();
+        let ids = c
+            .prepare(
+                "SELECT r.session_id FROM schedule_runs r WHERE
+                   (SELECT COUNT(*) FROM messages m WHERE m.session_id = r.session_id AND m.role = 'user') < 2",
+            )
+            .and_then(|mut st| {
+                st.query_map([], |r| r.get(0))?
+                    .collect::<rusqlite::Result<Vec<String>>>()
+            });
+        ids.unwrap_or_default()
+    }
+
     /// The last message with text in each chat (`chat id -> (role, text)`), for a preview in
     /// the chat list; compaction summaries and failed turns are skipped.
     pub fn previews(&self) -> Result<std::collections::HashMap<String, (String, String)>> {
@@ -676,6 +703,21 @@ impl Store {
             })
             .map_err(db_err)?;
         rows.collect::<std::result::Result<_, _>>().map_err(db_err)
+    }
+
+    /// The last message with text in one chat, whole up to 6,000 characters: `(role, text, at)`.
+    pub fn last_words(&self, id: &str) -> Result<Option<(String, String, i64)>> {
+        let c = self.c();
+        c.query_row(
+            "SELECT role, substr(content, 1, 6000), created_at FROM messages
+             WHERE session_id = ?1 AND role IN ('user','assistant') AND content != ''
+               AND parked IS NULL AND (meta IS NULL OR meta NOT LIKE '%\"compact\":true%')
+             ORDER BY id DESC LIMIT 1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(db_err)
     }
 
     pub fn session(&self, id: &str) -> Result<Option<Session>> {
@@ -736,6 +778,17 @@ impl Store {
                 .map_err(db_err)?;
         }
         Ok(n > 0)
+    }
+
+    /// Name chat `id` `to` if it is still called `from` (`false`: it has another name now).
+    pub fn retitle(&self, id: &str, from: &str, to: &str) -> Result<bool> {
+        self.c()
+            .execute(
+                "UPDATE sessions SET title=?3 WHERE id=?1 AND title=?2",
+                params![id, from, to],
+            )
+            .map(|n| n > 0)
+            .map_err(db_err)
     }
 
     /// Chats about a note or folder: kept for it (scope), or with it attached to a message or
@@ -979,6 +1032,19 @@ impl Store {
         Ok(true)
     }
 
+    /// The newest texts of all chats and their titles, to look up how a word is written.
+    pub fn texts(&self, limit: usize) -> Result<Vec<String>> {
+        let c = self.c();
+        let mut st = c
+            .prepare(
+                "SELECT title FROM sessions UNION ALL SELECT * FROM (SELECT content FROM messages
+                 WHERE role IN ('user','assistant') AND content <> '' ORDER BY id DESC LIMIT ?1)",
+            )
+            .map_err(db_err)?;
+        let rows = st.query_map([limit as i64], |r| r.get(0)).map_err(db_err)?;
+        rows.collect::<std::result::Result<_, _>>().map_err(db_err)
+    }
+
     /// Search every chat: messages from the owner and Mnemo whose text, or whose chat's
     /// title, holds every word of `q` (any case), newest first. One hit per message;
     /// `message_id` is `None` for a chat matched by its title alone.
@@ -1161,6 +1227,7 @@ mod tests {
             requests: 1,
             input: 50,
             cached: 40,
+            told: 1,
             output: 5,
             thinking: 2,
         };
@@ -1171,6 +1238,8 @@ mod tests {
         assert_eq!(all.len(), 1);
         assert_eq!((all[0].requests, all[0].input, all[0].cached), (3, 350, 40));
         assert_eq!((all[0].output, all[0].thinking), (35, 2));
+        // The two from before the ledger never said.
+        assert_eq!(all[0].told, 1);
         s.delete_session("c").unwrap();
         assert_eq!(s.usage_since("1970-01-01").unwrap()[0].input, 350);
         assert!(s.usage_since("1970-01-03").unwrap().is_empty());
@@ -1235,6 +1304,8 @@ mod tests {
         assert_eq!(s.messages("c").unwrap()[0].id, u1);
         // Previews and counts follow the shown branch.
         assert_eq!(s.previews().unwrap()["c"].1, "q3");
+        assert_eq!(s.last_words("c").unwrap().unwrap().1, "q3");
+        assert!(s.last_words("nobody").unwrap().is_none());
         assert_eq!(s.sessions().unwrap()[0].messages, 5);
     }
 

@@ -6,14 +6,16 @@ import { t, tn } from '../i18n';
 import { icon } from '../ui/icons';
 import * as A from './api';
 
-/** The parts of a request, in the order they are sent and drawn. */
-const PARTS: { key: keyof A.ContextParts; label: string; color: string }[] = [
-  { key: 'instructions', label: t('Instructions'), color: 'var(--dv-1)' },
-  { key: 'tools', label: t('Tools'), color: 'var(--dv-2)' },
-  { key: 'messages', label: t('Your messages and attachments'), color: 'var(--dv-3)' },
-  { key: 'answers', label: t('Answers'), color: 'var(--dv-4)' },
-  { key: 'results', label: t('Tool results'), color: 'var(--dv-5)' },
-  { key: 'pictures', label: t('Pictures'), color: 'var(--dv-6)' },
+/** The parts of a request, in the order they are sent and drawn, and where each comes from. */
+const PARTS: { key: keyof A.ContextParts; label: string; from: string; color: string }[] = [
+  { key: 'provider', label: t('Added by the provider'), from: t('It puts this in front of every request, whatever you ask.'), color: 'var(--dv-0)' },
+  { key: 'instructions', label: t('Instructions'), from: t('How {mnemo} works in Memora.', { mnemo: A.MNEMO }), color: 'var(--dv-1)' },
+  { key: 'tools', label: t('Tools'), from: t('What each one does. The rarer ones open when needed.'), color: 'var(--dv-2)' },
+  { key: 'added', label: t('Added by Memora'), from: t('Notes about you, the time, and a summary of older messages.'), color: 'var(--dv-7)' },
+  { key: 'messages', label: t('Your messages and attachments'), from: '', color: 'var(--dv-3)' },
+  { key: 'answers', label: t('Answers'), from: t('What it wrote, and how it called its tools.'), color: 'var(--dv-4)' },
+  { key: 'results', label: t('Tool results'), from: t('The notes, boards and lists it read.'), color: 'var(--dv-5)' },
+  { key: 'pictures', label: t('Pictures'), from: '', color: 'var(--dv-6)' },
 ];
 
 /** Where the size of a model's window comes from, in a few words. */
@@ -38,16 +40,17 @@ export function sourceWords(from: A.LimitSource | undefined): string {
 }
 
 export const CHART_CSS = `
-:root{--dv-1:#338ced;--dv-2:#e76624;--dv-3:#00a888;--dv-4:#d28e05;--dv-5:#e24d8b;--dv-6:#0aac23}
-:root[data-theme=light]{--dv-1:#257de0;--dv-2:#f47230;--dv-3:#00b894;--dv-4:#f2a600;--dv-5:#ee7fac;--dv-6:#008a17}
+:root{--dv-0:#8d8d86;--dv-7:#8f7bea;--dv-1:#338ced;--dv-2:#e76624;--dv-3:#00a888;--dv-4:#d28e05;--dv-5:#e24d8b;--dv-6:#0aac23}
+:root[data-theme=light]{--dv-0:#86868c;--dv-7:#7c5fe0;--dv-1:#257de0;--dv-2:#f47230;--dv-3:#00b894;--dv-4:#f2a600;--dv-5:#ee7fac;--dv-6:#008a17}
 `;
 
 const CSS = `
-.cx-bar{position:relative;display:flex;gap:2px;height:10px;border-radius:4px;background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.cx-bar{flex:none;position:relative;display:flex;gap:2px;height:12px;border-radius:4px;background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .cx-bar i{flex:none;min-width:2px;background:var(--c)}
 .cx-bar i:first-child{border-radius:4px 0 0 4px}
 .cx-bar u{position:absolute;top:-3px;bottom:-3px;left:var(--at);width:2px;border-radius:2px;background:var(--fg)}
-.cx-rows{display:grid;grid-template-columns:auto 1fr auto auto;gap:7px 10px;align-items:center;font-size:12.5px;line-height:1.35}
+.cx-rows em{display:block;margin-top:1px;font-style:normal;font-size:12px;line-height:1.4;color:var(--muted)}
+.cx-rows{display:grid;grid-template-columns:auto 1fr auto auto;gap:9px 10px;align-items:baseline;font-size:12.5px;line-height:1.35}
 .cx-rows i{width:9px;height:9px;border-radius:3px;background:var(--c,transparent)}
 .cx-rows i.free{box-shadow:inset 0 0 0 1px var(--line-strong)}
 .cx-rows b{font-weight:560;text-align:end;font-variant-numeric:tabular-nums}
@@ -68,19 +71,35 @@ const pctText = (n: number, of: number): string => {
   return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`;
 };
 
-/** What the chat holds now: a bar of its parts and one row for each. */
-export function memoryHTML(c: A.ChatContext): string {
+/** How full the memory is, as one plain bar, while its parts are not known. */
+export function fillHTML(used: number, window: number, compactAt: number): string {
   useStyles('dv-css', CHART_CSS);
   useStyles('cx-css', CSS);
-  const parts = PARTS.map((p) => ({ ...p, n: c.parts?.[p.key] ?? 0 })).filter((p) => p.n > 0);
-  const free = Math.max(0, c.window - c.used - c.reserved_output);
-  const row = (color: string, label: string, n: number): string =>
-    `<i class="${color ? '' : 'free'}"${color ? ` style="--c:${color}"` : ''}></i><span>${esc(label)}</span><b>${A.fmtTokens(n)}</b><small>${pctText(n, c.window)}</small>`;
+  const share = (n: number): string => (window ? Math.min(100, (n / window) * 100) : 0).toFixed(1);
+  return `<div class="cx-bar" aria-hidden="true">${used ? `<i style="--c:var(--accent);width:${share(used)}%"></i>` : ''}${window ? `<u style="--at:${share(compactAt)}%" title="${attr(t('Compacts here'))}"></u>` : ''}</div>`;
+}
+
+const partsOf = (c: A.ChatContext): { label: string; from: string; color: string; n: number }[] => PARTS.map((p) => ({ ...p, n: c.parts?.[p.key] ?? 0 })).filter((p) => p.n > 0);
+
+/** What the chat holds now, as one bar in the colours of its parts. */
+export function partsBarHTML(c: A.ChatContext): string {
+  const parts = partsOf(c);
+  if (!parts.length) return fillHTML(c.used, c.window, c.compact_at);
+  useStyles('dv-css', CHART_CSS);
+  useStyles('cx-css', CSS);
   const at = c.window ? Math.min(100, (c.compact_at / c.window) * 100) : 100;
   return `<div class="cx-bar" role="img" aria-label="${attr(parts.map((p) => `${p.label} ${A.fmtTokens(p.n)}`).join(', '))}">${parts
     .map((p) => `<i style="--c:${p.color};width:${Math.min(100, (p.n / c.window) * 100).toFixed(2)}%" title="${attr(`${p.label}: ${A.fmtTokens(p.n)}`)}"></i>`)
-    .join('')}<u style="--at:${at.toFixed(1)}%" title="${attr(t('Compacts here'))}"></u></div>
-    <div class="cx-rows">${parts.map((p) => row(p.color, p.label, p.n)).join('')}${row('', t('Kept free for the reply'), c.reserved_output)}${row('', t('Free'), free)}</div>`;
+    .join('')}<u style="--at:${at.toFixed(1)}%" title="${attr(t('Compacts here'))}"></u></div>`;
+}
+
+/** What each colour of the bar stands for, and how much of the memory it takes. */
+export function partsHTML(c: A.ChatContext): string {
+  const parts = partsOf(c);
+  const free = Math.max(0, c.window - c.used - c.reserved_output);
+  const row = (color: string, label: string, n: number, from = ''): string =>
+    `<i class="${color ? '' : 'free'}"${color ? ` style="--c:${color}"` : ''}></i><span>${esc(label)}${from ? `<em>${esc(from)}</em>` : ''}</span><b>${A.fmtTokens(n)}</b><small>${pctText(n, c.window)}</small>`;
+  return `<div class="cx-rows">${parts.map((p) => row(p.color, p.label, p.n, p.from)).join('')}${row('', t('Kept free for the reply'), c.reserved_output)}${row('', t('Free'), free)}</div>`;
 }
 
 const JOBS: Record<string, () => string> = {
@@ -95,19 +114,20 @@ export const jobLabel = (job: string): string => (JOBS[job] ?? JOBS.other)();
 
 export function addUp(rows: A.Spent[]): A.Spent {
   const sum = (f: keyof A.Spent): number => rows.reduce((n, r) => n + r[f], 0);
-  return { requests: sum('requests'), input: sum('input'), cached: sum('cached'), output: sum('output'), thinking: sum('thinking') };
+  return { requests: sum('requests'), input: sum('input'), cached: sum('cached'), told: sum('told'), output: sum('output'), thinking: sum('thinking') };
 }
 
 /** Everything the chat has sent and received, added up over its requests. */
-export function spentHTML(c: A.ChatContext): string {
+export function spentHTML(c: A.ChatContext, title = t('This chat so far')): string {
   const all = addUp(c.spent ?? []);
   if (!all.requests) return '';
   const row = (label: string, n: number, sub = false): string => `<span class="two${sub ? ' sub' : ''}">${esc(label)}</span><b>${A.fmtTokens(n)}</b>`;
-  const subs = addUp((c.spent ?? []).filter((r) => r.job === 'sub'));
-  return `<div class="cx-sec"><h4>${t('This chat so far')}<span>${tn(all.requests, '{n} request', '{n} requests')}</span></h4>
+  // Answers are what it is about; the rest is named when there is any.
+  const others = [...new Set((c.spent ?? []).map((r) => r.job))].filter((j) => j !== 'chat').map((j) => ({ j, s: addUp((c.spent ?? []).filter((r) => r.job === j)) }));
+  return `<div class="cx-sec"><h4>${title}<span>${tn(all.requests, '{n} request', '{n} requests')}</span></h4>
     <div class="cx-rows">${row(t('Sent'), all.input)}${all.cached ? row(t('of it from the provider’s cache'), all.cached, true) : ''}${row(t('Written'), all.output)}${
       all.thinking ? row(t('of it thinking'), all.thinking, true) : ''
-    }${subs.requests ? row(t('Sub-agents'), subs.input + subs.output) : ''}</div></div>`;
+    }${others.map((o) => row(jobLabel(o.j), o.s.input + o.s.output, true)).join('')}</div><p>${t('Every request sends the whole memory again, so this adds up faster than the chat grows.')}</p></div>`;
 }
 
 /** The window and where its size comes from; a guess offers to set the real one. */

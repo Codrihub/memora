@@ -6,7 +6,6 @@ import { apiGet, apiPost } from '../api';
 import { attr, el, esc, useStyles } from '../dom';
 import { hooks } from '../hooks';
 import { Modal } from '../modal';
-import { openMnemoAll } from '../router';
 import { toast } from '../toast';
 import { icon } from '../ui/icons';
 import { openLightbox } from '../ui/lightbox';
@@ -53,8 +52,17 @@ function countText(kind: StoreKind, n: number): string {
 export function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1048576) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
-  if (n < 1073741824) return `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
+  // One digit after the point as long as it says something, the same on every page.
+  if (n < 1073741824) return `${(n / 1048576).toFixed(n < 104857600 ? 1 : 0)} MB`;
   return `${(n / 1073741824).toFixed(1)} GB`;
+}
+
+/** Several sizes together, so that adding up the sizes as they are shown gives this number. */
+export function fmtSum(sizes: number[]): string {
+  const all = sizes.reduce((a, n) => a + n, 0);
+  if (all < 1048576 || all >= 1073741824) return fmtBytes(all);
+  const shown = sizes.reduce((a, n) => a + Math.round((n / 1048576) * 10), 0) / 10;
+  return `${shown.toFixed(all < 104857600 ? 1 : 0)} MB`;
 }
 
 let last: StorageHealth | null = null;
@@ -77,8 +85,7 @@ export function saveLimits(b: { notes_mb?: number | null; images_mb?: number | n
 /** Open the place that frees room for `kind`. */
 export function manageStorage(kind: StoreKind): void {
   if (kind === 'chats') {
-    openMnemoAll();
-    hooks.go('assistant');
+    hooks.go('chats');
     return;
   }
   requestSettingsSection(kind === 'images' ? 'stImages' : 'stStorage');
@@ -184,13 +191,14 @@ export function storageSectionHTML(): string {
 }
 
 function kindRow(k: KindHealth): string {
-  const room = k.room === 'limit' ? t('limit') : k.room === 'disk' ? t('free disk') : t('room unknown');
-  const of = k.room_bytes ? ' ' + t('of {size} ({room})', { size: fmtBytes(k.room_bytes), room }) : '';
+  const used = fmtBytes(k.used_bytes);
+  // Without a limit there is no size to be "of": what is free on the disk is one number, below.
+  const taken = k.room === 'limit' ? t('{used} of {limit}', { used, limit: fmtBytes(k.room_bytes) }) : used;
   const pct = Math.max(0, Math.min(100, k.percent));
   return `<div class="sto-k" data-k="${k.kind}">
     <div class="sto-k-h"><b>${KIND_LABEL[k.kind]}</b><span class="sto-k-p lv-${k.level}">${Math.round(k.percent)}%</span></div>
     <div class="sto-bar lv-${k.level}" role="progressbar" aria-label="${t('{kind} storage', { kind: KIND_LABEL[k.kind] })}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="width:${pct.toFixed(1)}%"></i></div>
-    <div class="sto-k-f"><small>${fmtBytes(k.used_bytes)}${of} · ${countText(k.kind, k.count)}</small>
+    <div class="sto-k-f"><small>${taken} · ${countText(k.kind, k.count)}</small>
       <label class="sto-lim">${t('Limit')}<span><input type="number" min="0" step="1" inputmode="numeric" data-lim="${k.kind}" value="${k.limit_mb ? attr(String(k.limit_mb)) : ''}" placeholder="${t('None')}" aria-label="${t('{kind} limit in MB', { kind: KIND_LABEL[k.kind] })}"> MB</span></label></div>
     ${k.message && k.level !== 'ok' ? `<p class="sto-k-m lv-${k.level}">${esc(ts(k.message))}</p>` : ''}
   </div>`;
@@ -206,9 +214,7 @@ export async function wireStorageSection(host: HTMLElement): Promise<void> {
     if (active && box.contains(active) && active.dataset.lim) return;
     box.innerHTML =
       h.kinds.map(kindRow).join('') +
-      `<p class="st-note">${t('Each kind is measured against its own room: its limit when set, else what it uses plus the free disk space{disk}. Empty limit: none.', {
-        disk: h.disk ? ` (${t('{free} free of {total}', { free: fmtBytes(h.disk.free_bytes), total: fmtBytes(h.disk.total_bytes) })})` : '',
-      })}</p>`;
+      `<p class="st-note">${`${h.disk ? t('{free} of {total} on the disk is free.', { free: fmtBytes(h.disk.free_bytes), total: fmtBytes(h.disk.total_bytes) }) + ' ' : ''}${t('The percentage is of the limit when there is one, else of what the disk still has room for.')}`}</p>`;
     box.querySelectorAll<HTMLInputElement>('[data-lim]').forEach((inp) => {
       inp.onchange = async () => {
         const v = inp.value.trim();

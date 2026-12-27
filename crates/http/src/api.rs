@@ -566,6 +566,16 @@ async fn h_api_config(
     .into_response()
 }
 
+/// `GET /api/update/notice?lang=id` -> `{title, text}`: what the newer release says about itself,
+/// or nulls when it says nothing.
+async fn h_update_notice(
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let lang = q.get("lang").map_or("en", String::as_str);
+    let said = crate::release::notice(lang);
+    Json(said.unwrap_or_else(|| json!({ "title": null, "text": null }))).into_response()
+}
+
 /// `GET /api/auth/state` -> public; returns no sensitive data.
 async fn h_auth_state(State(st): State<AppState>, headers: HeaderMap) -> Response {
     let s = cache::arm_window(&st);
@@ -1840,9 +1850,13 @@ async fn h_api_key_create(
         tools: cache::grant_to_db(&grant),
     };
     let color = body_str(&b, "color");
+    let ask_first = b["ask_first"] == true;
     let user = actor_name(&st, &headers, &key);
     let res = st.db.write(|tx| {
         let mut k = memora_state::keys::create(tx, &new, memora_state::now())?;
+        if ask_first {
+            k = only_ask_first(tx, &id)?;
+        }
         if let Some(sealed) = crate::secrets::seal(st.db.state_dir(), &raw) {
             memora_state::keys::put_secret(tx, &id, &sealed)?;
         }
@@ -1866,9 +1880,25 @@ async fn h_api_key_create(
         "ok": true, "id": id, "key": raw, "name": name,
         "prefix": k.prefix, "persisted": true, "color": k.color,
         "tools": cache::grant_from_db(&k.tools).to_value(),
-        "scopes": cache::scope_names(&k.scopes),
+        "scopes": cache::scope_names(&k.scopes), "ask_first": ask_first,
     }))
     .into_response()
+}
+
+/// Let a key ask for changes and nothing more: it loses the `write` and `admin` scopes (see
+/// `memora_mcp::review`).
+fn only_ask_first(
+    tx: &Transaction<'_>,
+    id: &str,
+) -> memora_state::Result<memora_state::keys::ApiKey> {
+    use memora_state::keys::{KeyPatch, Scope};
+    let patch = KeyPatch {
+        scopes: Some([Scope::Mcp, Scope::Read].into()),
+        ..Default::default()
+    };
+    let k = memora_state::keys::update(tx, id, &patch)?;
+    memora_state::settings::set_ask_first(tx, id, true)?;
+    Ok(k)
 }
 
 /// Wrong-password limit for showing key secrets: 5 misses per user and IP, then a
@@ -2006,7 +2036,7 @@ async fn h_api_key_roll(
     .into_response()
 }
 
-/// `POST /api/keys/update` `{id, name?, enabled?, tools?: "*"|[names], scopes?: [..]}`
+/// `POST /api/keys/update` `{id, name?, enabled?, tools?: "*"|[names], scopes?: [..], ask_first?}`
 /// -> `{ok, id, name, enabled, tools, scopes, persisted}`. Unknown tool or
 /// scope names -> 400.
 async fn h_api_key_update(
@@ -2029,7 +2059,12 @@ async fn h_api_key_update(
     if scopes.as_ref().is_some_and(|s| s.is_empty()) {
         return bad("scopes must not be empty");
     }
-    let perms_changed = tools.is_some() || scopes.is_some();
+    // `ask_first: true` makes it an agent whose changes wait; new scopes end that.
+    let ask_first = b.get("ask_first").and_then(Value::as_bool);
+    if ask_first == Some(true) && scopes.is_some() {
+        return bad("send either ask_first or scopes, not both");
+    }
+    let perms_changed = tools.is_some() || scopes.is_some() || ask_first.is_some();
     let patch = memora_state::keys::KeyPatch {
         name: body_str(&b, "name"),
         enabled: b.get("enabled").and_then(|x| x.as_bool()),
@@ -2041,6 +2076,12 @@ async fn h_api_key_update(
     let user = actor_name(&st, &headers, &key);
     let res = st.db.write(|tx| {
         let mut k = memora_state::keys::update(tx, &id, &patch)?;
+        match ask_first {
+            Some(true) => k = only_ask_first(tx, &id)?,
+            Some(false) => memora_state::settings::set_ask_first(tx, &id, false)?,
+            None if scopes.is_some() => memora_state::settings::set_ask_first(tx, &id, false)?,
+            None => {}
+        }
         if let Some(c) = &color {
             k = memora_state::keys::set_color(tx, &id, Some(c))?;
         }
@@ -3335,6 +3376,7 @@ pub fn api_router() -> Router<AppState> {
         )
         .route("/api/settings/server", post(h_api_server_settings_set))
         .route("/api/config", get(h_api_config))
+        .route("/api/update/notice", get(h_update_notice))
         .route("/api/auth/state", get(h_auth_state))
         .route("/api/auth/me", get(h_auth_me))
         .route("/api/auth/events", get(h_auth_events))

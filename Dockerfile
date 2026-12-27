@@ -54,6 +54,8 @@ RUN for c in core mcp gateway http cli state; do mkdir -p crates/$c/src; \
 RUN cargo fetch --locked
 
 COPY crates ./crates
+# /news in the console shows its newest section.
+COPY CHANGELOG.md ./
 # Touch the sources so cargo does not reuse artifacts built from the stubs.
 # The release profile already strips the binaries.
 RUN find crates -name '*.rs' -exec touch {} + \

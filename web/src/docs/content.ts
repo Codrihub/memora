@@ -11,6 +11,7 @@ import apiMd from '../../../docs/API.md?raw';
 import deployMd from '../../../docs/DEPLOYMENT.md?raw';
 import archMd from '../../../docs/ARCHITECTURE.md?raw';
 import dbMd from '../../../docs/DATABASE.md?raw';
+import hooksMd from '../../../docs/WEBHOOKS.md?raw';
 import permsMd from '../../../docs/contracts/tools-permissions.md?raw';
 import securityMd from '../../../SECURITY.md?raw';
 import changelogMd from '../../../CHANGELOG.md?raw';
@@ -210,10 +211,12 @@ curl -fsSL https://raw.githubusercontent.com/Codrihub/memora/main/scripts/instal
     ) +
     c.h2('Find your way around') +
     `<ul>
-      <li><b>Sidebar</b> (desktops and tablets): <b>Workspace</b> (Overview, Notes, Boards, Tags, Brain) and <b>Agents</b> (Mnemo, Activity, Agents), each group folding like an accordion. Under them the <b>Library</b> holds your pins, a filter and the folder tree; its heading stays at the top while you scroll. <b>Trash</b> and <b>Settings</b> sit in the footer.</li>
-      <li><b>The menu under your name</b>: the theme, ${appLink('tools', 'Tools')} and ${appLink('access', 'Access rules')}, help (Documentation, Help &amp; shortcuts, What's new) and sign out.</li>
+      <li><b>Sidebar</b> (desktops and tablets): five icons that never change (Overview, Notes, Brain, Mnemo, Agents), and beside them the panel of the area you are in. <b>Library</b> has Boards, Tags, Trash, your pins and the folder tree; <b>Agents</b> has Approvals, Activity, Access rules, Tools and your agents. Closed, only the icons stay: point at Notes or Agents (or tap it) and its panel opens over the page. Mnemo has a sidebar of its own in the same place: New chat, Search, All chats, Schedules and Activity, with your chats beside them. Point at Brain to go straight to 3D, Graph or Canvas. The buttons at the bottom close the sidebar, switch between light and dark, and open Settings and your account.</li>
+      <li><b>Notes</b> opens on Structure, the whole tree on one page: a row opens and closes its folder, and the arrow at its end goes to it. Folders and Notes are the tabs beside it.</li>
+      <li><b>Approvals</b>, tab Agents: choose for each agent whether a change it wants to make is refused, waits for you or goes through. When a note changed while an approval waited, both changes are kept; if they are in the same place, Memora asks before the newer version is replaced. History lists what you approved and rejected.</li>
+      <li><b>The menu under your avatar</b>: the theme, help (Documentation, Help &amp; shortcuts, What's new) and sign out.</li>
       <li><b>Phones</b>: the bottom bar has Overview, Notes, Brain, Boards and <b>More</b>, a sheet with every other page in the same groups.</li>
-      <li><b>New note</b> and <b>New board</b> sit at the top of the sidebar; Overview and the folder view have one <b>New</b> button, and ${keys('N')} and ${keys('B')} work in the open folder. ${docLink('shortcuts', 'Keyboard shortcuts')} lists every key.</li>
+      <li><b>New</b> (+) at the top of the Library makes a note, a board or a folder; Overview and the folder view have a <b>New</b> button too, and ${keys('N')} and ${keys('B')} work in the open folder. ${docLink('shortcuts', 'Keyboard shortcuts')} lists every key.</li>
     </ul>` +
     c.h2('Write notes') +
     p(
@@ -390,7 +393,7 @@ function connect(c: PageCtx): string {
       ['Pick the app', p('Claude, ChatGPT, Le Chat, Claude Code, Cursor, VS Code, Codex, Cline, opencode, Goose, Hermes Agent, n8n and others each get ready-made steps.')],
       [
         'Name it and choose its access',
-        p('Type the agent name (every app, sign-in apps too), then pick All tools, Can only read, one or more ready-made lists (Reader, Notes, Boards: their tools add up), or Custom for tool by tool.'),
+        p('Type the agent name (every app, sign-in apps too), then pick Can only read, Asks first, Can read and change or Full control. Or pick one or more ready-made lists (Reader, Notes, Boards: their tools add up), or go tool by tool under Advanced. The Access tab of the agent shows the same choices later.'),
       ],
       ['Create the key and copy the config', p('The raw key is shown once. Give each agent its own key so you can see, limit and revoke it on its own.')],
       ['Add the instructions', p(`Paste the ${docLink('agent-instructions', 'agent instructions')} into the client.`)],
@@ -477,9 +480,13 @@ function shortcuts(c: PageCtx): string {
     rows([
       [keys('>'), 'Typed first: actions only (new note, theme ...)'],
       [code('tag:name'), 'Narrow results by tag'],
+      [code('in:folder'), 'Only notes in that folder'],
       [keys('↑') + keys('↓'), 'Move through results'],
       [keys('Enter'), 'Open the result'],
     ]) +
+    p(
+      'Search looks at names, titles, cards, lanes, headings, folders, tags and text, and at this documentation. You can ask in plain words. A slip, a missing accent, two words written as one or another form of a word still finds it, and the rare words of a question count the most. No model is asked: all of it happens on your server.',
+    ) +
     c.h2('Notes') +
     rows([
       [keys('N'), 'New note in the open folder'],
@@ -558,7 +565,7 @@ function toolReference(c: PageCtx): string {
       `Every MCP tool this server offers, read live from the server, grouped as on ${appLink(
         'tools',
         'Tools',
-      )}. Agents call a tool by the name in code. Tools that are switched off are hidden from agents.`,
+      )}. Agents call a tool by the name in code. A tool that is off on the Tools page does not exist for any agent; one that is on follows each agent's Access page.`,
     ) +
     `<div class="dc-legend">${riskChip('read')}${riskChip('write')}${riskChip('admin')}</div>` +
     `<div id="dcTools" class="dc-tools" aria-busy="true"><p class="dc-muted">${t('Loading the tool catalog…')}</p></div>` +
@@ -614,6 +621,7 @@ export const SECTIONS: DocSection[] = [
   { slug: 'connect', title: t('Connect an agent'), group: t('Getting started'), lead: t('The MCP URL, API keys and ready-made client configs.'), render: connect },
   { slug: 'mnemo', title: 'Mnemo', group: t('Guides'), lead: t('The notes agent built into Memora: setup, chats, plans, sub-agents, what it may use and see.'), source: 'docs/MNEMO.md', render: (c) => c.md(mnemoMd, 'docs/MNEMO.md') },
   { slug: 'kanban', title: t('Kanban boards'), group: t('Guides'), lead: t('Boards in the Obsidian Kanban format: on their own, inside notes, in the Mnemo chat, and for agents.'), source: 'docs/KANBAN.md', render: (c) => c.md(kanbanMd, 'docs/KANBAN.md') },
+  { slug: 'webhooks', title: t('Webhooks'), group: t('Guides'), lead: t('Tell your phone, a chat or your own program that something happened: setup, events, JSON and signatures.'), source: 'docs/WEBHOOKS.md', render: (c) => c.md(hooksMd, 'docs/WEBHOOKS.md') },
   { slug: 'install', title: t('Install'), group: t('Guides'), lead: t('npm, Docker, the native installer, updates, uninstall, reverse proxy and backups.'), source: 'docs/INSTALL.md', render: (c) => c.md(installMd, 'docs/INSTALL.md') },
   {
     slug: 'update',

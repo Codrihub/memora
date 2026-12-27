@@ -82,7 +82,7 @@ history, diff and restore work on boards like on any note.
 
 ### The Boards page
 
-**Boards** in the sidebar, under Workspace (on phones, under **More**), lists
+**Boards** in the sidebar's Library (on phones, in the bottom bar) lists
 every board in the vault as a card with its folder, colour and icon, lanes,
 progress, how many cards are overdue and last change; a click opens it. The
 **Boards** item itself shows how many cards are overdue. Each card's ⋯ menu (or

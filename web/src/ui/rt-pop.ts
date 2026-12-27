@@ -40,12 +40,10 @@ const LATEST_N = 5;
 const AGENT_N = 15;
 
 const STYLES = `
-.rt-pop{width:min(380px,calc(100vw - 16px)) !important;max-height:calc(100vh - var(--topbar) - 24px);display:flex;flex-direction:column;
+.rt-pop{width:min(380px,calc(100vw - 16px)) !important;max-height:calc(100vh - var(--topbar) - 40px);display:flex;flex-direction:column;
   --rp-live:#5eead4;--rp-slate:linear-gradient(180deg,#1b2433,#0d121b)}
 :root[data-theme=light] .rt-pop{--rp-live:#0d9488}
 .rt-pop:focus{outline:none}
-.rt-pop .ag-av{border-radius:30%}
-.rt-pop .ag-av.live::after{border-radius:34%}
 .rp2-view{display:flex;flex-direction:column;min-height:0;flex:1}
 .rp2-view.in{animation:rp2-in .22s cubic-bezier(.2,.8,.2,1)}
 .rp2-view.in.back{animation-name:rp2-back}
@@ -123,6 +121,8 @@ const STYLES = `
 @media (max-width:760px){
   .rt-pop{top:auto !important;left:0 !important;right:0 !important;bottom:0;width:100% !important;max-height:88dvh;
     border-radius:var(--r) var(--r) 0 0;border-bottom:0;animation:ds-sheet var(--dur-3) var(--ease-out)}
+  /* The sheet covers the page, Mnemo's button too. */
+  body:has(.rt-pop:not(.hidden)) .mnf-dock{visibility:hidden}
   .rt-pop:not(.hidden)+.rt-scrim{display:block;position:fixed;inset:0;z-index:69;background:var(--scrim);
     -webkit-backdrop-filter:var(--scrim-filter);backdrop-filter:var(--scrim-filter);animation:ds-fade var(--dur-2) var(--ease)}
   .rp2-grab{display:block;flex:none;width:36px;height:4px;margin:8px auto 0;border-radius:99px;background:var(--line-strong)}
@@ -260,7 +260,7 @@ function line(it: ActivityItem, solo = false, n = 1, hot = false): string {
   return `<div class="rp3-ln${solo ? ' solo' : ''}${now ? ' now' : ''}${bad ? ' bad' : ''}" role="button" tabindex="0" data-nav data-act="${attr(
     it.id,
   )}" style="--ag:${attr(agentColor(it.actor, kid))}" aria-label="${attr(`${text}, ${now ? t('working now') : when}`)}">
-    ${solo ? '<i class="rp3-k" aria-hidden="true"></i>' : avatarHTML(it.actor, 22, now ? 'live' : '', kid)}
+    ${solo ? '<i class="rp3-k" aria-hidden="true"></i>' : avatarHTML(it.actor, 24, now ? 'live' : '', kid)}
     <span class="rp3-tx">${solo ? '' : `<b>${esc(it.actor)}</b> `}${flat(it)}</span>
     ${n > 1 ? `<span class="rp3-n" aria-hidden="true">×${n}</span>` : ''}<span class="rp3-t">${esc(when)}</span></div>`;
 }
@@ -343,7 +343,7 @@ function overview(d: PopData, all: ActivityItem[]): string {
     return `<button type="button" class="rp3-ag${dim ? ' dim' : ''}" data-nav data-agent="${attr(key)}" style="--ag:${attr(
       agentColor(a.name, a.id),
     )}" aria-label="${attr(`${a.name}, ${state}${note ? ', ' + note : ''}`)}" title="${attr(t('{name}: what it did recently', { name: a.name }))}">
-      ${avatarHTML(a.name, 26, a.active ? 'live' : '', a.id)}
+      ${avatarHTML(a.name, 28, a.active ? 'live' : '', a.id)}
       <span class="n"><span>${esc(a.name)}</span>${note ? `<small>${note}</small>` : ''}</span>${right}</button>`;
   };
   const latest = runs(all, LATEST_N);
@@ -419,7 +419,7 @@ function detail(a: PopAgent, all: ActivityItem[]): string {
   return `<div class="rp2-view"><i class="rp2-grab" aria-hidden="true"></i>
     <div class="rp3-h ag">
       <button type="button" class="rp3-ib" data-rp="back" aria-label="${t('Back to all agents')}" title="${t('All agents')}">${icon('chev-left')}</button>
-      ${avatarHTML(a.name, 30, a.active ? 'live' : '', a.id)}
+      ${avatarHTML(a.name, 32, a.active ? 'live' : '', a.id)}
       <div class="rp3-ht"><h3>${esc(a.name)}</h3>${status}</div>
       <button type="button" class="rp3-ib x" data-rp="close" title="${t('Close')}" aria-label="${t('Close')}">${icon('close')}</button>
     </div>

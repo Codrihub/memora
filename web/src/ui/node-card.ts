@@ -92,7 +92,7 @@ const CSS = `
 .nc-tag:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:1px}
 .nc-fold{display:grid;grid-template-rows:1fr;flex:1;min-height:0;transition:grid-template-rows .3s cubic-bezier(.2,.8,.2,1)}
 .nc-fold-in{min-height:0;overflow:hidden;display:flex;flex-direction:column}
-.nc-body{flex:1;min-height:0;overflow:auto;padding:16px 20px 20px;overscroll-behavior:contain;scrollbar-width:thin}
+.nc-body{flex:1;min-height:0;overflow:auto;padding:16px 20px 20px;overscroll-behavior:contain;}
 .nc-prev{font-size:14px;line-height:1.65;color:var(--text-2,#c6cfdb);overflow-wrap:anywhere}
 .nc-prev>:first-child{margin-top:0}
 .nc-prev h1,.nc-prev h2,.nc-prev h3{font-size:15px;line-height:1.35;margin:16px 0 6px;color:var(--fg,#e6e9ef);border:0;padding:0}

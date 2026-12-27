@@ -1,6 +1,7 @@
 // Tags view: the tag index, filtering by tags or a pattern, the matching notes and bulk tag edits.
 
-import { apiGet, apiPost } from '../api';
+import { sift } from '../sift';
+import { apiGet } from '../api';
 import { $, attr, esc, useStyles } from '../dom';
 import { folderOf, hashColor, relTs } from '../format';
 import { hooks } from '../hooks';
@@ -33,7 +34,7 @@ import {
   type TagEntry,
 } from './tags-model';
 import { t, tn } from '../i18n';
-import { ts } from '../i18n/server';
+import { callTool } from '../tool-call';
 
 const view = {
   q: '',
@@ -286,8 +287,8 @@ function drawAll(): void {
 function shownTags(): string[] {
   if (!map) return [];
   const needle = view.q.trim().toLowerCase().replace(/^#/, '');
-  return Array.from(map.entries())
-    .filter(([t, l]) => l.length && (!needle || t.toLowerCase().includes(needle)))
+  const used = Array.from(map.entries()).filter(([, l]) => l.length);
+  return sift(used, needle, ([t]) => t)
     .sort((a, b) => (view.sort === 'name' ? a[0].localeCompare(b[0]) : b[1].length - a[1].length || a[0].localeCompare(b[0])))
     .map(([t]) => t);
 }
@@ -495,7 +496,7 @@ function openPattern(): void {
         // Tags to pick: what is typed, else the most used ones not in the pattern yet.
         const q = input.value.trim().replace(/^#+/, '').toLowerCase();
         const inUse = new Set(toks.filter((t) => t.k === 'tag').map((t) => (t as { t: string }).t.toLowerCase()));
-        const hits = (q ? tags.filter((t) => t.toLowerCase().includes(q)) : popular.filter((t) => !inUse.has(t.toLowerCase()))).slice(0, q ? 10 : 12);
+        const hits = (q ? sift(tags, q, (t) => t) : popular.filter((t) => !inUse.has(t.toLowerCase()))).slice(0, q ? 10 : 12);
         sug.innerHTML = hits.length
           ? `<span class="tg-pat-sh">${q ? t('Matching tags') : t('Most used')}</span>${hits
               .map((t) => `<button type="button" class="tg-mini" data-sug="${attr(t)}" style="--tc:${hashColor(t)}"><i></i>${esc(t)} <em>${map!.get(t)!.length}</em></button>`)
@@ -554,7 +555,7 @@ function openPattern(): void {
           e.preventDefault();
           const q = input.value.trim().replace(/^#+/, '').toLowerCase();
           const exact = byLower.get(q);
-          const first = tags.find((t) => t.toLowerCase().includes(q));
+          const first = sift(tags, q, (t) => t)[0];
           addWord(['and', 'or', 'not'].includes(q) ? q : exact || first || q);
           input.value = '';
           sync();
@@ -925,26 +926,6 @@ function dock(): void {
   if (!page) return;
   const room = !!card?.isOpen && !card.sheet && page.clientWidth >= 1090;
   page.classList.toggle('tg-docked', room);
-}
-
-let rpc = 0;
-
-/** One MCP tool call as the signed-in owner (POST /mcp, the same tools agents use). */
-async function callTool<T>(name: string, args: Record<string, unknown>): Promise<T> {
-  const r = await apiPost<{ result?: { content?: { text?: string }[]; isError?: boolean }; error?: { message?: string } }>('/mcp', {
-    jsonrpc: '2.0',
-    id: ++rpc,
-    method: 'tools/call',
-    params: { name, arguments: args },
-  });
-  if (r.error) throw new Error((r.error.message && ts(r.error.message)) || t('the server refused'));
-  const text = r.result?.content?.[0]?.text || '';
-  if (r.result?.isError) throw new Error(ts(text.replace(new RegExp('^' + name + ':\\s*'), '')) || t('it failed'));
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return text as unknown as T;
-  }
 }
 
 /** Run a bulk edit with redraws held back, then read the vault again once. */
@@ -1326,7 +1307,7 @@ const TAGS_CSS = `
 .tg-check{display:grid;place-items:center;width:28px;height:28px;flex:none;cursor:pointer;border-radius:7px}
 .tg-check input{width:16px;height:16px;margin:0;accent-color:var(--fg);cursor:pointer}
 .tg-check:hover{background:var(--hover)}
-.tg-cloud{display:flex;flex-direction:column;padding:6px;overflow:auto;min-height:0;scrollbar-width:thin}
+.tg-cloud{display:flex;flex-direction:column;padding:6px;overflow:auto;min-height:0;}
 .tg-tag{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:2px;padding-left:4px;border-radius:9px;transition:background .12s}
 .tg-tag-b{display:grid;grid-template-columns:auto minmax(0,1fr) 48px 30px;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 10px 0 6px;min-width:0;
   border:0;border-radius:8px;background:none;cursor:pointer;font:inherit;font-size:14px;font-weight:500;color:var(--text-2);text-align:left;transition:color .12s}

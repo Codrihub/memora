@@ -2,6 +2,7 @@
 //! web build to `<assets>/mnemo-docs.json`), cut into sections at its headings, so Mnemo can
 //! answer questions about Memora and link the right page.
 
+use memora_core::near::Ranked;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
@@ -109,37 +110,49 @@ fn links(s: &Section) -> (String, String) {
     )
 }
 
-/// Sections holding the most of the query's words (headings count triple), best first.
-pub fn search<'a>(list: &'a [Section], q: &str, limit: usize) -> Vec<(i64, &'a Section)> {
-    let words: Vec<String> = q
-        .split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter(|w| w.chars().count() > 1)
-        .map(str::to_lowercase)
-        .collect();
-    if words.is_empty() {
-        return Vec::new();
-    }
-    let mut hits: Vec<(i64, &Section)> = list
+/// Sections for the query, best first: its words in the heading, the page's name or the text.
+pub fn search<'a>(list: &'a [Section], q: &str, limit: usize) -> Vec<&'a Section> {
+    let parts: Vec<[(f64, &str); 3]> = list
         .iter()
-        .filter_map(|s| {
-            let head = s.heading.to_lowercase();
-            let body = s.text.to_lowercase();
-            let mut score = 0i64;
-            let mut found = 0;
-            for w in &words {
-                let h = head.matches(w.as_str()).count() as i64;
-                let b = body.matches(w.as_str()).count().min(8) as i64;
-                if h + b > 0 {
-                    found += 1;
-                }
-                score += h * 3 + b;
-            }
-            (found > 0).then_some((score * found, s))
+        .map(|s| {
+            [
+                (4.0, s.heading.as_str()),
+                (2.0, s.page.as_str()),
+                (1.0, s.text.as_str()),
+            ]
         })
         .collect();
-    hits.sort_by_key(|a| std::cmp::Reverse(a.0));
-    hits.truncate(limit);
-    hits
+    let texts: Vec<Ranked> = parts.iter().map(|p| Ranked { parts: p }).collect();
+    let found = memora_core::near::rank(&texts, q);
+    found
+        .into_iter()
+        .take(limit)
+        .map(|(i, _)| &list[i])
+        .collect()
+}
+
+/// Let `search_memory` find the documentation too.
+pub fn serve(st: &AppState) {
+    let st = st.clone();
+    let _ = memora_mcp::DOCS.set(Box::new(move |q, n| found(&st, q, n)));
+}
+
+/// Sections for a search box or an agent: where each is, and how it begins.
+pub fn found(st: &AppState, q: &str, limit: usize) -> Vec<Value> {
+    // The changelog has every word there is; it is for looking up a version.
+    search(all(st), q, limit + 4)
+        .into_iter()
+        .filter(|s| s.page != "Changelog")
+        .take(limit)
+        .map(|s| {
+            let flat = s.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let text: String = flat.chars().take(900).collect();
+            json!({
+                "matched": "docs", "page": s.page, "name": s.heading, "link": links(s).0,
+                "text": text,
+            })
+        })
+        .collect()
 }
 
 pub const SEARCH: &str = "search_docs";
@@ -187,7 +200,7 @@ pub fn run(st: &AppState, name: &str, args: &Value) -> Result<Value, String> {
         if hits.is_empty() {
             return Ok(json!({"hits": [], "note": "nothing in the docs matches; try other words"}));
         }
-        return Ok(json!({"hits": hits.iter().map(|(_, s)| {
+        return Ok(json!({"hits": hits.iter().map(|s| {
             let (app, github) = links(s);
             let snippet: String = s.text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(320).collect();
             json!({"page": s.slug, "page_title": s.page, "heading": s.heading, "link": app, "github": github, "snippet": snippet})
@@ -243,8 +256,8 @@ mod tests {
             "headings in code stay text"
         );
         let hits = search(&s, "how do I connect claude", 3);
-        assert_eq!(hits[0].1.heading, "Connect an agent");
-        assert_eq!(links(hits[0].1).0, "/docs/mcp#connect-an-agent");
+        assert_eq!(hits[0].heading, "Connect an agent");
+        assert_eq!(links(hits[0]).0, "/docs/mcp#connect-an-agent");
         assert_eq!(anchor("Set up: TLS & proxies"), "set-up-tls-proxies");
     }
 }

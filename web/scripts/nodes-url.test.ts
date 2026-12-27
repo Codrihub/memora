@@ -43,12 +43,13 @@ test('folder addresses match what the MCP tools emit', () => {
 });
 
 test('the tab rides along as ?view= except for the default one', () => {
-  assert.equal(notesUrl('Work', 'nodes'), '/nodes/Work');
-  assert.equal(notesUrl('Work', 'structure'), '/nodes/Work?view=structure');
+  assert.equal(notesUrl('Work'), '/nodes/Work');
+  assert.equal(notesUrl('Work', 'structure'), '/nodes/Work');
+  assert.equal(notesUrl('Work', 'nodes'), '/nodes/Work?view=nodes');
   assert.equal(notesUrl('', 'folders'), '/nodes?view=folders');
-  assert.equal(viewOf('structure'), 'structure');
+  assert.equal(viewOf('nodes'), 'nodes');
   assert.equal(viewOf('folders'), 'folders');
-  for (const v of [null, undefined, '', 'nodes', 'STRUCTURE', '<script>', 'structure ']) assert.equal(viewOf(v), 'nodes', String(v));
+  for (const v of [null, undefined, '', 'structure', 'NODES', '<script>', 'nodes ']) assert.equal(viewOf(v), 'structure', String(v));
 });
 
 test('dot segments, encoded slashes and empty segments are refused', () => {

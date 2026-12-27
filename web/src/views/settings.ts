@@ -16,6 +16,7 @@ import { remindersOn, setReminders } from './due-watch';
 import { state, type Page } from '../state';
 import { clearPins, pinnedItems } from '../vault/store';
 import { renderTree } from '../sidebar';
+import { certificatesHTML, wireCertificates } from './certificates';
 import { onNavigate } from '../router';
 import { setThemePref, themePref, type ThemePref } from '../theme';
 import { LANGS, langPref, setLangPref, t, tn, type LangPref } from '../i18n';
@@ -38,8 +39,9 @@ import {
 import type { AuthState, Config, KeyRow, KeysResult, OkResult, SettingsInfo } from '../types';
 import { SYS_PAGE_CSS } from './tools';
 import { mnemoSectionHTML, wireMnemo } from '../assistant/settings';
-import { galleryHTML, storageSectionHTML, wireGallery, wireStorageSection } from './storage';
+import { fmtBytes, fmtSum, galleryHTML, storageSectionHTML, wireGallery, wireStorageSection } from './storage';
 import { backupSectionHTML, wireBackups } from './backups';
+import { autoBackupHTML, wireAutoBackup } from './autobackup';
 
 /** The window listener that keeps the theme cards in step is added once. */
 let themeSync = false;
@@ -263,12 +265,14 @@ const CSS = `
 .st-act-note{font-size:13px;color:var(--text-2);margin:0 0 12px;line-height:1.5}
 .st-nav-tg{display:none}
 @container st (min-width:780px){
-  .st-layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:40px;align-items:start}
-  .st-nav{position:sticky;top:16px;max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 8px}
-  .st-nav-g{margin:0 0 6px;padding:0 10px}
+  .st-layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:40px;align-items:start;transition:grid-template-columns .32s var(--ease-out),gap .32s var(--ease-out)}
+  .st-page{transition:max-width .32s var(--ease-out)}
+  .st-nav{position:sticky;top:16px;max-height:calc(100dvh - 140px);overflow:hidden auto;overscroll-behavior:contain;padding:2px 2px 8px}
+  .st-nav-g{height:20px;margin:0 0 6px;padding:0 10px;overflow:hidden;white-space:nowrap;transition:height .32s var(--ease-out),margin .32s var(--ease-out),padding .32s var(--ease-out),color .2s,background-color .2s}
   .st-list{display:flex;flex-direction:column;gap:2px;margin:0 0 20px;background:none;border:0;border-radius:0;overflow:visible}
   .st-list li+li{border-top:0}
-  .st-nav a{gap:11px;min-height:0;height:38px;padding:0 10px;border-radius:10px;color:var(--text-2)}
+  .st-nav a{gap:11px;min-height:0;height:38px;padding:0 10px;border-radius:10px;color:var(--text-2);overflow:hidden}
+  :is(.st-nav .tx,.st-nav-tg span){white-space:nowrap;transition:opacity .22s ease .08s,transform .32s var(--ease-out)}
   .st-nav a:hover{color:var(--fg)}
   .st-nav a:focus-visible{border-radius:10px}
   .st-nav .ic{width:20px;height:20px;border-radius:0;background:none}
@@ -276,26 +280,22 @@ const CSS = `
   .st-nav .tx small,.st-nav .go{display:none}
   .st-nav .dz .ic{background:none}
   .st-nav .dz .tx b{color:inherit}
-  .st-nav a[aria-current=true]{color:#f1f5f9;background:linear-gradient(180deg,#1b2433,#0d121b);box-shadow:inset 0 0 0 1px rgba(94,234,212,.22)}
-  .st-nav a[aria-current=true] .ic{color:#5eead4}
-  :root:not([data-theme=light]) .st-nav a[aria-current=true]{color:var(--fg);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
-  :root:not([data-theme=light]) .st-nav a[aria-current=true] .ic{color:var(--fg)}
-  .st-nav .dz a[aria-current=true] .ic{color:#fda4af}
+  .st-nav a[aria-current=true]{color:var(--fg);background:var(--side-on)}
+  .st-nav a[aria-current=true] .ic{color:var(--fg)}
   .st-nav a[aria-current=true] .tx b{font-weight:600}
   .st-up{display:none}
-  .st-nav-tg{display:flex;align-items:center;gap:11px;width:100%;height:34px;margin:0 0 14px;padding:0 10px;border:0;border-radius:10px;background:none;
+  .st-nav-tg{display:flex;align-items:center;gap:11px;width:100%;height:34px;overflow:hidden;margin:0 0 14px;padding:0 10px;border:0;border-radius:10px;background:none;
     font:inherit;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
   .st-nav-tg:hover{color:var(--fg);background:var(--hover)}
   .st-nav-tg:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .st-nav-tg .i{width:18px;height:18px;flex:none}
   .st-page.nav-mini{max-width:1280px}
-  .st-page.nav-mini .st-layout{grid-template-columns:56px minmax(0,1fr);gap:24px}
-  .st-page.nav-mini .st-nav-tg{width:44px;padding:0;justify-content:center;margin-inline:auto}
-  .st-page.nav-mini .st-nav{padding:4px 6px 8px;overflow-x:hidden}
-  .st-page.nav-mini :is(.st-nav-tg span,.st-nav .tx){display:none}
-  .st-page.nav-mini .st-nav-g{height:1px;margin:10px 10px;padding:0;overflow:hidden;font-size:0;background:var(--line)}
-  .st-page.nav-mini .st-nav a{width:44px;padding:0;justify-content:center;margin-inline:auto}
+  /* Folded to icons: the column narrows over the names, which fade; nothing jumps. */
+  .st-page.nav-mini .st-layout{grid-template-columns:44px minmax(0,1fr);gap:28px}
+  .st-page.nav-mini :is(.st-nav-tg span,.st-nav .tx){opacity:0;transform:translateX(-6px);transition-delay:0s}
+  .st-page.nav-mini .st-nav-g{height:1px;margin:10px 8px;padding:0;color:transparent;background-color:var(--line)}
 }
+@media (prefers-reduced-motion:reduce){.st-layout,.st-page,.st-nav-g,.st-nav .tx,.st-nav-tg span{transition:none!important}}
 @container st (max-width:779.98px){
   .st-page[data-open="0"] .st-main{display:none}
   .st-page[data-open="1"] :is(.sys-head,.st-nav){display:none}
@@ -517,6 +517,7 @@ const SECTIONS: Section[] = [
   { id: 'stBackups', slug: 'backups', label: t('Backups'), icon: 'archive', desc: t('Back up the server database and Mnemo, and download a copy'), group: 'server' },
   { id: 'stImages', slug: 'images', label: t('Images'), icon: 'image', desc: t('How large an image may be, and what images take'), group: 'server' },
   { id: 'stMnemo', slug: 'mnemo', label: t('Mnemo (AI agent)'), icon: 'mnemo', desc: t('Models, API keys and what the notes agent may do'), group: 'server' },
+  { id: 'stCerts', slug: 'certificates', label: t('Certificates'), icon: 'shield', desc: t('Servers of your own that Memora trusts'), group: 'server' },
   { id: 'stLogs', slug: 'activity-log', label: t('Activity log'), icon: 'activity', desc: t('How much history the server keeps'), group: 'server' },
   { id: 'stServer', slug: 'server', label: t('Server details'), icon: 'monitor', desc: t('Addresses, folders and sign-in limits'), group: 'server' },
   { id: 'stVersion', slug: 'version', label: t('Version'), icon: 'refresh', desc: t('What is installed and how to update'), group: 'server' },
@@ -1031,9 +1032,11 @@ export async function renderSettings(): Promise<void> {
 
     ${section(
       'stBackups',
-      t('Copies of the server database and of Mnemo, kept on the server. Notes are plain files in the notes folder: back that folder up as well.'),
-      backupSectionHTML(),
+      t('Made by themselves or right now, with whatever you want in them. And putting one back.'),
+      autoBackupHTML() + backupSectionHTML(),
     )}
+
+    ${section('stCerts', t('For servers whose certificate is not from a public authority: model servers, webhooks, and whatever else Memora connects to. Certificates are always checked.'), certificatesHTML())}
 
     ${section('stMnemo', t('The notes agent built into Memora: connect a model with your own API key, choose models and set how it works.'), mnemoSectionHTML())}
 
@@ -1404,7 +1407,7 @@ export async function renderSettings(): Promise<void> {
 
   // Open the section another page asked for, else the one in the boot address, else the one still open.
   const asked = takeSettingsSection();
-  const start = sectionOf(asked)?.id ?? bootSection ?? openSection;
+  const start = sectionOf(asked)?.id ?? (asked ? sectionFromHash(asked) : null) ?? bootSection ?? openSection;
   bootSection = null;
   show(start, 'replace', !!pop?.pushed && start === pop.id);
   page.addEventListener('click', (e) => {
@@ -1912,7 +1915,9 @@ export async function renderSettings(): Promise<void> {
   void wireImages(host);
   void wireStorageSection(host);
   void wireBackups(host);
+  wireAutoBackup(host);
   wireGallery(host);
+  void wireCertificates(host);
   void wireMnemo(host);
 }
 
@@ -1931,13 +1936,12 @@ async function wireImages(host: HTMLElement): Promise<void> {
   const form = host.querySelector<HTMLFormElement>('#sImgForm');
   if (!box || !form) return;
   const mbIn = host.querySelector<HTMLInputElement>('#sImgMb')!;
-  const size = (n: number): string => (n < 1048576 ? `${Math.max(0.1, n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   try {
     const s = await apiGet<StorageInfo>('/api/vault/storage');
     if (!host.contains(box)) return;
-    box.innerHTML = `<div class="st-figs"><div><small>${t('Notes')}</small><b>${size(s.note_bytes)}</b><span>${t('{n} files', { n: s.notes.toLocaleString('en-US') })}</span></div><div><small>${t('Images')}</small><b>${size(
+    box.innerHTML = `<div class="st-figs"><div><small>${t('Notes')}</small><b>${fmtBytes(s.note_bytes)}</b><span>${t('{n} files', { n: s.notes.toLocaleString('en-US') })}</span></div><div><small>${t('Images')}</small><b>${fmtBytes(
       s.image_bytes,
-    )}</b><span>${t('{n} files', { n: s.images.toLocaleString('en-US') })}</span></div><div><small>${t('Together')}</small><b>${size(s.total_bytes)}</b></div></div>`;
+    )}</b><span>${t('{n} files', { n: s.images.toLocaleString('en-US') })}</span></div><div><small>${t('Together')}</small><b>${fmtSum([s.note_bytes, s.image_bytes])}</b></div></div>`;
     mbIn.value = String(Math.round((s.max_image_bytes / 1048576) * 10) / 10);
   } catch (e) {
     box.innerHTML = `<span class="st-note">${t('Could not count the storage: {error}', { error: esc((e as Error).message) })}</span>`;

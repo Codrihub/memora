@@ -1,11 +1,13 @@
 // "Connect an app" wizard: for a new agent (/agents/new) or an existing agent's Setup tab.
 // On-screen setup text shows dots for the key; Copy puts the real key in.
 
+import { siftRows } from '../sift';
 import { t, tn } from '../i18n';
 import { apiGet, apiPost } from '../api';
 import { on } from '../bus';
 import { PROMPT_STYLES, savedPromptStyle, savePromptStyle, type PromptStyleId } from '../docs/agent-prompt';
 import { attr, esc, useStyles } from '../dom';
+import { ownAddress } from '../ui/certificate';
 import { Modal } from '../modal';
 import { onAgents } from '../realtime';
 import { state } from '../state';
@@ -16,24 +18,16 @@ import { closeSheet, codeHTML, copyText, ICO, wireCopy } from './ui';
 import {
   accessSentence,
   cachedCatalog,
-  cachedPresets,
-  loadPresets,
-  mixChipsHTML,
-  mixFromPerms,
-  mixName,
-  mixToPerms,
-  paintMixChips,
   permsHTML,
-  presetPerms,
+  newAgentPerms,
+  permsUpdate,
   scopesOf,
   summaryText,
   toolsOf,
-  wireMixChips,
   wirePerms,
   type PermEditor,
   type Permissions,
 } from './perms';
-import { isAllMix, mixLabel } from './preset-mix';
 import {
   createdBy,
   firstPrompts,
@@ -49,8 +43,8 @@ import {
   type CreatedNote,
   type Method,
 } from './connect-model';
-import { radioCardHTML, useFormStyles, wireRadios } from '../ui/forms';
-import { appLogo } from './app-logos';
+import { useFormStyles } from '../ui/forms';
+import { APP_LOOK, appIcon } from './app-icon';
 import type { KeyRow, KeysResult, LogsResult } from '../types';
 
 const KEY_PLACEHOLDER = '<YOUR_MEMORA_KEY>';
@@ -547,77 +541,10 @@ function appAgentName(s: ClientSnippet): string {
   return s.label.replace(/\s*\(.*?\)\s*/g, ' ').split(' / ')[0].trim();
 }
 
-/** Each app wears its own logo; "Other app" (any custom harness) gets a plug. */
-const PLUG = '<path d="M9 3v4.5M15 3v4.5M6.5 7.5h11v3.5a5.5 5.5 0 0 1-11 0Z"/><path d="M12 16.5V21"/>';
-const APP_LOOK: Record<string, { logo?: string; c?: string }> = {
-  'claude-ai': { logo: 'claude' },
-  chatgpt: { logo: 'openai' },
-  'claude-code': { logo: 'claudecode' },
-  cursor: { logo: 'cursor' },
-  vscode: { logo: 'copilot' },
-  codex: { logo: 'codex' },
-  gemini: { logo: 'geminicli' },
-  windsurf: { logo: 'windsurf' },
-  'claude-desktop': { logo: 'claude' },
-  lechat: { logo: 'mistral' },
-  cline: { logo: 'cline' },
-  kilocode: { logo: 'kilocode' },
-  opencode: { logo: 'opencode' },
-  amp: { logo: 'amp' },
-  goose: { logo: 'goose' },
-  kiro: { logo: 'kiro' },
-  antigravity: { logo: 'antigravity' },
-  junie: { logo: 'junie' },
-  qwen: { logo: 'qwen' },
-  kimi: { logo: 'kimi' },
-  trae: { logo: 'trae' },
-  openhands: { logo: 'openhands' },
-  lmstudio: { logo: 'lmstudio' },
-  cherrystudio: { logo: 'cherrystudio' },
-  hermes: { logo: 'hermes' },
-  openclaw: { logo: 'openclaw' },
-  n8n: { logo: 'n8n' },
-  http: { c: 'var(--text-2)' },
-};
-
-/** The app id for an id or a (translated) label. */
-function lookOf(idOrLabel: string): { logo?: string; c?: string } | undefined {
-  if (APP_LOOK[idOrLabel]) return APP_LOOK[idOrLabel];
-  const s = snippets().find((x) => x.label === idOrLabel);
-  return s ? APP_LOOK[s.id] : undefined;
-}
-
-const APP_CSS = `
-.cn-app{display:inline-grid;place-items:center;flex:none;width:var(--s,32px);height:var(--s,32px);border-radius:calc(var(--s,32px) * .28);
-  font-size:calc(var(--s,32px) * .36);font-weight:760;letter-spacing:.01em;color:var(--ac,var(--text-2));
-  background:color-mix(in srgb,var(--ac,var(--text-2)) 12%,var(--surface-1));border:1px solid color-mix(in srgb,var(--ac,var(--text-2)) 26%,transparent)}
-.cn-app svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.cn-app.logo,.cn-app.plug{color:var(--fg);background:var(--surface-1);border-color:var(--line-strong)}
-.cn-app.plug{color:var(--text-2)}
-:root[data-theme=light] :is(.cn-app.logo,.cn-app.plug){background:#fff}
-.cn-app.logo svg{width:62%;height:62%;stroke:none;fill:currentColor}
-.cn-app.none{color:var(--text-3);border:1px dashed var(--line-strong);background:transparent}
-/* An agent's coin with its app as a small badge (monitoring views; the sidebar keeps the plain coin). */
-.ag-wa{position:relative;display:inline-flex;flex:none;line-height:0}
-.ag-wa>.cn-app{position:absolute;right:-3px;bottom:-3px;box-shadow:0 0 0 2px var(--panel,var(--surface-1))}
-
-`;
-
-/** A rounded-square icon for an app, by id or label (agents get round coins; apps get squares). */
+/** The icon of an app, by its id or its (translated) label. */
 export function appIconHTML(app: string | null | undefined, size = 32): string {
-  useStyles('cn-app-css', APP_CSS);
-  const l = app ? lookOf(app) : undefined;
-  const logo = l?.logo ? appLogo(l.logo) : undefined;
-  if (logo) return `<span class="cn-app logo" aria-hidden="true" style="--s:${size}px"><svg viewBox="0 0 24 24">${logo.svg}</svg></span>`;
-  return l
-    ? `<span class="cn-app plug" aria-hidden="true" style="--s:${size}px"><svg viewBox="0 0 24 24">${PLUG}</svg></span>`
-    : `<span class="cn-app none" aria-hidden="true" style="--s:${size}px">?</span>`;
-}
-
-/** An agent's coin with its app's icon as a badge, when the app is known. */
-export function withAppBadge(coin: string, app: string | null | undefined, size: number): string {
-  if (!app || !lookOf(app)) return coin;
-  return `<span class="ag-wa">${coin}${appIconHTML(app, Math.max(14, Math.round(size * 0.46)))}</span>`;
+  const id = !app || APP_LOOK[app] ? app : snippets().find((x) => x.label === app)?.id;
+  return appIcon(id, size);
 }
 
 const CSS = `
@@ -685,25 +612,7 @@ const CSS = `
 .cn-tile .go{display:none}
 .cn-empty{padding:18px 4px;text-align:center;color:var(--muted);font-size:13px}
 
-.cn-acc{grid-template-columns:1fr}
-.cn-mix{margin:16px 0 0}
-.cn-mix[hidden]{display:none}
-.cn-mixh{margin:0 0 10px;font-size:12.5px;line-height:1.5;color:var(--muted)}
-.cn-mixh b{display:block;margin-bottom:2px;font-size:13px;font-weight:650;color:var(--fg)}
-.cn-mixs{margin:8px 0 0;font-size:12.5px;line-height:1.5;color:var(--text-2)}
-.cn-mixs:empty{display:none}
-.cn-cust{display:flex;align-items:center;gap:12px;width:100%;margin:16px 0 0;padding:12px 14px;border-radius:12px;text-align:left;min-width:0;
-  color:var(--fg);border:1px dashed var(--line-strong);background:transparent;transition:background .15s,border-color .15s}
-.cn-cust:hover{background:var(--hover)}
-.cn-cust:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent-line)}
-.cn-cust[aria-pressed=true]{border-style:solid;border-color:var(--accent-line);background:var(--accent-soft)}
-.cn-cust .ic{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:9px;color:var(--muted);background:var(--surface-2)}
-.cn-cust[aria-pressed=true] .ic{color:var(--accent);background:var(--surface-1)}
-.cn-cust .tx{flex:1;min-width:0}
-.cn-cust b{display:block;font-size:14px;font-weight:600}
-.cn-cust small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted);line-height:1.45}
-.cn-custom{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
-.cn-custom[hidden]{display:none}
+.cn-acc{margin-top:22px}
 .cn-done{display:flex;align-items:center;gap:12px;padding:14px;border-radius:var(--r-sm);border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line));
   background:var(--ok-soft)}
 .cn-done .tx{flex:1;min-width:0}
@@ -988,17 +897,13 @@ const ICON = {
   chev: '<svg class="cc-i go" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--muted)"><path d="m9 6 6 6-6 6"/></svg>',
   right: '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   bolt: '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>',
-  sliders: '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
 };
-
-/** How much an agent may do in the access step: a whole level, ready-made lists, or tool by tool. */
-type Access = 'rw' | 'ro' | 'mix' | 'custom';
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
 /** The same scopes and tools. */
 function samePerms(a: Permissions, b: Permissions): boolean {
-  if (!sameSet(a.scopes, b.scopes)) return false;
+  if (!sameSet(a.scopes, b.scopes) || !!a.ask_first !== !!b.ask_first) return false;
   if (a.tools === '*' || b.tools === '*') return a.tools === b.tools;
   return sameSet(a.tools, b.tools);
 }
@@ -1006,8 +911,10 @@ function samePerms(a: Permissions, b: Permissions): boolean {
 /** After this long without a note the "did you send it?" hint shows (ms). */
 const NO_NOTE_HINT = 180_000;
 
+export const useConnectStyles = (): void => useStyles('cn-css', CSS);
+
 export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard {
-  useStyles('cn-css', CSS);
+  useConnectStyles();
   useFormStyles();
   const forAgent = !!o.agent;
   let agent: ConnectKey | null = o.agent || null;
@@ -1024,10 +931,8 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   let step: StepId = forAgent ? (picking ? 'app' : 'setup') : client ? 'access' : 'app';
   let name = '';
   let nameEdited = false;
-  let access: Access = 'rw';
-  /** The ready-made lists pressed; all of them is the same as All tools. */
-  let mix: string[] = [];
-  let custom: Permissions | null = null;
+  /** What it may do, as picked so far; `editor` is on screen in the access step only. */
+  let picked: Permissions = newAgentPerms();
   let editor: PermEditor | null = null;
   /** A sign-in app: the name and access it gets once it connects. */
   let pending: { name: string; perms: Permissions } | null = null;
@@ -1054,29 +959,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     return forAgent || !!agent || (!!c.oauth && !!pending);
   };
   /** The permissions picked in the access step so far. */
-  const permsNow = (): Permissions | null => {
-    if (access === 'custom') return editor ? editor.read() : custom;
-    if (access === 'mix') return mixToPerms(cachedPresets() || [], mix);
-    return presetPerms(access);
-  };
-  /** The access step shows these permissions: a level, the lists that give them, or tool by tool. */
-  const showAccess = (p: Permissions): void => {
-    mix = [];
-    custom = null;
-    if (p.tools === '*' && sameSet(p.scopes, ['mcp', 'read', 'write'])) access = 'rw';
-    else if (p.tools === '*' && sameSet(p.scopes, ['mcp', 'read'])) access = 'ro';
-    else {
-      mix = mixFromPerms(cachedPresets() || [], p, cachedCatalog());
-      access = mix.length ? 'mix' : 'custom';
-      if (!mix.length) custom = p;
-    }
-  };
-  /** "Reader + Boards · Can read and change · Only 52 chosen tools", or the plain summary. */
-  const accessText = (p: Permissions): string => {
-    if (!mix.length) return summaryText(p);
-    const all = isAllMix(cachedPresets() || [], mix);
-    return `${mixLabel(mix, mixName)} · ${all ? t('All tools') : summaryText(p)}`;
-  };
+  const permsNow = (): Permissions => (editor ? editor.read() : picked);
   const defaultName = (): string => {
     const c = cur();
     const base = c ? appAgentName(c) : 'Agent';
@@ -1318,12 +1201,12 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
         const row = k ? (Array.isArray(k) ? k : k.keys || []).find((r) => r.id === added) : undefined;
         if (watchFor !== tg || connected) return;
         let who = row?.name || c.label;
-        let perms = row ? { scopes: scopesOf(row), tools: toolsOf(row) } : undefined;
+        let perms: Permissions | undefined = row ? { scopes: scopesOf(row), tools: toolsOf(row) } : undefined;
         // The sign-in made the agent under the app's own name: it gets the name and access chosen here.
         const want = pending;
         if (row && want && !forAgent) {
           try {
-            await apiPost('/api/keys/update', { id: row.id, name: want.name, scopes: want.perms.scopes, tools: want.perms.tools });
+            await apiPost('/api/keys/update', { id: row.id, name: want.name, ...permsUpdate(want.perms) });
             who = want.name;
             perms = want.perms;
           } catch (err) {
@@ -1552,7 +1435,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     // Back on this step after the agent is made: it shows the agent as it is now.
     if (made && accessOf !== made.id) {
       accessOf = made.id;
-      if (made.perms) showAccess(made.perms);
+      if (made.perms) picked = made.perms;
     }
     const value = nameEdited ? name : made ? made.name : pending ? pending.name : defaultName();
     const app = esc(c.label);
@@ -1561,7 +1444,6 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
       : c.oauth
         ? t('{app} signs in with your Memora account; this name and access are given to it when it connects.', { app })
         : t('{app} gets its own agent and key. The key is made when you continue.', { app });
-    const defs = cachedPresets();
     return `<h3 class="cn-h" tabindex="-1" data-autofocus>${t('Name it and choose what it may do')}</h3>
       <p class="cn-sub">${sub}</p>
       ${made ? '' : sameAppNote()}<div class="ui-fld"><label for="cnName">${t('Agent name')}</label>
@@ -1570,22 +1452,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
           app,
           example: t('{app} laptop', { app: esc(appAgentName(c)) }),
         })}</span></div>
-      <div class="ui-fld" style="margin:0"><span class="ui-lbl" id="cnAccL">${t('Access')}</span>
-        <div class="ui-rcs cn-acc" role="radiogroup" aria-labelledby="cnAccL">
-          ${radioCardHTML('rw', access === 'rw', t('All tools'), t('Searches, reads and saves notes with every tool, new ones included. It cannot manage Memora or other agents.'), t('Recommended'))}
-          ${radioCardHTML('ro', access === 'ro', t('Can only read'), t('Searches and reads notes. Any change it tries is refused.'))}
-        </div>
-        <div class="cn-mix" data-mixbox${defs && !defs.length ? ' hidden' : ''}>
-          <p class="cn-mixh"><b id="cnMixL">${t('Ready-made lists')}</b><span id="cnMixD">${t('Pick one or more: their tools add up, and all three together give All tools.')} ${t(
-            'Click again, right-click or press Delete to remove one.',
-          )}</span></p>
-          ${mixChipsHTML(mix, 'cnMixL', 'cnMixD')}
-          <p class="cn-mixs" data-mixsum role="status" aria-live="polite"></p>
-        </div>
-        <button type="button" class="cn-cust" id="cnCust" aria-pressed="${access === 'custom'}" aria-controls="cnCustom"><span class="ic">${ICON.sliders}</span><span class="tx"><b>${t(
-          'Custom…',
-        )}</b><small>${t('Pick exactly what it may do, tool by tool.')}</small></span></button></div>
-      <div class="cn-custom" id="cnCustom" hidden></div>`;
+      <div class="cn-acc" id="cnAcc"></div>`;
   };
 
   /** Before the steps: a key that has to be unlocked or made again first, or the no-key note. */
@@ -1697,6 +1564,21 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
       ${keyNote}${block(t('Memora address (MCP endpoint)'), url, t('Copy the address'))}${away}${conf}${header}${test}${c.tech ? `<p>${c.tech}</p>` : ''}</div></details>`;
   };
 
+  /** Memora's own address has a certificate no computer trusts by itself: said before the steps. */
+  const sayOwnCert = (): void => {
+    const at = host.querySelector<HTMLElement>('[data-own-cert]');
+    if (!at || !/^https:/i.test(mcpUrl())) return;
+    void ownAddress().then((o) => {
+      if (!o.https || o.error || o.public !== false || !at.isConnected) return;
+      const cloud = cur()?.cloud;
+      at.innerHTML = `<div class="cn-once" role="note">${ICON.info}<span>${
+        cloud
+          ? t('Memora’s address has a certificate of your own. {app} connects from the internet and accepts public ones only.', { app: esc(cur()!.label) })
+          : t('Memora’s address has a certificate of your own. The computer this agent runs on has to trust it first: {link}.', { link: `<a href="/settings#certificates" target="_blank" rel="noopener">${t('how to do that')}</a>` })
+      }</span></div>`;
+    }, () => undefined);
+  };
+
   const stepSetup = (): string => {
     const c = cur()!;
     const inStep = c.steps.some((st) => st.includes('{key}'));
@@ -1709,7 +1591,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
         ? `<div class="cn-once" role="note">${ICON.info}<span>${t('That address only opens on this computer or its network. {app} connects from the internet, so Memora needs an internet address with https. Ask whoever runs Memora to give it one.', { app: esc(c.label) })}</span></div>`
         : '';
     return `<h3 class="cn-h" tabindex="-1" data-autofocus>${t('Connect {app}', { app: esc(c.label) })}</h3>
-      <p class="cn-sub cn-kind">${esc(c.kind)}</p>${away}${keyFirstHTML(c)}
+      <p class="cn-sub cn-kind">${esc(c.kind)}</p>${away}<div data-own-cert></div>${keyFirstHTML(c)}
       <ol class="cn-steps">${steps}</ol>${inStep ? '' : keyBoxHTML(c)}
       <section class="cn-test" aria-label="${t('Connection check')}"><p class="sr-only" role="status" aria-live="polite" data-say></p><div data-live="full"></div></section>
       ${techHTML(c)}`;
@@ -1795,7 +1677,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     if (agent?.perms && step !== 'access') text = summaryText(agent.perms);
     else if (cur()) {
       const p = permsNow();
-      text = p ? accessText(p) : access === 'custom' ? t('Custom') : '';
+      text = editor ? editor.label() : summaryText(p);
     }
     const shown = step === 'access' || !agent ? typed : agent.name;
     return { step, client: cur() || null, agent, name: shown, access: text, connectedId, connected: !!connected };
@@ -1806,7 +1688,8 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     if (step !== 'access') return;
     const input = host.querySelector<HTMLInputElement>('#cnName');
     if (input && nameEdited) name = input.value;
-    if (editor) custom = editor.read();
+    if (editor) picked = editor.read();
+    editor = null;
   };
 
   const go = (id: StepId): void => {
@@ -1829,55 +1712,14 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
     go('access');
   };
 
-  /** Bring the access controls in line with the choice, without a repaint (focus stays). */
-  const syncAccess = (): void => {
-    const box = host.querySelector<HTMLElement>('.cn-acc');
+  /** The same choices as on the agent's own page: levels, ready-made lists, and the rest in Advanced. */
+  const wireAccess = (): void => {
+    const box = host.querySelector<HTMLElement>('#cnAcc');
     if (!box) return;
-    const radios = Array.from(box.querySelectorAll<HTMLElement>('.ui-rc'));
-    radios.forEach((r) => {
-      const on = r.dataset.v === access;
-      r.setAttribute('aria-checked', String(on));
-      r.tabIndex = on ? 0 : -1;
-    });
-    if (!radios.some((r) => r.tabIndex === 0) && radios[0]) radios[0].tabIndex = 0;
-    const defs = cachedPresets();
-    const mixBox = host.querySelector<HTMLElement>('[data-mixbox]');
-    if (mixBox) {
-      mixBox.hidden = !!defs && !defs.length;
-      paintMixChips(mixBox, mix, defs);
-      const p = permsNow();
-      mixBox.querySelector<HTMLElement>('[data-mixsum]')!.textContent = mix.length && p ? accessText(p) : '';
-    }
-    const cust = host.querySelector<HTMLElement>('#cnCust');
-    cust?.setAttribute('aria-pressed', String(access === 'custom'));
-    const ed = host.querySelector<HTMLElement>('#cnCustom');
-    if (ed) {
-      ed.hidden = access !== 'custom';
-      if (access === 'custom' && !editor) {
-        const tools = cachedCatalog();
-        const start = custom || presetPerms('rw');
-        ed.innerHTML = permsHTML(start, tools);
-        editor = wirePerms(ed, start, tools);
-      } else if (access !== 'custom' && editor) {
-        custom = editor.read();
-        editor = null;
-        ed.innerHTML = '';
-      }
-    }
-    o.onInfo?.(info());
-  };
-
-  /** Custom starts from what is picked now; leaving it keeps the closest plain choice. */
-  const toggleCustom = (): void => {
-    if (access === 'custom') {
-      showAccess(editor ? editor.read() : custom || presetPerms('rw'));
-      if (access === 'custom') access = 'rw';
-    } else {
-      custom = permsNow() || presetPerms('rw');
-      access = 'custom';
-      mix = [];
-    }
-    syncAccess();
+    const tools = cachedCatalog();
+    const start = permsNow();
+    box.innerHTML = permsHTML(start, tools);
+    editor = wirePerms(box, start, tools);
   };
 
   const create = async (): Promise<void> => {
@@ -1890,20 +1732,18 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
       input.focus();
       return;
     }
-    if (access === 'custom') {
-      const why = editor?.problem();
-      if (why) {
-        toast(why, 'warn');
-        return;
-      }
+    const why = editor?.problem();
+    if (why) {
+      toast(why, 'warn');
+      return;
     }
-    const perms = permsNow() || presetPerms('rw');
+    const perms = (picked = permsNow());
     // Made in this run already: the name and access typed here replace what it has.
     if (agent) {
       const a = agent;
       if (n !== a.name || !a.perms || !samePerms(a.perms, perms)) {
         try {
-          await apiPost('/api/keys/update', { id: a.id, name: n, scopes: perms.scopes, tools: perms.tools });
+          await apiPost('/api/keys/update', { id: a.id, name: n, ...permsUpdate(perms) });
         } catch (err) {
           toast(t('Could not save: {error}', { error: (err as Error).message }), 'err');
           return;
@@ -1997,20 +1837,12 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   const wire = (): void => {
     host.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go as StepId)));
     host.querySelectorAll<HTMLButtonElement>('[data-client]').forEach((b) => (b.onclick = () => chooseApp(b.dataset.client!)));
+    if (step === 'setup') sayOwnCert();
     const q = host.querySelector<HTMLInputElement>('#cnQ');
     if (q) {
       q.oninput = () => {
-        const s = q.value.trim().toLowerCase();
-        let n = 0;
-        host.querySelectorAll<HTMLElement>('[data-group]').forEach((g) => {
-          let m = 0;
-          g.querySelectorAll<HTMLElement>('[data-client]').forEach((t) => {
-            t.hidden = !!s && !t.dataset.q!.includes(s);
-            if (!t.hidden) m++;
-          });
-          g.hidden = !m;
-          n += m;
-        });
+        const n = siftRows(host.querySelectorAll<HTMLElement>('[data-group] [data-client]'), q.value, (t) => t.dataset.q!);
+        host.querySelectorAll<HTMLElement>('[data-group]').forEach((g) => (g.hidden = !g.querySelector('[data-client]:not([hidden])')));
         host.querySelector<HTMLElement>('#cnNone')!.hidden = n > 0;
       };
       q.onkeydown = (e) => {
@@ -2030,29 +1862,7 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
         }
       };
     }
-    const acc = host.querySelector<HTMLElement>('.cn-acc');
-    if (acc) {
-      wireRadios(acc, (v) => {
-        access = v === 'ro' ? 'ro' : 'rw';
-        mix = [];
-        syncAccess();
-      });
-      const mixBox = host.querySelector<HTMLElement>('[data-mixbox]');
-      if (mixBox)
-        wireMixChips(
-          mixBox,
-          () => mix,
-          (next) => {
-            mix = next;
-            // No list left: back to the recommended whole access. All of them: the same as All tools.
-            access = !next.length || isAllMix(cachedPresets() || [], next) ? 'rw' : 'mix';
-            syncAccess();
-          },
-        );
-      const cust = host.querySelector<HTMLButtonElement>('#cnCust');
-      if (cust) cust.onclick = toggleCustom;
-      syncAccess();
-    }
+    wireAccess();
     wireActions(host.querySelector<HTMLElement>('.cn-step')!);
     host.querySelectorAll<HTMLButtonElement>('#cnKeyEye,[data-keyeye]').forEach((eye) => {
       const sel = eye.id ? '#cnKeyEye' : '[data-keyeye]';
@@ -2128,12 +1938,6 @@ export function mountConnectWizard(host: HTMLElement, o: WizardOptions): Wizard 
   };
 
   paint();
-  // The ready-made lists come from the server; the access step shows them once they are in.
-  if (!cachedPresets())
-    void loadPresets().then(() => {
-      if (!destroyed && step === 'access') syncAccess();
-    });
-
   return {
     info,
     back: () => {

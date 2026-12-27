@@ -75,6 +75,19 @@ pub async fn requested() {
     notify().notified().await;
 }
 
+static RESTART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Stop as [`request`] does, and start again in the same process.
+pub(crate) fn request_restart() {
+    RESTART.store(true, std::sync::atomic::Ordering::SeqCst);
+    request();
+}
+
+/// Whether the server is to start again once it has stopped.
+pub fn restarts() -> bool {
+    RESTART.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/server/shutdown", get(h_info).post(h_shutdown))

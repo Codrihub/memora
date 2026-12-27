@@ -794,7 +794,7 @@ pub(crate) fn delegate_all(
     store: &Store,
     id: &str,
     on_behalf: &str,
-    approved: bool,
+    changes: super::Changes,
     calls: &[ToolCall],
     tx: &tokio::sync::mpsc::UnboundedSender<String>,
     main: Main,
@@ -858,7 +858,7 @@ pub(crate) fn delegate_all(
         );
         std::thread::spawn(move || {
             let r = run_sub(
-                &st2, store_s, &id2, &who2, approved, &call2, &tx2, &main2, true,
+                &st2, store_s, &id2, &who2, changes, &call2, &tx2, &main2, true,
             );
             let (ok, output) = match &r {
                 Ok(v) => (true, v.clone()),
@@ -884,7 +884,7 @@ pub(crate) fn delegate_all(
             .iter()
             .map(|c| {
                 sc.spawn(move || {
-                    let r = run_sub(st, store, id, on_behalf, approved, c, tx, main, false);
+                    let r = run_sub(st, store, id, on_behalf, changes, c, tx, main, false);
                     (c.id.clone(), r)
                 })
             })
@@ -923,7 +923,7 @@ fn run_sub(
     store: &Store,
     id: &str,
     on_behalf: &str,
-    approved: bool,
+    changes: super::Changes,
     call: &ToolCall,
     tx: &tokio::sync::mpsc::UnboundedSender<String>,
     main: &Main,
@@ -944,7 +944,7 @@ fn run_sub(
         super::agents::begin(id, &name, &call.id, false)
     };
     let r = sub_loop(
-        st, store, id, on_behalf, approved, call, tx, main, &name, &live,
+        st, store, id, on_behalf, changes, call, tx, main, &name, &live,
     );
     super::agents::finish(store, id, &name, &call.id, &r);
     r
@@ -959,7 +959,7 @@ fn sub_loop(
     store: &Store,
     id: &str,
     on_behalf: &str,
-    approved: bool,
+    changes: super::Changes,
     call: &ToolCall,
     tx: &tokio::sync::mpsc::UnboundedSender<String>,
     main: &Main,
@@ -1022,7 +1022,7 @@ fn sub_loop(
 concise, with the vault paths of the notes you used or changed. You cannot see {NAME}'s chat and cannot ask the \
 owner; ask {NAME} with {ASK_MAIN} when you really need a decision, otherwise choose the sensible reading and say \
 so.{}",
-        if approved {
+        if changes == super::Changes::Go {
             ""
         } else {
             " The chat is in Ask first mode: do not change notes, say what should change."
@@ -1226,7 +1226,7 @@ so.{}",
             } else {
                 emit(json!({"phase": "tool", "name": c.name, "args": c.arguments}));
                 let r =
-                    super::exec_listed(st, store, id, &who, approved, &tools, c, Some(&agent_name));
+                    super::exec_listed(st, store, id, &who, changes, &tools, c, Some(&agent_name));
                 let line = match &r {
                     Ok(v) => super::summary(v),
                     Err(e) => e.clone(),

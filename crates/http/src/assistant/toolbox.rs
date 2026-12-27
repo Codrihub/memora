@@ -37,7 +37,12 @@ fn is_core(name: &str) -> bool {
 
 fn group(name: &str) -> &'static str {
     match name {
-        "list_chats" | "search_chats" | "read_chat" | "list_artifacts" | "read_artifact" => "chats",
+        "list_chats"
+        | "search_chats"
+        | "read_chat"
+        | "list_artifacts"
+        | "read_artifact"
+        | super::schedule_log::LOG_TOOL => "chats",
         "search_docs" | "read_docs" => "docs",
         "delegate" | "agents" => "sub-agents",
         "view_image" | "place_image" | "describe_image" | "generate_image" => "images",

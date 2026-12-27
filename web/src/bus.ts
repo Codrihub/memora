@@ -42,6 +42,12 @@ interface BusEvents {
   pins: PinsChange | null;
   /** The main switch of the agent pop-ups moved; true when they are off now. */
   toasts: boolean;
+  /** How many approvals wait, after the list was read. */
+  approvals: number;
+  /** The server says that number changed. */
+  'approvals-live': number;
+  /** Webhooks, schedules or automatic backups moved on. */
+  automation: 'webhooks' | 'schedules' | 'auto_backup';
 }
 
 type Handler<K extends keyof BusEvents> = (payload: BusEvents[K]) => void;

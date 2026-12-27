@@ -218,7 +218,7 @@ export function actRowHTML(it: ActivityItem, opts: RowOpts = {}): string {
   const row = `<div class="act${problemOf(it) ? ' fail' : ''}${opts.fresh ? ' new' : ''}${isSystem(it) ? ' sys' : ''}" role="button" tabindex="0" data-act="${attr(
     it.id,
   )}" style="--ag:${c}" aria-label="${attr(text)}">
-    <span class="av">${avatarHTML(it.actor, 30, it.running ? 'live' : '', kid)}</span>
+    <span class="av">${avatarHTML(it.actor, 32, it.running ? 'live' : '', kid)}</span>
     <span style="min-width:0"><span class="act-l1">${whoHTML} <span class="act-p">${pred}</span>${forHTML(it)}</span>${more}</span>
     <span class="act-meta"><span title="${attr(fmtTs(it.ts))}">${clock(it.ts)} · ${ago(it.ts)}</span>${statusHTML(it)}${undo}${sysTag(it)}</span>
   </div>`;

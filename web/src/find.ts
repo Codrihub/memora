@@ -17,6 +17,17 @@ export interface FoundNote {
   /** HTML-escaped text around the match with `<b>` marks (render through `safeSnip`). */
   snippet?: string;
   matched?: MatchKind;
+  /** The heading, or the card or lane of a board, that matched. */
+  place?: { kind: string; text: string; lane?: string };
+}
+
+/** A section of the documentation. */
+export interface FoundDoc {
+  page: string;
+  name: string;
+  /** `/docs/<page>#<heading>`. */
+  link: string;
+  text: string;
 }
 
 export interface FindResult {
@@ -27,6 +38,9 @@ export interface FindResult {
   total: number;
   /** The server's answer; false for the instant local hits. */
   final: boolean;
+  /** Words nobody wrote, with what they were taken for. */
+  corrected?: [string, string][];
+  docs?: FoundDoc[];
 }
 
 export interface FindOpts {
@@ -34,18 +48,22 @@ export interface FindOpts {
   limit?: number;
   /** Only notes inside this folder (and its sub folders). */
   folder?: string;
+  /** Also the documentation. */
+  docs?: boolean;
 }
 
 interface ServerResult {
   hits?: FoundNote[];
   total?: number;
+  corrected?: [string, string][];
+  docs?: FoundDoc[] | null;
 }
 
 const TTL = 20_000;
 const MAX_CACHED = 40;
 const cache = new Map<string, { at: number; tree: unknown; res: FindResult }>();
 
-const keyOf = (q: string, o: FindOpts): string => JSON.stringify([q.trim(), o.limit || 20, o.folder || '']);
+const keyOf = (q: string, o: FindOpts): string => JSON.stringify([q.trim(), o.limit || 20, o.folder || '', !!o.docs]);
 
 /** The search box's query reduced to what the server sees (trimmed). */
 export function findKey(q: string, o: FindOpts = {}): string {
@@ -65,9 +83,10 @@ export async function findNotes(q: string, o: FindOpts = {}): Promise<FindResult
   const limit = Math.max(1, Math.min(100, o.limit || 20));
   let url = '/api/search?q=' + encodeURIComponent(q.trim()) + '&limit=' + limit;
   if (o.folder) url += '&folder=' + encodeURIComponent(o.folder);
+  if (o.docs) url += '&docs=1';
   const d = await apiGet<ServerResult>(url);
   const hits = (d.hits || []).filter((h) => h && typeof h.path === 'string');
-  const res: FindResult = { q, hits, total: typeof d.total === 'number' ? d.total : hits.length, final: true };
+  const res: FindResult = { q, hits, total: typeof d.total === 'number' ? d.total : hits.length, final: true, corrected: d.corrected || [], docs: d.docs || [] };
   cache.set(keyOf(q, o), { at: Date.now(), tree: state.tree, res });
   while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value as string);
   return res;
@@ -144,6 +163,12 @@ export function matchLabel(kind?: MatchKind): string {
   switch (kind) {
     case 'name':
       return t('Name');
+    case 'card':
+      return t('Card');
+    case 'lane':
+      return t('Lane');
+    case 'heading':
+      return t('Heading');
     case 'path':
       return t('Folder');
     case 'tag':
@@ -155,6 +180,9 @@ export function matchLabel(kind?: MatchKind): string {
   }
 }
 
+/** `Card in To do`. */
+const whyOf = (h: FoundNote): string => (h.matched === 'card' && h.place?.lane ? t('Card in {lane}', { lane: h.place.lane }) : matchLabel(h.matched));
+
 const dirOf = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 
 const CSS = `
@@ -165,7 +193,7 @@ const CSS = `
 .fd-title{font-size:14px;font-weight:550;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fd-sub{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:var(--muted)}
 .fd-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fd-why{flex:none;padding:0 6px;border:1px solid var(--line);border-radius:6px;font-size:11px;line-height:17px;font-weight:600;color:var(--text-2,var(--muted))}
+.fd-why{flex:0 1 auto;min-width:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;border:1px solid var(--line);border-radius:6px;font-size:11px;line-height:17px;font-weight:600;color:var(--text-2,var(--muted))}
 .fd-snip{font-size:12.5px;line-height:1.45;color:var(--text-2,var(--muted));overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .fd-row .fd-snip b,.fd-line .fd-snip b{color:var(--fg);font-weight:650}
 /* A match is the accent colour, not a filled box, so a one-letter match does not look like a smudge. */
@@ -196,7 +224,7 @@ export function noteRowHtml(h: FoundNote, q: string, o: RowOpts = {}): string {
   useFindStyles();
   const dir = dirOf(h.path);
   const where = dir ? dir.split('/').join(' / ') : t('Top level');
-  const why = matchLabel(h.matched);
+  const why = whyOf(h);
   const lead = o.lead ?? `<span class="fd-ico">${icon(isBoard(h.path) ? 'kanban' : 'note')}</span>`;
   const snip = !o.noSnippet && h.snippet ? `<span class="fd-snip" dir="auto">${safeSnip(h.snippet)}</span>` : '';
   return `${lead}<span class="fd-main"><span class="fd-title" dir="auto">${markQuery(noteTitle(h.path) || h.name, q)}</span><span class="fd-sub"><span class="fd-path" dir="auto">${
@@ -207,7 +235,7 @@ export function noteRowHtml(h: FoundNote, q: string, o: RowOpts = {}): string {
 /** One line for rows that keep their own look (the All notes list): why it matched and the snippet. */
 export function matchLineHtml(h: FoundNote): string {
   useFindStyles();
-  const why = matchLabel(h.matched);
+  const why = whyOf(h);
   if (!why && !h.snippet) return '';
   return `<span class="fd-line">${why ? `<span class="fd-why">${esc(why)}</span>` : ''}${
     h.snippet ? `<span class="fd-snip" dir="auto">${safeSnip(h.snippet)}</span>` : ''

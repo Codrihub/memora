@@ -1,6 +1,9 @@
 // One Mnemo chat: the transcript (bubbles, tool cards), the composer, the model picker and
 // the context meter. The page and the floating panel both use it.
 
+import { sift } from '../sift';
+import { on } from '../bus';
+import { openReview, waitingApprovals } from '../control/review';
 import { attr, el, esc, useStyles } from '../dom';
 import { clockTs, fmtTs, relTs } from '../format';
 import { hooks } from '../hooks';
@@ -21,13 +24,15 @@ import { openLightbox } from '../ui/lightbox';
 import * as A from './api';
 import { followHighlight } from '../ui/highlight';
 import { renderReply, resolveNote } from './md';
+import { SkillMenu, skillsList } from './skill-menu';
 import { friendlyError, plainError } from './errors';
 import { eventTime, fmtSecs, runStart, turnTook } from './clock';
-import { memoryHTML, spentHTML, windowHTML } from './context';
+import { fillHTML, partsBarHTML, partsHTML, spentHTML, windowHTML } from './context';
 import { openModelSettings } from './model-settings';
 import { boardCardHTML, boardPaths, boardsHTML, markNoteBoards, wireBoards } from './boards';
 import { closePreview, mountArt } from './art';
 import { markSeen } from './unread';
+import { chatter, faceHTML, setMood, smile } from './mascot';
 import { MNEMO_CSS, markHTML } from './styles';
 import { applyTextSize } from './textsize';
 import { t, tn } from '../i18n';
@@ -42,6 +47,7 @@ const TOOL_WORDS: Record<string, [string, boolean]> = {
   list_chats: ['Looked through chats', false],
   view_image: ['Looked at a picture', false],
   search_chats: ['Searched earlier chats', false],
+  schedule_log: ['Looked at earlier runs', false],
   read_chat: ['Read an earlier chat', false],
   list_artifacts: ['Looked through pages', false],
   read_artifact: ['Opened a page', false],
@@ -324,7 +330,6 @@ const SUGGEST: Record<'global' | 'note' | 'folder', string[]> = {
 };
 
 let sugCache: A.Suggestions | null = null;
-let skillCache: { at: number; list: A.Skill[] } | null = null;
 
 function shuffled<T>(a: T[]): T[] {
   const b = a.slice();
@@ -335,16 +340,6 @@ function shuffled<T>(a: T[]): T[] {
   return b;
 }
 
-async function skillsList(): Promise<A.Skill[]> {
-  if (skillCache && Date.now() - skillCache.at < 30_000) return skillCache.list;
-  try {
-    skillCache = { at: Date.now(), list: (await A.listSkills()).skills };
-  } catch {
-    skillCache = { at: Date.now(), list: skillCache?.list || [] };
-  }
-  return skillCache.list;
-}
-
 /** Per Activity block: what the turn did. */
 interface ActStats {
   steps: number;
@@ -352,9 +347,25 @@ interface ActStats {
   failed: number;
   read: Set<string>;
   changed: Set<string>;
+  /** Changes that wait for the owner; their notes count as read. */
+  asked: number;
+  /** Their numbers in Approvals. */
+  waits: number[];
   thought: boolean;
 }
+/** What the server says of a change that went to the owner's queue. */
+const WAITS = 'waits for your approval';
 const ACTS = new WeakMap<HTMLElement, ActStats>();
+
+/** What a reply asked for and the owner has not decided yet, with the way there. */
+function paintWaits(line: HTMLElement): void {
+  const ids = (line.dataset.waits || '').split(',').map(Number);
+  const open = waitingApprovals().filter((p) => ids.includes(p.id));
+  line.hidden = !open.length;
+  if (open.length)
+    line.innerHTML = `${icon('review')}<span>${tn(open.length, '{n} change waits for your approval', '{n} changes wait for your approval')}</span><button type="button" class="mn-notice-a" data-review="${open[0].id}">${t('Review')}</button>`;
+}
+on('approvals', () => document.querySelectorAll<HTMLElement>('[data-waits]').forEach(paintWaits));
 
 /** Note paths a tool call names (`path`, `paths`, `from`, `to`...). */
 function touchedPaths(args: unknown): string[] {
@@ -365,10 +376,8 @@ function touchedPaths(args: unknown): string[] {
     const v = a[k];
     if (typeof v === 'string' && /\.md$/i.test(v)) out.push(v);
   }
-  for (const k of ['paths', 'sources']) {
-    const v = a[k];
-    if (Array.isArray(v)) for (const x of v) if (typeof x === 'string' && /\.md$/i.test(x)) out.push(x);
-  }
+  // Not `sources`: those say in words or links where a note comes from.
+  if (Array.isArray(a.paths)) for (const x of a.paths) if (typeof x === 'string' && /\.md$/i.test(x)) out.push(x);
   if (typeof a.path === 'string' && !/\.md$/i.test(a.path) && typeof a.title !== 'string' && !('folder' in a)) {
     // read_memory and friends accept a path without .md.
     out.push(a.path + '.md');
@@ -378,6 +387,8 @@ function touchedPaths(args: unknown): string[] {
 
 export interface ChatOptions {
   compact?: boolean;
+  /** What a schedule did: Mnemo's side only, in the bubbles of any chat, with nothing to write in. */
+  oneWay?: boolean;
   /** Scope for a chat started here, read when the first message is sent. */
   scope: () => string;
   /** A fleeting chat was left and deleted. */
@@ -397,6 +408,9 @@ export interface ChatOptions {
   /** Whether the Agents panel is open now, and closing it (the live line toggles it). */
   agentsOpen?: () => boolean;
   closeAgents?: () => void;
+  /** Show where the tokens go in a panel of the page; without it they unfold where they were asked for. */
+  openMemory?: () => void;
+  onContext?: () => void;
 }
 
 /** Thinking levels, for models that can think. */
@@ -421,6 +435,26 @@ const PERM_MODES: { v: PermMode; label: string; hint: string; icon: string; toas
 ];
 const permMode = (p: string | null | undefined): PermMode => (p === 'auto' || p === 'read' ? p : 'ask');
 
+/** What the mascot says on the welcome screen: hello first, then the rest in another order each time. */
+function smallTalk(): string[] {
+  const h = new Date().getHours();
+  const hello = h < 5 ? t('Still up? I am here too.') : h < 12 ? t('Good morning! Where do we start?') : h < 18 ? t('Hi! What would you like to ask?') : t('Good evening! Anything to write down?');
+  const rest = [
+    t('Looking for a note? Tell me what you remember of it.'),
+    t('Shall I sum up your week?'),
+    t('Tell me an idea and I will write it down.'),
+    t('Too many open tasks? Let us sort them.'),
+    t('Type / to see what your skills can do.'),
+    t('I can link notes that belong together.'),
+    t('Need a hand with something?'),
+  ];
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return [hello, ...rest];
+}
+
 export class ChatView {
   readonly el: HTMLElement;
   private downBtn!: HTMLButtonElement;
@@ -436,7 +470,7 @@ export class ChatView {
     if (!this.el) return;
     if (v) this.el.dataset.sid = v.id;
     else delete this.el.dataset.sid;
-    if (v && !document.hidden && this.el.getClientRects().length) markSeen(v.id, v.messages);
+    if (v && !this.o.oneWay && !document.hidden && this.el.getClientRects().length) markSeen(v.id, v.messages);
   }
   private messages: A.Message[] = [];
   /** Messages typed while Mnemo works, kept on the server (every device sees the same
@@ -476,8 +510,8 @@ export class ChatView {
   /** Where the new chat on screen was started (`note:`, `board:` or `folder:` and a path):
    *  kept with the chat when its first message makes it; '' for a normal chat. */
   private originNext = '';
-  /** The slash menu of skills while a /name is being typed. */
-  private slash: { box: HTMLElement; list: A.Skill[]; at: number } | null = null;
+  /** The skills to pick from while a /name is being typed. */
+  private skills!: SkillMenu;
   private offOutside: () => void = () => {};
   private meter: HTMLElement;
   private pinBtn: HTMLButtonElement;
@@ -513,7 +547,9 @@ export class ChatView {
   /** Bumped on each plan change, so a late clean-up never wipes a newer plan. */
   private planGen = 0;
   /** The chat was at its end before the last resize (it stays there while the tray moves). */
-  private stuck = true;
+  private follows = true;
+  private holdTill = 0;
+  private seen = { top: 0, height: 0, room: 0 };
   /** The plan came from Mnemo (update_plan), so sub-agents do not replace it. */
   private planOwn = false;
   /** The chat's plan as the server keeps it: it belongs to the chat, not to a reply, so a
@@ -524,7 +560,7 @@ export class ChatView {
 
   constructor(private o: ChatOptions) {
     useStyles('mnemo-css', MNEMO_CSS);
-    this.el = el('div', 'mn-chat' + (o.compact ? ' compact' : ''));
+    this.el = el('div', 'mn-chat' + (o.compact ? ' compact' : '') + (o.oneWay ? ' one-way' : ''));
     this.el.innerHTML = `
       <div class="mn-top"><div class="mn-top-l"><button type="button" class="mn-pin" hidden>${icon('pin')}</button><span class="mn-model-slot"></span></div><div class="mn-top-r"></div></div>
       <div class="mn-log" role="log" aria-live="polite" aria-label="${t('Conversation with {mnemo}', { mnemo: A.MNEMO })}"></div>
@@ -533,7 +569,8 @@ export class ChatView {
         <button type="button" class="mn-down" aria-label="${t('Scroll to the bottom')}" title="${t('Scroll to the bottom')}" tabindex="-1">${icon('arrow-down')}</button>
         <div class="mn-tray mn-col"><div class="mn-col-in"><div class="mn-tray-box">
           <div class="mn-col mn-tray-hc"><div class="mn-col-in"><div class="mn-tray-h">
-            <button type="button" class="mn-live" hidden aria-live="polite"><i aria-hidden="true"></i><span class="mn-live-t"></span><span class="mn-live-s"></span>${icon('chev-right')}</button>
+            <button type="button" class="mn-live" hidden aria-live="polite"><span class="mm-in">${faceHTML('think')}</span><span class="mn-live-t"></span><span class="mn-live-s"></span>${icon('chev-right')}</button>
+            <button type="button" class="mn-now" hidden title="${t('Stop thinking and answer with what it has')}">${icon('bolt')}<span>${t('Answer now')}</span></button>
             <b class="mn-plan-ttl"></b>
             <button type="button" class="mn-plan-h" aria-expanded="true"><span class="mn-plan-n"></span><i class="mn-plan-bar" aria-hidden="true"><i></i></i>${icon('chev-down', 'i mn-plan-chev')}</button>
             <button type="button" class="mn-plan-x" aria-label="${t('Clear the plan')}" title="${t('Clear the plan')}">${icon('close')}</button>
@@ -615,18 +652,40 @@ export class ChatView {
       if (document.querySelector('[role="dialog"][aria-modal="true"], .modal-backdrop, .wl-tour')) return;
       this.input.focus({ preventScroll: true });
     };
-    window.addEventListener('focus', comeBack);
-    document.addEventListener('visibilitychange', comeBack);
+    if (!o.oneWay) {
+      window.addEventListener('focus', comeBack);
+      document.addEventListener('visibilitychange', comeBack);
+    }
     // The tray opens and closes smoothly and the chat above it shrinks or grows with it: a
     // chat that was at its end stays there the whole way, so the newest message never hides.
-    this.log.addEventListener('scroll', () => {
-      this.stuck = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 40;
-    }, { passive: true });
-    if (typeof ResizeObserver !== 'undefined')
-      new ResizeObserver(() => {
+    this.log.addEventListener('scroll', () => this.scrolled(), { passive: true });
+    // What unfolds under the owner's hand stays where they opened it.
+    this.log.addEventListener(
+      'click',
+      (e) => {
+        if (!(e.target as HTMLElement).closest(this.busy ? 'summary,[aria-expanded]' : 'summary,button')) return;
+        this.holdTill = performance.now() + 700;
+        window.setTimeout(() => {
+          if (this.follows && performance.now() >= this.holdTill) this.follows = this.fromEnd() < 40;
+        }, 720);
+      },
+      true,
+    );
+    if (typeof ResizeObserver !== 'undefined') {
+      const grew = new ResizeObserver(() => {
         this.keepAtEnd();
         this.queueDown();
-      }).observe(this.log);
+      });
+      // The chat's own height, and that of each message in it: a table, a picture or a board may
+      // grow long after it was added.
+      grew.observe(this.log);
+      new MutationObserver((list) => {
+        for (const m of list) {
+          m.addedNodes.forEach((n) => n instanceof Element && grew.observe(n));
+          m.removedNodes.forEach((n) => n instanceof Element && grew.unobserve(n));
+        }
+      }).observe(this.log, { childList: true });
+    }
     this.liveEl.onclick = (e) => {
       if (e.detail) this.liveEl.blur();
       const ids = (this.liveEl.dataset.subs || '').split(',').filter(Boolean);
@@ -663,6 +722,8 @@ export class ChatView {
       true,
     );
     this.downBtn.onclick = () => {
+      this.follows = true;
+      this.holdTill = 0;
       this.log.scrollTo({ top: this.log.scrollHeight, behavior: 'smooth' });
       this.input.focus({ preventScroll: true });
     };
@@ -676,7 +737,7 @@ export class ChatView {
       } else void this.send(this.input.value);
     };
     this.input.addEventListener('keydown', (e) => {
-      if (this.slash && this.slashKey(e)) return;
+      if (this.skills.key(e)) return;
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         // On-screen keyboards: Enter is a new line (the send button sends), so a slip never
         // sends half a message. Physical keyboards: Enter sends, Shift+Enter is a new line.
@@ -689,13 +750,16 @@ export class ChatView {
       }
     });
     this.input.addEventListener('input', () => {
-      void this.paintSlash();
+      void this.skills.look();
       this.grow();
       this.paintOpen();
       this.paintSend();
     });
     this.input.addEventListener('scroll', () => this.fadeInput(), { passive: true });
-    this.input.addEventListener('blur', () => window.setTimeout(() => this.closeSlash(), 150));
+    this.skills = new SkillMenu(this.input, this.el.querySelector('form.mn-comp')!, () => {
+      this.grow();
+      this.paintSend();
+    });
     // Leaving the page (closing the tab, reloading) leaves a fleeting chat too.
     window.addEventListener('pagehide', () => this.leaveFleeting());
     // Capsule <-> full composer: open on focus, fold back when the owner taps or tabs away
@@ -898,7 +962,32 @@ export class ChatView {
 
   /** A chat that sat at its end stays there; a new chat's greeting is read from its top. */
   private keepAtEnd(): void {
-    if (this.stuck && !this.log.querySelector('.mn-hello')) this.log.scrollTop = this.log.scrollHeight;
+    if (this.follows && performance.now() >= this.holdTill && !this.log.querySelector('.mn-hello')) this.toEnd();
+  }
+
+  private fromEnd(): number {
+    return this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight;
+  }
+
+  private toEnd(): void {
+    this.log.scrollTop = this.log.scrollHeight;
+    this.sawScroll();
+  }
+
+  private sawScroll(): void {
+    this.seen = { top: this.log.scrollTop, height: this.log.scrollHeight, room: this.log.clientHeight };
+  }
+
+  /** Only the owner's own move up lets go of the end; coming back down to it takes hold again.
+   *  How much the chat grew meanwhile never counts. */
+  private scrolled(): void {
+    const { top, height, room } = this.seen;
+    const now = this.log.scrollTop;
+    const left = this.fromEnd();
+    if (left <= 2) this.follows = true;
+    else if (now < top - 1 && this.log.scrollHeight >= height && this.log.clientHeight === room) this.follows = false;
+    else if (now > top && left < 40) this.follows = true;
+    this.sawScroll();
   }
 
   /** The mic shows when a listening model is set; Listen under replies when a speech one is. */
@@ -1173,6 +1262,9 @@ export class ChatView {
         // This tab's own reply ending re-reads the chat itself.
         if (!this.busy && Date.now() - this.lastEnd > 2500) void this.refresh(sid);
         break;
+      case 'title':
+        this.named(ev.title);
+        break;
       case 'queue':
         this.setQueue(ev);
         break;
@@ -1187,6 +1279,13 @@ export class ChatView {
         if (this.session?.id === sid) this.setPlan(ev.steps);
         break;
     }
+  }
+
+  /** The chat got its name (its first words at once, then the one the model gives it). */
+  private named(title?: string): void {
+    if (!this.session || !title || title === this.session.title) return;
+    this.session = { ...this.session, title };
+    this.o.onChange?.(this.session);
   }
 
   /** A reply started while this tab was streaming another: follow it once that one ends. */
@@ -1231,11 +1330,15 @@ export class ChatView {
       this.setPlan(r.plan || []);
       this.agentsInfo = r.agents;
       if (!same) {
-        const atEnd = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 80;
+        const atEnd = this.follows;
         const top = this.log.scrollTop;
         this.messages = msgs;
         this.renderAll();
-        if (!atEnd) this.log.scrollTop = top;
+        if (!atEnd) {
+          this.log.scrollTop = top;
+          this.follows = false;
+          this.sawScroll();
+        }
         this.o.onMessages?.();
       }
       if (r.context) this.setContext(r.context);
@@ -1352,26 +1455,84 @@ export class ChatView {
     inp.click();
   }
 
-  /** The chat's memory: how full it is for this model, and what happens when it fills. */
-  private contextMenu(): void {
-    document.querySelector('.mn-cx')?.remove();
+  /** How full the chat's memory is, for the model it runs on. */
+  private memoryNow(): { key: string; model: string; used: number; win: number; at: number; line: string } {
     const s = A.mnemoState();
     const c = this.ctx;
     const win = c?.window || this.contextWindow();
     const used = c?.used ?? Number(this.meter.dataset.used || 0);
-    const pct = win ? Math.min(100, (used / win) * 100) : 0;
-    const at = c?.compact_at || Math.round(win * 0.75);
     const key = c?.model || this.model || this.select?.value || (s ? A.fallbackModel(s) : '');
+    const share = win ? Math.min(100, (used / win) * 100) : 0;
+    const pct = share > 0 && share < 1 ? '<1' : Math.round(share);
+    return {
+      key,
+      model: A.modelLabel(s, key),
+      used,
+      win,
+      at: c?.compact_at || Math.round(win * 0.75),
+      line: `<div class="mn-cx-n">${t('{used} of {win} tokens · {pct}%', { used: `<b>${A.fmtTokens(used)}</b>`, win: A.fmtTokens(win), pct })}</div>`,
+    };
+  }
+
+  /** The bar in the colours of what fills it, then how much of the memory that is. */
+  private memoryFill(): string {
+    const m = this.memoryNow();
+    return `${this.ctx ? partsBarHTML(this.ctx) : fillHTML(m.used, m.win, m.at)}<div>${m.line}<div class="mn-cx-m">${esc(m.model)}</div></div>`;
+  }
+
+  /** What happens as the memory fills; `more` adds the way to the details at its end. */
+  private memoryWords(more = false): string {
+    const v = { n: A.fmtTokens(this.memoryNow().at), mnemo: A.MNEMO };
+    return `<p>${
+      this.session
+        ? t('This chat keeps everything from its first message to the last for this model. Near {n} tokens {mnemo} folds the older messages into a summary and carries on.', v)
+        : t('A chat keeps everything from its first message to the last for this model. Near {n} tokens {mnemo} folds the older messages into a summary and carries on.', v)
+    }${more ? ` <button type="button" class="mn-cx-more" data-cx="more">${t('Token details')}</button>` : ''}</p>`;
+  }
+
+  /** What the owner can do about it, as rows like those of the account menu. */
+  private memoryActions(): string {
+    if (!this.session) return '';
+    const row = (act: string, ico: string, label: string, more = ''): string => `<button type="button" class="mn-cx-r" data-cx="${act}"${more}>${icon(ico)}<span>${label}</span></button>`;
+    // Always there: only the way it works changes. During a reply it waits for the end; it is
+    // off only when the server has nothing to fold (a chat that is still small).
+    const later = this.compactAfter === this.session.id;
+    const none = !this.busy && (this.ctx ? this.ctx.can_compact === false : !this.users().length);
+    return `<div class="mn-cx-a">${row('compact', later ? 'check' : 'compact', later ? t('After this reply') : t('Compact now'), none ? ` disabled title="${attr(t('Nothing to compact yet'))}"` : '')}${row('new', 'edit', t('New chat'))}</div>`;
+  }
+
+  /** Where the tokens go, colour by colour, and what happens when the memory fills. */
+  memoryDetails(): { html: string; actions: string } {
+    const c = this.ctx;
+    const n = c?.compactions || 0;
+    const html = `${this.memoryFill()}${this.session ? `<p>${t('This goes along with your next message.')}</p>` : ''}
+      ${c ? partsHTML(c) + windowHTML(c) + spentHTML(c) : ''}
+      ${this.memoryWords()}
+      ${n ? `<p class="mn-cx-k">${icon('refresh')}<span>${tn(n, 'Compacted once so far.', 'Compacted {n} times so far.')}</span></p>` : ''}`;
+    return { html, actions: this.memoryActions() };
+  }
+
+  /** Where the tokens of a run went; `words` say what holds for it. */
+  runTokens(c: A.ChatContext | null, words: string): string {
+    this.ctx = c;
+    return `${this.memoryFill()}${c ? partsHTML(c) + windowHTML(c) + spentHTML(c, t('Token use')) : ''}<p>${esc(words)}</p>`;
+  }
+
+  /** The meter's panel: what fills the memory, what happens then, and the way to the details. */
+  private contextMenu(): void {
+    document.querySelector('.mn-cx')?.remove();
     const pop = el('div', 'mn-cx');
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', t('Chat memory'));
-    const n = c?.compactions || 0;
-    pop.innerHTML = `<div class="mn-cx-h"><b>${t('Chat memory')}</b><small>${esc(A.modelLabel(s, key))}</small></div>
-      <div class="mn-cx-n">${t('{used} of {win} tokens · {pct}%', { used: `<b>${A.fmtTokens(used)}</b>`, win: A.fmtTokens(win), pct: Math.round(pct) })}</div>
-      ${c ? memoryHTML(c) + windowHTML(c) + spentHTML(c) : ''}
-      <p>${this.session ? t('This chat keeps everything from its first message to the last for this model. Near {n} tokens {mnemo} folds the older messages into a summary and carries on.', { n: A.fmtTokens(at), mnemo: A.MNEMO }) : t('A chat keeps everything from its first message to the last for this model. Near {n} tokens {mnemo} folds the older messages into a summary and carries on.', { n: A.fmtTokens(at), mnemo: A.MNEMO })}</p>
-      ${n ? `<p class="mn-cx-k">${icon('refresh')}<span>${tn(n, 'Compacted once so far.', 'Compacted {n} times so far.')}</span></p>` : ''}
-      <div class="mn-cx-a">${this.session && this.messages.length > 2 ? `<button type="button" class="btn sm" data-cx="compact">${t('Compact now')}</button>` : ''}<button type="button" class="btn ghost sm" data-cx="new">${icon('plus')}<span>${t('New chat')}</span></button></div>`;
+    const head = `<div class="mn-cx-h"><b>${t('Chat memory')}</b></div>`;
+    let details = false;
+    let drawn = '';
+    this.cxPaint = () => {
+      const d = details ? this.memoryDetails() : null;
+      const html = head + (d ? d.html + d.actions : this.memoryFill() + this.memoryWords(true) + this.memoryActions());
+      if (html !== drawn) pop.innerHTML = drawn = html;
+    };
+    this.cxPaint();
     document.body.append(pop);
     const r = this.meter.getBoundingClientRect();
     const w = Math.min(348, window.innerWidth - 24);
@@ -1380,6 +1541,7 @@ export class ChatView {
     pop.style.bottom = window.innerHeight - r.top + 8 + 'px';
     const close = (): void => {
       pop.remove();
+      this.cxPaint = null;
       document.removeEventListener('pointerdown', out, true);
       document.removeEventListener('keydown', esc2, true);
     };
@@ -1394,49 +1556,75 @@ export class ChatView {
     };
     document.addEventListener('pointerdown', out, true);
     document.addEventListener('keydown', esc2, true);
-    pop.onclick = async (e) => {
+    pop.onclick = (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cx]');
       if (!b) return;
-      if (b.dataset.cx === 'limit') {
-        const m = s?.models.find((x) => A.modelKey(x) === key);
+      if (b.dataset.cx !== 'more') return void this.memoryAction(b, close);
+      if (this.o.openMemory) {
         close();
-        if (s && m) openModelSettings(s, m);
+        this.o.openMemory();
         return;
       }
-      if (b.dataset.cx === 'new') {
-        close();
-        this.blank();
-        this.o.onNew?.();
-        return;
-      }
-      if (!this.session) return;
-      b.disabled = true;
-      b.textContent = t('Compacting…');
-      close();
-      const live = this.compactLive();
-      this.log.append(live);
-      this.scrollEnd(true);
-      const sid = this.session.id;
-      try {
-        const res = await A.compactSession(sid);
-        if (res.ok) {
-          // The summary is right there: open the divider to read it.
-          live.replaceWith(this.compactNote(res.messages || 0, res.summary || '', Number(live.dataset.t0)));
-          toast(t('Compacted {n} older messages into a summary', { n: res.messages ?? 0 }), 'ok');
-          this.setContext(res.context);
-          void A.getSession(sid).then((r) => {
-            if (this.session?.id === sid && !this.busy) this.messages = r.messages;
-          });
-        } else {
-          live.remove();
-          toast((res.reason && ts(res.reason)) || t('Nothing to compact yet'), 'info');
-          this.setContext(res.context);
-        }
-      } catch (err) {
-        live.remove();
-        toast((err as Error).message, 'err');
-      }
+      // No panel to open here: they unfold in place, over the same buttons.
+      details = true;
+      this.cxPaint?.();
     };
+  }
+
+  /** A button of the memory panel or its details; `done` closes what it was pressed in. */
+  async memoryAction(b: HTMLButtonElement, done: () => void): Promise<void> {
+    if (b.dataset.cx === 'limit') {
+      const s = A.mnemoState();
+      const { key } = this.memoryNow();
+      const m = s?.models.find((x) => A.modelKey(x) === key);
+      done();
+      if (s && m) openModelSettings(s, m);
+      return;
+    }
+    if (b.dataset.cx === 'new') {
+      done();
+      this.blank();
+      this.o.onNew?.();
+      return;
+    }
+    if (!this.session) return;
+    if (this.busy) {
+      this.compactAfter = this.compactAfter === this.session.id ? '' : this.session.id;
+      this.cxPaint?.();
+      this.o.onContext?.();
+      return;
+    }
+    b.disabled = true;
+    (b.querySelector('span') || b).textContent = t('Compacting…');
+    done();
+    await this.compactNow();
+  }
+
+  private async compactNow(): Promise<void> {
+    if (!this.session) return;
+    const live = this.compactLive();
+    this.log.append(live);
+    this.scrollEnd(true);
+    const sid = this.session.id;
+    try {
+      const res = await A.compactSession(sid);
+      if (res.ok) {
+        // The summary is right there: open the divider to read it.
+        live.replaceWith(this.compactNote(res.messages || 0, res.summary || '', Number(live.dataset.t0)));
+        toast(t('Compacted {n} older messages into a summary', { n: res.messages ?? 0 }), 'ok');
+        this.setContext(res.context);
+        void A.getSession(sid).then((r) => {
+          if (this.session?.id === sid && !this.busy) this.messages = r.messages;
+        });
+      } else {
+        live.remove();
+        toast((res.reason && ts(res.reason)) || t('Nothing to compact yet'), 'info');
+        this.setContext(res.context);
+      }
+    } catch (err) {
+      live.remove();
+      toast((err as Error).message, 'err');
+    }
   }
 
   /** Pin the model in the picker as the one new chats use (web and TUI alike), or unpin it. */
@@ -1521,10 +1709,17 @@ export class ChatView {
     this.pinBtn.setAttribute('aria-pressed', String(explicit));
   }
 
+  /** Draws the open memory popup again; null while it is closed. */
+  private cxPaint: (() => void) | null = null;
+  /** The chat to compact once the reply running in it is done. */
+  private compactAfter = '';
+
   private setContext(c: A.ChatContext | null | undefined): void {
     if (!c) return;
     this.ctx = c;
     this.paintMeter(c.used, c.window);
+    this.cxPaint?.();
+    this.o.onContext?.();
   }
 
   // ---- timeline rail: one bar per question; tap, hover, or hold and slide to scrub ----
@@ -1725,13 +1920,31 @@ export class ChatView {
     });
   }
 
+  /** An open section or a code block runs under the top edge: its header is held there, or about to be. */
+  private holdsHeader(): boolean {
+    const edge = this.log.getBoundingClientRect().top;
+    const from = edge + (parseFloat(getComputedStyle(this.log).getPropertyValue('--st')) || 0);
+    return Array.from(this.log.querySelectorAll('.mn-act[open],.mn-compact[open],.mn-tool[open],.dc-code')).some((d) => {
+      const r = d.getBoundingClientRect();
+      return r.top < from + 38 && r.bottom > from;
+    });
+  }
+
+  /** The edges that hide more fade out, and the way to the end shows once it is far. */
+  private fades(): void {
+    const top = this.log.scrollTop;
+    const below = this.fromEnd();
+    this.el.classList.toggle('fade-top', top > 8);
+    this.el.classList.toggle('fade-bot', below > 8);
+    this.el.classList.toggle('held', top > 8 && this.holdsHeader());
+    this.paintDown(below);
+  }
+
   private syncRail(): void {
     this.railFrame = 0;
     const top = this.log.scrollTop;
     const max = this.log.scrollHeight - this.log.clientHeight;
-    this.el.classList.toggle('fade-top', top > 8);
-    this.el.classList.toggle('fade-bot', max - top > 8);
-    this.paintDown(max - top);
+    this.fades();
     if (this.rail.hidden) return;
     const us = this.log.querySelectorAll<HTMLElement>(':scope > .mn-u');
     // Questions still outside the page come first on the rail.
@@ -1854,86 +2067,6 @@ export class ChatView {
     }
   }
 
-  // ---- the slash menu: /name runs one of the owner's skills ----
-
-  private async paintSlash(): Promise<void> {
-    const m = /^\/([\p{L}\p{N}_.-]*)$/u.exec(this.input.value);
-    if (!m) return this.closeSlash();
-    const list = await skillsList();
-    if (!/^\/[\p{L}\p{N}_.-]*$/u.test(this.input.value)) return this.closeSlash();
-    const q = m[1].toLowerCase();
-    const found = list.filter((k) => k.name.toLowerCase().includes(q)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)));
-    let box = this.slash?.box;
-    if (!box) {
-      box = el('div', 'mn-slash');
-      box.setAttribute('role', 'listbox');
-      box.setAttribute('aria-label', t('Skills'));
-      this.el.querySelector('form.mn-comp')!.append(box);
-      box.addEventListener('mousedown', (e) => e.preventDefault());
-      box.addEventListener('click', (e) => {
-        const b = (e.target as HTMLElement).closest<HTMLElement>('[data-slash]');
-        if (b) this.pickSlash(b.dataset.slash!);
-      });
-    }
-    this.slash = { box, list: found, at: Math.min(this.slash?.at ?? 0, Math.max(0, found.length - 1)) };
-    box.innerHTML =
-      `<div class="mn-slash-h">${icon('bolt')}<span>${t('Skills')}</span><small>${t('kept in the Skills folder')}</small></div>` +
-      (found.length
-        ? found
-            .slice(0, 8)
-            .map(
-              (k, i) =>
-                `<button type="button" role="option" class="mn-slash-i${i === this.slash!.at ? ' on' : ''}" data-slash="${attr(k.name)}" aria-selected="${i === this.slash!.at}"><b>/${esc(k.name)}</b><small>${esc(
-                  k.description || k.path,
-                )}</small></button>`,
-            )
-            .join('')
-        : `<p class="mn-slash-none">${
-            list.length ? t('No skill by that name.') : t('No skills yet. Ask {mnemo}, for example: “make a skill that tidies my meeting notes”.', { mnemo: A.MNEMO })
-          }</p>`);
-  }
-
-  private closeSlash(): void {
-    this.slash?.box.remove();
-    this.slash = null;
-  }
-
-  private pickSlash(name: string): void {
-    this.input.value = `/${name} `;
-    this.closeSlash();
-    this.grow();
-    this.paintSend();
-    this.input.focus();
-  }
-
-  /** Keys while the slash menu is open; true when the key was used here. */
-  private slashKey(e: KeyboardEvent): boolean {
-    const sl = this.slash!;
-    const n = Math.min(sl.list.length, 8);
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      this.closeSlash();
-      return true;
-    }
-    if (!n) return false;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      sl.at = (sl.at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
-      sl.box.querySelectorAll<HTMLElement>('.mn-slash-i').forEach((b, i) => {
-        b.classList.toggle('on', i === sl.at);
-        b.setAttribute('aria-selected', String(i === sl.at));
-      });
-      return true;
-    }
-    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
-      e.preventDefault();
-      this.pickSlash(sl.list[sl.at].name);
-      return true;
-    }
-    return false;
-  }
-
   blank(): void {
     this.leaveFleeting();
     this.originNext = '';
@@ -1962,7 +2095,7 @@ export class ChatView {
     }
     this.detach();
     this.dropHeld();
-    this.log.innerHTML = `<div class="mn-loading">${markHTML('lg pulse')}<span>${t('Opening the chat…')}</span></div>`;
+    this.log.innerHTML = `<div class="mn-loading">${markHTML('lg', 'think')}<span>${t('Opening the chat…')}</span></div>`;
     try {
       const r = await A.getSession(id);
       this.session = r.session;
@@ -1990,6 +2123,20 @@ export class ChatView {
       this.dropHeld();
       this.log.innerHTML = `<div class="mn-err">${icon('alert')}<span>${esc((e as Error).message)}</span></div>`;
     }
+  }
+
+  /** What Mnemo is doing now, and for how long: for a page that shows it in a place of its own. */
+  get status(): HTMLElement {
+    return this.liveEl;
+  }
+
+  /** One run of a schedule, as stored or, while it goes on, as it happens. */
+  showRun(session: A.Session, messages: A.Message[], running: boolean): void {
+    this.detach();
+    this.session = session;
+    this.messages = running ? [] : messages.filter((m) => m.role !== 'user');
+    this.renderAll();
+    if (running) void this.stream((signal, on) => A.streamLive(session.id, signal, on), 0, true);
   }
 
   /** The place a new chat would be about changed (another note was opened). */
@@ -2085,6 +2232,7 @@ export class ChatView {
         popClass: 'mn-model-pop',
         align: 'start',
         minWidth: 360,
+        tall: 620,
         // The pinned default shows a small pin after its name, so it is clear at a glance.
         render: (o) =>
           `<span class="mn-model-v">${o ? esc(o.label) : t('Model')}</span>${
@@ -2290,7 +2438,7 @@ export class ChatView {
             ? `<div class="mn-incog" aria-hidden="true">${icon('incognito')}</div>
         <h2>${t('Fleeting chat')}</h2>
         <p>${t('It is gone when you leave, pictures included. Changes to your notes still show in Activity and History.')}</p>`
-            : `<div class="mn-hello-mark">${markHTML('xl')}</div>
+            : `<div class="mn-hello-mark">${markHTML('xl', '', true)}</div>
         <h2>${this.o.compact ? t("Hi, I'm {mnemo}", { mnemo: A.MNEMO }) : t('{mnemo} looks after your notes', { mnemo: A.MNEMO })}</h2>
         <p>${about}</p>`
         }
@@ -2312,6 +2460,14 @@ export class ChatView {
               : ''
         }
       </div>`;
+    const mark = this.log.querySelector<HTMLElement>('.mn-hello-mark');
+    if (mark) {
+      const next = chatter(mark, smallTalk());
+      mark.onclick = () => {
+        smile(mark);
+        next();
+      };
+    }
     if (ready) this.fillSugs(kind);
     this.wireIntro();
   }
@@ -2518,6 +2674,7 @@ export class ChatView {
     this.dropHeld();
     this.log.innerHTML = '';
     this.agents.reset();
+    if (!this.messages.length && this.o.oneWay) return;
     if (!this.messages.length) {
       this.sessionPlan = [];
       this.showPlan(null);
@@ -2782,19 +2939,20 @@ export class ChatView {
   private compactNote(n: number, summary: string, t0 = 0, t1 = performance.now()): HTMLElement {
     const d = el('details', 'mn-compact');
     const took = t0 ? Math.max(1, Math.round((t1 - t0) / 1000)) : 0;
-    d.innerHTML = `<summary title="${n ? t('Open to read the summary') : ''}"><span>${icon('refresh')}${n ? t('Compacted') : t('Compacting…')}${
+    // The same frame as a reply: one row, and the summary unfolds inside of it.
+    d.innerHTML = `<summary title="${n && summary ? attr(t('Open to read the summary')) : ''}">${icon('archive')}<b>${n ? t('Compacted {n} older messages into a summary', { n }) : t('Compacting…')}</b>${
       took ? `<em class="mn-compact-t">${took}s</em>` : ''
-    }</span></summary>${summary ? `<div class="mn-md mn-compact-b">${renderReply(summary)}</div>` : ''}`;
+    }${summary ? icon('chev-down', 'i mn-compact-c') : ''}</summary>${summary ? `<div class="mn-md mn-compact-b">${renderReply(summary)}</div>` : ''}`;
     return d;
   }
 
-  /** While the older messages are being summarised: a working divider with a clock. */
+  /** While the older messages are being summarised: the same panel, at work, with a clock. */
   private compactLive(t0 = performance.now()): HTMLElement {
     this.log.querySelector('.mn-compact.live')?.remove();
     const d = el('div', 'mn-compact live');
     d.dataset.t0 = String(t0);
     d.setAttribute('role', 'status');
-    d.innerHTML = `<div class="mn-compact-s"><span><i class="mn-compact-spin" aria-hidden="true"></i><b>${t('Compacting conversation')}</b><em class="mn-compact-t">0s</em></span></div>
+    d.innerHTML = `<div class="mn-compact-s"><i class="mn-compact-spin" aria-hidden="true"></i><b>${t('Compacting conversation')}</b><em class="mn-compact-t">0s</em></div>
       <p class="mn-compact-why">${t("The chat filled {mnemo}'s memory for this model, so the older messages are being folded into a summary. The reply continues right after.", { mnemo: A.MNEMO })}</p>`;
     const tick = window.setInterval(() => {
       if (!d.isConnected) return window.clearInterval(tick);
@@ -2864,7 +3022,7 @@ export class ChatView {
         'i mn-act-chev',
       )}</summary><div class="mn-act-b"><div class="mn-tools"></div><div class="mn-act-notes"></div></div>`;
       body.prepend(a);
-      ACTS.set(a, { steps: 0, ms: 0, failed: 0, read: new Set(), changed: new Set(), thought: false });
+      ACTS.set(a, { steps: 0, ms: 0, failed: 0, read: new Set(), changed: new Set(), asked: 0, waits: [], thought: false });
     }
     return a;
   }
@@ -2880,6 +3038,8 @@ export class ChatView {
     const time = elapsed ?? st.ms;
     const title = changed.length
       ? tn(changed.length, 'Changed {n} note', 'Changed {n} notes')
+      : st.asked
+        ? tn(st.asked, 'Asked for {n} change', 'Asked for {n} changes')
       : read.length
         ? tn(read.length, 'Looked at {n} note', 'Looked at {n} notes')
         : st.steps
@@ -2898,6 +3058,13 @@ export class ChatView {
         noteTitle(path) || path.split('/').pop()!.replace(/\.md$/i, ''),
       )}</span></span>`;
     };
+    body.querySelector(':scope > [data-waits]')?.remove();
+    if (st.waits.length) {
+      const line = el('div', 'mn-notice');
+      line.dataset.waits = st.waits.join();
+      a.after(line);
+      paintWaits(line);
+    }
     const notes = a.querySelector<HTMLElement>('.mn-act-notes')!;
     notes.innerHTML =
       changed.length || read.length
@@ -2940,6 +3107,7 @@ export class ChatView {
     const d = el('details', 'mn-tool run' + (changesNotes(name) ? ' w' : ''));
     d.dataset.id = id;
     d.dataset.name = name;
+    if (changesNotes(name)) d.dataset.paths = JSON.stringify(touchedPaths(args));
     const ic = name === 'delegate' || name === 'agents' ? 'agents' : name === 'describe_image' || name === 'generate_image' ? 'image' : changesNotes(name) ? 'edit' : 'search';
     d.innerHTML = `<summary><span class="mn-tool-ic">${icon(ic)}</span><span class="mn-tool-t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="mn-tool-s"><i class="mn-spin"></i></span>${icon('chev', 'i mn-tool-chev')}</summary>
       <div class="mn-tool-b"><div class="mn-tool-k">${esc(name)}</div><pre>${esc(pretty(args, 1200))}</pre></div>`;
@@ -2955,6 +3123,15 @@ export class ChatView {
     if (st) {
       st.ms += ms;
       if (!ok) st.failed++;
+      if (summary === WAITS) {
+        st.asked++;
+        const id = Number(parseOut(output)?.id);
+        if (id) st.waits.push(id);
+        for (const p of JSON.parse(card.dataset.paths || '[]') as string[]) {
+          st.changed.delete(p);
+          st.read.add(p);
+        }
+      }
     }
     const s = card.querySelector<HTMLElement>('.mn-tool-s')!;
     const bits = [ts(summary), ms ? (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`) : ''].filter(Boolean).join(' · ');
@@ -3058,7 +3235,7 @@ export class ChatView {
             )}</button>`
           : ''
       }<button type="button" class="mn-ibtn" data-regen title="${t('Regenerate this reply')}" aria-label="${t('Regenerate this reply')}">${icon('refresh')}</button></span>${
-        bits.length ? `<span class="mn-foot-m">${bits.map((b) => `<span>${esc(b)}</span>`).join('<i></i>')}</span>` : ''
+        bits.length ? `<span class="mn-foot-m" title="${attr(t('Every request sends the whole memory again, so this adds up faster than the chat grows.'))}">${bits.map((b) => `<span>${esc(b)}</span>`).join('<i></i>')}</span>` : ''
       }${at ? timeHTML(at) : ''}`,
     );
     if (raw) f.dataset.raw = raw;
@@ -3066,21 +3243,24 @@ export class ChatView {
   }
 
   private scrollEnd(force = false): void {
-    const fromEnd = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight;
-    if (force || fromEnd < 140) {
-      this.log.scrollTop = this.log.scrollHeight;
-      // At the end now: the button goes at once (setting scrollTop to where it already is
-      // fires no scroll event, so this cannot wait for one).
-      this.paintDown(0);
-    } else this.paintDown(fromEnd);
+    if (force) {
+      this.follows = true;
+      this.holdTill = 0;
+    }
+    if (!this.follows || performance.now() < this.holdTill) return this.paintDown(this.fromEnd());
+    this.toEnd();
+    // At the end now: the button goes at once (setting scrollTop to where it already is
+    // fires no scroll event, so this cannot wait for one).
+    this.paintDown(0);
   }
 
-  /** Re-check the scroll-to-bottom button once per frame, after layout settles. */
+  /** Re-check the edges and the scroll-to-bottom button once per frame, after layout settles: a
+   *  reply that grows past the edge fires no scroll event. */
   private queueDown(): void {
     if (this.downFrame) return;
     this.downFrame = requestAnimationFrame(() => {
       this.downFrame = 0;
-      this.paintDown(this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight);
+      this.fades();
     });
   }
 
@@ -3260,6 +3440,8 @@ export class ChatView {
       return;
     }
     // A notice with something to do about it: set a model for a job, or switch this chat's.
+    const review = tg.closest<HTMLElement>('[data-review]');
+    if (review) return openReview(Number(review.dataset.review));
     const act = tg.closest<HTMLElement>('[data-notice-open]');
     if (act) {
       if (act.dataset.noticeOpen === 'model') this.select?.open();
@@ -3344,6 +3526,14 @@ export class ChatView {
   }
 
   private setBusy(on: boolean): void {
+    // Compact now, asked for while a reply ran: once it is over and nothing queued goes on.
+    if (!on && this.compactAfter)
+      window.setTimeout(() => {
+        if (this.busy || this.queue.length || !this.compactAfter) return;
+        const here = this.compactAfter === this.session?.id;
+        this.compactAfter = '';
+        if (here) void this.compactNow();
+      }, 1200);
     this.busy = on;
     this.o.onBusy?.(on);
     this.el.classList.toggle('busy', on);
@@ -3408,6 +3598,7 @@ export class ChatView {
     this.log.querySelector('.mn-hello')?.remove();
     const asked = answer ? this.log.querySelector<HTMLElement>(`.mn-ask[data-ask="${CSS.escape(answer.to)}"] .mn-ask-q`)?.textContent || askQuestion(this.messages, answer.to) : '';
     this.log.append(this.userBubble(text, Date.now() / 1000, att, asked));
+    this.scrollEnd(true);
     this.paintRail();
     requestAnimationFrame(() => this.log.querySelectorAll<HTMLElement>('.mn-u:last-of-type .mn-car, .mn-car:not([data-wired])').forEach(syncCarousel));
     const sid0 = this.session!.id;
@@ -3534,7 +3725,10 @@ export class ChatView {
     let model = '';
     const paint = (): void => {
       frame = 0;
-      if (md) md.innerHTML = renderReply(raw2, true) + '<span class="mn-caret"></span>';
+      if (md) {
+        md.innerHTML = renderReply(raw2, true);
+        putCaret(md);
+      }
       this.scrollEnd();
     };
     // The live status above the composer, outside the reply: what Mnemo is doing now, how long
@@ -3543,6 +3737,14 @@ export class ChatView {
     const THINKING = t('Thinking');
     const WRITING = t('Writing');
     let phase = THINKING;
+    // From its first words on the reply keeps the cursor behind the last one and the shade of
+    // lines to come under it, also through steps and pauses, so it never looks finished before it
+    // is. Before that only its thinking and its steps show.
+    let answering = false;
+    const waiting = (): void => {
+      turn.classList.toggle('writing', answering && !bar.hidden);
+    };
+    const noCaret = (): void => turn.querySelectorAll('.mn-caret').forEach((c) => c.remove());
     // The reply's start on this page's clock, once the server says it (a reply watched again,
     // after leaving the chat or a reload, goes on counting from its real start), and when the
     // last event happened. Until then a reply sent from here counts from now; a watched one
@@ -3557,8 +3759,13 @@ export class ChatView {
     // own plan belongs to the chat and stays.
     if (!live && !this.planOwn) this.showPlan(null);
     const bar = this.liveEl;
+    // Answer now: Mnemo leaves its thinking for an answer. Offered while no word of it is there.
+    const nowBtn = this.el.querySelector<HTMLButtonElement>('.mn-now')!;
+    let hurried = false;
     const tick = (): void => {
-      if (my !== this.run || bar.hidden) return;
+      if (my !== this.run) return;
+      nowBtn.hidden = bar.hidden || hurried || !!raw2 || phase === WRITING || [...subs.values()].some((x) => !x) || (runAt !== null && performance.now() - runAt < 2500);
+      if (bar.hidden) return;
       const now = performance.now();
       const running = [...subs.entries()].filter(([, x]) => !x);
       let head = phase;
@@ -3568,6 +3775,8 @@ export class ChatView {
         const done = subs.size - running.length;
         head = `${tn(running.length, '{n} sub-agent working', '{n} sub-agents working')}${done ? ` · ${t('{n} done', { n: done })}` : ''}`;
       }
+      const mood = running.length ? 'work' : phase === THINKING ? 'think' : phase === WRITING ? 'write' : 'work';
+      setMood(bar, mood);
       bar.dataset.subs = running.map(([id]) => id).join(',');
       // No plan of Mnemo's: the checklist lists this reply's sub-agents.
       if (!this.planOwn && subs.size)
@@ -3583,12 +3792,18 @@ export class ChatView {
       bar.querySelector('.mn-live-s')!.textContent = runAt === null ? '' : fmtSecs(now - runAt);
     };
     const ticker = window.setInterval(tick, 1000);
+    const hurry = (on: boolean): void => {
+      hurried = on;
+      think(true);
+      tick();
+    };
     const think = (on: boolean, label = THINKING): void => {
       if (my !== this.run) return;
+      if (hurried && label === THINKING) label = t('Answering now');
       if (on) {
         // A reply at work on this chat always shows Stop, however it was started.
         if (!this.busy) this.setBusy(true);
-        if (label === phase && !bar.hidden) return;
+        if (label === phase && !bar.hidden) return waiting();
         phase = label;
         bar.hidden = false;
         this.paintTray();
@@ -3596,15 +3811,26 @@ export class ChatView {
       } else {
         bar.hidden = true;
         delete bar.dataset.subs;
+        nowBtn.hidden = true;
         this.paintTray();
       }
+      waiting();
     };
     think(true);
+    const chat = this.session!.id;
+    nowBtn.onclick = () => {
+      hurry(true);
+      A.answerNow(chat).catch((e: Error) => {
+        if (my === this.run) hurry(false);
+        toast(e.message, 'err');
+      });
+    };
     const closeText = (): void => {
       if (md) {
         md.innerHTML = renderReply(raw2);
         md.dataset.raw = raw2;
         mountArt(md, true);
+        putCaret(md);
       }
       md = null;
       raw2 = '';
@@ -3632,6 +3858,7 @@ export class ChatView {
             if (this.shownModel && ev.model !== this.shownModel) turn.before(this.modelLine(ev.model));
             this.shownModel = ev.model;
             this.setContext(ev.context);
+            this.named(ev.title);
             break;
           case 'ask':
             closeText();
@@ -3645,13 +3872,13 @@ export class ChatView {
             this.scrollEnd();
             break;
           case 'compacting':
-            // The chat is full: a live divider shows the summary being written, then the reply.
+            // The chat is full: a live panel shows the summary being written, then the reply.
             think(false);
             turn.before(this.compactLive(evAt));
             this.scrollEnd();
             break;
           case 'compact_text': {
-            // The summary shows as it is written, under the working divider.
+            // The summary shows as it is written, in the working panel.
             const live = this.log.querySelector<HTMLElement>('.mn-compact.live');
             if (!live) break;
             let b = live.querySelector<HTMLElement>('.mn-compact-live-b');
@@ -3722,14 +3949,23 @@ export class ChatView {
             if (/trying again/i.test(ev.text)) think(true, t('Waiting for the model to answer again'));
             break;
           }
+          case 'context':
+            this.setContext(ev.context);
+            break;
+          case 'now':
+            if (!hurried) hurry(true);
+            break;
           case 'thinking':
             think(true);
             this.thought(body, ev.delta);
             this.scrollEnd();
             break;
           case 'text':
+            answering = true;
+            nowBtn.hidden = true;
             think(true, WRITING);
             if (!md) {
+              noCaret();
               md = el('div', 'mn-md');
               body.append(md);
             }
@@ -3825,7 +4061,7 @@ export class ChatView {
             this.footer(turn, model, ev.input_tokens, ev.output_tokens, Date.now() / 1000);
             this.scrollEnd();
             this.setContext(ev.context);
-            if (this.session && ev.title) this.session = { ...this.session, title: ev.title, updated_at: Date.now() / 1000 };
+            if (this.session) this.session = { ...this.session, title: ev.title || this.session.title, updated_at: Date.now() / 1000 };
             break;
         }
       });
@@ -3885,7 +4121,8 @@ export class ChatView {
       }
       // The server's own time for the reply, the one a stored chat shows too; else since it began.
       this.finishAct(body, doneMs || Math.round(performance.now() - (runAt ?? t0)));
-      turn.classList.remove('live');
+      turn.classList.remove('live', 'writing');
+      noCaret();
       if (!body.childElementCount) body.append(this.errorCard(t('No reply came back.')));
       this.ctrl = null;
       this.setBusy(false);
@@ -3935,6 +4172,16 @@ export class ChatView {
         .catch(() => undefined);
     }
   }
+}
+
+/** The cursor of a reply being written, right behind its last word (not on a line of its own). */
+function putCaret(md: HTMLElement): void {
+  const caret = el('span', 'mn-caret');
+  const walk = document.createTreeWalker(md, NodeFilter.SHOW_TEXT, (n) => (n.nodeValue?.trim() && !n.parentElement?.closest('button,svg,summary') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT));
+  let last: Node | null = null;
+  while (walk.nextNode()) last = walk.currentNode;
+  if (last) last.parentNode!.insertBefore(caret, last.nextSibling);
+  else md.append(caret);
 }
 
 /** Open something from the vault named by a card or a chip. */
@@ -4221,22 +4468,17 @@ onExcerpt((path) => {
   });
 });
 
-/** Settings, Mnemo; `part` 'memory' scrolls to what Mnemo knows about the owner, 'jobs' to
- *  the models for each job. */
+/** Settings, Mnemo; `part` 'memory' opens what Mnemo knows about the owner, 'jobs' the models for
+ *  each job. */
 export function openMnemoSettings(part = ''): void {
   A.wantSettingsPart(part);
   requestSettingsSection('stMnemo');
   hooks.go('settings');
-  // Settings already open with the card loaded: scroll there now.
-  const id = part === 'memory' ? 'mnsMem' : part === 'jobs' ? 'mnsJobs' : '';
-  if (id)
-    window.setTimeout(() => {
-      const card = document.getElementById(id);
-      if (!card) return;
-      if (part === 'memory' && (!card.querySelector('.mns-ml, .mns-none:not(:empty)') || card.textContent?.includes(t('Loading…')))) return;
-      A.takeSettingsPart();
-      card.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    }, 350);
+  if (!part) return;
+  // Settings was already open: switch its tab.
+  window.setTimeout(() => {
+    if (A.takeSettingsPart()) document.querySelector<HTMLElement>(`#sMnemo [data-mtab=${part === 'memory' ? 'about' : 'jobs'}]`)?.click();
+  }, 350);
 }
 
 // ---- sub-agents: their work lives in the Agents panel; a reply keeps one line per group ----
@@ -4894,8 +5136,7 @@ function pickNote(run: (paths: string[]) => void, room = 8): void {
     go.textContent = picked.length > 1 ? t('Attach {n} notes', { n: picked.length }) : t('Attach');
   };
   const paint = (): void => {
-    const q = input.value.trim().toLowerCase();
-    const hits = notes.filter((n) => !q || n.title.toLowerCase().includes(q) || n.path.toLowerCase().includes(q)).slice(0, 60);
+    const hits = sift(notes, input.value, (n) => n.title + ' ' + n.path).slice(0, 60);
     list.innerHTML = hits.length
       ? hits
           .map((n) => {

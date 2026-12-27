@@ -1,6 +1,7 @@
 // Which app each agent (API key) is used with; stored server-side so it follows the owner to every browser.
 
 import { api, apiGet } from '../api';
+import { setAgentApps } from './agents';
 import { appFromName } from './connect-model';
 
 const LAYOUT = '/api/ui/layout/agent-apps';
@@ -17,6 +18,7 @@ export function loadAgentApps(force = false): Promise<void> {
       apps = {};
       if (m && typeof m === 'object')
         for (const [k, v] of Object.entries(m as Record<string, unknown>)) if (typeof v === 'string') apps[k] = v;
+      setAgentApps(apps);
     })
     .catch(() => {
       apps = {};
@@ -29,6 +31,7 @@ export async function setAgentApp(keyId: string, clientId: string): Promise<void
   if (!keyId || (apps[keyId] || '') === clientId) return;
   if (clientId) apps[keyId] = clientId;
   else delete apps[keyId];
+  setAgentApps({ [keyId]: clientId });
   try {
     await api(LAYOUT, { method: 'PUT', body: { data: { apps } } });
   } catch {

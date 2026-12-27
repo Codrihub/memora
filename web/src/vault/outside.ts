@@ -3,6 +3,7 @@
 // when there is something to show; each change can be marked as seen. The server keeps the list
 // (/api/outside); nothing here moves or changes a note.
 
+import { setCount } from '../ui/counts';
 import { el, esc, attr, useStyles } from '../dom';
 import { t, tn } from '../i18n';
 import { apiGet, apiPost } from '../api';
@@ -27,13 +28,12 @@ interface OutsideList {
   items: OutsideItem[];
 }
 
-/** Rows shown before "Show all". */
-const FEW = 6;
+/** Rows in the sidebar; the page has them all. */
+const FEW = 3;
 const LS_OPEN = 'memora.vault.outside.open.v1';
 
 let list: OutsideList | null = null;
 let sig = '';
-let showAll = false;
 let open = (() => {
   try {
     return localStorage.getItem(LS_OPEN) !== '0';
@@ -41,13 +41,17 @@ let open = (() => {
     return true;
   }
 })();
-let repaint: () => void = () => {};
+const redraws = new Set<() => void>();
+const repaint = (): void => redraws.forEach((fn) => fn());
 let inflight: Promise<void> | null = null;
 
-/** Called by the tree so a new list redraws it. */
+/** Called when the list changed (the tree and the page redraw). */
 export function onOutsideChange(fn: () => void): void {
-  repaint = fn;
+  redraws.add(fn);
 }
+
+/** Every change, or null while it was never read. */
+export const outsideItems = (): OutsideItem[] | null => list && list.items;
 
 /** Fetch the list again; redraws only when it changed. An older server (no route) shows nothing. */
 export function loadOutside(): Promise<void> {
@@ -59,6 +63,7 @@ export function loadOutside(): Promise<void> {
       if (s !== sig) {
         sig = s;
         list = next;
+        setCount('outside', next.items.length);
         repaint();
       }
     })
@@ -82,7 +87,7 @@ document.addEventListener('visibilitychange', () => {
 });
 schedule();
 
-async function markSeen(paths: string[] | 'all', label: string): Promise<void> {
+export async function markSeen(paths: string[] | 'all', label: string): Promise<void> {
   try {
     await apiPost('/api/outside/seen', paths === 'all' ? { all: true } : { paths });
     toast(label, 'ok');
@@ -98,12 +103,12 @@ function noteName(p: string): string {
   return stemTitle(baseName(p).replace(/\.md$/i, ''));
 }
 
-function title(it: OutsideItem): string {
+export function title(it: OutsideItem): string {
   return it.what === 'note' ? noteName(it.path) : baseName(it.path);
 }
 
 /** One line under the name: what happened, in plain words. */
-function what(it: OutsideItem): string {
+export function what(it: OutsideItem): string {
   const n = it.notes;
   if (it.what === 'folder') {
     if (it.kind === 'added') return tn(n, 'New folder, {n} note', 'New folder, {n} notes');
@@ -127,6 +132,26 @@ const MARK: Record<OutsideItem['kind'], string> = {
   moved: '<path d="M6 12h11M13 8l4 4-4 4"/>',
 };
 
+/** The icon with its small mark: added, deleted or moved. */
+export function iconHTML(it: OutsideItem): string {
+  const color = it.what === 'note' ? folderColor(dirOf(it.path)) : folderColor(it.path);
+  const ico = it.what === 'note' ? noteIcon(it.path) : folderGlyph(folderIcon(it.path), false);
+  return `<span class="vx-out-ico" style="color:${attr(color)}">${ico}<i class="vx-out-mark" aria-hidden="true"><svg viewBox="0 0 24 24">${MARK[it.kind]}</svg></i></span>`;
+}
+
+export function openItem(it: OutsideItem): void {
+  if (it.kind === 'removed') return;
+  if (it.what === 'note') nav.openNote(it.path);
+  else nav.selectFolder(it.path);
+}
+
+/** A new chat with the request typed in; the owner reads it and sends it. */
+export const askToSort = (): void =>
+  hooks.askMnemo(
+    '',
+    t('Look at the new changes from outside Memora (list_outside) and sort them out: put new notes in the right folders, tag and link them, then mark what you handled as seen. Tell me your plan before you move anything.'),
+  );
+
 function row(it: OutsideItem): HTMLElement {
   const r = el('div', 'vx-out ' + it.kind);
   r.setAttribute('role', 'listitem');
@@ -134,17 +159,11 @@ function row(it: OutsideItem): HTMLElement {
   r.dataset.nav = '1';
   r.dataset.key = 'out:' + it.kind + ':' + it.path;
   const gone = it.kind === 'removed';
-  const color = it.what === 'note' ? folderColor(dirOf(it.path)) : folderColor(it.path);
-  const ico = it.what === 'note' ? noteIcon(it.path) : folderGlyph(folderIcon(it.path), false);
   const name = title(it);
-  r.innerHTML = `<span class="vx-out-ico" style="color:${attr(color)}">${ico}<i class="vx-out-mark" aria-hidden="true"><svg viewBox="0 0 24 24">${MARK[it.kind]}</svg></i></span>
+  r.innerHTML = `${iconHTML(it)}
     <span class="vx-out-txt"><span class="vx-out-name" title="${attr(it.from ? `${it.from} → ${it.path}` : it.path)}">${esc(name)}</span><span class="vx-out-sub">${esc(what(it))}</span></span>
     <button type="button" class="vx-out-ok" title="${attr(t('Mark as seen'))}" aria-label="${attr(t('Mark {name} as seen', { name }))}">${I.check}</button>`;
-  const go = (): void => {
-    if (gone) return;
-    if (it.what === 'note') nav.openNote(it.path);
-    else nav.selectFolder(it.path);
-  };
+  const go = (): void => openItem(it);
   r.onclick = (e) => {
     if ((e.target as HTMLElement).closest('.vx-out-ok')) return;
     go();
@@ -169,7 +188,7 @@ export function outsideSection(): HTMLElement | null {
   const head = el(
     'header',
     'vx-sec-head vx-fold',
-    `<span class="vx-sec-title">${I.warn}<span class="vx-out-title">${t('New changes from outside Memora')} <span class="vx-sec-count">${items.length}</span></span></span>
+    `<span class="vx-sec-title">${I.warn}<span class="vx-out-title" title="${attr(t('Made in the vault folder by hand or by another app, such as a sync tool. Mnemo and agents connected over MCP see this list too.'))}">${t('New changes from outside Memora')} <span class="vx-sec-count">${items.length}</span></span></span>
      <span class="vx-sec-acts"><button type="button" class="vx-icon-btn vx-out-all" title="${attr(t('Mark all as seen'))}" aria-label="${attr(t('Mark all as seen'))}">${I.check}</button></span>
      <span class="vx-fold-caret">${I.caret}</span>`,
   );
@@ -206,38 +225,24 @@ export function outsideSection(): HTMLElement | null {
   const body = el('div', 'vx-sec-body vx-out-body');
   body.inert = !open;
   const inner = el('div', 'vx-out-in');
-  inner.appendChild(
-    el(
-      'p',
-      'vx-out-hint',
-      esc(t('Made in the vault folder by hand or by another app, such as a sync tool. Mnemo and agents connected over MCP see this list too.')),
-    ),
-  );
   const rows = el('div', 'vx-out-list');
   rows.setAttribute('role', 'list');
-  (showAll ? items : items.slice(0, FEW)).forEach((it) => rows.appendChild(row(it)));
+  items.slice(0, FEW).forEach((it) => rows.appendChild(row(it)));
   inner.appendChild(rows);
   if (items.length > FEW) {
-    const more = el(
-      'button',
-      'vx-out-more',
-      esc(showAll ? t('Show fewer') : t('Show all {n}', { n: items.length })),
-    ) as HTMLButtonElement;
-    more.type = 'button';
-    more.onclick = () => {
-      showAll = !showAll;
-      repaint();
+    const more = el('a', 'vx-out-more', esc(t('Show all {n}', { n: items.length }))) as HTMLAnchorElement;
+    more.href = '/outside';
+    more.onclick = (e) => {
+      // Ctrl/Cmd/Shift/middle click opens it in a new tab, as any link.
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      hooks.go('outside');
     };
     inner.appendChild(more);
   }
   const ask = el('button', 'vx-out-ask', `${I.mnemo}<span>${esc(t('Ask Mnemo to sort these out'))}</span>`) as HTMLButtonElement;
   ask.type = 'button';
-  // A new chat with the request typed in; the owner reads it and sends it.
-  ask.onclick = () =>
-    hooks.askMnemo(
-      '',
-      t('Look at the new changes from outside Memora (list_outside) and sort them out: put new notes in the right folders, tag and link them, then mark what you handled as seen. Tell me your plan before you move anything.'),
-    );
+  ask.onclick = askToSort;
   inner.appendChild(ask);
   body.appendChild(inner);
   sec.appendChild(body);
@@ -252,8 +257,7 @@ export const OUTSIDE_CSS = `
 .vx-outside .vx-sec-acts,.vx-outside .vx-fold-caret{margin-top:-2px}
 .vx-out-body{display:grid;grid-template-rows:1fr;transition:grid-template-rows .25s cubic-bezier(.2,.8,.2,1)}
 .vx-outside.folded .vx-out-body{grid-template-rows:0fr}
-.vx-out-in{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:2px;padding:0 2px 6px}
-.vx-out-hint{margin:3px 8px 6px;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.vx-out-in{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:2px;padding:6px 2px 6px}
 .vx-out-list{display:flex;flex-direction:column;gap:1px}
 .vx-out{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:8px;cursor:pointer;min-height:38px}
 .vx-out:hover{background:var(--hover)}
@@ -277,7 +281,8 @@ export const OUTSIDE_CSS = `
 .vx-out-ask:hover{background:var(--hover);border-color:var(--line-strong,var(--line))}
 .vx-out-ask .vx-i{width:15px;height:15px;color:var(--accent)}
 @media (max-width:760px){.vx-out-ask{min-height:40px;padding:8px 14px}}
-.vx-out-more{align-self:flex-start;margin:2px 8px 0;border:0;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:2px 0}
+.vx-out-more{align-self:flex-start;margin:2px 8px 0;border:0;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:2px 0;text-decoration:none}
+.vx-out-more:hover{text-decoration:underline}
 @media (hover:none){.vx-out-ok{opacity:1}}
 @media (max-width:760px){.vx-out{min-height:44px}.vx-out-ok{opacity:1;padding:8px}}
 @media (prefers-reduced-motion:reduce){.vx-out-body{transition:none}}

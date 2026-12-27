@@ -5,7 +5,7 @@ import { t, tn } from '../i18n';
 import { copyText } from '../control/ui';
 import { folderUrl } from '../nodes-url';
 import { noteName, stemTitle } from '../format';
-import { noteTitle } from '../state';
+import { noteTitle, state } from '../state';
 import { Modal } from '../modal';
 import { I } from './icons';
 import { nav } from './nav';
@@ -34,6 +34,7 @@ import {
   isPinned,
   notesUnder,
   pickerFolders,
+  prefs,
   ROOT_LABEL,
   togglePin,
   unpin,
@@ -338,8 +339,12 @@ export function folderLook(path: string): void {
 /** Folder menu; `rename` starts the inline editor of the row that opened it (else a dialog). */
 export function folderMenu(path: string, at: Anchor, rename?: () => void, extra: MenuItem[] = []): void {
   const root = path === '';
+  // On the open folder's own page its contents are what there is to pick from.
+  const here = state.page === 'vault' && !state.note && (prefs.folder || '') === path;
   openMenu(
     [
+      { label: here ? t('Select notes and folders') : t('Select'), icon: I.pick, run: () => nav.pick('folder', path) },
+      { sep: true, label: '' },
       { label: t('New note here'), icon: I.newNote, hint: 'N', run: () => nav.newNote(path) },
       { label: t('New board here'), icon: I.board, hint: 'B', run: () => nav.newBoard(path) },
       { label: t('New folder here'), icon: I.newFolder, run: () => nav.newFolder(path) },
@@ -410,7 +415,12 @@ export function noteMenu(paths: string[], at: Anchor, rename?: () => void): void
   const one = paths.length === 1 ? paths[0] : null;
   openMenu(
     [
-      ...(one ? [{ label: t('Open'), icon: I.eye, hint: 'Enter', run: () => nav.openNote(one) }] : []),
+      ...(one
+        ? [
+            { label: t('Open'), icon: I.eye, hint: 'Enter', run: () => nav.openNote(one) },
+            { label: t('Select'), icon: I.pick, run: () => nav.pick('note', one) },
+          ]
+        : []),
       {
         label: t('Rename'),
         icon: I.rename,

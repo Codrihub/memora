@@ -1,6 +1,6 @@
-// The Structure tab's open branch: an accordion per level, so at most one folder is open at each
-// depth and the open folders always form one chain (A, A/B, A/B/C). Pure, so it is tested alone
-// (scripts/structure-model.test.ts).
+// The Structure tab's open folders. Each opens and closes on its own: closing another one would move
+// the rows under the pointer. An open folder's ancestors are open too, and come before it. Pure, so
+// it is tested alone (scripts/structure-model.test.ts).
 
 /** Every folder from just below `base` down to `path` itself; [] when `path` is not below `base`. */
 export function prefixes(path: string, base = ''): string[] {
@@ -17,43 +17,37 @@ export function prefixes(path: string, base = ''): string[] {
   return out;
 }
 
-const inside = (p: string, folder: string): boolean => p === folder || p.startsWith(folder + '/');
+/** `p` is `folder` or below it ('' holds everything). */
+export const inside = (p: string, folder: string): boolean => !folder || p === folder || p.startsWith(folder + '/');
 
-export function isOpen(branch: readonly string[], path: string): boolean {
-  return branch.includes(path);
+export function isOpen(open: readonly string[], path: string): boolean {
+  return open.includes(path);
 }
 
-/** Open `path`: its ancestors stay open, any open sibling at any level closes with all it holds. */
-export function openBranch(_branch: readonly string[], path: string, base = ''): string[] {
-  return prefixes(path, base);
+/** Open `path` and the folders it is in; the others stay as they are. */
+export function openFolderIn(open: readonly string[], path: string, base = ''): string[] {
+  return [...open, ...prefixes(path, base).filter((p) => !open.includes(p))];
 }
 
 /** Close `path` and everything below it. */
-export function closeBranch(branch: readonly string[], path: string): string[] {
-  return branch.filter((p) => !inside(p, path));
+export function closeFolderIn(open: readonly string[], path: string): string[] {
+  return open.filter((p) => !inside(p, path));
 }
 
-export function toggleBranch(branch: readonly string[], path: string, base = ''): string[] {
-  return isOpen(branch, path) ? closeBranch(branch, path) : openBranch(branch, path, base);
+export function toggleFolderIn(open: readonly string[], path: string, base = ''): string[] {
+  return isOpen(open, path) ? closeFolderIn(open, path) : openFolderIn(open, path, base);
 }
 
-/** The deepest open folder ('' when none): enough to rebuild the whole branch. */
-export function deepest(branch: readonly string[]): string {
-  return branch.length ? branch[branch.length - 1] : '';
+/** The saved folders that can be open below `base`: they exist, and so does the way to them. */
+export function restoreOpen(saved: readonly string[], base: string, exists: (path: string) => boolean): string[] {
+  const all = new Set(saved);
+  return saved
+    .filter((p) => p !== base && inside(p, base) && prefixes(p, base).every((x) => all.has(x) && exists(x)))
+    .sort((a, b) => a.split('/').length - b.split('/').length);
 }
 
-/** Rebuild a saved branch below `base`, stopping at the first folder that no longer exists. */
-export function restoreBranch(saved: string, base: string, exists: (path: string) => boolean): string[] {
-  const out: string[] = [];
-  for (const p of prefixes(saved, base)) {
-    if (!exists(p)) break;
-    out.push(p);
-  }
-  return out;
-}
-
-/** What changed between two branches: folders to close (deepest first) and to open (top first). */
-export function branchDiff(from: readonly string[], to: readonly string[]): { close: string[]; open: string[] } {
+/** What changed: folders to close (deepest first) and to open (top first). */
+export function openDiff(from: readonly string[], to: readonly string[]): { close: string[]; open: string[] } {
   return {
     close: from.filter((p) => !to.includes(p)).reverse(),
     open: to.filter((p) => !from.includes(p)),

@@ -78,9 +78,7 @@ html[data-theme=light] .cv{
 .cv-card:hover .cv-copen,.cv-card.sel .cv-copen{opacity:1}
 .cv-copen:hover{background:var(--cv-ui-hover);color:var(--cv-fg)}
 .cv-copen svg{width:14px;height:14px}
-.cv-agent{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;font-size:9.5px;font-weight:700;
-  letter-spacing:.02em;color:#0b0e14;background:var(--ac);position:relative}
-.cv-agent.live::after{content:"";position:absolute;inset:-3px;border-radius:inherit;border:2px solid var(--ac);animation:cvpulse 1.2s infinite}
+.cv-by{display:inline-grid}
 @keyframes cvpulse{0%{opacity:.9;transform:scale(.9)}100%{opacity:0;transform:scale(1.5)}}
 .cv-card.touched{border-color:color-mix(in srgb,var(--ac) 55%,var(--cv-line))}
 .cv-card.touched.live{box-shadow:0 0 0 calc(2px / var(--z)) var(--ac),var(--cv-shadow)}

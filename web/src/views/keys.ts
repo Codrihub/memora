@@ -6,6 +6,8 @@ import { setKeysRoute } from '../router';
 import { state } from '../state';
 import { agentColor, avatarHTML } from '../control/agents';
 import { onAgents } from '../realtime';
+import { on } from '../bus';
+import { openReview, waitingHTML } from '../control/review';
 import { skBlock } from '../ui/skeleton';
 import { appById, appIconHTML, mcpUrl } from '../control/connect';
 import { summarize } from '../control/perms';
@@ -13,7 +15,6 @@ import { ICO, openMenu, sparkSVG, systemHeader, useControlStyles, whileVisible, 
 import { useFormStyles } from '../ui/forms';
 import {
   agentsHref,
-  agentCoin,
   appFor,
   bumpSeen,
   data,
@@ -45,7 +46,6 @@ const KEYS_CSS = `
 .ky{container:ky/inline-size;--r14:14px;--tile:color-mix(in srgb,var(--fg) 5%,transparent);--tile-h:color-mix(in srgb,var(--fg) 8%,transparent)}
 @media (min-width:1101px){.ky{padding:8px 8px 0}}
 .ky a.btn{text-decoration:none}
-.ky .ag-av{border-radius:30%}
 .ky .sys-head{align-items:flex-end;margin:0 0 24px}
 .ky .sys-head h1{font-size:26px;font-weight:650;letter-spacing:-.02em}
 .ky .sys-head p{margin-top:6px;font-size:14px}
@@ -219,12 +219,18 @@ async function renderList(host: HTMLElement): Promise<void> {
       `<a class="btn primary" id="kNew" href="/agents/new" data-nav="new">${ICO.plus}${t('New agent')}</a>`,
     )}
     <div class="ky-sum" id="kStats" aria-live="polite">${statsHTML(data.loaded ? data.keys : null)}</div>
+    <div id="kReview">${waitingHTML()}</div>
     <div class="ky-h"><h2>${t('Agents')}</h2><span id="kCount"></span></div>
     <div class="kl" id="kList" aria-busy="true">${skeletonRows()}</div>
     <div id="kDel"></div></div>`;
   wireAgentLinks(host);
   wireCopy($('#kStats'));
+  const review = $('#kReview');
+  review.onclick = (e) => {
+    if ((e.target as HTMLElement).closest('[data-review]')) openReview();
+  };
   whileVisible(host, () => {
+    const unwait = on('approvals', () => (review.innerHTML = waitingHTML()));
     let t = 0;
     const unsub = onAgents((_n, seen) => {
       // A call shows up at once: bump the agent's last call and repaint soon.
@@ -235,6 +241,7 @@ async function renderList(host: HTMLElement): Promise<void> {
     const tick = window.setInterval(() => paint(), 30000);
     return () => {
       unsub();
+      unwait();
       off();
       clearTimeout(t);
       clearInterval(tick);
@@ -343,7 +350,7 @@ function rowHTML(k: KeyRowFull, now: number): string {
   const dot = s.st === 'active' ? 'ok' : s.st === 'off' ? 'danger' : s.st;
   return `<li class="kc${s.st === 'off' ? ' off' : ''}" style="--ag:${agentColor(name, k.id)}">
     <a class="kr-hit" href="${attr(agentsHref(k.id))}" data-nav="${attr(k.id)}" aria-label="${attr(`${name}: ${s.label}, ${app.label || t('app not set')}, ${p.level}`)}"></a>
-    <div class="kc-h">${agentCoin(name, 40, '', k.id)}<span class="t"><b title="${attr(k.id)}">${esc(name)}</b>
+    <div class="kc-h">${avatarHTML(name, 40, '', k.id)}<span class="t"><b title="${attr(k.id)}">${esc(name)}</b>
       <span class="st ${dot}">${s.label}${s.st === 'active' || s.st === 'off' ? '' : s.st === 'never' ? ' · ' + t('no calls yet') : ''}</span></span>
       <span class="kr-act"><button type="button" class="cc-ibtn" data-more="${attr(k.id)}" aria-haspopup="menu" aria-label="${t('Actions for {name}', { name: attr(name) })}" title="${t('Actions')}">${ICO.more}</button></span></div>
     <p class="kc-d${kind || signed ? '' : ' none'}">${esc(desc)}</p>
@@ -398,6 +405,6 @@ function agentMenu(anchor: HTMLElement, k: KeyRowFull): void {
       },
       { label: t('Delete'), desc: t('Remove the agent; its key stops working at once.'), icon: ICO_TRASH, danger: true, run: () => delKey(k) },
     ],
-    { title: name, lead: avatarHTML(name, 30, '', k.id) },
+    { title: name, lead: avatarHTML(name, 32, '', k.id) },
   );
 }

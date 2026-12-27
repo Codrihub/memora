@@ -1,4 +1,5 @@
-// The Activity tab of an agent's page (/agents/<key id>/activity), with its own filters.
+// The Activity and Timeline tabs of an agent's page (/agents/<key id>/activity and /timeline): the
+// summary, and every action one by one. They share their filters. Mnemo's activity page uses both too.
 
 import { apiGet } from '../api';
 import { attr, esc, useStyles } from '../dom';
@@ -52,7 +53,7 @@ import {
   wireTimeline,
 } from './activity-views';
 import { count, opt, toggle } from './activity-filters';
-import { Journal } from './journal';
+import { Journal, settleCards } from './journal';
 import { dayStart } from './journal-model';
 import { t, tn } from '../i18n';
 
@@ -70,7 +71,7 @@ const CSS = `
 .at-ctl .cc-ibtn{width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface-1)}
 .at-ctl .cc-ibtn:hover{border-color:var(--line-strong)}
 .at-ctl .at-span{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.at-tl{margin-top:20px}
+.at[data-part=timeline] .at-tl>.tl-h,.at[data-part=summary] .at-tl,.at[data-part=timeline]>:is(.jn-say,.jn-card,.jn-grid){display:none}
 .at[hidden],.at-none[hidden]{display:none}
 .at-none{align-items:center;gap:6px;padding:56px 24px;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.55}
 .at-none b{font-size:15px;font-weight:600;color:var(--fg)}
@@ -82,7 +83,6 @@ const CSS = `
 @container at (max-width:620px){
   .at{gap:16px}
   .at-ctl .at-span{display:none}
-  .at-ctl .tl-time{flex:1 1 auto}
 }
 @media (max-width:760px){
   .at-ctl .lg-live{height:44px}
@@ -116,6 +116,10 @@ interface TabOpts {
   top(): number;
   /** Open the setup guide (the empty state's button). */
   setup(): void;
+  /** The tab on screen. */
+  part: 'summary' | 'timeline';
+  /** Go to the Timeline tab (something in the summary filtered it). */
+  timeline(): void;
 }
 
 let root: HTMLElement | null = null;
@@ -459,7 +463,7 @@ function shell(): void {
   root.innerHTML = `<div class="at-none sm-card" id="adNone" hidden><span class="at-none-i">${ICO.plug}</span><b>${t('No activity yet')}</b>
       <span>${t('Once {name} is connected, everything it reads, writes and searches shows up here, live.', { name: esc(who.name) })}</span>
       <button type="button" class="btn" data-setup>${t('Open the setup guide')}</button></div>
-    <div class="at" id="adMain">
+    <div class="at" id="adMain" data-part="${tabOpts?.part}">
     <div class="at-ctl"><span id="adTime"></span><span class="at-span" id="adSpan"></span><span class="grow"></span>
       <button type="button" class="lg-live" id="adLive" aria-pressed="${live}"></button>
       <button type="button" class="cc-ibtn" id="adMore" aria-haspopup="menu" aria-label="${t('More: export, all activity')}" title="${t('More')}">${ICO.more}</button></div>
@@ -479,6 +483,7 @@ function shell(): void {
     </section>
   </div>`;
   journal = new Journal(root.querySelector('#adLanes')!, root.querySelector('#adJn')!, summary);
+  settleCards(root);
   timeSel = timeSelect(
     () => D,
     (v) => {
@@ -495,7 +500,9 @@ function shell(): void {
   paint(false);
 }
 
+/** To the timeline, with the filter just set. */
 function scrollToTimeline(): void {
+  if (tabOpts?.part === 'summary') return tabOpts.timeline();
   const tl = root?.querySelector<HTMLElement>('#adTl');
   const h = scroller;
   if (!tl || !h) return;

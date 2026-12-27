@@ -3,14 +3,16 @@
 import { t, tn } from '../i18n';
 import { apiGet, fetchTools } from '../api';
 import { attr, esc, useStyles } from '../dom';
-import { categoryDesc, categoryLabel, groupTools, riskChip, TOOL_ROW_CSS, toolMatches, toolRisk, toolTitle } from '../views/tools';
+import { categoryDesc, categoryLabel, groupTools, riskChip, TOOL_ROW_CSS, findTools, toolRisk, toolTitle } from '../views/tools';
 import { checkboxHTML, radioCardHTML, useFormStyles, wireRadios } from '../ui/forms';
-import { dropMix, MIX_NAMES, mixOf, mixPerms, samePerms, toggleMix, type ToolPreset } from './preset-mix';
-import type { KeyScope, ToolAccess, ToolInfo } from '../types';
+import { dropMix, MIX_NAMES, mixLabel, mixOf, mixPerms, samePerms, toggleMix, type ToolPreset } from './preset-mix';
+import type { KeyPermissionsUpdate, KeyScope, ToolAccess, ToolInfo } from '../types';
 
 export interface Permissions {
   scopes: KeyScope[];
   tools: ToolAccess;
+  /** Its changes wait for the owner's approval (then it holds no `write` scope). */
+  ask_first?: boolean;
 }
 
 /** Everything except admin: the default for new keys and keys without scopes. */
@@ -50,10 +52,16 @@ export const SCOPES: { id: KeyScope; label: string; short: string; hint: string;
 ];
 
 /** What an agent can really do, from its scopes (the server refuses every change without `write`). */
-export type Level = 'read' | 'write' | 'full' | 'none';
+export type Level = 'read' | 'ask' | 'write' | 'full' | 'none';
 
 const LEVELS: { id: Exclude<Level, 'none'>; label: string; desc: string; scopes: KeyScope[] }[] = [
   { id: 'read', label: t('Can only read'), desc: t('Searches and reads notes. Any change it tries is refused.'), scopes: ['mcp', 'read'] },
+  {
+    id: 'ask',
+    label: t('Asks first'),
+    desc: t('Searches and reads notes. What it wants to change waits until you approve or reject it.'),
+    scopes: ['mcp', 'read'],
+  },
   {
     id: 'write',
     label: t('Can read and change'),
@@ -70,17 +78,24 @@ const LEVELS: { id: Exclude<Level, 'none'>; label: string; desc: string; scopes:
 
 const LEVEL_LABEL: Record<Level, string> = {
   read: t('Can only read'),
+  ask: t('Asks first'),
   write: t('Can read and change'),
   full: t('Full control'),
   none: t('No access'),
 };
 
-/** The level a set of scopes amounts to (the same rule as the server's `access` field). */
-function levelOf(scopes: readonly string[]): Level {
+/** The level permissions amount to (the same rule as the server's `access` field). */
+export function levelOf({ scopes, ask_first }: Permissions): Level {
   if (scopes.includes('admin')) return 'full';
   if (scopes.includes('write')) return 'write';
+  if (ask_first && scopes.includes('mcp')) return 'ask';
   if (scopes.includes('mcp') || scopes.includes('read')) return 'read';
   return 'none';
+}
+
+/** What a level means in a sentence, or its short name. */
+export function levelText(id: Level, short = false): string {
+  return (!short && LEVELS.find((l) => l.id === id)?.desc) || LEVEL_LABEL[id];
 }
 
 let catalog: ToolInfo[] | null = null;
@@ -110,8 +125,6 @@ export function toolsOf(k: { tools?: ToolAccess }): ToolAccess {
   return Array.isArray(k.tools) ? k.tools : '*';
 }
 
-export type Preset = 'rw' | 'ro' | 'custom';
-
 function readOnlyTools(tools: ToolInfo[]): string[] {
   return tools
     .filter((t) => toolRisk(t) === 'read')
@@ -130,7 +143,7 @@ const MIX_TEXT: Record<string, { label: () => string; desc: () => string }> = {
 };
 
 /** A list's label: "Reader", "Notes", "Boards". */
-export function mixName(name: string): string {
+function mixName(name: string): string {
   return MIX_TEXT[name]?.label() || name;
 }
 
@@ -152,40 +165,39 @@ export function loadPresets(): Promise<KeyPreset[]> {
 }
 
 /** The lists once loaded, without a request; null before. */
-export function cachedPresets(): KeyPreset[] | null {
+function cachedPresets(): KeyPreset[] | null {
   return presetsGot;
 }
 
 /** The chosen lists together as permissions, or null when none is chosen. */
-export function mixToPerms(defs: readonly KeyPreset[], chosen: readonly string[]): Permissions | null {
+function mixToPerms(defs: readonly KeyPreset[], chosen: readonly string[]): Permissions | null {
   const m = mixPerms(defs, chosen);
   return m ? { scopes: m.scopes as KeyScope[], tools: m.tools } : null;
 }
 
 const MIX_CSS = `
-.pm-mixs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
-.pm-mc{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;min-width:0;border-radius:12px;text-align:left;color:var(--fg);
-  border:1px solid var(--line);background:transparent;transition:background .15s,border-color .15s}
-.pm-mc:hover{background:var(--hover);border-color:var(--line-strong)}
-.pm-mc:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent-line)}
+.pm-mixs{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;min-width:0}
+.pm-mc{display:flex;align-items:flex-start;gap:12px;width:100%;padding:13px 16px;min-width:0;text-align:left;color:var(--fg);background:transparent;transition:background .15s}
+.pm-mc+.pm-mc{border-top:1px solid var(--line)}
+.pm-mc:hover{background:var(--hover)}
+.pm-mc:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .pm-mc .ck{display:grid;place-items:center;flex:none;width:18px;height:18px;margin-top:1px;border-radius:6px;border:1.5px solid var(--line-strong);
   color:var(--on-accent)}
 .pm-mc .ck .cc-i{width:12px;height:12px;stroke-width:3;opacity:0}
-.pm-mc[aria-pressed=true]{border-color:var(--accent-line);background:var(--accent-soft)}
+.pm-mc[aria-pressed=true]{background:var(--accent-soft)}
 .pm-mc[aria-pressed=true] .ck{background:var(--accent);border-color:var(--accent)}
 .pm-mc[aria-pressed=true] .ck .cc-i{opacity:1}
 .pm-mc .tx{flex:1;min-width:0}
-.pm-mc b{display:block;font-size:13.5px;font-weight:600;line-height:1.3}
-.pm-mc small{display:block;margin-top:2px;font-size:12px;line-height:1.4;color:var(--muted)}
+.pm-mc b{display:block;font-size:13.5px;font-weight:640}
+.pm-mc small{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:var(--muted)}
 .pm-mc[hidden]{display:none}
-@media (max-width:600px){.pm-mixs{grid-template-columns:minmax(0,1fr)}.pm-mc{padding:12px 14px}}
 @media (prefers-reduced-motion:reduce){.pm-mc{transition:none}}
 `;
 
 const TICK = '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg>';
 
 /** The Reader / Notes / Boards toggle buttons; `describedBy` names the line that explains them. */
-export function mixChipsHTML(chosen: readonly string[], labelledBy: string, describedBy: string): string {
+function mixChipsHTML(chosen: readonly string[], labelledBy: string, describedBy: string): string {
   useStyles('pm-mix-css', MIX_CSS);
   return `<div class="pm-mixs" role="group" aria-labelledby="${labelledBy}" aria-describedby="${describedBy}">${MIX_NAMES.map(
     (n) =>
@@ -196,7 +208,7 @@ export function mixChipsHTML(chosen: readonly string[], labelledBy: string, desc
 }
 
 /** Show which lists are on, and hide the ones the server does not offer. */
-export function paintMixChips(box: HTMLElement, chosen: readonly string[], defs: readonly KeyPreset[] | null): void {
+function paintMixChips(box: HTMLElement, chosen: readonly string[], defs: readonly KeyPreset[] | null): void {
   box.querySelectorAll<HTMLButtonElement>('[data-mix]').forEach((b) => {
     b.setAttribute('aria-pressed', String(chosen.includes(b.dataset.mix!)));
     if (defs) b.hidden = !defs.some((d) => d.name === b.dataset.mix);
@@ -204,7 +216,7 @@ export function paintMixChips(box: HTMLElement, chosen: readonly string[], defs:
 }
 
 /** Click toggles a list; right click, Delete or Backspace takes it off. */
-export function wireMixChips(box: HTMLElement, get: () => string[], set: (next: string[], name: string) => void): void {
+function wireMixChips(box: HTMLElement, get: () => string[], set: (next: string[], name: string) => void): void {
   box.querySelectorAll<HTMLButtonElement>('[data-mix]').forEach((b) => {
     const n = b.dataset.mix!;
     b.onclick = () => set(toggleMix(get(), n), n);
@@ -221,15 +233,19 @@ export function wireMixChips(box: HTMLElement, get: () => string[], set: (next: 
 }
 
 /** The lists `p` amounts to; [] for every tool or a mix no lists give. */
-export function mixFromPerms(defs: readonly KeyPreset[], p: Permissions, tools?: ToolInfo[] | null): string[] {
+function mixFromPerms(defs: readonly KeyPreset[], p: Permissions, tools?: ToolInfo[] | null): string[] {
   if (p.tools === '*') return [];
   return mixOf(defs, p, tools ? (n) => tools.some((x) => x.name === n) : undefined);
 }
 
-/** The permissions of a preset. "Read only" leaves out `write`, so the server refuses every change. */
-export function presetPerms(p: Exclude<Preset, 'custom'>, _tools?: ToolInfo[] | null): Permissions {
-  return p === 'rw' ? { scopes: [...DEFAULT_SCOPES], tools: '*' } : { scopes: ['mcp', 'read'], tools: '*' };
-}
+/** Permissions as `/api/keys/update` takes them: an agent that asks first has no scopes to send. */
+export const permsUpdate = (p: Permissions): Omit<KeyPermissionsUpdate, 'id'> => ({
+  tools: p.tools,
+  ...(p.ask_first ? { ask_first: true } : { scopes: p.scopes }),
+});
+
+/** What a new agent may do until the owner picks something else. */
+export const newAgentPerms = (): Permissions => ({ scopes: [...DEFAULT_SCOPES], tools: '*' });
 
 interface PermSummary {
   id: Level;
@@ -240,7 +256,7 @@ interface PermSummary {
 }
 
 export function summarize(p: Permissions, _total?: number | null): PermSummary {
-  const id = levelOf(p.scopes);
+  const id = levelOf(p);
   if (id === 'none') return { id, level: LEVEL_LABEL.none, tools: t('Everything is refused'), tone: 'none' };
   const mcp = p.scopes.includes('mcp');
   let tools = '';
@@ -271,6 +287,8 @@ export function accessSentence(p: Permissions): string {
       ? t('It has full control: it reads and changes notes, and can manage Memora and other agents')
       : s.id === 'write'
         ? t('It can search, read and save your notes')
+        : s.id === 'ask'
+          ? t('It can search and read your notes; its changes wait for your approval')
         : s.id === 'read'
           ? t('It can search and read your notes, but not change them')
           : t('It cannot do anything yet');
@@ -278,10 +296,11 @@ export function accessSentence(p: Permissions): string {
 }
 
 /** The level card these scopes match, or null for a custom mix (no AI apps, or manage without change). */
-function cardLevel(scopes: ReadonlySet<KeyScope>): Exclude<Level, 'none'> | null {
+function cardLevel(scopes: ReadonlySet<KeyScope>, ask_first: boolean): Exclude<Level, 'none'> | null {
   if (!scopes.has('mcp')) return null;
   if (scopes.has('admin')) return scopes.has('write') ? 'full' : null;
-  return scopes.has('write') ? 'write' : 'read';
+  if (scopes.has('write')) return 'write';
+  return ask_first ? 'ask' : 'read';
 }
 
 /** A plain sentence for the editor's live summary. */
@@ -334,9 +353,10 @@ const PERMS_CSS = `
   background:var(--warn-soft)}
 .pm-dim .pm-mode,.pm-dim .pm-pick,.pm-dim .pm-pre{opacity:.5}
 .pm-pre{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
-.pm-pre>span{font-size:12.5px;font-weight:600;color:var(--text-2)}
-.pm-pre small{font-size:12px;line-height:1.45;color:var(--muted)}
-.pm-mode{grid-template-columns:1fr 1fr;margin:0 0 12px}
+.pm-pre>span{font-size:15px;font-weight:650}
+.pm-lv~.pm-pre{margin:24px 0 0}
+.pm-pre>small{font-size:12.5px;line-height:1.5;color:var(--muted)}
+.pm-mode{margin:0 0 12px}
 .pm-pick{border:1px solid var(--line);border-radius:var(--r);min-width:0}
 .pm-ph{position:sticky;top:0;z-index:2;display:flex;flex-direction:column;gap:10px;padding:12px;border-bottom:1px solid var(--line);
   background:var(--surface-1);border-radius:var(--r) var(--r) 0 0}
@@ -373,12 +393,17 @@ const PERMS_CSS = `
 .pm-tool .nm .tl-code{font-weight:400}
 .pm-tool .ds{font-size:12px;color:var(--muted);line-height:1.45;margin-top:2px}
 .pm-tool .rk{flex:none}
-.pm-tool .offall{display:inline-block;margin-top:4px;font-size:11px;font-weight:650;color:var(--danger)}
+.pm-tool .offall{display:block;margin-top:4px;font-size:12px;font-weight:500;color:var(--warn)}
+.pm-tool.gone :is(.ui-cb,.nm,.ds,.rk){opacity:.45}
 .pm-empty{margin:0;padding:22px 12px;text-align:center;color:var(--muted);font-size:12.5px}
-.pm-lv{grid-template-columns:1fr}
+/* One list in one frame, a line between the rows, like the switches below it. */
+.pm :is(.pm-lv,.pm-mode){display:block;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.pm :is(.pm-lv,.pm-mode) .ui-rc{border:0;border-radius:0;padding:13px 16px}
+.pm :is(.pm-lv,.pm-mode) .ui-rc+.ui-rc{border-top:1px solid var(--line)}
+.pm :is(.pm-lv,.pm-mode) .ui-rc:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;box-shadow:none}
 .pm-mix{margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .pm-sec .pm-warn{margin-top:10px}
-.pm-adv{margin:0 0 4px;border:1px solid var(--line);border-radius:var(--r)}
+.pm-adv{margin:0;border:1px solid var(--line);border-radius:var(--r)}
 .pm-adv>summary{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;list-style:none;border-radius:var(--r)}
 .pm-adv>summary::-webkit-details-marker{display:none}
 .pm-adv>summary:hover{background:var(--hover)}
@@ -387,10 +412,10 @@ const PERMS_CSS = `
 .pm-adv[open]>summary .chev{transform:rotate(90deg)}
 .pm-adv>summary span{font-size:14px;font-weight:600}
 .pm-adv>summary small{display:block;font-size:12.5px;font-weight:500;color:var(--muted)}
-.pm-adv-b{padding:8px 16px 4px;border-top:1px solid var(--line)}
+.pm-adv-b{padding:16px;border-top:1px solid var(--line)}
+.pm-adv-b>.pm-sec:last-child{margin-bottom:0}
 @media (prefers-reduced-motion:reduce){.pm-adv>summary .chev{transition:none}}
 @media (max-width:760px){
-  .pm-mode{grid-template-columns:1fr}
   .pm-q .ui-input{height:44px}
   .pm-tool .nm .tl-code{display:none}
   .pm-tg small{display:none}
@@ -405,14 +430,17 @@ const SHIELD = '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><path d
 
 export interface PermEditor {
   read: () => Permissions;
+  /** What is picked in short: "Reader + Boards · Can read and change". */
+  label: () => string;
   /** A reason the choice cannot be saved, or ''. */
   problem: () => string;
 }
 
 let editorSeq = 0;
 
-/** `levels`: the three plain levels first, with the switches and the tool list under Advanced. */
-export function permsHTML(initial: Permissions, tools: ToolInfo[] | null, o: { levels?: boolean } = {}): string {
+/** What an agent may do, the same wherever it is made or managed: the levels, the ready-made lists,
+ *  then the switches and the tool list under Advanced. */
+export function permsHTML(initial: Permissions, tools: ToolInfo[] | null): string {
   useStyles('perms-css', PERMS_CSS + TOOL_ROW_CSS);
   useFormStyles();
   const u = 'pm' + ++editorSeq;
@@ -437,13 +465,13 @@ export function permsHTML(initial: Permissions, tools: ToolInfo[] | null, o: { l
           <button type="button" class="pm-mini" data-catset="0" aria-label="${attr(t('Allow no {category} tools', { category: categoryLabel(cat) }))}">${t('None')}</button></div>
           <div class="pm-cat-b" id="${u}-c-${attr(cat)}" hidden>${items
             .map(
-              (tl) => `<div class="pm-tool" data-tool="${attr(tl.name)}">${checkboxHTML(
+              (tl) => `<div class="pm-tool${tl.enabled ? '' : ' gone'}" data-tool="${attr(tl.name)}">${checkboxHTML(
                 selected.has(tl.name),
                 ` data-t="${attr(tl.name)}" aria-labelledby="${u}-t-${attr(tl.name)}"`,
               )}<span class="tx"><span class="nm"><span id="${u}-t-${attr(tl.name)}">${esc(toolTitle(tl.name))}</span><code class="tl-code">${esc(
                 tl.name,
               )}</code></span>${tl.description ? `<span class="ds">${esc(tl.description)}</span>` : ''}${
-                tl.enabled ? '' : `<span class="offall" title="${t('Switched off for every agent on the server')}">${t('Off for every agent')}</span>`
+                tl.enabled ? '' : `<span class="offall">${t('Off for everyone on the Tools page: right now it does not exist for any agent.')}</span>`
               }</span><span class="rk">${riskChip(toolRisk(tl))}</span></div>`,
             )
             .join('')}</div></section>`,
@@ -451,30 +479,27 @@ export function permsHTML(initial: Permissions, tools: ToolInfo[] | null, o: { l
         .join('')
     : '';
   const warn = `<div class="pm-warn" data-admin-warn role="alert" hidden><b>${t('Careful:')}</b> ${t('with this on, the agent can turn tools back on, widen its own permissions and make or delete other agents. Only for automation you fully trust.')}</div>`;
-  const lv = cardLevel(new Set(initial.scopes));
-  const levels = o.levels
-    ? `<section class="pm-sec"><h3>${t('What it may do')}</h3><p>${t('Pick one. You can change it any time.')}</p>
+  const lv = cardLevel(new Set(initial.scopes), !!initial.ask_first);
+  const lists = tools
+    ? `<div class="pm-pre" data-presets hidden><span id="${u}-pre">${t('Ready-made lists')}</span>
+        <small id="${u}-pred">${t('Pick one or more: their tools add up, and all three together give All tools.')} ${t(
+          'Click again, right-click or press Delete to remove one.',
+        )}</small>
+        ${mixChipsHTML([], `${u}-pre`, `${u}-pred`)}</div>`
+    : '';
+  // The ready-made lists sit right under the levels: in Advanced nobody finds them.
+  const levels = `<section class="pm-sec"><h3>${t('What it may do')}</h3><p>${t('Pick one. You can change it any time.')}</p>
       <div class="ui-rcs pm-lv" role="radiogroup" aria-label="${t('Access level')}">${LEVELS.map((l) =>
         radioCardHTML(l.id, l.id === lv, esc(l.label), esc(l.desc), l.id === 'write' ? t('Recommended') : ''),
       ).join('')}</div>
-      <p class="pm-mix" data-mix hidden>${t('Its permissions are a custom mix. Pick a level to replace them, or fine-tune them under Advanced.')}</p>${warn}</section>
-    <details class="pm-adv"><summary>${CHEV}<span>${t('Advanced')}<small>${t('Switches and the tool list')}</small></span></summary><div class="pm-adv-b">`
-    : '';
+      <p class="pm-mix" data-mix hidden>${t('Its permissions are a custom mix. Pick a level to replace them, or fine-tune them under Advanced.')}</p>${warn}${lists}</section>
+    <details class="pm-adv"><summary>${CHEV}<span>${t('Advanced')}<small>${t('Switches and the tool list')}</small></span></summary><div class="pm-adv-b">`;
   return `<div class="pm">
     <div class="pm-sum" data-sum role="status" aria-live="polite"><span class="ic">${SHIELD}</span><span class="tx"><b></b><small></small></span></div>${levels}
-    <section class="pm-sec"><h3>${o.levels ? t('Switches') : t('What it may do')}</h3><p>${t('Turn on only what the app needs. You can change this any time.')}</p>
-      <div class="pm-caps">${caps}</div>${o.levels ? '' : warn}
+    <section class="pm-sec"><h3>${t('Switches')}</h3><p>${t('Turn on only what the app needs. You can change this any time.')}</p>
+      <div class="pm-caps">${caps}</div>
     </section>
     <section class="pm-sec" data-tools><h3>${t('Which tools it may call')}</h3><p data-mcp-note></p>
-      ${
-        tools
-          ? `<div class="pm-pre" data-presets hidden><span id="${u}-pre">${t('Ready-made lists')}</span>
-        ${mixChipsHTML([], `${u}-pre`, `${u}-pred`)}
-        <small id="${u}-pred">${t('Pick one or more: their tools add up, and all three together give All tools.')} ${t(
-          'Click again, right-click or press Delete to remove one.',
-        )}</small></div>`
-          : ''
-      }
       <div class="ui-rcs pm-mode" role="radiogroup" aria-label="${t('Tool access')}">
         ${radioCardHTML('all', all, t('All tools'), t('Every tool that is on for the server, including new ones.'))}
         ${radioCardHTML(
@@ -493,7 +518,7 @@ export function permsHTML(initial: Permissions, tools: ToolInfo[] | null, o: { l
             <button type="button" class="pm-chip" data-quick="all">${t('All')}</button>
             <button type="button" class="pm-chip" data-quick="none">${t('None')}</button></div></div>
         <div role="group" aria-label="${t('Tools')}">${cats}</div><p class="pm-empty" data-empty hidden>${t('No tool matches.')}</p>
-      </div></section>${o.levels ? '</div></details>' : ''}</div>`;
+      </div></section></div></details></div>`;
 }
 
 export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[] | null): PermEditor {
@@ -501,8 +526,10 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
   const qa = <T extends HTMLElement = HTMLElement>(sel: string): T[] => Array.from(b.querySelectorAll<T>(sel));
   const selected = new Set<string>(Array.isArray(initial.tools) ? initial.tools : (tools || []).map((t) => t.name));
   const scopes = new Set<KeyScope>(initial.scopes);
+  let ask_first = !!initial.ask_first;
   let mode: 'all' | 'some' = initial.tools === '*' || !tools ? 'all' : 'some';
   const has = (n: string): boolean => !tools || tools.some((x) => x.name === n);
+  const gone = (tools || []).filter((x) => !x.enabled).length;
   let presets: KeyPreset[] = [];
   /** The lists pressed, and what was there before the first one. */
   let chosen: string[] = [];
@@ -511,6 +538,7 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
   const read = (): Permissions => ({
     scopes: SCOPES.map((s) => s.id).filter((s) => scopes.has(s)),
     tools: mode === 'some' ? [...selected].filter((n) => !tools || tools.some((t) => t.name === n)).sort() : '*',
+    ...(ask_first && cardLevel(scopes, true) === 'ask' ? { ask_first } : {}),
   });
   const refresh = (): void => {
     const p = read();
@@ -523,7 +551,7 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
     q('[data-admin-warn]').hidden = !scopes.has('admin');
     const lvBox = b.querySelector<HTMLElement>('.pm-lv');
     if (lvBox) {
-      const lv = cardLevel(scopes);
+      const lv = cardLevel(scopes, ask_first);
       lvBox.querySelectorAll<HTMLElement>('.ui-rc').forEach((r) => {
         const on = r.dataset.v === lv;
         r.setAttribute('aria-checked', String(on));
@@ -536,7 +564,9 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
       r.tabIndex = r.dataset.v === mode ? 0 : -1;
     });
     q('[data-mcp-note]').textContent = mcp
-      ? t('A tool switched off for the whole server stays blocked, whatever you pick here.')
+      ? gone
+        ? tn(gone, '{n} tool is off for everyone on the Tools page: no agent sees it, whatever you pick here.', '{n} tools are off for everyone on the Tools page: no agent sees them, whatever you pick here.')
+        : t('A tool switched off for the whole server stays blocked, whatever you pick here.')
       : t('MCP is off above, so this only matters once you turn it on.');
     q('[data-tools]').classList.toggle('pm-dim', !mcp);
     q('[data-pick]').hidden = mode === 'all';
@@ -572,6 +602,7 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
         const id = sw.dataset.scope as KeyScope;
         if (scopes.has(id)) scopes.delete(id);
         else scopes.add(id);
+        if (id === 'write' || id === 'admin') ask_first = false;
         refresh();
       }),
   );
@@ -582,7 +613,14 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
       const keep: KeyScope[] = [...scopes].filter((x) => x === 'mcp' || x === 'read');
       scopes.clear();
       (keep.includes('mcp') ? keep : (['mcp', ...keep] as KeyScope[])).forEach((x) => scopes.add(x));
-      if (v !== 'read') scopes.add('write');
+      ask_first = v === 'ask';
+      // A level replaces a ready-made list, tools and all.
+      if (chosen.length) {
+        mode = 'all';
+        chosen = [];
+        before = null;
+      }
+      if (v === 'write' || v === 'full') scopes.add('write');
       if (v === 'full') scopes.add('admin');
       // A tool list that could never change anything would make the level a lie.
       if (v !== 'read' && mode === 'some' && ![...selected].some((n) => toolRisk({ name: n }) !== 'read')) mode = 'all';
@@ -670,12 +708,12 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
   if (search) {
     search.oninput = () => {
       const s = search.value.trim().toLowerCase();
+      const found = new Set(findTools(tools || [], s).map((t) => t.name));
       let any = false;
       qa('.pm-cat').forEach((cat) => {
         let shown = 0;
         cat.querySelectorAll<HTMLElement>('.pm-tool').forEach((row) => {
-          const t = (tools || []).find((x) => x.name === row.dataset.tool);
-          const ok = !!t && toolMatches(t, s);
+          const ok = found.has(row.dataset.tool!);
           row.hidden = !ok;
           if (ok) shown++;
         });
@@ -696,6 +734,7 @@ export function wirePerms(b: HTMLElement, initial: Permissions, tools: ToolInfo[
   refresh();
   return {
     read,
+    label: () => (chosen.length ? `${mixLabel(chosen, mixName)} · ` : '') + summaryText(read()),
     problem: () => {
       const p = read();
       if (!p.scopes.length) return t('Turn on at least one thing it may do, or turn the agent off instead.');

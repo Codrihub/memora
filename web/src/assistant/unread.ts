@@ -128,6 +128,5 @@ export const UNREAD_CSS = `
   background:var(--accent);color:var(--accent-fg,#fff);font-size:10.5px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .side-mnemo.has-unread .ni-new{display:none}
 .pm-item .mn-unread-n{margin-left:8px}
-#app.side-collapsed .side-mnemo .mn-unread-n{position:absolute;top:4px;right:6px;min-width:16px;height:16px;padding:0 4px;font-size:9.5px;margin:0}
 .side-mnemo{position:relative}
 `;

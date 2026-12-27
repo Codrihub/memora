@@ -3,6 +3,7 @@
 // (/api/kanban, crates/core/src/vault/kanban.rs), so every change is a normal note save that keeps the
 // rest of the file as it is; this view only draws the board and sends one edit at a time.
 
+import { sift } from '../sift';
 import { apiGet, apiPost } from '../api';
 import { attr, el, esc, useStyles } from '../dom';
 import { chipLink, mentionChip, tagChip, useChips } from '../ui/chips';
@@ -40,6 +41,7 @@ import {
   dueInfo,
   filterActive,
   filterCount,
+  meantFilter,
   mentionsIn,
   neighbour,
   NO_FILTER,
@@ -441,8 +443,7 @@ export class KanbanView {
         this.archivePaint = null;
         return;
       }
-      const s = q.value.trim().toLowerCase();
-      const cards = b.archive.filter((c) => !s || c.text.toLowerCase().includes(s));
+      const cards = sift(b.archive, q.value, (c) => c.text);
       box.querySelector<HTMLButtonElement>('[data-all]')!.disabled = !b.archive.length || !b.lanes.length;
       const sub = document.querySelector('#modalHost .modal-sub');
       if (sub) sub.textContent = tn(b.archive.length, '{n} card', '{n} cards');
@@ -806,6 +807,10 @@ export class KanbanView {
     if (!b) return;
     const f = this.filter;
     const on = filterActive(f);
+    const meant = meantFilter(
+      f,
+      b.lanes.flatMap((l) => l.cards),
+    );
     this.el.classList.toggle('kb-filtered', on);
     let shownN = 0;
     for (const l of b.lanes) {
@@ -813,7 +818,7 @@ export class KanbanView {
       if (!laneEl) continue;
       let n = 0;
       for (const c of l.cards) {
-        const ok = !on || cardMatches(c, f);
+        const ok = !on || cardMatches(c, meant);
         if (ok) n++;
         laneEl.querySelector<HTMLElement>(`.kb-card[data-id="${CSS.escape(c.id)}"]`)?.classList.toggle('kb-hide', !ok);
       }

@@ -1,5 +1,6 @@
 // What a Trash entry shows, kept free of the DOM so it can be tested.
 
+import { sift } from '../sift';
 import { stemTitle } from '../format.ts';
 
 export interface TrashItem {
@@ -58,8 +59,6 @@ export function originPlaces(items: TrashItem[]): string[] {
 }
 
 /** Search the Trash by title or old folder (case and accents ignored). */
-export function matchesTrash(it: TrashItem, q: string): boolean {
-  const norm = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const n = norm(q.trim());
-  return !n || norm(itemTitle(it)).includes(n) || norm(placeOf(it)).includes(n);
+export function searchTrash(list: TrashItem[], q: string): TrashItem[] {
+  return sift(list, q, (it) => itemTitle(it) + ' ' + placeOf(it));
 }

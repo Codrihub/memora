@@ -26,18 +26,27 @@ use tower_http::compression::Predicate as _;
 pub mod api;
 mod assets;
 pub mod assistant;
+pub mod autobackup;
 pub mod backups;
 pub mod cache;
+mod certificates;
 pub mod guard;
+pub(crate) mod happened;
 pub mod images;
 pub mod oauth;
+pub mod outbound;
 pub mod outside;
 pub mod pins;
 pub mod privacy;
 pub mod release;
-pub mod secrets;
+pub mod restore;
+pub mod review;
 pub mod shutdown;
 pub mod storage;
+mod webhook_apps;
+pub mod webhooks;
+
+pub use memora_state::secrets;
 
 use cache::rd;
 pub use cache::{session_of, Caches, WebSession};
@@ -582,6 +591,7 @@ pub(crate) fn needs_vault(path: &str) -> bool {
         || rest.starts_with("ui/")
         || rest.starts_with("oauth/")
         || rest == "server/shutdown"
+        || rest.starts_with("restore")
         || rest == "logs/settings";
     !free
 }
@@ -624,10 +634,14 @@ async fn h_discovery(State(st): State<AppState>) -> Json<Value> {
     Json(discovery_card("/mcp", &st.mcp.disabled_tools()))
 }
 
-/// `/tools`: the app shell for a signed-in browser, the public HTML catalog otherwise.
-async fn h_tools(State(st): State<AppState>, headers: HeaderMap) -> Response {
+/// `/tools`: the app shell for a signed-in browser, the public HTML catalog otherwise. A link
+/// that means the page in the app (`/tools?app`) goes by the sign-in page first.
+async fn h_tools(State(st): State<AppState>, uri: axum::http::Uri, headers: HeaderMap) -> Response {
     if session_of(&st, &headers).is_some() {
         return h_index(State(st), headers).await;
+    }
+    if uri.query() == Some("app") {
+        return redirect(&login_return(&uri));
     }
     h_tools_catalog(&st).into_response()
 }
@@ -858,7 +872,7 @@ async fn h_folders(
 
 /// `GET /api/search?q=&limit=&folder=`: notes ranked by `MemoryStore::search_page`
 /// (`limit` 1-100, default 20; `folder` keeps notes inside that folder), under the
-/// caller's privacy view.
+/// caller's privacy view. `docs=1`: also sections of the documentation.
 async fn h_search(State(st): State<AppState>, req: Request) -> Json<Value> {
     let key = req.extensions().get::<ApiKeyCaller>().cloned();
     // Owned, so the request (not `Sync`) is not held across the await below.
@@ -877,9 +891,12 @@ async fn h_search(State(st): State<AppState>, req: Request) -> Json<Value> {
         .clamp(1, 100);
     let folder = arg("folder").filter(|f| !f.trim().is_empty());
     let (q2, f2) = (q.clone(), folder.clone());
-    let page =
-        vault_work(move || snapshot_as(&st, key.as_ref()).search_page(&q2, limit, f2.as_deref()))
-            .await;
+    let docs = arg("docs").as_deref() == Some("1");
+    let (page, docs) = vault_work(move || {
+        let page = snapshot_as(&st, key.as_ref()).search_page(&q2, limit, f2.as_deref());
+        (page, docs.then(|| assistant::docs::found(&st, &q2, 5)))
+    })
+    .await;
     Json(json!({
         "q": q,
         "count": page.hits.len(),
@@ -887,6 +904,8 @@ async fn h_search(State(st): State<AppState>, req: Request) -> Json<Value> {
         "limit": limit,
         "folder": folder,
         "hits": page.hits,
+        "corrected": page.corrected,
+        "docs": docs,
     }))
 }
 
@@ -934,6 +953,10 @@ async fn h_keys(State(st): State<AppState>) -> Json<Value> {
         .db
         .read(memora_state::keys::sealed_ids)
         .unwrap_or_default();
+    let ask_first = st
+        .db
+        .read(|c| Ok(memora_state::settings::ask_first(c)))
+        .unwrap_or_default();
     let pending = cache::lock(&st.usage);
     let out: Vec<Value> = keys
         .iter()
@@ -966,6 +989,7 @@ async fn h_keys(State(st): State<AppState>) -> Json<Value> {
             json!({
                 "id": k.id, "name": k.name, "enabled": k.enabled,
                 "scopes": cache::scope_names(&k.scopes),
+                "ask_first": ask_first.contains(&k.id),
                 "tools": cache::grant_from_db(&k.tools).to_value(),
                 "prefix": k.prefix, "created": k.created_at, "color": k.color,
                 "revealable": sealed.contains(&k.id),
@@ -1685,8 +1709,11 @@ pub fn build_router(st: AppState) -> Router {
         .route("/tags", get(h_app_route))
         .route("/activity", get(h_app_route))
         .route("/agents", get(h_app_route))
+        .route("/webhooks", get(h_app_route))
+        .route("/webhooks/{*rest}", get(h_app_route))
         .route("/access", get(h_app_route))
         .route("/settings", get(h_app_route))
+        .route("/settings/{section}", get(h_app_route))
         .route("/overview", get(h_app_route))
         .route("/welcome", get(h_app_route))
         .route("/docs", get(h_app_route))
@@ -1694,6 +1721,7 @@ pub fn build_router(st: AppState) -> Router {
         .route("/trash", get(h_app_route))
         .route("/mnemo", get(h_app_route))
         .route("/mnemo/{chat}", get(h_app_route))
+        .route("/mnemo/schedules/{id}", get(h_app_route))
         // Older page names the web app still understands.
         .route("/home", get(h_app_route))
         .route("/vault", get(h_app_route))
@@ -1734,7 +1762,12 @@ pub fn build_router(st: AppState) -> Router {
         .merge(privacy::router())
         .merge(pins::router())
         .merge(backups::router())
+        .merge(restore::router())
+        .merge(autobackup::router())
         .merge(outside::router())
+        .merge(review::router())
+        .merge(certificates::router())
+        .merge(webhooks::router())
         .merge(images::router())
         .merge(storage::router())
         .merge(assistant::router())

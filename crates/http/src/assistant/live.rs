@@ -11,6 +11,7 @@
 //!   `{"type":"clock","elapsed":…}`, so a view that comes back (or a reload) counts the reply's
 //!   time from its real start instead of from the moment it attached.
 //! * [`cancel`] stops a run.
+//! * [`answer_now`] has a run leave its thinking and answer from what it has ([`wants_now`]).
 //! * The queue: messages sent while a reply runs wait here and go out one by one as each
 //!   reply ends (done, stopped or cut; a failed reply pauses it), whichever device sent them.
 //! * [`watch`] / [`notify`]: every device with the chat open hears new messages, replies
@@ -19,6 +20,7 @@
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::{broadcast, mpsc, Notify};
 
@@ -32,6 +34,8 @@ struct Live {
     began: std::time::Instant,
     tx: broadcast::Sender<Arc<str>>,
     stop: Notify,
+    /// The owner wants the answer now: no more thinking it over.
+    now: Arc<AtomicBool>,
 }
 
 fn runs() -> &'static Mutex<HashMap<String, Arc<Live>>> {
@@ -319,6 +323,7 @@ pub fn start(id: &str) -> mpsc::UnboundedSender<String> {
         began: std::time::Instant::now(),
         tx: btx,
         stop: Notify::new(),
+        now: Arc::default(),
     });
     lock(runs()).insert(id.to_string(), live.clone());
     let id = id.to_string();
@@ -369,6 +374,23 @@ fn stamp(line: &str, ms: u64) -> String {
     } else {
         format!("{{\"run_ms\":{ms},{rest}")
     }
+}
+
+/// Have the reply running in chat `id` answer at once. `false`: none is running.
+pub fn answer_now(id: &str) -> bool {
+    let r = lock(runs());
+    let Some(live) = r.get(id) else {
+        return false;
+    };
+    live.now.store(true, Ordering::Relaxed);
+    true
+}
+
+/// Set once the owner wants the answer of chat `id`'s reply now.
+pub fn wants_now(id: &str) -> Arc<AtomicBool> {
+    lock(runs())
+        .get(id)
+        .map_or_else(Arc::default, |l| l.now.clone())
 }
 
 /// Cut the reply running in chat `id` now: it is no longer this chat's run (a new one can

@@ -30,6 +30,8 @@ interface Live {
   timer: number;
   left: number;
   sticky: boolean;
+  /** Shown over a chat too. */
+  keep: boolean;
   group?: string;
 }
 
@@ -213,7 +215,20 @@ function fill(node: HTMLElement, msg: string, kind: ToastKind, action?: ToastAct
   }
 }
 
+/** A chat is on screen: nothing pops up over it. Only what is lost otherwise still shows: something
+ *  that failed, and the way to undo what was just done. */
+let hushed = false;
+const matters = (kind: ToastKind, action?: ToastAction): boolean => kind === 'err' || action?.label === t('Undo');
+
+export function hushToasts(on: boolean): void {
+  if (hushed === on) return;
+  hushed = on;
+  if (on) for (const x of [...live]) if (!x.keep) dismiss(x.node, true);
+}
+
 export function notify(msg: string, kind: ToastKind = 'ok', ms = 4200, action?: ToastAction, opts?: ToastOptions): void {
+  const keep = matters(kind, action);
+  if (hushed && !keep) return;
   const box = host();
   if (!box.classList) return;
   const sticky = kind === 'err';
@@ -224,6 +239,7 @@ export function notify(msg: string, kind: ToastKind = 'ok', ms = 4200, action?: 
     live.splice(live.indexOf(same), 1);
     live.unshift(same);
     same.sticky = sticky;
+    same.keep = keep;
     fill(same.node, msg, kind, action, opts);
     box.appendChild(same.node);
     if (!reduced()) {
@@ -239,7 +255,7 @@ export function notify(msg: string, kind: ToastKind = 'ok', ms = 4200, action?: 
   const node = el('div', 'toast');
   fill(node, msg, kind, action, opts);
   box.appendChild(node);
-  const t: Live = { node, until: 0, timer: 0, left: showFor, sticky, group: opts?.group };
+  const t: Live = { node, until: 0, timer: 0, left: showFor, sticky, keep, group: opts?.group };
   live.unshift(t);
   swipe(node);
   while (live.length > KEEP) {

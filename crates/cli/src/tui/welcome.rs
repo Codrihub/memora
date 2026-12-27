@@ -146,7 +146,7 @@ const STEPS: usize = 5;
 
 /// Run the steps. Returns when the operator finishes or skips.
 /// The languages the web app comes in (the same codes as `web/src/i18n/langs.ts`).
-const LANGS: &[(&str, &str)] = &[
+pub(super) const LANGS: &[(&str, &str)] = &[
     ("auto", "Auto (each browser picks)"),
     ("en", "English"),
     ("vi", "Tiếng Việt"),

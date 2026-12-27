@@ -1,6 +1,8 @@
 // The Notes page's Structure tab: the whole folder tree on one roomy page. A folder opens to its
-// subfolders, then its notes. One open folder per level (structure-model.ts), children drawn only
-// once opened, long note lists in pages, and the open branch kept for this tab's session.
+// subfolders, then its notes. Folders open and close on their own (structure-model.ts), children are
+// drawn only once opened, long note lists come in pages, and what is open is kept for this tab's
+// session. One click does one thing: a folder's row opens and closes it, the button at its end goes to
+// the folder, a note's row opens the note.
 
 import { attr, el, esc, useStyles } from '../dom';
 import { fmtTs, relTs } from '../format';
@@ -11,38 +13,48 @@ import { I, folderGlyph, noteIcon } from './icons';
 import { folderMenu, noteMenu } from './menus';
 import { nav } from './nav';
 import { folderAt, folderColor, folderIcon, type FolderNode } from './store';
-import { branchDiff, closeBranch, deepest, restoreBranch, toggleBranch, openBranch } from './structure-model';
+import { TICK } from './picks';
+import { closeFolderIn, inside, openDiff, openFolderIn, restoreOpen, toggleFolderIn } from './structure-model';
 
-const SS_KEY = 'memora.vx.structure.v1';
+const SS_KEY = 'memora.vx.structure.v2';
 /** Notes drawn per folder before a "Show more" row. */
 const NOTE_PAGE = 150;
 
-/** The open branch (full folder paths, top first) and the folder it hangs from. */
-let branch: string[] = [];
-let branchBase: string | null = null;
+/** The open folders below the one on screen (full paths, a folder after the ones it is in). */
+let open: string[] = [];
+let openBase: string | null = null;
 /** How many notes each open folder shows (grows with "Show more"). */
 const shown = new Map<string, number>();
 /** The row that had the keyboard last (`f:<path>` or `n:<path>`). */
 let focusKey: string | null = null;
 
-function saved(): string {
+/** Every folder left open, on any page of this tab. */
+function saved(): string[] {
   try {
-    return sessionStorage.getItem(SS_KEY) || '';
+    const v: unknown = JSON.parse(sessionStorage.getItem(SS_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   } catch {
-    return '';
+    return [];
   }
 }
 
 function save(): void {
+  const base = openBase || '';
   try {
-    sessionStorage.setItem(SS_KEY, deepest(branch));
+    sessionStorage.setItem(SS_KEY, JSON.stringify([...saved().filter((p) => p === base || !inside(p, base)), ...open]));
   } catch {
     /* storage blocked */
   }
 }
 
+const GO =
+  '<svg class="vx-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
 const reduced = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const byName = (a: NoteRef, b: NoteRef): number => noteTitle(a.path).localeCompare(noteTitle(b.path), undefined, { numeric: true });
+
+/** What can be done with a row, for whoever does not right-click. */
+const dotsHTML = (label: string): string => `<button type="button" class="vx-st-dots" data-dots tabindex="-1" aria-haspopup="menu" title="${attr(t('Actions'))}" aria-label="${attr(label)}">${I.more}</button>`;
 
 function folderItem(f: FolderNode, level: number): HTMLElement {
   const li = el('li', 'vx-st-item is-folder');
@@ -51,15 +63,17 @@ function folderItem(f: FolderNode, level: number): HTMLElement {
   li.setAttribute('aria-expanded', 'false');
   li.tabIndex = -1;
   li.dataset.folder = f.path;
+  li.dataset.pk = 'folder';
   li.dataset.key = 'f:' + f.path;
   const bits: string[] = [];
   if (f.children.length) bits.push(tn(f.children.length, '{n} folder', '{n} folders'));
   bits.push(tn(f.total, '{n} note', '{n} notes'));
-  li.innerHTML = `<div class="vx-st-row" style="--lv:${level - 1}">
+  li.innerHTML = `<div class="vx-st-row" style="--lv:${level - 1}">${TICK}
     <span class="vx-st-tw" aria-hidden="true">${I.caret}</span>
     <span class="vx-st-ico" style="color:${attr(folderColor(f.path))}">${folderGlyph(folderIcon(f.path), false)}</span>
-    <button type="button" class="vx-st-name" tabindex="-1" title="${attr(t('Open {name}', { name: f.name }))}" dir="auto">${esc(f.name)}</button>
+    <span class="vx-st-name" dir="auto">${esc(f.name)}</span>
     <span class="vx-st-meta">${bits.join(' · ')}</span>
+    ${dotsHTML(t('Folder actions'))}<button type="button" class="vx-st-go" tabindex="-1" title="${attr(t('Open {name}', { name: f.name }))}" aria-label="${attr(t('Open {name}', { name: f.name }))}">${GO}</button>
   </div><div class="vx-st-kids"><ul class="vx-st-group" role="group" style="--glv:${level - 1}"></ul></div>`;
   return li;
 }
@@ -70,12 +84,14 @@ function noteItem(n: NoteRef, level: number): HTMLElement {
   li.setAttribute('aria-level', String(level));
   li.tabIndex = -1;
   li.dataset.note = n.path;
+  li.dataset.pk = 'note';
   li.dataset.key = 'n:' + n.path;
-  li.innerHTML = `<div class="vx-st-row" style="--lv:${level - 1}">
+  li.innerHTML = `<div class="vx-st-row" style="--lv:${level - 1}">${TICK}
     <span class="vx-st-tw none" aria-hidden="true"></span>
     <span class="vx-st-ico">${noteIcon(n.path)}</span>
     <span class="vx-st-nname" dir="auto">${esc(noteTitle(n.path))}</span>
-    ${n.mtime ? `<time class="vx-st-meta" title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>` : ''}
+    ${n.mtime ? `<time class="vx-st-meta" title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>` : '<span class="vx-st-meta"></span>'}
+    ${dotsHTML(t('Note actions'))}
   </div>`;
   return li;
 }
@@ -106,8 +122,8 @@ function itemOf(tree: HTMLElement, path: string): HTMLElement | null {
   return tree.querySelector<HTMLElement>(`li[data-folder="${CSS.escape(path)}"]`);
 }
 
-/** Open or close one folder row; `animate` false for restoring a branch. */
-function setOpen(li: HTMLElement | null, open: boolean, animate: boolean): void {
+/** Open or close one folder row; `animate` false for restoring what was open. */
+function setOpen(li: HTMLElement | null, on: boolean, animate: boolean): void {
   if (!li) return;
   const path = li.dataset.folder || '';
   const f = folderAt(path);
@@ -116,7 +132,7 @@ function setOpen(li: HTMLElement | null, open: boolean, animate: boolean): void 
   if (!f || !group || !kids) return;
   const level = Number(li.getAttribute('aria-level')) || 1;
   const ico = li.querySelector<HTMLElement>(':scope > .vx-st-row .vx-st-ico');
-  if (open) {
+  if (on) {
     if (li.getAttribute('aria-expanded') === 'true' && group.childElementCount) return;
     fill(group, f, level + 1);
     if (ico) ico.innerHTML = folderGlyph(folderIcon(path), true);
@@ -143,11 +159,11 @@ function setOpen(li: HTMLElement | null, open: boolean, animate: boolean): void 
 }
 
 function apply(tree: HTMLElement, next: string[], animate: boolean): void {
-  const { close, open } = branchDiff(branch, next);
-  branch = next;
+  const diff = openDiff(open, next);
+  open = next;
   save();
-  for (const p of close) setOpen(itemOf(tree, p), false, animate);
-  for (const p of open) setOpen(itemOf(tree, p), true, animate);
+  for (const p of diff.close) setOpen(itemOf(tree, p), false, animate);
+  for (const p of diff.open) setOpen(itemOf(tree, p), true, animate);
 }
 
 /** Rows a person can reach now: every row whose folders above it are open. */
@@ -174,21 +190,17 @@ export interface StructureOpts {
   anim: '' | 'left' | 'right';
   /** Put the keyboard back on the last row (the list was redrawn while it had focus). */
   refocus: boolean;
-  /** A folder's name was clicked: show that folder. */
+  /** A folder's own button: show that folder. */
   openFolder: (path: string) => void;
 }
 
 /** The Structure tab's body for the folder `base`. */
 export function structureSection(base: FolderNode, opts: StructureOpts): HTMLElement {
   useStyles('vx-structure-css', STYLES);
-  if (branchBase !== base.path) {
-    branchBase = base.path;
-    branch = restoreBranch(branch.length ? deepest(branch) : saved(), base.path, (p) => !!folderAt(p));
-    shown.clear();
-  } else {
-    // The tree may have changed under the branch (a folder renamed or deleted).
-    branch = restoreBranch(deepest(branch), base.path, (p) => !!folderAt(p));
-  }
+  if (openBase !== base.path) shown.clear();
+  // Also when the tree changed under it: a folder that is gone takes its place with it.
+  open = restoreOpen(openBase === base.path ? open : saved(), base.path, (p) => !!folderAt(p));
+  openBase = base.path;
   const sec = el('section', 'vx-bsec vx-tabbody vx-st-sec');
   if (opts.anim) sec.classList.add('in-' + opts.anim);
   sec.setAttribute('aria-label', t('Structure'));
@@ -206,9 +218,9 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
   card.appendChild(tree);
   sec.appendChild(card);
 
-  // Restore the branch at once (no motion), then the keyboard position.
-  const want = branch;
-  branch = [];
+  // What was open comes back at once (no motion), then the keyboard position.
+  const want = open;
+  open = [];
   apply(tree, want, false);
   const rows = visible(tree);
   const cur = rows.find((r) => r.dataset.key === focusKey) || rows[0];
@@ -217,7 +229,7 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
 
   head.querySelector<HTMLElement>('[data-fold]')!.onclick = () => apply(tree, [], true);
 
-  const toggle = (li: HTMLElement): void => apply(tree, toggleBranch(branch, li.dataset.folder || '', base.path), true);
+  const toggle = (li: HTMLElement): void => apply(tree, toggleFolderIn(open, li.dataset.folder || '', base.path), true);
 
   tree.onclick = (e) => {
     const target = e.target as HTMLElement;
@@ -228,9 +240,9 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
       if (!f) return;
       shown.set(p, (shown.get(p) ?? NOTE_PAGE) + NOTE_PAGE);
       if (p === base.path) {
-        // The top level: draw it again and open the same branch.
-        const keep = branch;
-        branch = [];
+        // The top level: draw it again with the same folders open.
+        const keep = open;
+        open = [];
         fill(tree, base, 1);
         apply(tree, keep, false);
         return;
@@ -244,15 +256,22 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
     const li = target.closest<HTMLElement>('li[role=treeitem]');
     if (!li) return;
     focusItem(tree, li);
+    const dots = target.closest<HTMLElement>('[data-dots]');
+    if (dots) {
+      if (li.dataset.note) noteMenu([li.dataset.note], dots);
+      else folderMenu(li.dataset.folder || '', dots);
+      return;
+    }
     if (li.dataset.note) {
       nav.openNote(li.dataset.note);
       return;
     }
-    if (target.closest('.vx-st-name')) {
+    if (target.closest('.vx-st-go')) {
       opts.openFolder(li.dataset.folder || '');
       return;
     }
-    toggle(li);
+    // A double click counts once, so the folder does not open and close again.
+    if (e.detail < 2) toggle(li);
   };
   tree.oncontextmenu = (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[role=treeitem]');
@@ -268,7 +287,7 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
     const i = all.indexOf(li);
     const folder = li.dataset.folder;
     const isFolder = folder != null;
-    const open = li.getAttribute('aria-expanded') === 'true';
+    const isOpen = li.getAttribute('aria-expanded') === 'true';
     switch (e.key) {
       case 'ArrowDown':
         focusItem(tree, all[Math.min(all.length - 1, i + 1)]);
@@ -284,11 +303,11 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
         break;
       case 'ArrowRight':
         if (!isFolder) return;
-        if (!open) apply(tree, openBranch(branch, folder, base.path), true);
+        if (!isOpen) apply(tree, openFolderIn(open, folder, base.path), true);
         else focusItem(tree, li.querySelector<HTMLElement>(':scope > .vx-st-kids li[role=treeitem]'));
         break;
       case 'ArrowLeft':
-        if (isFolder && open) apply(tree, closeBranch(branch, folder), true);
+        if (isFolder && isOpen) apply(tree, closeFolderIn(open, folder), true);
         else focusItem(tree, parentItem(li));
         break;
       case 'Enter':
@@ -312,13 +331,17 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
   return sec;
 }
 
-/** Forget the open branch (a new vault). */
+/** Forget what was open (a new vault). */
 export function resetStructure(): void {
-  branch = [];
-  branchBase = null;
+  open = [];
+  openBase = null;
   shown.clear();
   focusKey = null;
-  save();
+  try {
+    sessionStorage.removeItem(SS_KEY);
+  } catch {
+    /* storage blocked */
+  }
 }
 
 const STYLES = `
@@ -328,7 +351,7 @@ const STYLES = `
 .vx-st{padding:2px 4px 4px}
 .vx-st-item{outline:none}
 .vx-st-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px 0 calc(10px + min(var(--lv,0),10) * 22px);border-radius:10px;cursor:pointer;
-  color:var(--fg);transition:background .15s}
+  color:var(--fg);transition:background .15s;user-select:none;-webkit-user-select:none}
 .vx-st-row:hover{background:var(--hover)}
 .vx-st-item:focus-visible>.vx-st-row{outline:2px solid var(--accent);outline-offset:-2px}
 .vx-st-tw{flex:none;display:grid;place-items:center;width:18px;height:18px;color:var(--muted)}
@@ -337,9 +360,20 @@ const STYLES = `
 .vx-st-tw.none{visibility:hidden}
 .vx-st-ico{flex:none;display:grid;place-items:center;width:20px;color:var(--muted)}
 .vx-st-ico .vx-i{width:18px;height:18px;stroke-width:1.7}
-.vx-st-name{flex:0 1 auto;min-width:0;padding:4px 6px;margin:0 -6px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:14.5px;font-weight:600;
-  text-align:start;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vx-st-name:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-strong)}
+.vx-st-name{flex:0 1 auto;min-width:0;font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The row's actions: there at once on touch, with the pointer or the keyboard elsewhere. */
+.vx-st-dots{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-inline:2px -4px;border-radius:9px;color:var(--text-3);transition:background .15s,color .15s,opacity .12s}
+.vx-st-dots .vx-i{width:17px;height:17px}
+.vx-st-row:hover .vx-st-dots{color:var(--text-2)}
+.vx-st-dots:hover{background:color-mix(in srgb,var(--fg) 9%,transparent);color:var(--fg)}
+.vx-st-dots+.vx-st-go{margin-inline-start:0}
+/* Goes to the folder; its own place, so it never fights with opening and closing the row. */
+.vx-st-go{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-inline:2px -6px;border-radius:9px;color:var(--text-3);transition:background .15s,color .15s}
+.vx-st-go .vx-i{width:16px;height:16px}
+.vx-st-row:hover .vx-st-go{color:var(--text-2)}
+.vx-st-go:hover{background:color-mix(in srgb,var(--fg) 9%,transparent);color:var(--fg)}
+.vx-st-go:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+[dir=rtl] .vx-st-go .vx-i{transform:scaleX(-1)}
 .vx-st-nname{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vx-st-meta{flex:none;margin-inline-start:auto;font-size:12.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .vx-st-kids{display:grid;grid-template-rows:0fr}
@@ -358,8 +392,12 @@ const STYLES = `
   .vx-st-morebtn,.vx-st-empty span{padding-left:calc(6px + min(var(--lv,0),6) * 16px + 28px)}
   .vx-st-item[aria-expanded=true]>.vx-st-kids>.vx-st-group::before{left:calc(15px + min(var(--glv,0),6) * 16px)}
   .vx-st-item.is-folder .vx-st-meta{display:none}
-.vx-st-from{min-width:0;margin-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}
+  .vx-st-item.is-folder .vx-st-dots{margin-inline-start:auto}
+  .vx-st-dots,.vx-st-go{width:42px;height:44px}
 }
+.vx-st-from{min-width:0;margin-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}
+.vx-st-card .vx-label{flex:none}
+@media (max-width:760px){.vx-st-from{display:none}}
 @media (max-width:360px){.vx-st-item.is-note .vx-st-meta{display:none}}
 @media (prefers-reduced-motion:reduce){.vx-st-kids.anim,.vx-st-tw .vx-i{transition:none}}
 `;

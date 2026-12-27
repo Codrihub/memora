@@ -42,7 +42,7 @@ export function applyTheme(): void {
   const theme = pref === 'system' ? systemTheme() : pref;
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', barColor || (theme === 'light' ? '#f4f6fa' : '#070706'));
+  if (meta) meta.setAttribute('content', barColor || (theme === 'light' ? '#ffffff' : '#121211'));
   if (!watching) {
     watching = true;
     try {

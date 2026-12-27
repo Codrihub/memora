@@ -149,6 +149,38 @@ pub fn tag_version(doc: &Value) -> Option<String> {
     Some(tag.strip_prefix('v').unwrap_or(tag).to_string())
 }
 
+/// What the notes of a release say to older versions, per language: a comment that nobody sees on
+/// GitHub, `<!-- memora-notice {"en": {"title": "…", "text": "…"}, "id": …} -->`.
+static NOTICE: Mutex<Value> = Mutex::new(Value::Null);
+
+/// The notice in the notes of a `releases/latest` answer.
+pub fn notice_of(doc: &Value) -> Value {
+    let read = || {
+        let body = doc.get("body")?.as_str()?;
+        let rest = &body[body.find("<!-- memora-notice")? + 18..];
+        serde_json::from_str::<Value>(rest[..rest.find("-->")?].trim()).ok()
+    };
+    read().filter(Value::is_object).unwrap_or(Value::Null)
+}
+
+/// `{title, text}` for a reader of `lang`, else in English: plain text, kept short.
+fn say(notice: &Value, lang: &str) -> Option<Value> {
+    let short = |v: &Value, most: usize| -> Option<String> {
+        let s: String = v.as_str()?.chars().filter(|c| !c.is_control()).collect();
+        let s = s.trim();
+        (!s.is_empty() && s.chars().count() <= most).then(|| s.to_string())
+    };
+    [lang, "en"].iter().find_map(|l| {
+        let n = notice.get(l)?;
+        Some(json!({ "title": short(&n["title"], 80)?, "text": short(&n["text"], 240)? }))
+    })
+}
+
+/// What the newer release says about itself, when there is one.
+pub fn notice(lang: &str) -> Option<Value> {
+    say(&NOTICE.lock().unwrap_or_else(|e| e.into_inner()), lang)
+}
+
 /// One blocking request to GitHub.
 fn fetch() -> Outcome {
     ATTEMPTS.fetch_add(1, Ordering::Relaxed);
@@ -164,11 +196,9 @@ fn fetch() -> Outcome {
         Ok(raw) => raw,
         Err(e) => return Outcome::Failed(format!("cannot read the answer: {e}")),
     };
-    match serde_json::from_str::<Value>(&raw)
-        .ok()
-        .as_ref()
-        .and_then(tag_version)
-    {
+    let doc = serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null);
+    *NOTICE.lock().unwrap_or_else(|e| e.into_inner()) = notice_of(&doc);
+    match tag_version(&doc) {
         Some(v) => Outcome::Latest(v),
         None => Outcome::Failed("unexpected answer from GitHub".into()),
     }
@@ -337,6 +367,30 @@ mod tests {
         assert_eq!(tag_version(&json!({"tag_name": "latest"})), None);
         assert_eq!(tag_version(&json!({"tag_name": 5})), None);
         assert_eq!(tag_version(&json!({})), None);
+    }
+
+    #[test]
+    fn a_release_says_what_is_new_in_the_language_of_the_reader() {
+        let body = "Notes.\n<!-- memora-notice {\"en\": {\"title\": \"T\", \"text\": \"Hello\"}, \
+                    \"id\": {\"title\": \"J\", \"text\": \"Halo\"}, \"de\": {\"title\": 5}} -->\nMore.";
+        let n = notice_of(&json!({ "body": body }));
+        assert_eq!(say(&n, "id").unwrap()["text"], "Halo");
+        assert_eq!(
+            say(&n, "de").unwrap()["text"],
+            "Hello",
+            "not whole: English"
+        );
+        assert_eq!(say(&n, "fr").unwrap()["title"], "T");
+        for odd in [
+            "",
+            "<!-- memora-notice",
+            "<!-- memora-notice [1] -->",
+            "<!-- memora-notice {x -->",
+        ] {
+            assert_eq!(notice_of(&json!({ "body": odd })), Value::Null);
+        }
+        let long = json!({ "en": { "title": "T", "text": "x".repeat(300) } });
+        assert_eq!(say(&long, "en"), None);
     }
 
     #[test]

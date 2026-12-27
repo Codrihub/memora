@@ -96,6 +96,35 @@ memora.example.com {
 
 Caddy handles WebSocket upgrades and the `X-Forwarded-*` headers itself.
 
+## Certificates of your own
+
+A certificate that you made yourself, or that a private authority signed, is unknown to everybody at first. There are two
+directions, and **Settings → Certificates** has both.
+
+**Memora connects to your server**: a model server, or the place a webhook goes to. Memora refuses it until you trust its
+certificate. Enter the address and Memora gets the certificate from the server, or choose a file. Compare the fingerprint
+with the one on your server, say for which servers it counts, and type that you trust it.
+
+- When the server shows its authority along, that is what you trust, and it stays when the server gets a new certificate.
+  Else it is the server's own certificate, trusted exactly as it is, as with a self-signed one; trust the next one again.
+- To keep it when the server renews, choose the file of your authority (`ca.crt`) instead.
+- Without a browser: `MEMORA_CA_FILE=/path/to/ca.crt` in the environment is trusted for everything Memora connects to, and
+  is read again whenever it changes. The console has `/certificates`.
+- Certificates are always checked. None of this switches that off, and nothing else is trusted for it.
+
+**Agents connect to Memora**, at a proxy with a certificate of your own. Then the computer of each agent has to trust it,
+or the agent cannot connect. The page looks at `MEMORA_BASE_URL` the way an agent does, offers the certificate as a file and
+says how to install it:
+
+| System | Command |
+|---|---|
+| Debian, Ubuntu | `sudo cp memora.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates` |
+| macOS | `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain memora.crt` |
+| Windows, as administrator | `certutil -addstore -f Root memora.crt` |
+| Agents built on Node.js that still refuse | `NODE_EXTRA_CA_CERTS=/path/to/memora.crt` in their environment |
+
+Apps that connect from the internet, such as chat apps in the cloud, accept public certificates only.
+
 ## Running in a container
 
 The repository ships a `Dockerfile` and a `docker-compose.yml`;
@@ -274,6 +303,16 @@ cannot unseal stored API keys. A daily systemd timer or cron job running
 `memora-cli db backup` is enough; encrypt copies that leave the host. See
 [DATABASE.md](DATABASE.md#operations) for details.
 
+Or let Memora do all of it: **Settings → Backups → Automatic backups** writes one zip with what you
+pick (settings and agents, Mnemo, the vault's files, its git history as a bundle) to a folder you
+choose, on a schedule, keeps them by number, by days or for good, and reads each one back before it
+counts. `RESTORE.txt` inside says how to bring it back. The folder must exist and be writable for Memora's user: under systemd add it to
+`ReadWritePaths`, in Docker mount it. Memora marks the folder with a small `.memora-backups` file and
+writes nothing when that is missing, so an unplugged drive does not fill the disk below its mount
+point. With a password the zip is encrypted (AES-256, note names included) and holds `key-seal.bin`
+too, so a restore needs nothing else. Without one it is open to whoever reads the folder, and the key
+seal is left out.
+
 Vault: the markdown notes and their git history. Copy the directory, or use
 git:
 
@@ -295,7 +334,14 @@ docker compose start gateway
 
 ### Restore
 
-Stop the service, restore the database with `memora-cli db restore FILE` (it
+**Settings → Backups → Restore a backup** puts a zip back while the server runs: pick the backup (from
+the list, a file on your device or a path on the server), the parts, what happens to the notes that are
+there, and whether to keep the account you sign in with. The server prepares everything first, then
+restarts in place. On a new server, create an account and choose the notes folder first. `/restore` in
+the console does the same, and `memora-cli db restore FILE.zip` does it with the server stopped. An
+upload goes in small pieces, so the size limit of a reverse proxy only has to allow 9 MB.
+
+For a copy of the database alone, stop the service, restore the database with `memora-cli db restore FILE` (it
 verifies the file, keeps the files it replaces in `state/backups/`, and also
 puts back Mnemo's database and the key seal when their files sit beside the
 backup), put back `key-seal.bin` if it was not beside it, and the vault, then

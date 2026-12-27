@@ -4,7 +4,7 @@
 use crate::{Error, Result};
 use rusqlite::{params, Connection, Transaction};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Vault folder used when neither the DB nor `MEMORA_VAULT` names one.
 pub const DEFAULT_VAULT: &str = "data";
@@ -293,6 +293,70 @@ pub fn set_tool_lists(conn: &Connection, lists: &ToolLists) -> Result<()> {
     conn.execute(
         "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         params![TOOL_LISTS, value],
+    )?;
+    Ok(())
+}
+
+/// Agents that ask first: what they write waits for the owner. Such a key holds no `write`
+/// scope, so a binary that does not know this list treats it as read-only.
+const ASK_FIRST: &str = "ask_first";
+
+pub fn ask_first(conn: &Connection) -> BTreeSet<String> {
+    conn.query_row("SELECT value FROM meta WHERE key = ?1", [ASK_FIRST], |r| {
+        r.get::<_, String>(0)
+    })
+    .ok()
+    .and_then(|v| serde_json::from_str(&v).ok())
+    .unwrap_or_default()
+}
+
+pub fn set_ask_first(conn: &Connection, id: &str, on: bool) -> Result<()> {
+    let mut all = ask_first(conn);
+    if on {
+        all.insert(id.to_string());
+    } else if !all.remove(id) {
+        return Ok(());
+    }
+    let value = serde_json::to_string(&all).map_err(|_| Error::invalid("agent", "a key id"))?;
+    set_meta(conn, ASK_FIRST, &value)
+}
+
+/// The automatic backups the owner set up, and how the last one went (JSON, see
+/// `memora_http::autobackup`).
+const BACKUP_PLAN: &str = "backup_plan";
+
+pub fn backup_plan(conn: &Connection) -> Option<String> {
+    conn.query_row(
+        "SELECT value FROM meta WHERE key = ?1",
+        [BACKUP_PLAN],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+pub fn set_backup_plan(conn: &Connection, json: &str) -> Result<()> {
+    set_meta(conn, BACKUP_PLAN, json)
+}
+
+/// What webhooks were told already and would hear again after a restart (JSON, see
+/// `memora_http::happened`).
+const HOOKS_TOLD: &str = "hooks_told";
+
+pub fn hooks_told(conn: &Connection) -> Option<String> {
+    conn.query_row("SELECT value FROM meta WHERE key = ?1", [HOOKS_TOLD], |r| {
+        r.get(0)
+    })
+    .ok()
+}
+
+pub fn set_hooks_told(conn: &Connection, json: &str) -> Result<()> {
+    set_meta(conn, HOOKS_TOLD, json)
+}
+
+fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
     )?;
     Ok(())
 }

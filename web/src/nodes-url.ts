@@ -56,12 +56,12 @@ export function folderUrl(folder: string): string {
 export type NotesView = 'nodes' | 'folders' | 'structure';
 
 export function viewOf(v: string | null | undefined): NotesView {
-  return v === 'folders' || v === 'structure' ? v : 'nodes';
+  return v === 'folders' || v === 'nodes' ? v : 'structure';
 }
 
-/** `/nodes/<folder>` plus `?view=` for the Folders and Structure tabs. */
-export function notesUrl(folder: string, view: NotesView = 'nodes'): string {
-  return folderUrl(folder) + (view === 'nodes' ? '' : '?view=' + view);
+/** `/nodes/<folder>` plus `?view=` for the Folders and Notes tabs. */
+export function notesUrl(folder: string, view: NotesView = 'structure'): string {
+  return folderUrl(folder) + (view === 'structure' ? '' : '?view=' + view);
 }
 
 export type NodesAddress =

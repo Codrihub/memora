@@ -18,6 +18,8 @@ pub mod owner;
 pub(crate) mod plan;
 pub mod providers;
 pub mod roles;
+mod schedule_log;
+pub mod schedules;
 pub(crate) mod tokens;
 pub(crate) mod toolbox;
 pub mod uploads;
@@ -34,8 +36,8 @@ use memora_mcp::Caller;
 use memora_state::assistant::{Message, NewMessage, Store};
 use providers::{Endpoint, Msg, Options, ToolCall, ToolDef};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use std::collections::{BTreeSet, HashSet};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 use crate::api::{bad, csrf_fail, csrf_ok};
@@ -133,6 +135,7 @@ fn store(st: &AppState) -> Result<&'static Store, Response> {
     if STORE.get().is_none() {
         match Store::open(st.db.state_dir()) {
             Ok(s) => {
+                name_old_chats(&s);
                 let _ = STORE.set(s);
             }
             Err(e) => {
@@ -183,6 +186,16 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/assistant/sessions/prune", post(h_prune))
         .route("/api/assistant/usage", get(h_usage))
+        .route(
+            "/api/assistant/schedules",
+            get(schedules::h_list).post(schedules::h_save),
+        )
+        .route("/api/assistant/schedules/{id}/run", post(schedules::h_run))
+        .route("/api/assistant/schedules/{id}/log", get(schedules::h_log))
+        .route(
+            "/api/assistant/schedules/{id}/delete",
+            post(schedules::h_delete),
+        )
         .route("/api/assistant/skills", get(h_skills))
         .route(
             "/api/assistant/suggestions",
@@ -200,6 +213,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/assistant/sessions/{id}/branch", post(h_branch))
         .route("/api/assistant/sessions/{id}/live", get(h_live))
         .route("/api/assistant/sessions/{id}/stop", post(h_stop))
+        .route("/api/assistant/sessions/{id}/now", post(h_now))
         .route(
             "/api/assistant/sessions/{id}/plan/clear",
             post(h_plan_clear),
@@ -212,6 +226,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/assistant/sessions/{id}/queue/{qid}", post(h_queue_op))
         .route("/api/assistant/sessions/{id}/watch", get(h_watch))
         .route("/api/assistant/sessions/{id}/export", get(h_export))
+        .route("/api/assistant/sessions/{id}/last", get(h_last))
         .merge(uploads::router())
         .merge(owner::router())
         .merge(roles::router())
@@ -372,7 +387,7 @@ async fn h_provider_save(
         .and_then(Value::as_bool)
         .or_else(|| prev.as_ref().map(|p| p.enabled))
         .unwrap_or(true);
-    match store.save_provider(
+    let saved = store.save_provider(
         &id,
         &kind,
         &label,
@@ -381,7 +396,8 @@ async fn h_provider_save(
         sealed.as_deref().zip(plain),
         enabled,
         memora_state::now(),
-    ) {
+    );
+    match saved {
         Ok(()) => {
             let mut v = state_json(store);
             v["saved"] = json!(id);
@@ -548,6 +564,15 @@ async fn h_provider_delete(
     h_state(State(st), None).await
 }
 
+/// (id, name, address) of every provider, for the list of certificates.
+pub(crate) fn provider_addresses(st: &AppState) -> Vec<(String, String, String)> {
+    let all = store(st).ok().and_then(|s| s.providers().ok());
+    all.unwrap_or_default()
+        .into_iter()
+        .map(|p| (p.id, p.label, p.base_url))
+        .collect()
+}
+
 /// The provider's endpoint with its key unsealed.
 fn endpoint(st: &AppState, store: &Store, id: &str) -> Result<Endpoint, String> {
     let p = store
@@ -562,11 +587,14 @@ fn endpoint(st: &AppState, store: &Store, id: &str) -> Result<Endpoint, String> 
     if key.is_empty() && p.kind != "custom" {
         return Err(format!("{} has no API key yet", p.label));
     }
+    let extra = crate::certificates::for_address(st, &p.base_url);
     Ok(Endpoint {
         kind: p.kind,
         style: p.api_style,
         base_url: p.base_url,
         api_key: key,
+        ca: extra.pem,
+        ca_bound: extra.bound,
     })
 }
 
@@ -606,6 +634,11 @@ async fn h_models_fetch(
         },
         Err(e) => fail(StatusCode::BAD_GATEWAY, &e),
     }
+}
+
+/// A provider as the browser sees it: its key only as a hint, its certificates by what they say.
+fn provider_json(p: &memora_state::assistant::Provider) -> Value {
+    serde_json::to_value(p).unwrap_or(Value::Null)
 }
 
 fn state_json(store: &Store) -> Value {
@@ -670,7 +703,7 @@ fn state_json(store: &Store) -> Value {
     json!({
         "name": NAME,
         "ready": resolve_model(store, None, None).is_ok(),
-        "providers": provs,
+        "providers": provs.iter().map(provider_json).collect::<Vec<_>>(),
         "models": models,
         "prefs": prefs,
         "tools": TOOLS,
@@ -841,7 +874,7 @@ async fn h_prefs(
     Json(state_json(store)).into_response()
 }
 
-/// `GET /api/assistant/usage?days=30` -> `{days, models, jobs, total, tools}`: what Mnemo's
+/// `GET /api/assistant/usage?days=30` (or `all`) -> `{days, models, jobs, total, tools}`: what Mnemo's
 /// requests cost, deleted chats included, and about what its tools add to each request.
 async fn h_usage(
     State(st): State<AppState>,
@@ -855,11 +888,10 @@ async fn h_usage(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let days = q
-        .get("days")
-        .and_then(|d| d.parse().ok())
-        .unwrap_or(30)
-        .clamp(1, 366);
+    let days = match q.get("days").map(String::as_str) {
+        Some("all") => None,
+        d => Some(d.and_then(|d| d.parse().ok()).unwrap_or(30).clamp(1, 366)),
+    };
     let st2 = st.clone();
     let v = crate::blocking(move || {
         let mut v = tokens::report(store, days);
@@ -1320,6 +1352,7 @@ pub(crate) const OWN_TOOLS: &[&str] = &[
     "list_chats",
     "search_chats",
     "read_chat",
+    "schedule_log",
     "search_docs",
     "read_docs",
     "delegate",
@@ -1641,9 +1674,20 @@ fn search_json(
     current: Option<&str>,
 ) -> Result<Value, String> {
     // Fleeting chats stay out of search (the one asking may find itself).
-    let hidden = fleeting_ids(store);
-    let hits: Vec<_> = store
-        .search(q, limit + hidden.len().min(20))?
+    let hidden = hidden_ids(store);
+    let most = limit + hidden.len().min(20);
+    let mut found = store.search(q, most)?;
+    // Nothing has these words: what is spelled close, or another form of them.
+    let meant = if found.is_empty() {
+        memora_core::near::mend(q, &store.texts(4000)?)
+    } else {
+        None
+    };
+    if let Some(meant) = &meant {
+        found = store.search(meant, most)?;
+    }
+    let words = meant.as_deref().unwrap_or(q);
+    let hits: Vec<_> = found
         .into_iter()
         .filter(|h| !hidden.contains(&h.session_id) || current == Some(h.session_id.as_str()))
         .take(limit)
@@ -1656,7 +1700,7 @@ fn search_json(
             "scope": h.scope,
             "message_id": h.message_id,
             "role": h.role,
-            "snippet": if h.text.is_empty() { String::new() } else { snippet(&h.text, q) },
+            "snippet": if h.text.is_empty() { String::new() } else { snippet(&h.text, words) },
             "at": h.at,
             "current": current == Some(h.session_id.as_str()),
         })).collect::<Vec<_>>(),
@@ -1681,7 +1725,7 @@ fn chat_tool(store: &Store, name: &str, args: &Value, current: &str) -> Result<V
         let want = args["title"].as_str().unwrap_or("").trim().to_lowercase();
         let limit = args["limit"].as_u64().unwrap_or(20).clamp(1, 50) as usize;
         let mut found: Vec<(i64, Value)> = Vec::new();
-        let hidden = fleeting_ids(store);
+        let hidden = hidden_ids(store);
         for x in store.sessions()? {
             if only.is_some_and(|c| c != x.id) || (hidden.contains(&x.id) && x.id != current) {
                 continue;
@@ -1752,7 +1796,7 @@ fn chat_tool(store: &Store, name: &str, args: &Value, current: &str) -> Result<V
     if name == LIST_CHATS {
         let want = args["title"].as_str().unwrap_or("").trim().to_lowercase();
         let limit = args["limit"].as_u64().unwrap_or(20).clamp(1, 50) as usize;
-        let hidden = fleeting_ids(store);
+        let hidden = hidden_ids(store);
         let mut all = store.sessions()?;
         all.retain(|x| !hidden.contains(&x.id) || x.id == current);
         all.sort_by_key(|x| std::cmp::Reverse(x.updated_at));
@@ -1807,18 +1851,15 @@ fn chat_tool(store: &Store, name: &str, args: &Value, current: &str) -> Result<V
 
 const NEW_TITLE: &str = "New chat";
 const TITLE_SYSTEM: &str = "You name chats. Write a short title (2 to 6 words) for the chat below, in the \
-language the owner wrote in, saying what it is about. Plain words only: no quotes, no trailing punctuation, \
-no emoji, nothing else.";
+language the owner wrote in, saying what it is about. The chat may have only just begun: name what the owner \
+asks for, and never answer it. Plain words only: no quotes, no trailing punctuation, no emoji, nothing else.";
 
-/// The first line of a chat's first question (at most 60 characters): its title until the
-/// model names it.
-fn first_words(store: &Store, id: &str) -> String {
-    store
-        .messages(id)
-        .unwrap_or_default()
-        .iter()
-        .find(|m| m.role == "user")
-        .and_then(|m| m.content.lines().next())
+/// The first line of a message (at most 60 characters): a chat's title until the model
+/// names it.
+fn title_words(text: &str) -> String {
+    text.trim()
+        .lines()
+        .next()
         .unwrap_or("")
         .trim()
         .chars()
@@ -1826,32 +1867,80 @@ fn first_words(store: &Store, id: &str) -> String {
         .collect()
 }
 
-/// A short title for a chat from its first exchange (the model writes it).
-fn chat_title(store: &Store, id: &str, key: &str, model: &str, ep: &Endpoint) -> String {
-    let msgs = store.messages(id).unwrap_or_default();
-    let ask = msgs
+/// [`title_words`] of the first question in chat `id`.
+fn first_words(store: &Store, id: &str) -> String {
+    store
+        .messages(id)
+        .unwrap_or_default()
         .iter()
         .find(|m| m.role == "user")
-        .map(|m| m.content.clone())
-        .unwrap_or_default();
-    let first_line: String = ask
-        .lines()
-        .next()
-        .unwrap_or("")
-        .trim()
-        .chars()
-        .take(60)
-        .collect();
-    let fallback = if first_line.is_empty() {
-        NEW_TITLE.to_string()
-    } else {
-        first_line
-    };
+        .map(|m| title_words(&m.content))
+        .unwrap_or_default()
+}
+
+/// Chats a reply ended in before they were named (stopped, or the server went down) take
+/// their question's first words; the next reply has the model name them.
+fn name_old_chats(store: &Store) {
+    for x in store.sessions().unwrap_or_default() {
+        if x.title == NEW_TITLE {
+            let first = first_words(store, &x.id);
+            if !first.is_empty() {
+                let _ = store.retitle(&x.id, NEW_TITLE, &first);
+            }
+        }
+    }
+}
+
+/// The chats a model is naming right now.
+fn naming() -> &'static Mutex<HashSet<String>> {
+    static NAMING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    NAMING.get_or_init(Default::default)
+}
+
+/// Have the model name chat `id`, beside the reply and never in its way, while the chat still
+/// goes by the first words of its question. Every device with the chat open hears the name.
+fn name_chat(store: &'static Store, id: &str, key: &str, model: &str, ep: &Endpoint) {
+    let first = first_words(store, id);
+    let unnamed = store
+        .session(id)
+        .ok()
+        .flatten()
+        .is_some_and(|s| s.title == NEW_TITLE || s.title == first);
+    if !unnamed || first.is_empty() || fleeting_ids(store).contains(id) {
+        return;
+    }
+    if !naming().lock().is_ok_and(|mut n| n.insert(id.to_string())) {
+        return;
+    }
+    let (id, key, model, ep) = (
+        id.to_string(),
+        key.to_string(),
+        model.to_string(),
+        ep.clone(),
+    );
+    std::thread::spawn(move || {
+        if let Some(t) = chat_title(store, &id, &key, &model, &ep) {
+            // Renamed by the owner meanwhile: their name stays.
+            let done = store.retitle(&id, &first, &t).unwrap_or(false)
+                || store.retitle(&id, NEW_TITLE, &t).unwrap_or(false);
+            if done {
+                live::notify(&id, &json!({"type": "title", "title": t}));
+            }
+        }
+        if let Ok(mut n) = naming().lock() {
+            n.remove(&id);
+        }
+    });
+}
+
+/// A short title for a chat from how it began (the model writes it); None when it could not.
+fn chat_title(store: &Store, id: &str, key: &str, model: &str, ep: &Endpoint) -> Option<String> {
+    let msgs = store.messages(id).unwrap_or_default();
+    let ask = msgs.iter().find(|m| m.role == "user")?;
     let reply = msgs
         .iter()
-        .rev()
         .find(|m| m.role == "assistant" && !m.content.trim().is_empty() && !is_compact(m))
-        .map(|m| m.content.clone())
+        .map(|m| m.content.as_str())
         .unwrap_or_default();
     // Room for models that think before they answer (a small budget can end before the
     // title is written); the title itself stays a few words.
@@ -1861,11 +1950,23 @@ fn chat_title(store: &Store, id: &str, key: &str, model: &str, ep: &Endpoint) ->
     };
     opts.set_level(ep, model, "off");
     opts.think = false;
-    let prompt = format!(
-        "Owner: {}\n\n{NAME}: {}",
-        clip(&ask, 800),
-        clip(&reply, 800)
-    );
+    let mut prompt = format!("Name this chat.\n\nOwner: {}", clip(&ask.content, 800));
+    // "Look at this" says little without what was attached.
+    let with: Vec<&str> = ask
+        .meta
+        .as_ref()
+        .and_then(|m| m["attach"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a["title"].as_str())
+        .take(6)
+        .collect();
+    if !with.is_empty() {
+        prompt.push_str(&format!("\n(attached: {})", with.join(", ")));
+    }
+    if !reply.is_empty() {
+        prompt.push_str(&format!("\n\n{NAME}: {}", clip(reply, 800)));
+    }
     for _ in 0..2 {
         let turn = providers::run(
             ep,
@@ -1877,13 +1978,15 @@ fn chat_title(store: &Store, id: &str, key: &str, model: &str, ep: &Endpoint) ->
             &mut |_| true,
         );
         if let Ok(t) = &turn {
+            let asked = tokens::prose(TITLE_SYSTEM) + tokens::prose(&prompt);
+            tokens::learn_added(store, key, asked, t);
             tokens::record(store, id, key, "title", t);
         }
         if let Some(t) = title_from(turn) {
-            return t;
+            return Some(t);
         }
     }
-    fallback
+    None
 }
 
 /// The title in a model's answer, cleaned; None when it wrote nothing usable.
@@ -1905,7 +2008,9 @@ fn title_from(r: Result<providers::Turn, String>) -> Option<String> {
                 .chars()
                 .take(60)
                 .collect();
-            if clean.is_empty() || clean.eq_ignore_ascii_case(NEW_TITLE) {
+            // A long line is an answer to the owner, not a name.
+            let answered = line.chars().count() > 90;
+            if answered || clean.is_empty() || clean.eq_ignore_ascii_case(NEW_TITLE) {
                 None
             } else {
                 Some(clean)
@@ -1979,6 +2084,9 @@ fn tool_defs(st: &AppState) -> Vec<ToolDef> {
 /// read_docs has the whole story). Chats keep the prompt they began with; one from before
 /// this text gets it added at the end, the same way every time.
 const FEATURES_MARK: &str = "[Mnemo features ";
+/// The line of [`FEATURES`] a scheduled run does not get: it has no sub-agents.
+const FEATURES_SUBS: &str =
+    "- Sub-agents (delegate) run on the owner's default model unless they name another.\n";
 const FEATURES: &str = "[Mnemo features 15] How you work in Memora (read_docs \"mnemo\" explains it all when the owner asks):\n\
 - Notes can ask you: a line `@mnemo: <request>` in a note runs in that note's own chat a few seconds after it is \
 saved, also when you write the line yourself. Your reply is quoted under it. Other agents ask with mention_agent.\n\
@@ -2371,6 +2479,16 @@ fn is_compact(m: &memora_state::assistant::Message) -> bool {
     m.role == "assistant" && m.meta.as_ref().is_some_and(|v| v["compact"] == true)
 }
 
+/// A compaction's summary as the model reads it, with Mnemo's last answer when that was folded.
+fn summary_of(c: &memora_state::assistant::Message) -> String {
+    match c.meta.as_ref().and_then(|v| v["answer"].as_str()) {
+        Some(a) if !a.trim().is_empty() => {
+            format!("{}\n\nYour last answer, word for word:\n{a}", c.content)
+        }
+        _ => c.content.clone(),
+    }
+}
+
 const COMPACT_INTRO: &str =
     "Summary of this chat so far (older messages were compacted to fit the model's memory):";
 
@@ -2401,7 +2519,7 @@ fn opened_pictures(seen: &mut Vec<(String, String)>) -> Msg {
 fn history_within(messages: &[memora_state::assistant::Message], budget: i64) -> (Vec<Msg>, bool) {
     let (summary, keep_from, marker_id) = match messages.iter().rev().find(|m| is_compact(m)) {
         Some(c) => (
-            c.content.clone(),
+            summary_of(c),
             c.meta
                 .as_ref()
                 .and_then(|v| v["keep_from"].as_i64())
@@ -2438,9 +2556,14 @@ read_memory gives the current text):\n{ctx}\n\n{}",
                     .map(|v| &v["skill"])
                     .filter(|v| v.is_object())
                 {
+                    let rest = if m.content.starts_with('/') {
+                        "the rest of the message after the skill name"
+                    } else {
+                        "the rest of the message"
+                    };
                     text = format!(
                         "(The owner ran the skill /{} kept in the note {}. Follow its steps for this request; \
-the rest of the message after the skill name is what to apply it to.)\n<skill>\n{}\n</skill>\n\n{text}",
+{rest} is what to apply it to.)\n<skill>\n{}\n</skill>\n\n{text}",
                         sk["name"].as_str().unwrap_or(""),
                         sk["path"].as_str().unwrap_or(""),
                         sk["text"].as_str().unwrap_or("")
@@ -2467,6 +2590,9 @@ the rest of the message after the skill name is what to apply it to.)\n<skill>\n
                         mn["line"].as_i64().unwrap_or(0),
                     );
                     text = format!("{text}\n\n{}", mentions::instruction(path, line));
+                }
+                if let Some(note) = m.meta.as_ref().and_then(schedules::instruction) {
+                    text = format!("{text}\n\n{note}");
                 }
                 if !prefixed {
                     text = format!("{COMPACT_INTRO}\n{summary}\n\n---\n\n{text}");
@@ -2555,6 +2681,10 @@ the rest of the message after the skill name is what to apply it to.)\n<skill>\n
             .last_mut()
             .expect("pushed")
             .push(opened_pictures(&mut seen_images));
+    }
+    // Everything was folded and nothing came since: the summary is all there is.
+    if !prefixed && turns.is_empty() {
+        turns.push(vec![Msg::User(format!("{COMPACT_INTRO}\n{summary}"))]);
     }
     let size = |t: &Vec<Msg>| tokens::of(t);
     let mut total: i64 = turns.iter().map(size).sum();
@@ -2791,6 +2921,9 @@ fn send(tx: &tokio::sync::mpsc::UnboundedSender<String>, v: Value) -> bool {
 
 /// A short line about a tool result for the chat's tool card.
 fn summary(v: &Value) -> String {
+    if v["waiting"] == true {
+        return "waits for your approval".into();
+    }
     // The agents tool: what it did to how many sub-agents.
     if let (Some(act), Some(a)) = (v["action"].as_str(), v["agents"].as_array()) {
         return format!("{act}: {}", a.len());
@@ -2826,6 +2959,7 @@ fn summary(v: &Value) -> String {
 /// what it is for, and the rest are the steps. Mnemo makes and keeps them with its note tools.
 pub const SKILLS: &str = "Skills";
 
+#[derive(Clone)]
 struct Skill {
     name: String,
     path: String,
@@ -2886,12 +3020,22 @@ fn skill_description(text: &str) -> String {
     clip(line, 140)
 }
 
-/// `/name rest` at the start of a message: the skill it runs, with its text.
+/// The names a message may run a skill by: every word that starts with `/`.
+fn slash_names(text: &str) -> impl Iterator<Item = &str> {
+    text.split_whitespace()
+        .filter_map(|w| w.strip_prefix('/'))
+        .map(|w| w.trim_end_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| !w.is_empty())
+}
+
+/// `/name` in a message: the skill it runs, with its text. The first that is one counts; a path
+/// or a date is just text.
 fn skill_for(st: &AppState, text: &str) -> Option<(Skill, String)> {
-    let name = text.strip_prefix('/')?.split_whitespace().next()?;
-    let sk = skills(st)
-        .into_iter()
-        .find(|s| s.name.eq_ignore_ascii_case(name))?;
+    slash_names(text).next()?;
+    let all = skills(st);
+    let sk = slash_names(text)
+        .find_map(|n| all.iter().find(|s| s.name.eq_ignore_ascii_case(n)))
+        .cloned()?;
     let body = mnemo_store(st)
         .read_note_impl(&sk.path)
         .ok()
@@ -3326,8 +3470,12 @@ fn prepare_turn(
                 "could not store the message".to_string(),
             )
         })?;
-    // The title stays "New chat" until the first reply: Mnemo names the chat then. A chat
-    // with no model of its own keeps the one that answers now.
+    // The chat goes by the first words of its question at once; Mnemo names it while the
+    // reply is on its way.
+    if sess.title == NEW_TITLE {
+        let _ = store.retitle(id, NEW_TITLE, &title_words(&text));
+    }
+    // A chat with no model of its own keeps the one that answers now.
     if let Some(a) = &asked {
         let _ = store.update_session(id, None, Some(a), None, None);
     } else if sess.model.is_empty() {
@@ -3459,6 +3607,7 @@ fn begin_run(st: &AppState, store: &'static Store, id: &str, p: Prepared, on_beh
                 live::notify(&id2, &json!({"type": "reload"}));
             }
             live::notify(&id2, &json!({"type": "idle", "outcome": out.word()}));
+            tell_reply(store, &id2, out);
             let Some(q) = live::queue_next(&id2, out == Outcome::Failed, true) else {
                 break;
             };
@@ -3553,6 +3702,33 @@ pub(crate) fn kick(
     }
 }
 
+/// Webhooks hear that a reply ended, or that Mnemo waits for an answer.
+fn tell_reply(store: &Store, id: &str, out: Outcome) {
+    let asks = || {
+        let all = store.messages(id).unwrap_or_default();
+        let last = all.iter().rev().take_while(|m| m.role != "user");
+        last.into_iter()
+            .filter_map(|m| m.tool_calls.as_ref())
+            .any(|c| c.to_string().contains(ASK_OWNER))
+    };
+    let event = match out {
+        Outcome::Stopped => return,
+        Outcome::Failed => "mnemo.failed",
+        Outcome::Done if asks() => "mnemo.asked",
+        Outcome::Done => "mnemo.replied",
+    };
+    let title = store.session(id).ok().flatten().map(|s| s.title);
+    crate::happened::tell(
+        crate::happened::Item::new(event)
+            .named(title.as_deref().unwrap_or(""))
+            .by(crate::happened::By::Agent {
+                id: ACTOR_ID.into(),
+                name: NAME.into(),
+            })
+            .page(format!("/mnemo/{id}")),
+    );
+}
+
 /// How a reply ended.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Outcome {
@@ -3639,6 +3815,22 @@ async fn h_stop(
     let (st2, id2, who) = (st.clone(), id.clone(), on_behalf(&st, &headers));
     let stopped = crate::blocking(move || interrupt(&st2, store, &id2, who, false)).await;
     Json(json!({"stopped": stopped})).into_response()
+}
+
+/// `POST /api/assistant/sessions/{id}/now`: the reply running leaves its thinking and answers
+/// from what it has. `{ok}`: whether one was running.
+async fn h_now(
+    key: Option<Extension<ApiKeyCaller>>,
+    headers: HeaderMap,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Some(r) = browser_only(&key) {
+        return r;
+    }
+    if !csrf_ok(&headers) {
+        return csrf_fail();
+    }
+    Json(json!({"ok": live::answer_now(&id)})).into_response()
 }
 
 /// `POST /api/assistant/sessions/{id}/plan/clear`: the owner puts the chat's plan away.
@@ -3922,6 +4114,8 @@ pub(crate) struct Setup {
     all_tools: Vec<ToolDef>,
     fixed: tokens::Parts,
     ratio: f64,
+    /// What the provider adds to every request by itself.
+    added: i64,
     budget: i64,
 }
 
@@ -3931,6 +4125,9 @@ fn chat_tools(st: &AppState, store: &Store, fleeting: bool, chat: Option<&str>) 
     tools.extend(roles::defs(st, store, false, chat));
     if owner::learning(store) && !fleeting {
         tools.extend(owner::defs());
+    }
+    if schedule_log::any(st) {
+        tools.push(schedule_log::def());
     }
     let off = tools_off(store, false);
     tools.retain(|t| !off.contains(&t.name));
@@ -3976,7 +4173,7 @@ fn setup(
                 prefs.get("system_prompt").and_then(Value::as_str),
             )
         });
-    let (all_tools, system) = if limits.can.tools == Some(false) {
+    let (mut all_tools, system) = if limits.can.tools == Some(false) {
         (Vec::new(), format!("{system}\n\n{NO_TOOLS}"))
     } else {
         (
@@ -3984,15 +4181,25 @@ fn setup(
             system,
         )
     };
+    let task = schedules::Task::of(store, id);
+    if let Some(task) = &task {
+        task.limit(&mut all_tools);
+    }
     let tools = if toolbox::on_demand(store) {
-        toolbox::short(&all_tools)
+        let mut short = toolbox::short(&all_tools);
+        // A run is told that it has a past, so the way there is in sight.
+        if task.is_some() {
+            let log = all_tools.iter().find(|t| t.name == schedule_log::LOG_TOOL);
+            short.extend(log.cloned());
+        }
+        short
     } else {
         all_tools.clone()
     };
     let fixed = tokens::Parts::fixed(&system, &tools);
     let ratio = tokens::ratio(store, &key);
-    let budget =
-        ((tokens::room(&limits, max_out) as f64 / ratio) as i64 - fixed.total()).max(1_000);
+    let added = tokens::added(store, &key);
+    let budget = history_room(&limits, max_out, added, ratio, &fixed);
     Setup {
         limits,
         max_out: max_out as u64,
@@ -4001,6 +4208,7 @@ fn setup(
         all_tools,
         fixed,
         ratio,
+        added,
         budget,
     }
 }
@@ -4009,11 +4217,44 @@ fn setup(
 const NO_TOOLS: &str = "This model cannot use tools, so none of the tools above are there: you cannot open, \
 search or change notes. Answer from what the owner writes and attaches, and say so when a request needs a tool.";
 
+/// What the owner themselves wrote and attached in the messages still sent whole.
+fn own_words(messages: &[memora_state::assistant::Message]) -> i64 {
+    let from = messages
+        .iter()
+        .rev()
+        .find(|m| is_compact(m))
+        .and_then(|m| m.meta.as_ref()?["keep_from"].as_i64())
+        .unwrap_or(0);
+    messages
+        .iter()
+        .filter(|m| m.role == "user" && m.id >= from && !is_compact(m))
+        .map(|m| {
+            let with = |v: &Value| v.as_str().map_or(0, tokens::prose);
+            let extra = m.meta.as_ref();
+            tokens::prose(&m.content)
+                + extra.map_or(0, |v| with(&v["context"]) + with(&v["skill"]["text"]))
+        })
+        .sum()
+}
+
+/// How much history fits beside the rest, in this app's own estimate of tokens. `ratio` is how
+/// the model's count compares with it, so the two must always be of the same moment.
+fn history_room(
+    limits: &limits::Limits,
+    max_out: i64,
+    added: i64,
+    ratio: f64,
+    fixed: &tokens::Parts,
+) -> i64 {
+    (((tokens::room(limits, max_out) - added) as f64 / ratio) as i64 - fixed.total()).max(1_000)
+}
+
 /// How full the chat's memory is for this model.
 fn context_json(store: &Store, id: &str, stp: &Setup, model: &str) -> Value {
     let messages = store.messages(id).unwrap_or_default();
     let history = history_within(&messages, i64::MAX).0;
-    let parts = stp.fixed.with(&history).at(stp.ratio);
+    let parts = stp.fixed.with(&history).owning(own_words(&messages));
+    let parts = parts.at(stp.ratio, stp.added);
     let full = stp.fixed.total() + stp.budget * COMPACT_AT / 100;
     json!({
         "used": parts.total(),
@@ -4021,7 +4262,8 @@ fn context_json(store: &Store, id: &str, stp: &Setup, model: &str) -> Value {
         "window": stp.limits.context,
         "window_from": stp.limits.context_from,
         "reserved_output": stp.max_out,
-        "compact_at": tokens::real(full, stp.ratio),
+        "compact_at": tokens::real(full, stp.ratio) + stp.added,
+        "can_compact": fold_at(&active(&messages), stp.budget, stp.ratio, true).is_some(),
         "compactions": messages.iter().filter(|m| is_compact(m)).count(),
         "model": model,
         "spent": store.session_usage(id).unwrap_or_default(),
@@ -4046,41 +4288,24 @@ fn clip(text: &str, max: usize) -> String {
     }
 }
 
-/// Fold the older part of a chat into a summary written by the chat's model, keeping the
-/// latest turn(s) as they are. `Ok(None)` when there is nothing older to fold.
-fn compact(
-    store: &Store,
-    id: &str,
-    provider: &str,
-    model: &str,
-    ep: &Endpoint,
-    stp: &Setup,
-    on: &mut dyn FnMut(&str) -> bool,
-) -> Result<Option<(usize, i64, String)>, String> {
-    let msgs = store.messages(id).map_err(|e| e.to_string())?;
-    let (summary, keep_from) = match msgs.iter().rev().find(|m| is_compact(m)) {
-        Some(c) => (
-            c.content.clone(),
-            c.meta
-                .as_ref()
-                .and_then(|v| v["keep_from"].as_i64())
-                .unwrap_or(0),
-        ),
-        None => (String::new(), 0),
-    };
-    let active: Vec<&memora_state::assistant::Message> = msgs
-        .iter()
-        .filter(|m| !is_compact(m) && m.id >= keep_from)
-        .collect();
+/// What a last turn has to weigh (in the model's own tokens) for Compact now to fold it too.
+const WHOLE_FROM: i64 = 4_000;
+
+/// The first message a compaction keeps as it is; `None` when there is nothing to fold. The
+/// last two turns stay, or only the last one when two would crowd the window. `by_hand` (Compact
+/// now) a long last turn is folded as well once it is answered: one question can have read
+/// half the vault.
+fn fold_at(
+    active: &[&memora_state::assistant::Message],
+    budget: i64,
+    ratio: f64,
+    by_hand: bool,
+) -> Option<i64> {
     let users: Vec<i64> = active
         .iter()
         .filter(|m| m.role == "user")
         .map(|m| m.id)
         .collect();
-    if users.len() < 2 {
-        return Ok(None);
-    }
-    // Keep the last two turns, or only the last one when two would crowd the window.
     let size_from = |from: i64| -> i64 {
         active
             .iter()
@@ -4088,10 +4313,64 @@ fn compact(
             .map(|m| tokens::prose(&m.content))
             .sum()
     };
-    let mut keep = users[users.len() - 2];
-    if size_from(keep) > stp.budget / 2 {
-        keep = users[users.len() - 1];
+    let (last, end) = (*users.last()?, active.last()?);
+    // A reply that ended in calls waits for something (an answer of the owner's, say).
+    let answered = end.role == "assistant"
+        && !end.content.trim().is_empty()
+        && end
+            .tool_calls
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_none_or(Vec::is_empty);
+    if by_hand && answered && tokens::real(size_from(last), ratio) >= WHOLE_FROM {
+        return Some(end.id + 1);
     }
+    if users.len() < 2 {
+        return None;
+    }
+    let two = users[users.len() - 2];
+    let older = active.iter().any(|m| m.id < two);
+    Some(if older && size_from(two) <= budget / 2 {
+        two
+    } else {
+        last
+    })
+}
+
+/// The messages still sent as they are: those since the last compaction's cut.
+fn active(messages: &[memora_state::assistant::Message]) -> Vec<&memora_state::assistant::Message> {
+    let from = messages
+        .iter()
+        .rev()
+        .find(|m| is_compact(m))
+        .and_then(|m| m.meta.as_ref()?["keep_from"].as_i64())
+        .unwrap_or(0);
+    messages
+        .iter()
+        .filter(|m| !is_compact(m) && m.id >= from)
+        .collect()
+}
+
+/// Fold the older part of a chat into a summary written by the chat's model, keeping the
+/// latest turn(s) as they are. `Ok(None)` when there is nothing older to fold.
+#[allow(clippy::too_many_arguments)]
+fn compact(
+    store: &Store,
+    id: &str,
+    provider: &str,
+    model: &str,
+    ep: &Endpoint,
+    stp: &Setup,
+    by_hand: bool,
+    on: &mut dyn FnMut(&str) -> bool,
+) -> Result<Option<(usize, i64, String)>, String> {
+    let msgs = store.messages(id).map_err(|e| e.to_string())?;
+    let before = msgs.iter().rev().find(|m| is_compact(m));
+    let summary = before.map(|c| c.content.clone()).unwrap_or_default();
+    let active = active(&msgs);
+    let Some(keep) = fold_at(&active, stp.budget, stp.ratio, by_hand) else {
+        return Ok(None);
+    };
     let older: Vec<_> = active.iter().filter(|m| m.id < keep).collect();
     let mut t = String::new();
     if !summary.is_empty() {
@@ -4167,13 +4446,19 @@ fn compact(
         return Err("stopped".into());
     }
     let size = tokens::prose(&text);
+    let mut meta = json!({"compact": true, "keep_from": keep, "messages": older.len(), "model": format!("{provider}/{model}")});
+    // The whole chat was folded: what Mnemo answered last goes along word for word, since the
+    // owner's next message is most likely about it.
+    if let Some(end) = active.last().filter(|m| m.id < keep) {
+        meta["answer"] = json!(clip(&end.content, 12_000));
+    }
     store
         .append(
             id,
             &NewMessage {
                 role: "assistant".into(),
                 content: text.clone(),
-                meta: Some(json!({"compact": true, "keep_from": keep, "messages": older.len(), "model": format!("{provider}/{model}")})),
+                meta: Some(meta),
                 ..Default::default()
             },
             memora_state::now(),
@@ -4239,6 +4524,23 @@ fn latest_answer(store: &Store, id: &str) -> (bool, bool, bool) {
     (yes, subs_yes, meta["approved"] == true)
 }
 
+/// What a reply may do with changes to notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Changes {
+    /// Not before the owner's OK in this chat.
+    Ask,
+    Go,
+    /// A scheduled run that only reads.
+    Never,
+    /// Each one waits in the owner's queue (see `memora_mcp::review`).
+    Queue,
+}
+
+/// Whether running `tool` can change the vault.
+fn changes_notes(tool: &str) -> bool {
+    tool == PLACE_IMAGE || (TOOLS.contains(&tool) && !memora_mcp::activity::is_read_only(tool))
+}
+
 /// Run one of Mnemo's tools (all but ask_owner and delegate, which belong to the reply
 /// itself). `sub`: the sub-agent running it (it cannot ask the owner for an OK).
 pub(crate) fn exec_tool(
@@ -4246,7 +4548,7 @@ pub(crate) fn exec_tool(
     store: &Store,
     id: &str,
     who: &Caller,
-    approved: bool,
+    changes: Changes,
     c: &ToolCall,
     sub: Option<&str>,
 ) -> Result<Value, String> {
@@ -4259,9 +4561,26 @@ pub(crate) fn exec_tool(
         ));
     }
     let allowed = TOOLS.contains(&c.name.as_str()) && !off.contains(&c.name);
-    let writes = c.name == PLACE_IMAGE
-        || (c.name == roles::GENERATE_IMAGE && c.arguments["note"].is_string())
-        || (TOOLS.contains(&c.name.as_str()) && !memora_mcp::activity::is_read_only(&c.name));
+    let writes = changes_notes(&c.name)
+        || (c.name == roles::GENERATE_IMAGE && c.arguments["note"].is_string());
+    if writes && changes == Changes::Never {
+        return Err("Not done: this scheduled task only reads. Say what you would change.".into());
+    }
+    if writes && changes == Changes::Queue {
+        if !allowed {
+            return Err(format!("Not done: {} cannot wait for approval.", c.name));
+        }
+        let why = who.on_behalf.as_deref().unwrap_or("");
+        return st
+            .mcp
+            .ask_owner(
+                who,
+                &c.name,
+                &c.arguments,
+                why.strip_prefix(schedules::BY).unwrap_or(why),
+            )
+            .map_err(|e| format!("{e:#}"));
+    }
     if writes
         && store
             .prefs()
@@ -4276,7 +4595,7 @@ pub(crate) fn exec_tool(
     {
         return Err("Not done: Mnemo is in Read only mode, so notes are not changed. Say what you would change; the owner can switch to Ask first or Auto in the chat.".into());
     }
-    if writes && !approved {
+    if writes && changes != Changes::Go {
         return Err(match sub {
             None => format!(
                 "Not done: {NAME} is in Ask first mode, so changes wait for the owner's OK. Ask with ask_owner \
@@ -4298,6 +4617,8 @@ answer what should change; Mnemo asks the owner."
         plan::run(store, id, &c.arguments)
     } else if c.name == CURRENT_TIME {
         Ok(current_time(store, id))
+    } else if c.name == schedule_log::LOG_TOOL {
+        schedule_log::run(st, store, id, &c.arguments)
     } else if c.name == docs::SEARCH || c.name == docs::READ {
         docs::run(st, &c.name, &c.arguments)
     } else if [
@@ -4345,7 +4666,7 @@ fn fold(
     }
     // The summary streams into the divider as it is written.
     let mut on_sum = |t: &str| send(tx, json!({"type": "compact_text", "delta": t}));
-    match compact(store, id, provider, model, ep, stp, &mut on_sum) {
+    match compact(store, id, provider, model, ep, stp, false, &mut on_sum) {
         Ok(Some((n, t, summary))) => {
             send(
                 tx,
@@ -4371,6 +4692,75 @@ fn quiet(opts: &mut Options, stp: &Setup) {
     }
 }
 
+/// What [`ask`] says when the owner wanted the answer before the model began it.
+const NOW: &str = "answer now";
+
+const NOW_NOTE: &str =
+    "The owner wants the answer now. Stop thinking it over and answer from what \
+     you already have, as well as you can. Use no more tools unless there is no answer without \
+     one, and say in a few words what you did not get to check.";
+
+/// Ask the model for one step. The request runs on a thread of its own, so this can leave it
+/// while it thinks without a word: when the owner stops the reply (`gone`), or wants the answer
+/// now (`now`) and no text has come yet. The request left behind ends with the next thing the
+/// model says.
+#[allow(clippy::too_many_arguments)]
+fn ask(
+    now: Option<&std::sync::atomic::AtomicBool>,
+    gone: &dyn Fn() -> bool,
+    ep: &Endpoint,
+    model: &str,
+    system: &str,
+    history: &[Msg],
+    tools: &[ToolDef],
+    opts: &Options,
+    on: &mut dyn FnMut(providers::Stream) -> bool,
+) -> Result<providers::Turn, String> {
+    use std::sync::mpsc::{channel, RecvTimeoutError};
+    enum Part {
+        Text(String),
+        Think(String),
+        End(Box<Result<providers::Turn, String>>),
+    }
+    let (to, from) = channel();
+    let (ep, model, system) = (ep.clone(), model.to_string(), system.to_string());
+    let (history, tools, opts) = (history.to_vec(), tools.to_vec(), opts.clone());
+    let secs = providers::read_timeout();
+    std::thread::spawn(move || {
+        let res = providers::with_read_timeout(secs, || {
+            providers::run(&ep, &model, &system, &history, &tools, &opts, &mut |p| {
+                to.send(match p {
+                    providers::Stream::Text(t) => Part::Text(t.into()),
+                    providers::Stream::Think(t) => Part::Think(t.into()),
+                })
+                .is_ok()
+            })
+        });
+        let _ = to.send(Part::End(Box::new(res)));
+    });
+    let mut wrote = false;
+    loop {
+        let go_on = match from.recv_timeout(std::time::Duration::from_millis(150)) {
+            Ok(Part::Text(t)) => {
+                wrote |= !t.trim().is_empty();
+                on(providers::Stream::Text(&t))
+            }
+            Ok(Part::Think(t)) => on(providers::Stream::Think(&t)),
+            Ok(Part::End(res)) => return *res,
+            Err(RecvTimeoutError::Timeout) => !gone(),
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err("the provider stopped the reply".into())
+            }
+        };
+        if !go_on {
+            return Err("stopped".into());
+        }
+        if !wrote && now.is_some_and(|n| n.load(std::sync::atomic::Ordering::Relaxed)) {
+            return Err(NOW.into());
+        }
+    }
+}
+
 /// Run a tool from a chat's or sub-agent's own list, `find_tools` included.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn exec_listed(
@@ -4378,7 +4768,7 @@ pub(crate) fn exec_listed(
     store: &Store,
     id: &str,
     who: &Caller,
-    approved: bool,
+    changes: Changes,
     tools: &[ToolDef],
     c: &ToolCall,
     sub: Option<&str>,
@@ -4390,13 +4780,13 @@ pub(crate) fn exec_listed(
         return Err(e);
     }
     toolbox::check(tools, c)?;
-    exec_tool(st, store, id, who, approved, c, sub)
+    exec_tool(st, store, id, who, changes, c, sub)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn run_agent(
     st: &AppState,
-    store: &Store,
+    store: &'static Store,
     id: &str,
     scope: &str,
     provider: &str,
@@ -4443,10 +4833,15 @@ fn run_agent(
     // yes to that spends tokens; it never lets changes through, and the other way round).
     let (yes, subs_yes, said_ok) = latest_answer(store, id);
     let read_only = prefs.get("permission").and_then(Value::as_str) == Some("read");
-    let approved = !read_only && (auto || yes || said_ok);
+    let task = schedules::Task::of(store, id);
+    let changes = match &task {
+        Some(t) => t.changes,
+        None if !read_only && (auto || yes || said_ok) => Changes::Go,
+        None => Changes::Ask,
+    };
     // Sub-agents spend tokens of their own: in Auto they just run; otherwise once the owner
     // said yes to them, unless the owner turned that question off.
-    let subs_ok = auto || !roles::confirm_first(store) || subs_yes;
+    let subs_ok = auto || !roles::confirm_first(store) || subs_yes || task.is_some();
     // Near full: fold the older turns into a summary before this turn (the whole chat stays
     // in memory, just shorter). If that fails, the oldest turns are left out instead.
     let full =
@@ -4456,24 +4851,64 @@ fn run_agent(
     }
     let who = caller_for(on_behalf);
     let (mut tin, mut tout) = (0u64, 0u64);
+    // For the limit of a scheduled run, estimated where the provider does not count.
+    let mut spent = 0i64;
     let mut key = format!("{provider}/{model}");
-    let start =
-        json!({"type": "start", "model": key, "context": context_json(store, id, &stp, &key)});
+    let title = store.session(id).ok().flatten().map(|s| s.title);
+    let start = json!({"type": "start", "model": key, "title": title, "context": context_json(store, id, &stp, &key)});
     if !send(tx, start) {
         return Outcome::Stopped;
     }
     // The chat's open plan as this reply starts (a stopped reply left it as it was), read
     // once so every step sends the same words.
     let plan_note = plan::prompt_text(store, id);
+    // Tools run since Mnemo last touched its plan.
+    let mut off_plan = 0;
     let mut step = 0;
+    // Whether this reply already had the model name the chat.
+    let named = std::cell::Cell::new(false);
     // A request the model found too long is made smaller and sent once more.
     let mut shortened = false;
+    // Set when the owner wants the answer now, and whether this reply has taken it up.
+    let now = live::wants_now(id);
+    let mut hurried = false;
+    let gone = || tx.is_closed();
+    // The model was seen thinking; and what it thought in a request that was left, which is
+    // stored with the answer that came instead.
+    let thought = std::cell::Cell::new(false);
+    let mulled = std::cell::RefCell::new(String::new());
     while step < steps {
+        if let Some(max) = task.as_ref().map(|t| t.max_tokens) {
+            if spent >= max {
+                let why = format!("this run reached its limit of {max} tokens and stopped");
+                return fail_turn(store, id, tx, &model, &why);
+            }
+        }
+        // The owner asked for the answer while a tool ran, or while the model was thinking.
+        if !hurried && now.load(std::sync::atomic::Ordering::Relaxed) {
+            hurried = true;
+            send(tx, json!({"type": "now"}));
+        }
+        if hurried {
+            opts.set_least(&ep, &model, thought.get());
+            quiet(&mut opts, &stp);
+        }
+        let want = (!hurried).then_some(&*now);
+        // What the last step read is in the chat's memory now: its meter keeps up with the reply.
+        if step > 0 {
+            send(
+                tx,
+                json!({"type": "context", "context": context_json(store, id, &stp, &key)}),
+            );
+        }
         let stored = store.messages(id).unwrap_or_default();
         let (mut history, trimmed) = history_within(&stored, stp.budget);
         fill_images(st, &mut history);
         if let Some(note) = &plan_note {
             with_note(&mut history, note);
+        }
+        if hurried {
+            with_note(&mut history, NOW_NOTE);
         }
         if trimmed && (step == 0 || full) {
             send(
@@ -4486,12 +4921,20 @@ fn run_agent(
         let partial = std::cell::RefCell::new(String::new());
         let mut on = |part: providers::Stream| {
             got.set(true);
+            // The model answers: now it can name the chat too, without holding up the reply.
+            if !named.replace(true) {
+                name_chat(store, id, &key, &model, &ep);
+            }
             match part {
                 providers::Stream::Text(t) => {
                     partial.borrow_mut().push_str(t);
                     send(tx, json!({"type": "text", "delta": t}))
                 }
-                providers::Stream::Think(t) => send(tx, json!({"type": "thinking", "delta": t})),
+                providers::Stream::Think(t) => {
+                    thought.set(true);
+                    mulled.borrow_mut().push_str(t);
+                    send(tx, json!({"type": "thinking", "delta": t}))
+                }
             }
         };
         let (system, tools) = (&stp.system, &stp.tools);
@@ -4510,10 +4953,14 @@ fn run_agent(
             .any(|m| matches!(m, Msg::UserImages { images, .. } if images.iter().any(|i| !i.data.is_empty())));
         let mut res = if with_pictures {
             providers::with_read_timeout(60, || {
-                providers::run(&ep, &model, system, &history, tools, &opts, &mut on)
+                ask(
+                    want, &gone, &ep, &model, system, &history, tools, &opts, &mut on,
+                )
             })
         } else {
-            providers::run(&ep, &model, system, &history, tools, &opts, &mut on)
+            ask(
+                want, &gone, &ep, &model, system, &history, tools, &opts, &mut on,
+            )
         };
         // Pictures in the request and it failed (some routers time out or fail without a
         // word on a model that cannot see): try once at once without them, before any
@@ -4522,13 +4969,15 @@ fn run_agent(
             let pictures = history
                 .iter()
                 .any(|m| matches!(m, Msg::UserImages { images, .. } if images.iter().any(|i| !i.data.is_empty())));
-            if pictures && e != "stopped" && !got.get() && !tx.is_closed() {
+            if pictures && e != "stopped" && e != NOW && !got.get() && !tx.is_closed() {
                 let mut plain = history.clone();
                 let plain_before = history.clone();
                 let seen = roles::describe_history(st, store, &mut plain);
                 let stripped = strip_images(&mut plain);
                 if seen > 0 || stripped {
-                    let again = providers::run(&ep, &model, system, &plain, tools, &opts, &mut on);
+                    let again = ask(
+                        want, &gone, &ep, &model, system, &plain, tools, &opts, &mut on,
+                    );
                     if again.is_ok() {
                         mark_blind_in(store, &key);
                         pictures_note(tx, store, seen, newest_has_pictures(&plain_before));
@@ -4560,7 +5009,9 @@ fn run_agent(
                         return Outcome::Stopped;
                     }
                     std::thread::sleep(std::time::Duration::from_secs(*wait));
-                    res = providers::run(&ep, &model, system, &history, tools, &opts, &mut on);
+                    res = ask(
+                        want, &gone, &ep, &model, system, &history, tools, &opts, &mut on,
+                    );
                 }
                 _ => break,
             }
@@ -4575,17 +5026,29 @@ fn run_agent(
                 if seen > 0 || stripped {
                     mark_blind_in(store, &key);
                     pictures_note(tx, store, seen, fresh);
-                    res = providers::run(&ep, &model, system, &history, tools, &opts, &mut on);
+                    res = ask(
+                        want, &gone, &ep, &model, system, &history, tools, &opts, &mut on,
+                    );
                 }
             }
         }
         let turn = match res {
             Ok(t) => t,
+            // The same step again, without the thinking.
+            Err(e) if e == NOW => {
+                let sent = tokens::real(stp.fixed.with(&history).total(), stp.ratio) + stp.added;
+                tokens::record_cut(store, id, &key, sent, &mulled.borrow());
+                continue;
+            }
             // Stopped or cut for a newer message: whoever cut it kept what it wrote so far.
-            Err(e) if e == "stopped" || tx.is_closed() => return Outcome::Stopped,
+            Err(e) if e == "stopped" || tx.is_closed() => {
+                let sent = tokens::real(stp.fixed.with(&history).total(), stp.ratio) + stp.added;
+                tokens::record_cut(store, id, &key, sent, &partial.borrow());
+                return Outcome::Stopped;
+            }
             Err(e) if !shortened && !got.get() && limits::too_long(&e).is_some() => {
                 shortened = true;
-                let sent = tokens::real(stp.fixed.with(&history).total(), stp.ratio);
+                let sent = tokens::real(stp.fixed.with(&history).total(), stp.ratio) + stp.added;
                 let named = limits::too_long(&e).flatten();
                 // Without a figure: somewhat under what was just refused.
                 let window = named.unwrap_or(sent * 8 / 10 + stp.max_out as i64);
@@ -4629,11 +5092,29 @@ fn run_agent(
             }
             Err(e) => return fail_turn(store, id, tx, &model, &e),
         };
+        // Its first step may be tool calls alone, which stream nothing.
+        if !named.replace(true) {
+            name_chat(store, id, &key, &model, &ep);
+        }
         tin += turn.input_tokens.unwrap_or(0);
         tout += turn.output_tokens.unwrap_or(0);
+        spent += turn.input_tokens.map_or_else(
+            || tokens::real(stp.fixed.with(&history).total(), stp.ratio) + stp.added,
+            |n| n as i64,
+        ) + turn
+            .output_tokens
+            .map_or(turn.text.len() as i64 / 4, |n| n as i64);
         tokens::record(store, id, &key, "chat", &turn);
         tokens::learn(store, &key, stp.fixed.with(&history).total(), &turn);
         stp.ratio = tokens::ratio(store, &key);
+        stp.added = tokens::added(store, &key);
+        stp.budget = history_room(
+            &stp.limits,
+            stp.max_out as i64,
+            stp.added,
+            stp.ratio,
+            &stp.fixed,
+        );
         // Delegating before the owner's OK: the step asks them first instead (stored as the
         // question it is, so it shows the same way after a reload).
         let mut turn = turn;
@@ -4646,7 +5127,7 @@ fn run_agent(
             turn.calls = roles::confirm_calls(
                 store,
                 &turn.calls,
-                tokens::real(stp.fixed.total(), stp.ratio),
+                tokens::real(stp.fixed.total(), stp.ratio) + stp.added,
             );
         }
         // Sub-agents still at work in the background when Mnemo would end: the reply waits
@@ -4682,8 +5163,16 @@ fn run_agent(
         if !turn.thinking.trim().is_empty() {
             learn_thinker(store, &key);
         }
-        if !turn.thinking.trim().is_empty() {
-            meta["thinking"] = json!(turn.thinking.trim());
+        let mulled = std::mem::take(&mut *mulled.borrow_mut());
+        let thinking = match (hurried, turn.thinking.trim()) {
+            (true, t) if !mulled.trim().is_empty() && !mulled.contains(t) => {
+                format!("{}\n\n{t}", mulled.trim())
+            }
+            (true, _) if !mulled.trim().is_empty() => mulled.trim().to_string(),
+            (_, t) => t.to_string(),
+        };
+        if !thinking.is_empty() {
+            meta["thinking"] = json!(thinking);
         }
         if let Some(raw) = &turn.raw {
             meta["raw"] = raw.clone();
@@ -4712,13 +5201,15 @@ fn run_agent(
         }
         let mut asked = false;
         // Sub-agents asked in this step work at the same time; their cards show at once.
+        // (A scheduled run has none.)
+        let team: &[ToolCall] = if task.is_some() { &[] } else { &turn.calls };
         let mut delegated = roles::delegate_all(
             st,
             store,
             id,
             on_behalf,
-            approved,
-            &turn.calls,
+            changes,
+            team,
             tx,
             roles::Main {
                 key: key.clone(),
@@ -4743,7 +5234,14 @@ fn run_agent(
             let started = Instant::now();
             // A question the owner switched off is refused like any tool; the sub-agent OK
             // question Memora itself asks still goes through.
-            let res = if c.name == ASK_OWNER
+            let listed = || stp.all_tools.iter().any(|t| t.name == c.name);
+            let res = if task.is_some()
+                && c.name != toolbox::FIND
+                && c.name != memora_mcp::toolset::USE
+                && !listed()
+            {
+                Err(format!("{} is not available in a scheduled run", c.name))
+            } else if c.name == ASK_OWNER
                 && (c.arguments["subagents"] == true
                     || !tools_off(store, false).contains(ASK_OWNER))
             {
@@ -4768,12 +5266,29 @@ fn run_agent(
                     send(tx, v);
                 })
             } else {
-                exec_listed(st, store, id, &who, approved, &stp.all_tools, c, None)
+                exec_listed(st, store, id, &who, changes, &stp.all_tools, c, None)
             };
             let ms = started.elapsed().as_millis() as u64;
+            off_plan = if c.name == UPDATE_PLAN {
+                0
+            } else {
+                off_plan + 1
+            };
+            let remind = (off_plan >= plan::REMIND_AFTER)
+                .then(|| plan::reminder(store, id))
+                .flatten();
             let (ok, output, line) = match &res {
                 Ok(v) => {
-                    let mut out = v.to_string();
+                    let mut out = match (&remind, v) {
+                        (Some(now), Value::Object(m)) => {
+                            off_plan = 0;
+                            let mut m = m.clone();
+                            // Sorts first, so a long answer cut short keeps it.
+                            m.insert("_your_plan_now".into(), json!(now));
+                            Value::Object(m).to_string()
+                        }
+                        _ => v.to_string(),
+                    };
                     if out.len() > TOOL_RESULT_MAX {
                         out = format!(
                             "{}… (cut at {TOOL_RESULT_MAX} characters)",
@@ -4843,21 +5358,9 @@ fn run_agent(
             );
         }
     }
-    // A chat still called "New chat", or still named by the first words of its question (the
-    // model could not name it before), gets a short title from the model: what it is about,
-    // in the owner's language. The first words stand in only while that fails.
-    if store
-        .session(id)
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.title == NEW_TITLE || s.title == first_words(store, id))
-    {
-        let t = chat_title(store, id, &key, &model, &ep);
-        if tx.is_closed() {
-            return Outcome::Stopped;
-        }
-        let _ = store.update_session(id, Some(&t), None, None, None);
-    }
+    // Still named by the first words of its question (the model could not name it before):
+    // asked again, now with the answer to go by.
+    name_chat(store, id, &key, &model, &ep);
     let title = store.session(id).ok().flatten().map(|s| s.title);
     let context = context_json(store, id, &stp, &key);
     send(
@@ -4868,7 +5371,7 @@ fn run_agent(
 }
 
 /// A reply that failed (no model left to try): the error is stored, so the chat shows it
-/// with Try again, and a chat with no title yet is named by its question's first words.
+/// with Try again.
 fn fail_turn(
     store: &Store,
     id: &str,
@@ -4890,17 +5393,6 @@ fn fail_turn(
         memora_state::now(),
     );
     send(tx, json!({"type": "error", "message": e}));
-    if store
-        .session(id)
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.title == NEW_TITLE)
-    {
-        let first = first_words(store, id);
-        if !first.is_empty() {
-            let _ = store.update_session(id, Some(&first), None, None, None);
-        }
-    }
     Outcome::Failed
 }
 
@@ -5048,6 +5540,15 @@ mod tests {
     }
 
     #[test]
+    fn a_skill_is_named_anywhere_in_a_message() {
+        let names = |t: &str| slash_names(t).map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(names("/recap last week"), ["recap"]);
+        assert_eq!(names("Sum it up with /recap."), ["recap"]);
+        assert_eq!(names("On 24/12, and/or /tidy-up, please /"), ["tidy-up"]);
+        assert!(names("no skill here").is_empty());
+    }
+
+    #[test]
     fn a_skill_says_what_it_is_for() {
         use super::skill_description as d;
         assert_eq!(
@@ -5060,6 +5561,55 @@ mod tests {
             "Make it neat."
         );
         assert_eq!(d("# Only a heading"), "");
+    }
+
+    /// A chat never waits for its reply to stop being "New chat": it has its question's first
+    /// words at once, and chats left unnamed by a stopped reply get them when the server starts.
+    #[test]
+    fn a_chat_is_named_from_its_first_message() {
+        assert_eq!(
+            title_words("  Plan the trip\nto the coast "),
+            "Plan the trip"
+        );
+        assert_eq!(title_words(&"a".repeat(90)).len(), 60);
+
+        let store = Store::open_memory().unwrap();
+        for (id, title) in [("cut", NEW_TITLE), ("own", "Trip"), ("empty", NEW_TITLE)] {
+            store.create_session(id, title, "global", "", 1).unwrap();
+            if id != "empty" {
+                let ask = NewMessage {
+                    role: "user".into(),
+                    content: "Plan the trip\nto the coast".into(),
+                    ..Default::default()
+                };
+                store.append(id, &ask, 1).unwrap();
+            }
+        }
+        name_old_chats(&store);
+        let title = |id: &str| store.session(id).unwrap().unwrap().title;
+        assert_eq!(title("cut"), "Plan the trip");
+        assert_eq!(title("own"), "Trip");
+        assert_eq!(title("empty"), NEW_TITLE);
+        // The model's name only replaces the first words, never a name the owner gave.
+        assert!(store.retitle("cut", "Plan the trip", "Coast trip").unwrap());
+        assert!(!store.retitle("own", "Plan the trip", "Coast trip").unwrap());
+        assert_eq!(title("own"), "Trip");
+    }
+
+    #[test]
+    fn an_answer_is_not_taken_for_a_title() {
+        let said = |text: &str| {
+            title_from(Ok(providers::Turn {
+                text: text.into(),
+                ..Default::default()
+            }))
+        };
+        assert_eq!(
+            said("**Coast trip plan.**").as_deref(),
+            Some("Coast trip plan")
+        );
+        assert_eq!(said("New chat"), None);
+        assert_eq!(said(&"Sure, here is a plan for your trip ".repeat(4)), None);
     }
 
     #[test]
@@ -5106,6 +5656,62 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn compact_now_folds_one_long_question_once_it_is_answered() {
+        let chat = |parts: &[(&str, &str)]| -> Vec<Message> {
+            parts
+                .iter()
+                .enumerate()
+                .map(|(i, (role, text))| {
+                    let mut m = msg(role, text);
+                    m.id = i as i64 + 1;
+                    m
+                })
+                .collect()
+        };
+        let big = "word ".repeat(9_000);
+        let one = chat(&[
+            ("user", "list"),
+            ("tool", &big),
+            ("assistant", "Here it is."),
+        ]);
+        let at = |m: &[Message], by_hand| fold_at(&active(m), 100_000, 1.0, by_hand);
+        // Everything goes, but only by hand, and only once it is answered.
+        assert_eq!(at(&one, true), Some(4));
+        assert_eq!(at(&one, false), None);
+        assert_eq!(at(&one[..2], true), None);
+        // A small chat has nothing to fold; small turns keep the last one or two.
+        let few = chat(&[("user", "a"), ("assistant", "b")]);
+        assert_eq!(at(&few, true), None);
+        let more = chat(&[
+            ("user", "a"),
+            ("assistant", "b"),
+            ("user", "c"),
+            ("assistant", "d"),
+        ]);
+        assert_eq!(at(&more, true), Some(3));
+
+        // What the model reads next: the summary with the last answer, then the new question.
+        let mut note = msg("assistant", "- It listed the to-dos");
+        note.id = 4;
+        note.meta = Some(json!({"compact": true, "keep_from": 4, "answer": "Here it is."}));
+        let mut all = one.clone();
+        all.push(note);
+        let (h, _) = history_within(&all, 100_000);
+        assert!(matches!(&h[..], [Msg::User(t)] if t.contains("- It listed the to-dos")));
+        assert_eq!(at(&all, true), None);
+        let mut next = msg("user", "and the second?");
+        next.id = 5;
+        all.push(next);
+        let (h, _) = history_within(&all, 100_000);
+        let [Msg::User(t)] = &h[..] else {
+            panic!("one message")
+        };
+        assert!(
+            t.contains("Here it is.") && t.ends_with("and the second?") && !t.contains("word word")
+        );
+    }
 
     #[test]
     fn only_passing_failures_are_tried_again() {

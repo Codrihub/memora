@@ -22,13 +22,13 @@ const SYS = `system-ui,-apple-system,'Segoe UI',Roboto,sans-serif`;
 const CRITICAL_CSS = `
 html,body{margin:0;height:100%;background:#070706;color:#ecebe6;overflow:hidden;
   font:14px/1.55 "Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-:root[data-theme=light] body{background:#f4f6fa;color:#0f172a}
+:root[data-theme=light] body{background:#ffffff;color:#0f172a}
 .hidden{display:none !important}
 #appShell{display:contents}
 .splash{--sp-bg:#070706;--sp-fg:#ecebe6;--sp-muted:#92918a;--sp-track:rgba(255,255,245,.1);--sp-bar:#08c6d4;
   position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px 16px;
   background:var(--sp-bg);color:var(--sp-fg);transition:opacity .18s ease-out;will-change:opacity}
-:root[data-theme=light] .splash{--sp-bg:#f4f6fa;--sp-fg:#0f172a;--sp-muted:#5b6880;--sp-track:rgba(15,23,42,.09)}
+:root[data-theme=light] .splash{--sp-bg:#ffffff;--sp-fg:#0f172a;--sp-muted:#5b6880;--sp-track:rgba(15,23,42,.09)}
 .splash.gone{opacity:0;pointer-events:none}
 .splash-in{display:flex;flex-direction:column;align-items:center;width:min(300px,100%);margin-top:-4vh;text-align:center}
 .splash-mark{width:56px;height:56px;display:block}
@@ -67,7 +67,7 @@ export function indexPage(css: string, splashJs: string): string {
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <!-- PWA: installable to home screen or desktop, and remains available offline -->
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#070706">
+<meta name="theme-color" content="#121211">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -103,53 +103,53 @@ ${CRITICAL_CSS}
 
   <a class="skip-link" href="#views">Skip to content</a>
 
-  <!-- ░░ SIDEBAR (desktop rail / mobile drawer) ░░ -->
-  <aside id="sidebar" aria-label="Sidebar">
-    <div class="side-head">
-      <div class="brand-wrap">
-        <button id="brandHome" class="brand" type="button" aria-label="Memora, open Overview" data-tip="Overview">
-          <span class="brand-tile">${markSvg('brand-mark')}</span>
-          <span class="brand-text">Memora</span>
-        </button>
-        <button id="brandVersion" class="brand-ver" type="button" title="Memora by Codrihub Tech" aria-label="Version, open Settings">
-          <span id="brandVault">second brain</span><span class="brand-upd" id="brandUpd" hidden>Update</span>
-        </button>
-      </div>
-      <button id="sideNewNode" class="side-tool side-new" type="button" aria-label="New note" title="New note" data-tip="New note">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M18.4 3.6a2 2 0 0 1 2.9 2.9L13 14.8l-3.6.8.8-3.6z"/></svg><span class="side-new-label">New note</span>
+  <!-- ░░ SIDEBAR (icon rail and the panel of the open area; a drawer on phones) ░░ -->
+  <aside id="sidebar" aria-label="Sidebar" data-panel="library">
+    <div class="side-rail">
+      <button id="brandHome" class="brand" type="button" aria-label="Memora, open Overview" data-tip="Memora">
+        <span class="brand-tile">${markSvg('brand-mark')}</span>
       </button>
-      <button id="sideNewBoard" class="side-tool side-new side-new-board" type="button" aria-label="New board" title="New board" data-tip="New board">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span class="side-new-label">New board</span>
+      <nav id="rail" class="rail-nav" data-in="library agents webhooks" aria-label="Main navigation"></nav>
+      <nav id="railMnemo" class="rail-nav" data-in="mnemo" aria-label="Mnemo"></nav>
+      <span class="grow"></span>
+      <button id="sideHome" class="rail-item" data-in="mnemo" type="button" aria-label="Back to Memora" data-tip="Back to Memora">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
       </button>
-      <button id="sideCollapseTop" class="side-tool side-collapse" type="button" title="Collapse sidebar ([)" aria-label="Collapse sidebar" aria-controls="sidebar">
-        <svg class="i sc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>
+      <button id="sideCollapse" class="rail-item" type="button" aria-label="Expand sidebar" aria-controls="sidePanel" aria-expanded="false" data-tip="Expand sidebar" data-kbd="[">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>
       </button>
-      <button id="sideClose" class="icon-btn side-close" type="button" title="Close menu" aria-label="Close menu">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      <button id="sideLook" class="rail-item" data-in="mnemo" type="button" aria-label="Appearance" aria-haspopup="dialog" aria-expanded="false" data-tip="Appearance"></button>
+      <button id="sideTheme" class="rail-item" data-in="library agents webhooks" type="button" aria-label="Switch theme" data-tip="Switch theme">
+        <svg class="i for-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>
+        <svg class="i for-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>
       </button>
-    </div>
-
-    <div class="side-actions">
-      <button id="sideSearchBtn" class="side-find" type="button" aria-label="Search notes, pages and actions" aria-haspopup="dialog" data-tip="Search" data-kbd="Ctrl K">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.3-4.3"/></svg>
-        <span class="side-new-label">Search notes</span><kbd data-kbd-mod aria-hidden="true">Ctrl K</kbd>
+      <span id="railFoot"></span>
+      <button id="profileBtn" class="profile-btn" type="button" aria-label="Account, settings, help and theme" aria-haspopup="menu" aria-expanded="false" aria-controls="profileMenu" data-tip="Settings, help and theme">
+        <span class="user-avatar" data-avatar>?</span>
       </button>
     </div>
-
-    <div class="side-scroll">
-      <nav id="nav" class="nav" aria-label="Main navigation"></nav>
-
-      <div class="side-sec side-vault" id="sideVault">
-        <div class="sec-row">
-          <button class="sec-head" type="button" id="libHead" aria-expanded="true" aria-controls="libBody">
-            <span class="sec-title">Library</span>
-          </button>
-          <button id="newFolderBtn" class="icon-btn sm lib-act" type="button" title="New folder" aria-label="New folder">
-            <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg></button>
-          <button id="libFold" class="icon-btn sm lib-fold" type="button" title="Fold or unfold Pinned and Folders" aria-label="Fold or unfold Pinned and Folders" aria-expanded="true">
-            <svg class="i sec-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 9.5 6 6 6-6"/></svg></button>
-        </div>
-        <div class="sec-body"><div class="sec-inner" id="libBody">
+    <div id="sidePanel" class="side-panel">
+      <header class="side-head">
+        <h2 id="sideTitle">Library</h2>
+        <button id="sideSearchBtn" class="side-tool" data-in="library agents webhooks" type="button" aria-label="Search notes, pages and actions" title="Search" aria-haspopup="dialog">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.3-4.3"/></svg>
+        </button>
+        <button id="sideMore" class="side-tool" data-in="mnemo" type="button" aria-label="Select or clean up chats" title="Select or clean up chats">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.6"/></svg>
+        </button>
+        <button id="sideNew" class="side-tool" type="button" aria-label="New" title="New">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="sideClose" class="side-tool side-close" type="button" title="Close menu" aria-label="Close menu">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div id="sideMnemo" class="side-mnemo-in" data-in="mnemo"></div>
+      <div class="side-scroll" data-in="library agents webhooks">
+        <div id="nav"></div>
+        <div id="sideAgents" class="side-agents" data-in="agents"></div>
+        <div id="sideHooks" class="side-agents" data-in="webhooks"></div>
+        <div class="side-vault" id="sideVault" data-in="library">
           <div class="sec-pins">
             <div class="pin-head"><span>Pinned</span><span id="pinCount" class="sec-count">0</span></div>
             <div id="pinnedList" class="pinned"></div>
@@ -161,26 +161,13 @@ ${CRITICAL_CSS}
               <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
           </div>
           <div id="tree" class="tree"></div>
-        </div></div>
+        </div>
       </div>
-    </div>
-
-    <div class="side-foot">
-      <button id="sideStats" class="side-stats" type="button" aria-label="How many notes" aria-expanded="false" aria-controls="sideStatsPop" data-tip="Your notes in numbers">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6"/><path d="M5 12v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-6"/></svg>
-      </button>
-      <div id="sideStatsPop" class="side-stats-pop" role="dialog" aria-label="Your notes in numbers" hidden></div>
-      <nav class="side-links" aria-label="Trash and settings">
-        <button id="sideCollapse" class="nav-item side-collapse" type="button" title="Collapse sidebar" aria-label="Collapse sidebar" aria-controls="sidebar" aria-expanded="true"><span class="ni-tile"><svg class="i sc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></span><span class="ni-label sc-label">Collapse sidebar</span></button>
-        <button class="nav-item" type="button" data-act="trash" data-page="trash" data-tip="Trash" aria-label="Trash"><span class="ni-tile"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 1.8h7a2 2 0 0 0 2-1.8l1-12M9 7V4.8A.8.8 0 0 1 9.8 4h4.4a.8.8 0 0 1 .8.8V7"/></svg></span><span class="ni-label">Trash</span></button>
-        <button class="nav-item" type="button" data-page="settings" data-tip="Settings" aria-label="Settings"><span class="ni-tile"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="ni-label">Settings</span></button>
-      </nav>
-      <button id="profileBtn" class="profile-btn" type="button" aria-label="Account, settings, help and theme" aria-haspopup="menu" aria-expanded="false" aria-controls="profileMenu" data-tip="Settings, help and theme">
-        <span class="user-avatar" data-avatar>?</span>
-        <span class="pb-main"><span class="pb-name" data-username>account</span><span class="side-meta" id="profileSub"><span class="pb-stats">Account and settings</span><span class="pb-live" id="profileLive" aria-live="polite"></span></span></span>
-        <svg class="i pb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4"/></svg>
-      </button>
-
+      <footer class="side-foot">
+        <button id="brandVersion" class="brand-ver" type="button" title="Memora by Codrihub Tech" aria-label="Version, open Settings">
+          <span class="brand-text">Memora</span><span id="brandVault">second brain</span><span class="brand-upd" id="brandUpd" hidden>Update</span>
+        </button>
+      </footer>
     </div>
     <div id="sideResize" class="side-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-controls="sidebar" tabindex="0" title="Drag to resize · double-click to reset"></div>
   </aside>
@@ -239,10 +226,17 @@ ${CRITICAL_CSS}
       <section id="view-access" class="view hidden" data-page="access" aria-label="Access"></section>
       <section id="view-settings" class="view hidden" data-page="settings" aria-label="Settings"></section>
       <section id="view-docs" class="view hidden" data-page="docs" aria-label="Documentation"></section>
-      <section id="view-assistant" class="view hidden" data-page="assistant" aria-label="Mnemo"></section>
+      <section id="view-assistant" class="view hidden" data-no-totop data-page="assistant" aria-label="Mnemo"></section>
+      <section id="view-chats" class="view hidden" data-page="chats" aria-label="All chats"></section>
+      <section id="view-mnemolog" class="view hidden" data-page="mnemolog" aria-label="Activity"></section>
+      <section id="view-schedules" class="view hidden" data-page="schedules" aria-label="Schedules"></section>
+      <section id="view-approvals" class="view hidden" data-page="approvals" aria-label="Approvals"></section>
+      <section id="view-webhooks" class="view hidden" data-page="webhooks" aria-label="Webhooks"></section>
       <section id="view-trash" class="view hidden" data-page="trash" aria-label="Trash"></section>
       <section id="view-boards" class="view hidden" data-page="boards" aria-label="Boards"></section>
       <section id="view-pinned" class="view hidden" data-page="pinned" aria-label="Pinned"></section>
+      <section id="view-needs" class="view hidden" data-page="needs" aria-label="Needs you"></section>
+      <section id="view-outside" class="view hidden" data-page="outside" aria-label="New changes from outside Memora"></section>
     </div>
   </main>
 

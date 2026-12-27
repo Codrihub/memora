@@ -157,6 +157,14 @@ pub(super) fn fleeting_ids(store: &Store) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
+/// Chats that are not in the owner's list, their search or Mnemo's look back: fleeting ones,
+/// and what schedules wrote.
+pub(super) fn hidden_ids(store: &Store) -> BTreeSet<String> {
+    let mut ids = fleeting_ids(store);
+    ids.extend(store.run_chats());
+    ids
+}
+
 pub(super) fn set_fleeting(store: &Store, id: &str, on: bool) {
     let mut m = store
         .prefs()
@@ -254,7 +262,7 @@ pub(super) async fn h_sessions(
     match store(&st) {
         Ok(s) => {
             sweep_fleeting(&st, s);
-            let hidden = fleeting_ids(s);
+            let hidden = hidden_ids(s);
             let mut all = s.sessions().unwrap_or_default();
             all.retain(|x| !hidden.contains(&x.id));
             // First list after the update: everything there now counts as seen.
@@ -529,7 +537,9 @@ pub(super) async fn h_compact(
     let (st2, id2) = (st.clone(), id.clone());
     let res = crate::blocking(move || {
         let stp = setup(&st2, store, &id2, &sess.scope, &provider, &model);
-        let r = compact(store, &id2, &provider, &model, &ep, &stp, &mut |_| true);
+        let r = compact(store, &id2, &provider, &model, &ep, &stp, true, &mut |_| {
+            true
+        });
         let ctx = context_json(store, &id2, &stp, &format!("{provider}/{model}"));
         r.map(|x| (x, ctx))
     })
@@ -614,7 +624,10 @@ pub(super) async fn h_prune(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let all = store.sessions().unwrap_or_default();
+    // What schedules wrote goes with its schedule, not from here.
+    let runs = store.run_chats();
+    let mut all = store.sessions().unwrap_or_default();
+    all.retain(|x| !runs.contains(&x.id));
     let keep_pinned = b
         .get("keep_pinned")
         .and_then(Value::as_bool)
@@ -784,6 +797,29 @@ pub(super) fn chat_markdown(store: &Store, id: &str) -> Result<(String, String),
 }
 
 /// `GET /api/assistant/sessions/{id}/export` -> the chat as a Markdown file.
+/// `GET /api/assistant/sessions/{id}/last` -> `{role, text, at}`: the last message with text, for
+/// a look at a chat without opening it. It does not count as seen.
+pub(super) async fn h_last(
+    State(st): State<AppState>,
+    key: Option<Extension<ApiKeyCaller>>,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Some(r) = browser_only(&key) {
+        return r;
+    }
+    let store = match store(&st) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    match store.last_words(&id) {
+        Ok(Some((role, text, at))) => {
+            Json(json!({"role": role, "text": text, "at": at})).into_response()
+        }
+        Ok(None) => Json(json!({"role": "", "text": "", "at": 0})).into_response(),
+        Err(e) => bad(&e.to_string()),
+    }
+}
+
 pub(super) async fn h_export(
     State(st): State<AppState>,
     key: Option<Extension<ApiKeyCaller>>,

@@ -4,7 +4,7 @@
 // Query: plain words plus `#tag` / `tag:x` and `in:folder` / `folder:x` (`in:"two words"`).
 // Locally only names and folders are known, so tag filters wait for the server.
 
-export type MatchKind = 'name' | 'path' | 'tag' | 'content';
+export type MatchKind = 'name' | 'card' | 'lane' | 'heading' | 'path' | 'tag' | 'content';
 
 export interface FindQuery {
   /** The text without filters, lower case, spaces collapsed. */
@@ -101,8 +101,10 @@ export function markRanges(text: string, raw: string): [number, number][] {
   if (at >= 0) return [[at, at + q.phrase.length]];
   const out: [number, number][] = [];
   for (const w of q.words) {
-    const i = low.indexOf(w);
-    if (i >= 0) out.push([i, i + w.length]);
+    // Short words only where one begins: the `a` of a question is not every `a`.
+    let i = low.indexOf(w);
+    while (w.length < 3 && i > 0 && /[\p{L}\p{N}]/u.test(low[i - 1])) i = low.indexOf(w, i + 1);
+    if (i >= 0 && (w.length > 1 || q.words.length === 1)) out.push([i, i + w.length]);
   }
   out.sort((a, b) => a[0] - b[0]);
   // Drop overlaps.

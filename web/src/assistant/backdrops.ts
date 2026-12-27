@@ -648,8 +648,12 @@ export function paintSwatch(canvas: HTMLCanvasElement, id: string): void {
   if (scene && box) stage(canvas, scene, box.clientWidth, box.clientHeight, scene.ascii ? 1.5 : 1)?.show(6);
 }
 
-/** Put the backdrop behind the chat in `host`; the returned function changes the scene (`night`: its night side in either theme). */
-export function mountBackdrop(host: HTMLElement): (id: string, night?: boolean) => void {
+/** Put the backdrop behind the chat in `host`; the returned function changes the scene (`night`: its
+ *  night side in either theme). It only lives while it can be seen: out of sight it stops drawing
+ *  and gives its memory back, and it is drawn anew when the page is opened again. `keep`: the host
+ *  comes back after it was taken off the page (the chat is one element for as long as the app is
+ *  open); any other host is let go of for good. */
+export function mountBackdrop(host: HTMLElement, keep = false): (id: string, night?: boolean) => void {
   const wrap = document.createElement('div');
   wrap.className = 'mnp-scene';
   wrap.setAttribute('aria-hidden', 'true');
@@ -661,13 +665,14 @@ export function mountBackdrop(host: HTMLElement): (id: string, night?: boolean) 
   let dark = false;
   let view: Stage | null = null;
   let onScreen = false;
+  let been = false;
   let raf = 0;
   let last = 0;
   const life = new AbortController();
 
   const tick = (now: number): void => {
     raf = 0;
-    if (!host.isConnected || !onScreen || document.hidden || calm.matches || !view) return;
+    if (!onScreen || document.hidden || calm.matches || !view) return;
     if (now - last >= 1000 / FPS) {
       last = now;
       view.show(now / 1000);
@@ -677,16 +682,28 @@ export function mountBackdrop(host: HTMLElement): (id: string, night?: boolean) 
   const run = (): void => {
     if (!raf) raf = requestAnimationFrame(tick);
   };
+  const stop = (): void => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  };
+  const rest = (): void => {
+    stop();
+    view = null;
+    canvas.width = canvas.height = 0;
+  };
   const paint = (): void => {
     wrap.hidden = !scene;
-    view = scene ? stage(canvas, scene, host.clientWidth, host.clientHeight, DOT, dark || isDark()) : null;
+    if (!scene || !host.isConnected || !host.clientWidth || !host.clientHeight) return rest();
+    view = stage(canvas, scene, host.clientWidth, host.clientHeight, DOT, dark || isDark());
     view?.show(performance.now() / 1000);
     run();
   };
 
   const sized = new ResizeObserver(() => {
-    if (host.isConnected) return paint();
-    // The page behind it is gone: let go of everything that watches.
+    // It is also told of a host that is not on the page yet: that one is still to come.
+    if (host.isConnected) been = true;
+    if (host.isConnected || keep || !been) return paint();
+    rest();
     sized.disconnect();
     seen.disconnect();
     theme.disconnect();
@@ -694,18 +711,23 @@ export function mountBackdrop(host: HTMLElement): (id: string, night?: boolean) 
   });
   sized.observe(host);
   const seen = new IntersectionObserver((list) => {
-    onScreen = list.some((x) => x.isIntersecting);
-    run();
+    onScreen = list[list.length - 1].isIntersecting;
+    if (!onScreen) stop();
+    else if (view) run();
+    else paint();
   });
   seen.observe(host);
   const theme = new MutationObserver(paint);
   theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
-  document.addEventListener('visibilitychange', run, { signal: life.signal });
+  // A browser may empty the canvas of a tab it put to sleep: drawn again when the tab is back.
+  const back = (): void => (document.hidden ? stop() : paint());
+  document.addEventListener('visibilitychange', back, { signal: life.signal });
+  canvas.addEventListener('contextrestored', paint, { signal: life.signal });
   calm.addEventListener('change', run, { signal: life.signal });
 
   return (id, night = false) => {
     const next = SCENES.find((x) => x.id === id);
-    if (next === scene && night === dark) return;
+    if (next === scene && night === dark && (view || !scene)) return;
     scene = next;
     dark = night;
     paint();

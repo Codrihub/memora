@@ -72,6 +72,9 @@ function device(): Device {
 }
 
 const prefsKey = (): string => 'memora.viewChrome.v3.' + device();
+/** Below this map width, in px, the bar has no room beside an open drawer. */
+const TIGHT = 760;
+
 const compactSearch = (): boolean => device() === 'phone';
 
 function defaultChromePrefs(): ChromePrefs {
@@ -491,6 +494,11 @@ const CSS = `
   .vc-bar .vc-search{min-width:36px;padding:0 10px}
 }
 @container vcbar (max-width:300px){.vc-bar .vc-sep{display:none}}
+/* A map too narrow for a drawer beside the bar (TIGHT): the bar stays as it is, the drawer opens under it. */
+@media (min-width:761px){
+  .vc.vc-tight[data-open] .vc-bar{left:calc(var(--vc-gap) + 52px);right:calc(var(--vc-gap) + 52px)}
+  .vc.vc-tight .vc-drawer{top:calc(var(--vc-gap) + 48px + 8px)}
+}
 .vc-dock{right:var(--vc-gap);bottom:var(--vc-gap);display:flex;flex-direction:column;align-items:stretch;gap:0;padding:8px;border-radius:16px;
   background:var(--vc-ctl);border:1px solid var(--vc-ctl-line);pointer-events:auto}
 .vc-nav-top{display:flex;align-items:center;gap:8px;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--vc-ctl-line)}
@@ -571,10 +579,25 @@ const CSS = `
   #app .vc .vc-drawer{top:auto;left:0;right:0;bottom:0;width:auto;max-height:54%;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom);
     border-width:1px 0 0;border-radius:16px 16px 0 0}
   .vc-drawer:not(.open){transform:translateY(105%)}
+  /* The chips stay where they are: the one in use is filled in, and its sheet rises below. */
+  .vc-tab{transition:color .2s,background .2s,border-color .2s,opacity .2s,visibility .2s,scale .2s cubic-bezier(.2,.8,.2,1)}
+  .vc-tab:active{scale:.96}
+  .vc[data-open=regions] .vc-tab-l{left:var(--vc-gap);z-index:6}
+  .vc[data-open=activity] .vc-tab-r{right:var(--vc-gap);z-index:6}
+  .vc-tab.on,.vc-tab.on:hover{color:var(--fg,#e6e9ef);background:color-mix(in srgb,var(--fg,#e6e9ef) 9%,var(--vc-ctl));border-color:color-mix(in srgb,var(--fg,#e6e9ef) 34%,var(--vc-ctl-line))}
+  .vc-tab.on .tic.tx{display:none}
+  .vc-tab.on .tic:not(.tx),.vc-tab.live.on .dot,.vc .vc-tab.on em:not(:empty){display:block}
+  .vc-drawer{transition:transform .22s cubic-bezier(.4,0,.8,.4),visibility .22s}
+  .vc-drawer.open{transition:transform .38s cubic-bezier(.16,1,.3,1),visibility 0s}
+  .vc-drawer>*{transition:opacity .16s,translate .16s}
+  .vc-drawer:not(.open)>*{opacity:0;translate:0 14px}
+  .vc-drawer.open>*{transition:opacity .28s .08s,translate .38s cubic-bezier(.16,1,.3,1) .06s}
+  .vc-drawer.open>.vc-db{transition-delay:.13s,.1s}
   .vc-dh{padding:8px 8px 0 16px}
   .vc-dh .vc-b{display:grid;width:40px;height:40px}
   .vc-bulk button{min-height:40px;display:flex;align-items:center}
-  .vc-sheet-open :is(.vc-dock,.vc-tab),.vc:is([data-open=filter],[data-open=search]) :is(.vc-dock,.vc-tab){visibility:hidden}
+  .vc-dock{transition:opacity .2s,visibility .2s}
+  .vc-sheet-open .vc-dock,.vc:is([data-open=filter],[data-open=search],[data-open=sheet]) :is(.vc-dock,.vc-tab){opacity:0;visibility:hidden}
   .vc-dock{padding:4px;border-radius:999px;min-width:0}
   .vc-dock .vc-zoom{flex-direction:column;height:auto;width:40px}
   .vc-dock .vc-zoom .vc-b{flex:none;height:40px;width:40px;border-radius:999px}
@@ -603,6 +626,7 @@ const CSS = `
 .vc-clean .vc-unclean:hover,.vc-clean .vc-unclean:focus-visible{opacity:1;color:var(--fg,#e6e9ef)}
 .vc-unclean:focus-visible{outline:2px solid var(--accent,#5eead4);outline-offset:2px}
 @media (max-width:760px){.vc-unclean{bottom:calc(16px + env(safe-area-inset-bottom));height:44px;padding:0 18px 0 16px;font-size:13.5px}.vc-clean .vc-unclean{opacity:1}}
+@media (prefers-reduced-motion:reduce){.vc-drawer,.vc-drawer.open,.vc-drawer>*,.vc-drawer.open>*,.vc-dock,.vc-tab{transition:none}.vc-tab:active{scale:none}}
 @media (prefers-reduced-motion:reduce){.vc-unclean,.vc-clean :is(.vc>*,.cv-ui){transition:none}}
 `;
 
@@ -640,6 +664,7 @@ export class ViewChrome {
     this.drawGlobe();
     this.redrawMini();
   });
+  private sizeObs = new ResizeObserver(([e]) => this.el.classList.toggle('vc-tight', e.contentRect.width < TIGHT));
   private onDocDown = (e: PointerEvent): void => {
     const w = this.open;
     if (!w) return;
@@ -692,6 +717,7 @@ export class ViewChrome {
     this.drawGlobe();
     this.themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     window.addEventListener('resize', this.onResize);
+    this.sizeObs.observe(this.o.root);
     this.unsubAgents = onAgents(() => this.paintAgents());
     // Every second, like the header pill, so counts and relative times stay current.
     this.agentTimer = window.setInterval(() => !document.hidden && this.paintAgents(), 1000);
@@ -1389,6 +1415,7 @@ export class ViewChrome {
     document.removeEventListener('pointerdown', this.onDocDown, true);
     document.removeEventListener('fullscreenchange', this.onFs);
     window.removeEventListener('resize', this.onResize);
+    this.sizeObs.disconnect();
     this.themeObs.disconnect();
     this.off.abort();
     hideHelp();

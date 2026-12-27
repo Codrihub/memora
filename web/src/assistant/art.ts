@@ -28,9 +28,13 @@ function kindOf(card: HTMLElement): 'svg' | 'html' {
   return card.dataset.art === 'svg' ? 'svg' : 'html';
 }
 
+const BARS =
+  '<style>::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:8px;background:rgba(127,127,127,.5) content-box}::-webkit-scrollbar-button{display:none}</style>';
 function page(card: HTMLElement): string {
   const src = source(card);
-  return kindOf(card) === 'svg' ? SVG_PAGE + src : src;
+  if (kindOf(card) === 'svg') return SVG_PAGE + src;
+  // A thin scrollbar like the rest of Memora's, unless the page draws its own.
+  return /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, (h) => h + BARS) : src + BARS;
 }
 
 /** The Mnemo page's own layout, when it is the page on screen. */
@@ -42,7 +46,7 @@ function mnemoPage(): HTMLElement | null {
 
 function splitMode(): boolean {
   const p = mnemoPage();
-  // Beside the chat only when both fit (the chat list folds away meanwhile); else full screen.
+  // Beside the chat only when both fit; else full screen.
   return window.innerWidth >= SPLIT_MIN && !!p && p.getBoundingClientRect().width >= CHAT_MIN + PANE_MIN;
 }
 
@@ -51,8 +55,6 @@ function splitMode(): boolean {
 const LS_W = 'memora.mnemo.preview.w';
 const PANE_MIN = 360;
 const CHAT_MIN = 420;
-/** The Mnemo chat list's width (it folds away while a page is open beside the chat). */
-const LIST_W = 288;
 
 function savedWidth(): number {
   try {
@@ -73,9 +75,6 @@ function setWidth(w: number, save = false): void {
   const fit = fitWidth(w);
   const root = document.documentElement;
   root.style.setProperty('--pvw', fit + 'px');
-  // The chat list comes back only when the chat keeps its room beside it.
-  const page = mnemoPage()?.getBoundingClientRect().width || window.innerWidth;
-  root.classList.toggle('mn-pv-roomy', page - fit - LIST_W >= CHAT_MIN);
   panel?.querySelector('.mn-pv-grip')?.setAttribute('aria-valuenow', String(fit));
   if (save) {
     try {
@@ -99,10 +98,17 @@ function layout(): void {
     const r = mnemoPage()!.getBoundingClientRect();
     panel.style.top = `${Math.max(0, r.top)}px`;
     panel.style.bottom = `${Math.max(0, window.innerHeight - r.bottom)}px`;
+    panel.style.right = `${Math.max(0, window.innerWidth - r.right)}px`;
+    // The corners of the window the page sits in.
+    let box: HTMLElement | null = mnemoPage();
+    while (box && !parseFloat(getComputedStyle(box).borderTopRightRadius)) box = box.parentElement;
+    const css = box && getComputedStyle(box);
+    panel.style.setProperty('--pv-r', css ? `${Math.max(0, parseFloat(css.borderTopRightRadius) - parseFloat(css.borderTopWidth))}px` : '0px');
     setWidth(savedWidth());
   } else {
     panel.style.top = '';
     panel.style.bottom = '';
+    panel.style.right = '';
   }
 }
 
@@ -228,7 +234,7 @@ export function closePreview(): void {
   if (!panel) return;
   panel.classList.remove('on');
   panel.querySelector('.mn-pv-frame')?.replaceChildren();
-  document.documentElement.classList.remove('mn-pv-split', 'mn-pv-lock', 'mn-pv-roomy');
+  document.documentElement.classList.remove('mn-pv-split', 'mn-pv-lock');
   current?.classList.remove('on');
   current = null;
 }
@@ -395,7 +401,7 @@ export const ART_CSS = `
 .mn-pv{position:fixed;z-index:300;display:flex;flex-direction:column;background:var(--surface-1,var(--panel));color:var(--fg);
   inset:0;opacity:0;pointer-events:none;transform:translateY(12px);transition:opacity .2s,transform .25s var(--ease-out,ease-out)}
 .mn-pv.on{opacity:1;pointer-events:auto;transform:none}
-.mn-pv.split{left:auto;right:0;width:var(--pvw,clamp(380px,46vw,920px));border-left:1px solid var(--line);box-shadow:-12px 0 30px -18px rgba(15,23,42,.35);transform:translateX(24px)}
+.mn-pv.split{left:auto;right:0;width:var(--pvw,clamp(380px,46vw,920px));border-inline-start:1px solid var(--line);border-radius:0 var(--pv-r,0px) var(--pv-r,0px) 0;transform:translateX(24px)}
 .mn-pv.split.on{transform:none}
 :root.mn-pv-split .mnp{padding-right:var(--pvw,clamp(380px,46vw,920px))}
 .mn-pv-grip{display:none}
@@ -408,7 +414,8 @@ export const ART_CSS = `
 :root.mn-pv-drag .mnp,:root.mn-pv-drag .mn-pv{transition:none!important}
 .mnp{transition:padding-right .25s var(--ease-out,ease-out)}
 :root.mn-pv-lock,:root.mn-pv-lock body{overflow:hidden}
-.mn-pv-h{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line);flex:none}
+.mn-pv{container:mnpv/inline-size}
+.mn-pv-h{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px 8px 14px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);flex:none}
 .mn-pv-ic{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--accent-soft);color:var(--accent)}
 .mn-pv-ic .i{width:16px;height:16px}
 .mn-pv-t{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.25}
@@ -424,7 +431,15 @@ export const ART_CSS = `
 .mn-pv-b:hover{background:var(--hover);color:var(--fg)}
 .mn-pv-x{width:34px;padding:0;justify-content:center;margin-left:4px}
 .mn-pv-x .i{width:18px;height:18px}
-.mn-pv-body{flex:1;min-height:0;position:relative}
+/* A narrow panel keeps the title and every button: first the words go, then the icon. */
+@container mnpv (max-width:660px){
+  .mn-pv-acts .mn-pv-b:not(.mn-pv-x) span{display:none}
+  .mn-pv-acts .mn-pv-b:not(.mn-pv-x){width:34px;padding:0;justify-content:center}
+}
+@container mnpv (max-width:520px){.mn-pv-ic{display:none}}
+@container mnpv (min-width:341px) and (max-width:460px){.mn-pv-tabs button{width:34px;padding:0;justify-content:center}.mn-pv-tabs button span{display:none}}
+/* The page lies in the panel as a sheet of its own. */
+.mn-pv-body{flex:1;min-height:0;position:relative;margin:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .mn-pv-frame,.mn-pv-code{position:absolute;inset:0}
 .mn-pv-frame iframe{display:block;width:100%;height:100%;border:0;background:#fff;color-scheme:light}
 .mn-pv-code{margin:0;padding:14px 16px;overflow:auto;font:12.5px/1.6 var(--mono);background:color-mix(in srgb,var(--fg) 3%,var(--surface-1,var(--panel)));white-space:pre;tab-size:2}
@@ -433,7 +448,9 @@ export const ART_CSS = `
   .mn-pv-h{flex-wrap:wrap;gap:8px}
   .mn-pv-t{flex-basis:calc(100% - 140px)}
   .mn-pv-tabs{order:3;flex:1 1 100%}
-  .mn-pv-tabs button{flex:1;justify-content:center;height:36px}
+  .mn-pv .mn-pv-tabs button{flex:1;width:auto;justify-content:center;height:36px}
+  .mn-pv .mn-pv-tabs button span{display:inline}
+  .mn-pv-body{margin:8px;margin-bottom:max(8px,env(safe-area-inset-bottom))}
   .mn-pv-b{height:40px}
   .mn-pv-acts .mn-pv-b:not(.mn-pv-x) span{display:none}
   .mn-pv-acts .mn-pv-b{width:40px;padding:0;justify-content:center}

@@ -5,10 +5,11 @@ import { PRIMARY_DARK, PRIMARY_LIGHT } from './primary';
 export const TOKENS_CSS = `
 :root{
   color-scheme:dark;
-  --bg:#0b0b0a; --bg-grad:none;
-  --surface-0:#0b0b0a; --surface-1:#121211; --surface-2:#191917; --surface-3:#22221f; --canvas:#070706;
+  /* The base (--bg, --surface-0) is one colour for the sidebar and every page. */
+  --bg:#121211; --bg-grad:none;
+  --surface-0:#121211; --surface-1:#181816; --surface-2:#1f1f1d; --surface-3:#292926; --canvas:#070706;
   /* Solid on purpose (menus and overlays too): see-through menus read as confusing. */
-  --glass:#121211; --glass-strong:#161614;
+  --glass:#181816; --glass-strong:#1c1c1a;
   --panel:var(--surface-1); --panel-2:var(--surface-2);
   --line:rgba(255,255,245,.075); --line-strong:rgba(255,255,245,.13);
   --fg:#ecebe6; --text-1:#ecebe6; --text-2:#b9b8b1; --muted:#92918a; --text-3:#66655f;
@@ -21,7 +22,7 @@ export const TOKENS_CSS = `
   --hover:rgba(255,255,245,.05); --press:rgba(255,255,245,.09);
   --ring:0 0 0 2px var(--surface-0),0 0 0 3px var(--fg);
   --r-xs:6px; --r-sm:8px; --r:12px; --r-lg:12px; --r-xl:12px; --r-pill:999px;
-  --side-bg:var(--surface-0); --side-active:var(--surface-2);
+  --side-bg:var(--surface-0); --side-on:#272724;
   --seg-track:var(--surface-2); --seg-thumb:var(--surface-3);
   --ovl-bg:var(--surface-2); --ovl-edge:rgba(255,255,245,.16);
   --ovl-filter:none; --scrim:rgba(4,4,3,.55); --scrim-filter:none;
@@ -32,14 +33,13 @@ export const TOKENS_CSS = `
   --mono:"Geist Mono",ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
   --ease:cubic-bezier(.22,.61,.36,1); --ease-out:cubic-bezier(.16,1,.3,1); --ease-spring:cubic-bezier(.34,1.4,.64,1);
   --dur-1:.12s; --dur-2:.2s; --dur-3:.32s;
-  --sb:280px; --rail:76px; --topbar:52px; --tabbar:64px; --peek:420px;
+  --sb:336px; --rail:66px; --topbar:52px; --tabbar:64px; --peek:420px;
   --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
 }
 :root[data-theme=light]{
   color-scheme:light;
-  --bg:#f4f6fa; --bg-grad:radial-gradient(1200px 700px at 10% -10%,rgba(13,148,136,.07),transparent 60%),
-    radial-gradient(900px 600px at 100% 0%,rgba(79,70,229,.06),transparent 55%);
-  --surface-0:#f4f6fa; --surface-1:#ffffff; --surface-2:#f1f4f9; --surface-3:#e8edf4; --canvas:#e6eaf0;
+  --bg:#ffffff; --bg-grad:none;
+  --surface-0:#ffffff; --surface-1:#ffffff; --surface-2:#f1f4f9; --surface-3:#e8edf4; --canvas:#e6eaf0;
   --glass:#ffffff; --glass-strong:#ffffff;
   --line:rgba(15,23,42,.09); --line-strong:rgba(15,23,42,.16);
   --fg:#0f172a; --text-1:#0f172a; --text-2:#3b475c; --muted:#5b6880; --text-3:#8a95a8;
@@ -50,7 +50,7 @@ export const TOKENS_CSS = `
   --ok-soft:rgba(21,128,61,.09); --warn-soft:rgba(180,83,9,.09); --danger-soft:rgba(220,38,38,.08);
   --hover:rgba(15,23,42,.05); --press:rgba(15,23,42,.09);
   --ring:0 0 0 2px var(--surface-1),0 0 0 4px rgba(13,148,136,.6);
-  --side-bg:var(--surface-0); --side-active:#ffffff;
+  --side-bg:var(--surface-0); --side-on:#e9eef5;
   --seg-track:var(--surface-3); --seg-thumb:#ffffff;
   --ovl-bg:#ffffff; --ovl-edge:var(--line-strong); --scrim:rgba(15,23,42,.24);
   --shadow-sm:none;
@@ -82,7 +82,10 @@ a:hover{text-decoration:underline}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:8px;border:3px solid transparent;background-clip:content-box}
 ::-webkit-scrollbar-thumb:hover{background:var(--text-3);background-clip:content-box;border:3px solid transparent}
-*{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none}
+/* Naming scrollbar-width turns the drawn ones above off, so only browsers without them get it. */
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}}
 kbd,.kbd{display:inline;min-width:0;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;
   font:500 11.5px/1.2 var(--font);color:var(--text-3);letter-spacing:.01em;white-space:nowrap}
 kbd+kbd{margin-left:4px}

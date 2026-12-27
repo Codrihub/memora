@@ -61,8 +61,8 @@ the whole tool catalog in its context: `reader` (read-only tools), `notes` (edit
 notes and boards), `kanban` (the cards and lanes of existing boards) or `full`
 (everything, the default). Send
 `{"name": "My agent", "preset": "notes"}` to `POST /api/keys`, or pick the same tool
-list by hand in the UI; `GET /api/keys/presets` lists them. In the UI the lists
-combine: picking Reader and Boards gives the union of their tools and scopes, and
+list by hand in the UI; `GET /api/keys/presets` lists them. In the UI they sit
+under the levels, both for a new agent and on its Access tab, and they combine: picking Reader and Boards gives the union of their tools and scopes, and
 all three together is every tool.
 
 Use `http://localhost:8400/mcp` for a local install, or your public URL such as
@@ -262,7 +262,7 @@ JSON-RPC errors:
 | `-32600` | The body is not a JSON-RPC request object (HTTP `400`). |
 | `-32601` | Unknown method: `unsupported method: <method>`. |
 | `-32602` | `resources/read` with an unknown URI: `unknown resource: <uri>`. |
-| `-32003` | The tool exists but the caller may not use it. Messages: `tool not allowed for this API key: <name>`, `tool disabled on this server: <name>`, `API key lacks the 'write' scope for tool: <name>`. |
+| `-32003` | The tool exists but the caller may not use it. Messages: `tool not allowed for this API key: <name>`, `API key lacks the 'write' scope for tool: <name>`. A tool switched off for the whole server does not exist for callers: the call answers `unknown tool: <name>`. |
 
 HTTP errors before JSON-RPC runs:
 
@@ -280,7 +280,8 @@ HTTP errors before JSON-RPC runs:
 
 - A tool switched off on the server is hidden for everyone.
 - A key whose tool list is not `"*"` only sees the tools in its list.
-- A key without the `write` scope only sees read-only tools.
+- A key without the `write` scope only sees read-only tools, unless it
+  [asks first](#agents-that-ask-first).
 - Admin tools are added for keys with the `admin` scope (and for browser
   sessions).
 
@@ -308,6 +309,43 @@ and argument checks apply, a refusal names it, and Activity shows it under its o
 that asks you before each tool sees only `use_tool`, though, so it cannot tell a tool that reads
 from one that writes; limit the key with scopes or a tool list if that matters. Leave it off for
 apps that load tool definitions on demand by themselves.
+
+### Agents that ask first
+
+An agent can ask before it changes anything. Pick **Asks first** in the Access tab
+of its page, or send `{id, ask_first: true}` to `POST /api/keys/update`. The key then holds `mcp` and
+`read` only, so every other way to write stays closed to it, and its writing tools answer with a
+request that waits:
+
+```json
+{"waiting": true, "id": 12, "paths": ["Work/Plan.md"], "note": "Nothing has changed yet: ..."}
+```
+
+- **What it can ask for:** `create_memory`, `save_memory`, `patch_memory`, `move_memory`,
+  `rename_memory`, `soft_delete`, `delete_memory` (to the Trash only), `add_tags`, `remove_tags`,
+  `set_tags`, `create_folder`, `batch_create`, and the board tools for cards and lanes. Other tools
+  that write are neither listed nor run. These tools also take `why`, a few words for the owner.
+- **Checked at once.** The call is tried on a copy of the notes it touches, so one that cannot work
+  (the note is missing, the text to replace is not there) is refused right away.
+- **`list_approvals`** shows the agent its own approvals: waiting, approved, or rejected with the
+  owner's reason. **`withdraw_approval`** (`id`) takes one back. Only these agents have the two tools.
+- **The owner decides** under **Needs you** on the Overview or on the Agents page, and sees every
+  line that would change. An approval covers the text that was on screen: when a note changed since,
+  nothing is written and the new difference is shown first.
+- **Notes that change while an approval waits.** A small edit (`patch_memory`, tags, cards) runs on the
+  text the note has when it is approved. A whole new text (`save_memory`) or list (`set_tags`) is merged
+  line by line with what changed since. When both changed the same place, or a changed note would go to the Trash, the owner is
+  asked whether the newer version may go. An approval follows its note when that is moved or renamed.
+- **History** keeps the last 300 decisions: who asked for what, when it was approved or rejected, the reason,
+  and whether it replaced a newer version.
+- An approved change is made in the agent's name and within what it may see: a note hidden from the
+  agent in the meantime is not changed. As with any rename, links to a renamed note keep working in every
+  note that has one.
+- **Nothing unseen comes along.** An approval that would make Mnemo act (a new `@mnemo:` line) or copy pictures
+  from another folder is refused, and a new note needs its `content`.
+
+One agent can have 100 approvals waiting, 5 MB of text in all. A decided approval keeps which note it was about, not its
+text.
 
 ### Privacy rules
 
@@ -378,7 +416,7 @@ picture elsewhere in the vault (`Trips/harbour.png`) or an `https` address.
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
 | `get_stats` | R | none | Counts of notes, links and folders. |
-| `search_memory` | R | `q` (string, required; `query` is accepted as an alias), `limit` (integer, default 12) | Search names, titles, folders, tags, frontmatter and bodies, ranked as the web app's search boxes rank them (see `GET /api/search` in API.md). Filters: `tag:x` / `#x` (the tag or tags starting with it) and `in:folder` (the folder path contains it; `in:"two words"`). Each hit has `matched` (`name`, `path`, `tag` or `content`) and `url`. |
+| `search_memory` | R | `q` (string, required; `query` is accepted as an alias), `limit` (integer, default 12), `docs` (boolean, default false) | Search names, titles, boards with their lanes and cards, headings, folders, tags, frontmatter and bodies, ranked as the web app's search boxes rank them (see `GET /api/search` in API.md). A plain question works; slips of spelling, missing accents and other forms of a word are found too. With `docs: true` sections of Memora's own documentation come after the notes (`matched: "docs"`). Filters: `tag:x` / `#x` (the tag or tags starting with it) and `in:folder` (the folder path contains it; `in:"two words"`). Each hit has `matched` (`name`, `card`, `lane`, `heading`, `path`, `tag` or `content`), `place` (the card, lane or heading), `url`, and `title` when the note's title says more than its file name. The other tools that list notes, such as `list_memory` and `find_similar`, give the title the same way. |
 
 ### Query (`query`)
 

@@ -103,6 +103,14 @@ fn truncate(s: &str, max: usize) -> &str {
     }
 }
 
+type Listener = dyn Fn(&str, Option<&str>, &str) + Send + Sync;
+static LISTENER: std::sync::OnceLock<Box<Listener>> = std::sync::OnceLock::new();
+
+/// Hear every event as (event, actor, detail). `f` runs inside the write, so it only takes note.
+pub fn listen(f: Box<Listener>) {
+    let _ = LISTENER.set(f);
+}
+
 /// Insert one event inside `tx`; returns its id. Rejects a malformed event name
 /// (`Error::Invalid`); over-long fields are truncated, empty `ip` / `actor` become NULL.
 pub fn log(tx: &Transaction<'_>, ev: &NewActivity<'_>, now: i64) -> Result<i64> {
@@ -117,6 +125,9 @@ pub fn log(tx: &Transaction<'_>, ev: &NewActivity<'_>, now: i64) -> Result<i64> 
         "INSERT INTO activity (at, event, ip, actor, detail) VALUES (?1, ?2, ?3, ?4, ?5)",
         rusqlite::params![now, ev.event, ip, actor, detail],
     )?;
+    if let Some(f) = LISTENER.get() {
+        f(ev.event, actor, detail);
+    }
     Ok(tx.last_insert_rowid())
 }
 
@@ -200,7 +211,8 @@ pub fn query(conn: &Connection, limit: usize, q: &ActivityQuery<'_>) -> Result<V
         }
         sql.push(')');
     }
-    if let Some(text) = q.text.map(str::trim).filter(|t| !t.is_empty()) {
+    // Every word, wherever it stands.
+    for text in q.text.unwrap_or_default().split_whitespace().take(8) {
         let mut pat = String::from("%");
         for c in text.to_ascii_lowercase().chars() {
             if matches!(c, '%' | '_' | '\\') {

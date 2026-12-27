@@ -1,9 +1,9 @@
 // Command palette (Ctrl/Cmd+K or "/"): notes, note text, pages and actions.
 
 import { $, esc, safeSnip } from './dom';
-import { finder, localFind, noteRowHtml, type FindResult, type FoundNote } from './find';
+import { finder, localFind, markQuery, noteRowHtml, type FindResult, type FoundDoc, type FoundNote } from './find';
 import { hooks } from './hooks';
-import { PAGE_META, PAGES } from './router';
+import { PAGE_META, PAGES, openDocs } from './router';
 import { allNotes, noteTitle, type Page } from './state';
 import { icon } from './ui/icons';
 import { fadeScroll } from './ui/scroll-fade';
@@ -56,6 +56,8 @@ let options: Option[] = [];
 let sel = 0;
 /** The note search for the current query: local hits at once, then the server's. */
 let found: FindResult | null = null;
+/** The query with the words nobody wrote as they were taken; empty when it stands as typed. */
+let corrected = '';
 let loading = false;
 let lastFocus: HTMLElement | null = null;
 /** Notes the palette lists for a query. */
@@ -94,6 +96,18 @@ function noteOption(n: NoteRef | FoundNote, q: string, section: string): Option 
   };
 }
 
+function docOption(d: FoundDoc, q: string): Option {
+  const [slug, hash] = d.link.replace('/docs/', '').split('#');
+  return {
+    section: 'Documentation',
+    title: d.name,
+    titleHtml: markQuery(d.name, q),
+    sub: d.page === d.name ? '' : d.page,
+    icon: 'book',
+    run: () => openDocs(slug, hash || ''),
+  };
+}
+
 function pageOption(p: Page, q: string): Option {
   const m = PAGE_META[p];
   const n = PAGES.indexOf(p) + 1;
@@ -113,6 +127,7 @@ function cmdOption(c: Command, q: string): Option {
 }
 
 function build(raw: string): void {
+  corrected = '';
   const actionsOnly = raw.startsWith('>');
   const q = (actionsOnly ? raw.slice(1) : raw).trim().toLowerCase();
   const out: Option[] = [];
@@ -162,8 +177,13 @@ function build(raw: string): void {
     ...pages.slice(0, 4).map((x) => pageOption(x.p, q)),
     ...cmds.slice(0, 5).map((x) => cmdOption(x.c, q)),
   ];
-  const noteBlock = hits.map((h) => noteOption(h, raw.trim(), 'Notes'));
-  out.push(...(navFirst ? navBlock : noteBlock), ...(navFirst ? noteBlock : navBlock));
+  // Words nobody wrote, as they were taken.
+  const fixes = new Map(res.corrected || []);
+  const meant = raw.trim().replace(/[\p{L}\p{N}_]+/gu, (w) => fixes.get(w.toLowerCase()) ?? w);
+  corrected = fixes.size ? meant : '';
+  const noteBlock = hits.map((h) => noteOption(h, meant, 'Notes'));
+  const docBlock = (res.docs || []).slice(0, 4).map((d) => docOption(d, meant));
+  out.push(...(navFirst ? navBlock : noteBlock), ...(navFirst ? noteBlock : navBlock), ...docBlock);
 
   // Spelled close: only once the search has answered and found little.
   if (near.length && res.final && hits.length < 3) {
@@ -194,6 +214,7 @@ function render(): void {
   options.forEach((o, i) => {
     if (o.section !== section) {
       section = o.section;
+      if (section === 'Notes' && corrected) html += `<div class="pal-note" role="presentation">${t('Showing results for {words}', { words: `<b>${esc(corrected)}</b>` })}</div>`;
       html +=
         section === 'suggest'
           ? `<div class="pal-note" role="presentation">${esc(suggestNote)}</div>`
@@ -255,7 +276,7 @@ const search = finder(
     loading = !r.final;
     if (isOpen()) render();
   },
-  { limit: NOTE_LIMIT },
+  { limit: NOTE_LIMIT, docs: true },
 );
 
 function onInput(): void {

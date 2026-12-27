@@ -1,6 +1,8 @@
 // Folder browser: header, toolbar, active filters, sub folder tiles, then the notes as a table or grid.
 
+import { sift } from '../sift';
 import { attr, el, esc } from '../dom';
+import { avatarHTML } from '../control/agents';
 import { fmtTs, hashColor, relTs, stemTitle } from '../format';
 import { hooks } from '../hooks';
 import { t, tn } from '../i18n';
@@ -13,17 +15,17 @@ import { lockMark } from '../ui/privacy';
 import { askMoveNotes, confirmFolderMove, deleteNotesToTrash, folderMenu, noteMenu, pinToggle } from './menus';
 import { drag, endDrag, nav, startDrag } from './nav';
 import { moveNotes, renameNote } from './ops';
+import { betweenHTML, wirePath } from './path-drop';
+import { stepsTo } from './path-steps';
 import {
   baseName,
   dirOf,
   folderAt,
   folderColor,
   folderIcon,
-  initials,
   isInside,
   isPinned,
   notesUnder,
-  pinAt,
   prefs,
   savePrefs,
   selection,
@@ -41,15 +43,15 @@ import { mountSelect, type SelectOption } from '../ui/select';
 import { allImages, galleryGrid } from './images';
 import { replaceHistory, syncUrl } from '../router';
 import type { NotesView } from '../nodes-url';
+import { picksBar, startPicks, TICK, wirePicks, type PickKind } from './picks';
 import { structureSection } from './structure';
 
 let query = '';
-/** Folders, Notes or Structure, when a folder has sub folders (kept while browsing; in the address as `?view=`). */
-let tab: NotesView = 'nodes';
-const TABS: NotesView[] = ['folders', 'nodes', 'structure'];
+/** Structure, Folders or Notes: from the whole to the single thing (kept while browsing; in the address as `?view=`). */
+let tab: NotesView = 'structure';
+const TABS: NotesView[] = ['structure', 'folders', 'nodes'];
 /** Direction of the last tab switch, for the content's enter animation. */
 let tabAnim: '' | 'left' | 'right' = '';
-let anchor: string | null = null;
 let focusPath: string | null = null;
 let listHost: HTMLElement | null = null;
 let listMobile = false;
@@ -151,6 +153,24 @@ function askServer(): void {
   listFinder.run(q, false);
 }
 
+/** What to tick once the folder it is in is on screen. */
+let wanted: { kind: PickKind; path: string } | null = null;
+
+/** Start ticking with this note or folder; the open folder itself starts with nothing ticked. */
+export function pickFrom(kind: PickKind, path: string): void {
+  const own = kind === 'folder' && path === (prefs.folder || '');
+  const shown = !!listHost?.isConnected && state.page === 'vault' && !state.note;
+  if (shown && (own || listHost!.querySelector(`[data-pk="${kind}"]:is([data-path="${CSS.escape(path)}"],[data-folder="${CSS.escape(path)}"],[data-note="${CSS.escape(path)}"])`))) {
+    startPicks(own ? undefined : kind, path);
+    renderList(listHost!, listMobile);
+    return;
+  }
+  wanted = { kind, path };
+  // Where it is a row of its own: the folder it is in, on a tab that shows it.
+  if (tab !== 'structure' && !(tab === 'folders' && kind === 'folder') && !(tab === 'nodes' && kind === 'note')) tab = 'structure';
+  nav.selectFolder(own ? path : dirOf(path));
+}
+
 /** The folder whose images are shown instead of its notes. Another folder or tab starts on the
  *  notes again, so a list never seems to be missing. */
 let imagesOf: string | null = null;
@@ -164,6 +184,12 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   }
   askServer();
   const folder = prefs.folder || '';
+  if (wanted) {
+    const w = wanted;
+    if (w.kind === 'folder' && w.path === folder) startPicks();
+    else if (dirOf(w.path) === folder) startPicks(w.kind, w.path);
+    wanted = null;
+  }
   const f = folderAt(folder);
   const notes = visibleNotes();
   const searchRes = normQuery(query) ? (found?.key === findKey(query.trim(), { limit: FIND_LIMIT, folder: folder || undefined }) ? found.res : { final: false, total: 0, hits: [] }) : null;
@@ -183,7 +209,6 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   sc.appendChild(page);
   host.appendChild(sc);
 
-  const crumbs = folder ? folder.split('/').map((_, i, a) => a.slice(0, i + 1).join('/')) : [];
   const head = el('header', 'vx-phead');
   // Each part is its own span, so a narrow header wraps between parts, never inside one.
   const meta: string[] = [`<span>${tn(all.length, '{n} note', '{n} notes')}</span>`];
@@ -198,10 +223,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
       <button class="vx-icon-btn vx-up" data-f="${attr(dirOf(folder))}" aria-label="${attr(
         t('Up to {name}', { name: dirOf(folder) ? baseName(dirOf(folder)) : ROOT_LABEL }),
       )}" title="${attr(t('Up one folder'))}">${I.back}</button>
-      <button class="vx-crumb" data-f="">${ROOT_LABEL}</button>${crumbs
-        .slice(0, -1)
-        .map((c) => `${sep}<button class="vx-crumb" data-f="${attr(c)}"><span>${esc(baseName(c))}</span></button>`)
-        .join('')}${sep}<span class="vx-crumb cur" aria-current="page"><span>${esc(baseName(folder))}</span></span></nav>`
+      <button class="vx-crumb" data-f="">${ROOT_LABEL}</button>${betweenHTML(stepsTo(folder).slice(0, -1))}${sep}<span class="vx-crumb cur" aria-current="page"><span>${esc(baseName(folder))}</span></span></nav>`
       : ''
   }
     <div class="vx-btitle">
@@ -247,11 +269,11 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     tabs.style.setProperty('--i', String(TABS.indexOf(showTab)));
     const tabBtn = (k: NotesView, label: string, n: string): string =>
       `<button type="button" role="tab" data-tab="${k}" aria-selected="${showTab === k}" tabindex="${showTab === k ? 0 : -1}"><span>${label}</span>${n}</button>`;
-    tabs.innerHTML = `<span class="vx-tabs-pill" aria-hidden="true"></span>${tabBtn('folders', t('Folders'), `<b>${subs.length.toLocaleString()}</b>`)}${tabBtn(
+    tabs.innerHTML = `<span class="vx-tabs-pill" aria-hidden="true"></span>${tabBtn('structure', t('Structure'), '')}${tabBtn('folders', t('Folders'), `<b>${subs.length.toLocaleString()}</b>`)}${tabBtn(
       'nodes',
       t('Notes'),
       `<b>${notes.length.toLocaleString()}</b>`,
-    )}${tabBtn('structure', t('Structure'), '')}`;
+    )}`;
     tabs.querySelectorAll<HTMLElement>('[data-tab]').forEach(
       (b) =>
         (b.onclick = (e) => {
@@ -307,15 +329,15 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     page.appendChild(act);
   }
 
+  const bar = gallery && showTab === 'nodes' ? null : picksBar();
+  if (bar) page.appendChild(bar);
+
   if (showTab === 'structure' && f) {
     page.appendChild(
       structureSection(f, {
         anim: tabAnim,
         refocus: hadFocus && treeFocused,
-        openFolder: (p) => {
-          tab = 'nodes';
-          nav.selectFolder(p);
-        },
+        openFolder: (p) => nav.selectFolder(p),
       }),
     );
   }
@@ -355,30 +377,6 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     )}" title="${attr(prefs.dir < 0 ? t('Descending, click to reverse') : t('Ascending, click to reverse'))}">${ARROW}</button>`;
   card.appendChild(tools);
 
-  if (selection.size > 1) {
-    const bulk = el('div', 'vx-bulk');
-    bulk.innerHTML = `<span>${t('{n} selected', { n: `<b>${selection.size}</b>` })}</span><span class="vx-grow"></span>
-      <button class="btn sm" data-bulk="move">${I.move}${t('Move')}</button>
-      <button class="btn sm" data-bulk="pin">${I.pin}${t('Pin')}</button>
-      <button class="btn sm danger" data-bulk="del">${I.trash}${t('Move to Trash')}</button>
-      <button class="btn sm ghost" data-bulk="clear">${t('Clear')}</button>`;
-    bulk.querySelectorAll<HTMLElement>('[data-bulk]').forEach((b) => {
-      b.onclick = () => {
-        const paths = Array.from(selection);
-        const k = b.dataset.bulk;
-        if (k === 'move') askMoveNotes(paths);
-        else if (k === 'pin') {
-          paths.forEach((p) => pinAt({ kind: 'note', key: p }));
-          nav.selectFolder(prefs.folder || '');
-        } else if (k === 'del') void deleteNotesToTrash(paths, () => selection.clear());
-        else {
-          selection.clear();
-          renderList(host, mobile);
-        }
-      };
-    });
-    card.appendChild(bulk);
-  }
   if (!cards && notes.length) {
     const ranked = !!normQuery(query);
     const col = (k: SortKey, label: string): string => {
@@ -432,7 +430,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
       g.innerHTML = `<i></i>${esc(lastGroup || ROOT_LABEL)}`;
       frag.appendChild(g);
     }
-    frag.appendChild(noteRow(n, folder, notes, host, mobile));
+    frag.appendChild(noteRow(n, folder));
   }
   // Phones keep the short labels: the folder is already the page title, and two long labels do not fit side by side.
   const named = !!folder && !mobile;
@@ -461,6 +459,8 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     b.onclick = () => nav.selectFolder(b.dataset.f || '');
     wireFolderDrop(b, b.dataset.f || '');
   });
+  const path = head.querySelector<HTMLElement>('.vx-crumbs');
+  if (path) wirePath(path, { folder, go: (f) => nav.selectFolder(f) });
   head.querySelector<HTMLElement>('[data-more]')!.onclick = (e) => {
     const at = e.currentTarget as HTMLElement;
     const keys = mobile ? [] : [{ sep: true, label: '' }, { label: t('Keyboard shortcuts'), icon: KBD_ICON, run: showKeys }];
@@ -468,6 +468,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     else
       openMenu(
         [
+          { label: t('Select notes and folders'), icon: I.pick, run: () => nav.pick('folder', '') },
           { label: t('New folder'), icon: I.newFolder, run: () => nav.newFolder('') },
           { label: t('Trash'), icon: I.trash, run: () => nav.openTrash() },
           ...keys,
@@ -594,15 +595,13 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     }
   };
 
-  rows.onkeydown = (e) => onRowsKey(e, rows, notes, host, mobile);
+  wirePicks(page, bar, () => renderList(host, mobile));
+  rows.onkeydown = (e) => onRowsKey(e, rows);
   const list = Array.from(rows.querySelectorAll<HTMLElement>('.vx-note'));
   const cur = list.find((r) => r.dataset.path === focusPath) || list.find((r) => r.classList.contains('active')) || list[0];
   if (cur) cur.tabIndex = 0;
   if (hadFocus && !searchFocused && cur && focusPath === cur.dataset.path) cur.focus({ preventScroll: true });
 }
-
-/** The "opens" arrow rows and tiles show on hover and keyboard focus. */
-const GO = `<span class="vx-go" aria-hidden="true"><svg class="vx-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>`;
 
 /** How many pictures the gallery draws at a time. */
 const GALLERY_PAGE = 60;
@@ -642,7 +641,7 @@ function gallerySection(folder: string): HTMLElement {
   return sec;
 }
 
-/** Folders | Notes: the old list fades out toward the side it leaves, then the new one renders. */
+/** Another tab: the old list fades out toward the side it leaves, then the new one renders. */
 function switchTab(host: HTMLElement, mobile: boolean, tabs: HTMLElement, next: NotesView, from: NotesView, byKey: boolean): void {
   tab = next;
   imagesOf = null;
@@ -705,24 +704,37 @@ function foldersMatching(list: FolderNode[], q: string): FolderNode[] {
   const out: FolderNode[] = [];
   const walk = (xs: FolderNode[]): void => {
     for (const c of xs) {
-      if (normQuery(c.name).includes(q)) out.push(c);
+      out.push(c);
       walk(c.children);
     }
   };
   walk(list);
-  return out;
+  return sift(out, q, (c) => c.name);
 }
 
 function folderTile(c: FolderNode): HTMLElement {
-  const b = el('button', 'vx-tile');
+  const b = el('div', 'vx-tile');
+  b.setAttribute('role', 'button');
+  b.tabIndex = 0;
   b.dataset.folder = c.path;
+  b.dataset.pk = 'folder';
   b.style.setProperty('--fc', folderColor(c.path));
   const bits = [tn(c.total, '{n} note', '{n} notes')];
   if (c.children.length) bits.push(tn(c.children.length, '{n} folder', '{n} folders'));
-  b.innerHTML = `<span class="vx-tile-ico">${folderGlyph(folderIcon(c.path), false)}</span>
-    <span class="vx-tile-txt"><b>${esc(c.name)}${lockMark('folder', c.path)}</b><small>${bits.join(' · ')}</small></span>${GO}`;
+  b.innerHTML = `${TICK}<span class="vx-tile-ico">${folderGlyph(folderIcon(c.path), false)}</span>
+    <span class="vx-tile-txt"><b>${esc(c.name)}${lockMark('folder', c.path)}</b><small>${bits.join(' · ')}</small></span>
+    <button type="button" class="vx-row-more" aria-haspopup="menu" title="${attr(t('Actions'))}" aria-label="${attr(t('Folder actions'))}">${I.more}</button>`;
   b.title = c.path;
-  b.onclick = () => nav.selectFolder(c.path);
+  b.onclick = (e) => {
+    const dots = (e.target as HTMLElement).closest<HTMLElement>('.vx-row-more');
+    if (dots) folderMenu(c.path, dots);
+    else nav.selectFolder(c.path);
+  };
+  b.onkeydown = (e) => {
+    if (e.target !== b || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    nav.selectFolder(c.path);
+  };
   b.oncontextmenu = (e) => {
     e.preventDefault();
     folderMenu(c.path, { x: e.clientX, y: e.clientY });
@@ -750,18 +762,17 @@ function folderPath(sub: string, rel: string): string {
 
 type RenameRow = HTMLElement & { _rename?: () => void };
 
-function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement, mobile: boolean): HTMLElement {
+function noteRow(n: NoteRef, folder: string): HTMLElement {
   const row = el('div', 'vx-note');
   row.setAttribute('role', 'option');
   row.tabIndex = -1;
   row.dataset.path = n.path;
+  row.dataset.pk = 'note';
   row.dataset.m = String(Math.floor(n.mtime || 0));
   row.draggable = true;
   const active = state.note === n.path;
-  const sel = selection.has(n.path);
   row.classList.toggle('active', active);
-  row.classList.toggle('sel', sel);
-  row.setAttribute('aria-selected', String(sel || active));
+  row.setAttribute('aria-selected', String(active));
   const sub = dirOf(n.path);
   const rel = folder ? sub.slice(folder.length).replace(/^\//, '') : sub;
   const tc = touched.get(n.path);
@@ -770,9 +781,7 @@ function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement,
   const pin = isPinned('note', n.path) ? `<span class="vx-note-pin" title="${attr(t('Pinned'))}">${I.pin}</span>` : '';
   const when = `<time title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>`;
   const by = tc
-    ? `<span class="vx-agent sm" style="--ac:${hashColor(tc.actor)}" title="${attr(
-        `${tc.actor} · ${tc.action.replace(/_/g, ' ')} · ${relTs(tc.at / 1000)}`,
-      )}">${esc(initials(tc.actor))}</span>`
+    ? `<span class="vx-by" title="${attr(`${tc.actor} · ${tc.action.replace(/_/g, ' ')} · ${relTs(tc.at / 1000)}`)}">${avatarHTML(tc.actor, 22)}</span>`
     : '';
   const more = `<button class="vx-row-more" tabindex="-1" aria-label="${attr(t('Note actions'))}" title="${attr(t('Actions'))}">${I.more}</button>`;
   const lead = `<span class="vx-note-lead" aria-hidden="true">${noteIcon(n.path)}<span class="vx-note-thumb"></span></span>`;
@@ -783,7 +792,7 @@ function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement,
   const why = hit ? matchLineHtml(hit) : '';
   if (prefs.view === 'cards') {
     row.classList.add('card');
-    row.innerHTML = `<span class="vx-card-top">${lead}<span class="vx-note-name">${title}</span>${lock}${pin}${more}</span>${why}
+    row.innerHTML = `<span class="vx-card-top">${TICK}${lead}<span class="vx-note-name">${title}</span>${lock}${pin}${more}</span>${why}
       <span class="vx-note-ex"></span>
       <dl class="vx-props">
         <dt>${t('Folder')}</dt><dd>${folderPath(sub, sub)}</dd>
@@ -794,7 +803,7 @@ function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement,
   } else {
     // A table row on wide screens, stacked on phones.
     const leaf = sub ? baseName(sub) : ROOT_LABEL;
-    row.innerHTML = `${lead}<span class="vx-note-main">
+    row.innerHTML = `${TICK}${lead}<span class="vx-note-main">
       <span class="vx-note-l1"><span class="vx-note-name">${title}</span>${lock}${pin}</span>${why}
       <span class="vx-note-meta"><span class="vx-note-mf" title="${attr(sub || ROOT_LABEL)}"><i></i><span>${esc(leaf)}</span></span><time title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>${by}</span>
     </span><span class="vx-note-fcol">${place}</span>
@@ -816,31 +825,11 @@ function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement,
     const target = e.target as HTMLElement;
     if (target.closest('.vx-row-more')) {
       e.stopPropagation();
-      const paths = sel && selection.size > 1 ? Array.from(selection) : [n.path];
-      noteMenu(paths, target.closest('.vx-row-more') as HTMLElement, rename);
+      noteMenu([n.path], target.closest('.vx-row-more') as HTMLElement, rename);
       return;
     }
     if (target.tagName === 'INPUT') return;
     focusPath = n.path;
-    if (e.shiftKey && anchor) {
-      const a = list.findIndex((x) => x.path === anchor);
-      const b = list.findIndex((x) => x.path === n.path);
-      if (a >= 0 && b >= 0) {
-        if (!(e.metaKey || e.ctrlKey)) selection.clear();
-        for (let i = Math.min(a, b); i <= Math.max(a, b); i++) selection.add(list[i].path);
-        renderList(host, mobile);
-        return;
-      }
-    }
-    if (e.metaKey || e.ctrlKey) {
-      if (selection.has(n.path)) selection.delete(n.path);
-      else selection.add(n.path);
-      anchor = n.path;
-      renderList(host, mobile);
-      return;
-    }
-    anchor = n.path;
-    selection.clear();
     nav.openNote(n.path);
   };
   row.ondblclick = (e) => {
@@ -851,11 +840,10 @@ function noteRow(n: NoteRef, folder: string, list: NoteRef[], host: HTMLElement,
   };
   row.oncontextmenu = (e) => {
     e.preventDefault();
-    const paths = sel && selection.size > 1 ? Array.from(selection) : [n.path];
-    noteMenu(paths, { x: e.clientX, y: e.clientY }, rename);
+    noteMenu([n.path], { x: e.clientX, y: e.clientY }, rename);
   };
   row.ondragstart = (e) => {
-    const paths = sel && selection.size > 1 ? Array.from(selection) : [n.path];
+    const paths = selection.has(n.path) && selection.size > 1 ? Array.from(selection) : [n.path];
     startDrag(e, { kind: 'notes', paths }, paths.length > 1 ? tn(paths.length, '{n} note', '{n} notes') : noteTitle(n.path));
     row.classList.add('vx-dragsrc');
   };
@@ -938,7 +926,8 @@ onExcerpt((path) => {
   });
 });
 
-function onRowsKey(e: KeyboardEvent, rows: HTMLElement, list: NoteRef[], host: HTMLElement, mobile: boolean): void {
+/** Keys on a note of the list; ticking has its own (picks.ts). */
+function onRowsKey(e: KeyboardEvent, rows: HTMLElement): void {
   const row = (e.target as HTMLElement).closest<HTMLElement>('.vx-note');
   if (!row || (e.target as HTMLElement).tagName === 'INPUT') return;
   const all = Array.from(rows.querySelectorAll<HTMLElement>('.vx-note'));
@@ -951,12 +940,6 @@ function onRowsKey(e: KeyboardEvent, rows: HTMLElement, list: NoteRef[], host: H
     r.tabIndex = 0;
     r.focus();
     focusPath = r.dataset.path || null;
-    if (e.shiftKey) {
-      selection.add(path);
-      selection.add(r.dataset.path || '');
-      r.classList.add('sel');
-      row.classList.add('sel');
-    }
   };
   switch (e.key) {
     case 'ArrowDown':
@@ -979,38 +962,13 @@ function onRowsKey(e: KeyboardEvent, rows: HTMLElement, list: NoteRef[], host: H
       e.preventDefault();
       nav.openNote(path);
       break;
-    case ' ':
-      e.preventDefault();
-      if (selection.has(path)) selection.delete(path);
-      else selection.add(path);
-      focusPath = path;
-      renderList(host, mobile);
-      break;
-    case 'a':
-    case 'A':
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        list.forEach((n) => selection.add(n.path));
-        focusPath = path;
-        renderList(host, mobile);
-      }
-      break;
-    case 'Escape':
-      if (selection.size) {
-        e.preventDefault();
-        selection.clear();
-        renderList(host, mobile);
-      }
-      break;
     case 'F2':
       e.preventDefault();
       (row as RenameRow)._rename?.();
       break;
     case 'Delete':
       e.preventDefault();
-      void deleteNotesToTrash(selection.size > 1 && selection.has(path) ? Array.from(selection) : [path], () =>
-        selection.clear(),
-      );
+      void deleteNotesToTrash([path]);
       break;
     case 'p':
     case 'P':
@@ -1023,16 +981,12 @@ function onRowsKey(e: KeyboardEvent, rows: HTMLElement, list: NoteRef[], host: H
     case 'M':
       if (!e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        askMoveNotes(selection.size > 1 && selection.has(path) ? Array.from(selection) : [path]);
+        askMoveNotes([path]);
       }
       break;
     case 'ContextMenu':
       e.preventDefault();
-      noteMenu(
-        selection.size > 1 && selection.has(path) ? Array.from(selection) : [path],
-        row,
-        (row as RenameRow)._rename,
-      );
+      noteMenu([path], row, (row as RenameRow)._rename);
       break;
     default:
       break;
@@ -1069,18 +1023,17 @@ function wireFolderDrop(b: HTMLElement, path: string): void {
 
 export function resetListQuery(): void {
   query = '';
-  anchor = null;
 }
 
-/** Back to the plain list ("Notes" in the menu): the Notes tab, no search. */
+/** Back to the start ("Notes" in the menu): the Structure tab, no search. */
 export function resetListView(): void {
   resetListQuery();
-  tab = 'nodes';
+  tab = 'structure';
 }
 
-/** The tab on screen for the open folder (only a folder with sub folders has tabs). */
+/** The tab on screen. */
 export function listView(): NotesView {
-  return (folderAt(prefs.folder || '')?.children.length || 0) > 0 ? tab : 'nodes';
+  return tab;
 }
 
 /** Show `view` next time (an address with `?view=`). */

@@ -16,7 +16,7 @@ server, port, or password.
 | `memora.db` | 0600 | The database. |
 | `memora.db-wal`, `memora.db-shm` | 0600 | WAL journal and shared memory. Part of the live database; never copy `memora.db` without them while the server runs. |
 | `key-seal.bin` | 0600 | Master key for the sealed API key copies (`api_key_secret`). Not inside the database. |
-| `assistant.sqlite3` (+ `-wal`, `-shm`) | 0600 | Mnemo's own small database (`memora_state::assistant`): `providers` (API keys sealed with `key-seal.bin`, a four-character hint), `models`, `prefs`, `sessions`, `messages` and `usage` (requests and tokens per day, chat, model and job; filled from the stored replies when 3.4.5 first starts, ignored by older versions). Kept apart from `memora.db`, so the main schema and its migrations are unchanged and an older binary simply ignores it. |
+| `assistant.sqlite3` (+ `-wal`, `-shm`) | 0600 | Mnemo's own small database (`memora_state::assistant`): `providers` (API keys sealed with `key-seal.bin`, a four-character hint), `models`, `prefs`, `sessions`, `messages` and `usage` (requests and tokens per day, chat, model and job; filled from the stored replies when 3.5.0 first starts, ignored by older versions). `memora_state::automation` keeps its tables here too: `approvals`, `webhooks` and `webhook_deliveries` (secrets and tokens sealed), `schedules` and `schedule_runs`. Kept apart from `memora.db`, so the main schema and its migrations are unchanged and an older binary simply ignores it. |
 | `backups/` | 0700 | Output of `memora-cli db backup` and the pre-restore snapshot. |
 | `legacy-json-<unix time>/` | 0700 | JSON state files found at startup, moved here after their one-time import. |
 
@@ -185,12 +185,13 @@ directory the import is a no-op.
 | Delete backups | `memora-cli db delete-backup NAME` or `--all` | Deletes one backup in `state/backups/` or every one, with the files beside it. Asks for the owner's password first, every time, also as root (piped stdin works for scripts). The web UI (**Settings, Backups**) and `POST /api/backups/delete` need the password too. |
 | Backup without memora-cli | `sqlite3 memora.db ".backup '/var/backups/memora.db'"` | Never `cp` a live WAL database: recent commits sit in `memora.db-wal`. |
 | Restore | `memora-cli db restore FILE [--force]` | The server must be stopped (the CLI checks for it and for any process holding `memora.db*`; `--force` skips the check). Verifies `application_id`, schema version, `integrity_check`, and foreign keys, saves the current database to `state/backups/memora-<time>-pre-restore.db`, then replaces it and removes stale `-wal`/`-shm` files. A `<backup>.mnemo.sqlite3` beside the file is checked and restored the same way, and a `<backup>.key-seal.bin` is put in place too (the restored database's keys were sealed with it); a Mnemo database or key seal it replaces is kept beside the pre-restore copy. When Mnemo's database or the key seal cannot be copied during a backup, the backup itself still stands and the reason is shown. |
+| Restore a zip | `memora-cli db restore FILE.zip [--parts LIST] [--notes add\|replace\|exact] [--keep-account] [--yes]` | A backup from **Settings, Backups**, of this or another Memora, with the server stopped. A locked one asks for its password or takes it from `MEMORA_BACKUP_PASSWORD`. The settings in it are brought up to the current schema, stored keys are sealed again with this server's `key-seal.bin`, and `server_config`, the vault path and the backup plan of this server stay. The databases it replaces go to `state/backups/`, notes and history to `state/before-restore/<time>/` (the last three restores). A running server does the same from the web UI or `/restore`, and restarts in place. |
 | Health | `memora-cli db check` | Directory and file permissions, application id, schema version, `integrity_check`, `foreign_key_check`, file sizes, last backup age. Exit status 1 on any problem, for timers and health checks. |
 | Maintenance | `memora-cli db vacuum` | Prune by retention, `PRAGMA optimize`, `VACUUM`, `wal_checkpoint(TRUNCATE)`. |
 | Inspect | `memora-cli db shell [--write]` | Runs `sqlite3` (must be installed), read-only unless `--write`. Writes through the shell bypass Memora's checks and the activity log. |
 | Export | `memora-cli db export-json [DIR]` | Writes the database out as JSON state files (default: the state directory). |
 
-In the console: `/backup`, and `/db` with `check`, `vacuum`, or `backup`.
+In the console: `/backup`, `/restore`, and `/db` with `check`, `vacuum`, or `backup`.
 
 In Docker, run the same commands through the container:
 
@@ -218,5 +219,5 @@ The database is not encrypted. Every credential in it is a one-way hash
 tokens, setup codes, and session ids), and sealed key copies are encrypted
 under a key stored outside the database. What remains (IPs, user agents,
 activity) is low sensitivity. Use a 0700 state directory, host disk
-encryption, and encrypt backups that leave the host (for example with `age` or
-`gpg`).
+encryption, and give backups that leave the host a password in **Settings, Backups**
+(AES-256; `key-seal.bin` goes in only then).

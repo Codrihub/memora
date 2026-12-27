@@ -1,15 +1,15 @@
 // The Agents area's shared data (keys, OAuth sign-ins, apps, usage) and its confirmed actions; keys.ts,
 // agent-page.ts and agent-new.ts read from here and repaint on change (docs/contracts/tools-permissions.md).
 
-import { apiGet, apiPost, updateKeyPermissions } from '../api';
+import { apiGet, apiPost } from '../api';
 import { $, esc } from '../dom';
 import { Modal } from '../modal';
 import { go, replaceHistory, setKeysRoute } from '../router';
 import { state } from '../state';
 import { toast } from '../toast';
-import { agentKey, avatarHTML, setAgentColors } from '../control/agents';
+import { agentKey, avatarHTML, setAgentApps, setAgentColors } from '../control/agents';
 import { appOf, loadAgentApps } from '../control/agent-apps';
-import { appById, withAppBadge, type ConnectKey } from '../control/connect';
+import { appById, type ConnectKey } from '../control/connect';
 import { loadFeed } from '../control/feed';
 import { cachedCatalog, loadCatalog, scopesOf, toolsOf, type Permissions } from '../control/perms';
 import { ago, codeHTML, copyText, ICO, openSheet, wireCopy, type Sheet } from '../control/ui';
@@ -60,7 +60,7 @@ export const data: AgentsData = { keys: [], oauth: new Map(), usage: new Map(), 
 export const freshSecrets = new Map<string, string>();
 
 export const nameOf = (k: { id: string; name?: string }): string => k.name || k.id;
-export const permsOf = (k: KeyRow): Permissions => ({ scopes: scopesOf(k), tools: toolsOf(k) });
+export const permsOf = (k: KeyRow): Permissions => ({ scopes: scopesOf(k), tools: toolsOf(k), ...(k.ask_first ? { ask_first: true } : {}) });
 export const keyById = (id: string): KeyRowFull | undefined => data.keys.find((k) => k.id === id);
 
 /** Usage is kept by key id when the log names it (a renamed agent keeps its calls), else by name. */
@@ -79,13 +79,6 @@ export function appFor(k: KeyRow): AppInfo {
   const a = appOf(k, data.oauth.get(k.id));
   const s = a.id ? appById(a.id) : undefined;
   return { id: s ? a.id : '', label: s?.label || '', guessed: a.guessed };
-}
-
-/** The agent's coin with its app as a small badge, for the monitoring views (sidebars keep the plain coin). */
-export function agentCoin(name: string, size: number, cls = '', id?: string | null): string {
-  const coin = avatarHTML(name, size, cls, id);
-  const k = id && id !== 'mnemo' ? keyById(id) : undefined;
-  return k ? withAppBadge(coin, appFor(k).id, size) : coin;
 }
 
 export function statusOf(k: KeyRowFull, now = Date.now() / 1000): { st: Status; label: string; seen: string } {
@@ -144,6 +137,7 @@ export function loadAgents(reload = false): Promise<void> {
       setAgentColors(keys);
       const names = new Map((o?.clients || []).map((c) => [c.client_id, c.name || c.client_name || '']));
       data.oauth = new Map((o?.connections || []).map((c) => [c.key_id, names.get(c.client_id) || '']));
+      setAgentApps(Object.fromEntries(keys.map((k) => [k.id, appFor(k).id])));
       // Usage per agent name: last call, calls in 24h and an hourly sparkline.
       const now = Date.now() / 1000;
       const usage = new Map<string, Usage>();
@@ -218,15 +212,8 @@ export function wireAgentLinks(scope: HTMLElement): void {
 
 export async function createAgent(name: string, p: Permissions): Promise<{ key: ConnectKey; secret: string } | null> {
   try {
-    const r = await apiPost<KeyCreated>(KEY_PATHS.create, { name, scopes: p.scopes, tools: p.tools });
+    const r = await apiPost<KeyCreated>(KEY_PATHS.create, { name, scopes: p.scopes, tools: p.tools, ...(p.ask_first ? { ask_first: true } : {}) });
     if (!r || !r.id || !r.key) throw new Error(t('the server returned no key'));
-    if (Array.isArray(p.tools)) {
-      try {
-        await updateKeyPermissions({ id: r.id, scopes: p.scopes, tools: p.tools });
-      } catch (e) {
-        toast(t('Agent created, but its tool list was not saved: {error}', { error: (e as Error).message }), 'err', 6000);
-      }
-    }
     freshSecrets.set(r.id, r.key);
     void loadAgents(true);
     return { key: { id: r.id, name: r.name || name, perms: p }, secret: r.key };

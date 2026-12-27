@@ -43,6 +43,8 @@ export const I = {
   italic: svg('<path d="M10 5h8M6 19h8M14 5l-4 14"/>'),
   heading: svg('<path d="M6 5v14M18 5v14M6 12h12"/>'),
   list: svg('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),
+  pick: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 12.3l2.8 2.8L16 9.6"/>'),
+  tag: svg('<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.4"/>'),
   task: svg('<rect x="3.5" y="5" width="6" height="6" rx="1.2"/><path d="M5 8l1.2 1.2L8.5 7M13 8h8M3.5 16h6M13 16h8"/>'),
   code: svg('<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),
   quote: svg('<path d="M6 10h4v6H5v-4a5 5 0 0 1 3-5M15 10h4v6h-5v-4a5 5 0 0 1 3-5"/>'),

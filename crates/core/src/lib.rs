@@ -1,8 +1,10 @@
 //! Memora core: markdown vault model, in-memory search index and vault store.
 
+pub mod did;
 pub mod events;
+pub mod near;
 pub mod privacy;
-mod search;
+pub mod search;
 pub mod vault;
 pub use search::SearchPage;
 
@@ -111,14 +113,31 @@ pub struct Graph {
 pub struct SearchHit {
     pub path: String,
     pub name: String,
+    /// The note's own title, when it says more than the file name (many an `Index.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub folder: String,
     /// Distinct query words found in the note's name or text (1 for a filter-only query).
     pub score: usize,
     pub snippet: String,
-    /// Why the note matched: `name` (file name or title), `path` (its folder),
-    /// `tag` (a tag) or `content` (its text or frontmatter).
+    /// Why the note matched: `name` (file name or title), `card`, `lane` or `heading` (see `place`),
+    /// `path` (its folder), `tag` (a tag) or `content` (its text or frontmatter).
     #[serde(default)]
     pub matched: String,
+    /// The heading, or the card or lane of a board, that matched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+}
+
+/// A part of a note with a name of its own.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Place {
+    /// `heading`, `lane` or `card`.
+    pub kind: String,
+    pub text: String,
+    /// The lane a card is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -448,6 +467,7 @@ impl MemoryStore {
             words,
             todos,
             title: crate::vault::content_title(content),
+            places: search::places(content),
         }
     }
 
@@ -694,6 +714,8 @@ pub(crate) struct NoteMeta {
     pub todos: Vec<(usize, bool, String)>,
     /// Frontmatter `title`, else the first heading ([`crate::vault::content_title`]).
     pub title: Option<String>,
+    /// Its headings, or the lanes and cards of a board, each with its text in lowercase.
+    pub places: Vec<(Place, String)>,
 }
 
 /// Wikilinks between notes, as every graph tool counts them: a `[[target]]` resolving

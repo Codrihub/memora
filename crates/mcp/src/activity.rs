@@ -67,6 +67,9 @@ const READ_ONLY: &[&str] = &[
     "kanban_get_board",
     "admin_list_tools",
     "privacy_list",
+    crate::review::ASK,
+    crate::review::LIST,
+    crate::review::WITHDRAW,
 ];
 
 /// Whole-vault overviews: their results list notes the call did not really "touch",

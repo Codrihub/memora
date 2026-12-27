@@ -2,7 +2,7 @@
 
 import { attr, esc, useStyles } from '../dom';
 import { setAgentApp } from '../control/agent-apps';
-import { appIconHTML, mountConnectWizard, type Wizard, type WizardInfo } from '../control/connect';
+import { appIconHTML, mountConnectWizard, useConnectStyles, type Wizard, type WizardInfo } from '../control/connect';
 import { loadCatalog, loadPresets } from '../control/perms';
 import { ICO, whileVisible } from '../control/ui';
 import { avatarHTML } from '../control/agents';
@@ -54,12 +54,18 @@ const CSS = `
   .an-strip{display:none}
   .an-grid{grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto 1fr auto;column-gap:24px;row-gap:0}
   .an-main,#anWz,.an-grid .cn-wz{display:contents}
-  .an-grid .cn-prog{position:sticky;top:12px;z-index:2;grid-column:1;grid-row:1;align-self:start;margin:0;padding:12px;
+  /* The steps and the summary are two boxes in one column that stays in view as one: both reach
+     down the whole grid, the summary below the steps by their height (measured, see fitRail).
+     In a low window the column scrolls until its end is in view and stays there. */
+  .an-grid{--an-top:min(12px,calc(100dvh - 84px - var(--an-rail,0px)));--an-below:calc(var(--an-steps,222px) + 16px)}
+  .an-grid .cn-prog,.an-side{position:sticky;top:var(--an-top);grid-column:1;grid-row:1/-1;align-self:start}
+  /* The room of the summary below it, so at the end of the page both stop at the same time. */
+  .an-grid .cn-prog{z-index:2;margin:0 0 calc(var(--an-rail,0px) - var(--an-steps,0px));padding:12px;
     background:var(--surface-1);border:1px solid var(--line);border-radius:var(--r14)}
   .an-grid .cn-step{grid-column:2;grid-row:1/span 2;align-self:stretch;min-width:0;padding:26px 28px 8px;background:var(--surface-1);border:1px solid var(--line);
     border-bottom:0;border-radius:var(--r14) var(--r14) 0 0;container:cnwz/inline-size}
   .an-foot{grid-column:2;grid-row:3;margin:0;padding:14px 28px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface-1) 94%,var(--fg))}
-  .an-side{display:flex;grid-column:1;grid-row:2/span 2;align-self:start;margin-top:16px}
+  .an-side{display:flex;margin-top:var(--an-below);top:calc(var(--an-top) + var(--an-below))}
 }
 @container an (max-width:599px){
   .an-head{margin-bottom:12px}
@@ -82,6 +88,28 @@ const CSS = `
 const ICO_USER = '<svg class="cc-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
 
 let wizard: Wizard | null = null;
+/** The look of a page that makes something in steps, with a summary beside them. */
+export function useStepPageStyles(): void {
+  useAgentPageStyles();
+  useConnectStyles();
+  useStyles('agent-new-css', CSS);
+}
+
+/** Tell the styles how tall the steps are, and the whole column with the summary below them. */
+export function fitRail(page: HTMLElement): void {
+  const grid = page.querySelector<HTMLElement>('.an-grid')!;
+  const side = page.querySelector<HTMLElement>('.an-side')!;
+  const fit = (): void => {
+    const steps = grid.querySelector<HTMLElement>('.cn-prog')?.offsetHeight ?? 0;
+    grid.style.setProperty('--an-steps', `${steps}px`);
+    grid.style.setProperty('--an-rail', `${steps + 16 + side.offsetHeight}px`);
+  };
+  const seen = new ResizeObserver(fit);
+  seen.observe(side);
+  const steps = grid.querySelector('.cn-prog');
+  if (steps) seen.observe(steps);
+}
+
 /** The page the wizard runs in and the app it was opened with. */
 let shown: { page: HTMLElement; client: string } | null = null;
 
@@ -132,6 +160,7 @@ export async function renderNewAgent(host: HTMLElement, client: string): Promise
     onOpenAgent: (id) => navAgents(id),
   });
   wizard = wz;
+  fitRail(page);
   back.onclick = () => wz.back();
   next.onclick = async () => {
     next.disabled = true;
@@ -167,7 +196,7 @@ function paintSummary(page: HTMLElement, i: WizardInfo): void {
   sum.innerHTML =
     item(appIconHTML(c ? c.label : '', 30), t('App'), c ? esc(c.label) : t('Not chosen yet'), !c) +
     item(
-      i.agent ? avatarHTML(i.agent.name, 30, '', i.agent.id) : `<span class="ph">${ICO_USER}</span>`,
+      i.agent ? avatarHTML(i.agent.name, 32, '', i.agent.id) : `<span class="ph">${ICO_USER}</span>`,
       t('Name'),
       named && i.name ? esc(i.name) : t('Next step'),
       !(named && i.name),

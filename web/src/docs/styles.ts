@@ -76,9 +76,10 @@ export const DOCS_CSS = `
 .dc-body blockquote{margin:20px 0;padding:2px 0 2px 18px;border-left:2px solid var(--line-strong);color:var(--muted);font-style:normal}
 .dc-muted{color:var(--muted)}
 
-.dc-code{margin:20px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-0);overflow:hidden}
-.dc-code-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;height:38px;padding:0 6px 0 14px;border-bottom:1px solid var(--line);
-  background:color-mix(in srgb,var(--fg) 2.5%,transparent)}
+.dc-code{margin:20px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-0);overflow:clip}
+/* The bar stays in view along a long block, so Copy is always in reach. */
+.dc-code-bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;height:38px;padding:0 6px 0 14px;border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--fg) 2.5%,var(--surface-0))}
 .dc-code-bar span{display:inline-flex;align-items:center;gap:8px;font:500 12px/1 var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dc-code-bar span::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brand-mark,var(--accent));flex:none}
 .dc-copy{height:28px;padding:0 10px;border-radius:8px;font-size:12.5px;font-weight:550;color:var(--text-2);border:1px solid transparent;

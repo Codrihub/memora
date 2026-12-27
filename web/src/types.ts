@@ -157,6 +157,8 @@ export interface KeyRow {
   /** The secret is stored sealed: the owner can show it again. */
   revealable?: boolean;
   scopes?: string[];
+  /** Its changes wait for the owner's approval. */
+  ask_first?: boolean;
   uses?: number;
   last_ip?: string | null;
   /** Latest call with this key (unix seconds); absent = never used. */
@@ -205,6 +207,8 @@ export interface KeyPermissionsUpdate {
   id: string;
   tools?: ToolAccess;
   scopes?: KeyScope[];
+  /** True instead of scopes: its changes wait for the owner. */
+  ask_first?: boolean;
 }
 
 export interface AccessRule {

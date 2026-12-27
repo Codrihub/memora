@@ -1,31 +1,34 @@
 // The Mnemo page (/mnemo): the chat list beside the open chat. The page is built once and
 // kept, so a reply keeps streaming while you look at other pages.
 
+import { sift } from '../sift';
 import { apiPost } from '../api';
 import { $, attr, el, esc, useStyles } from '../dom';
 import { relTs } from '../format';
 import { Modal } from '../modal';
 import { hooks } from '../hooks';
-import { closeMnemoAll, mnemoAllOn, onNavigate, openMnemoAll, setMnemoChat, takeMnemoChat } from '../router';
+import { onNavigate, setMnemoChat, takeMnemoChat } from '../router';
 import { setBarColor, setThemePref, THEME_ICON, THEME_LABEL, themePref, type ThemePref } from '../theme';
 import { isBoard, state, type Page } from '../state';
 import { notify, toast } from '../toast';
 import { icon } from '../ui/icons';
-import { t, tn } from '../i18n';
+import { lang, t, tn } from '../i18n';
 import { openMenu, type MenuItem } from '../vault/ui';
 import { VAULT_CSS } from '../vault/styles';
 import { plainText } from '../docs/markdown';
 import * as A from './api';
-import { leaveAgentActivity, mountAgentActivity } from '../views/activity-agent';
-import { useAgentPageStyles } from '../views/agent-page';
-import { useActivityStyles } from '../control/activity';
-import { ChatView, chatWidth, openMnemoSettings, openShown, setChatWidth, type Artifact, type ChatWidth } from './chat';
+import { systemHeader, useControlStyles } from '../control/ui';
+import { ChatView, chatWidth, openMnemoSettings, openShown, setChatWidth, type ChatWidth } from './chat';
+import { ChatFilter, type ChatKind } from './chat-filter';
+import { renderReply } from './md';
+import { openUsed, usedIn } from './used';
 import { originIcon, originOf, type Origin } from './origin';
-import { MNEMO_CSS, markHTML } from './styles';
+import { MNEMO_CSS } from './styles';
 import { textSizeHTML, wireTextSize } from './textsize';
-import { closePreview, openPreview } from './art';
+import { closePreview } from './art';
 import { BACKDROP_CSS, BACKDROPS, mountBackdrop, paintSwatch } from './backdrops';
 import { noteSessions, onUnread, unreadOf } from './unread';
+import { closeDrawer, hidePeek, openDrawer, showPanel } from '../sidebar';
 
 
 let root: HTMLElement | null = null;
@@ -34,14 +37,14 @@ let sessions: A.Session[] = [];
 let query = '';
 /** Server results for `query` (chats and the messages that matched). */
 let found: { query: string; hits: A.SearchHit[] } | null = null;
+/** Found chats that show every message that matched, not only the first three. */
+const foundAll = new Set<string>();
 let searchTimer = 0;
 
 /** Open a chat on the page (from the floating panel's "open full"). */
 let pendingOpen: string | null = null;
 /** What to bring along when Mnemo opens: a note or folder to attach, text to start with. */
 let pendingWith: { scope?: string; text?: string; send?: boolean } | null = null;
-/** Mnemo's activity is on screen instead of the chat. */
-let showingActivity = false;
 
 /** Open the Mnemo page on chat `id` ('' = a new chat, null = the chat you were in). */
 export function openOnPage(id: string | null, extra?: { scope?: string; text?: string; send?: boolean }): void {
@@ -55,12 +58,10 @@ export function leaveMnemo(): void {
 }
 
 export async function renderAssistant(): Promise<void> {
-  useStyles('mnemo-css', MNEMO_CSS);
-  useStyles('mnemo-page-css', PAGE_CSS);
-  useStyles('mnemo-backdrop-css', BACKDROP_CSS);
-  useStyles('vx-styles', VAULT_CSS);
+  useMnemoStyles();
   const host = $('#view-assistant');
   if (!root) build();
+  placeChats();
   if (root!.parentElement !== host) host.replaceChildren(root!);
   // Read before anything redraws the header (which keeps the address in step).
   const fleetAsked = location.hash === FLEET_HASH;
@@ -69,16 +70,12 @@ export async function renderAssistant(): Promise<void> {
   paintPrefs();
   const want = pendingOpen;
   const extra = pendingWith;
+  const mid = pendingMid;
   pendingOpen = null;
   pendingWith = null;
+  pendingMid = 0;
   const fresh = arriving;
   arriving = false;
-  // /mnemo/chats: the list of every chat over the page.
-  showAll(mnemoAllOn(), false);
-  if (mnemoAllOn()) {
-    if (!chat!.session && fresh) newChat();
-    return;
-  }
   // The address names a chat (a reload, a link, Back): open that one.
   const linked = takeMnemoChat();
   if (linked && !want && chat!.session?.id !== linked) {
@@ -91,11 +88,12 @@ export async function renderAssistant(): Promise<void> {
   if (linked && chat!.session?.id === linked) return;
   // Coming to Mnemo (menu, button, Ctrl/Cmd+J, Ask Mnemo) always starts a new chat; earlier
   // chats are one tap away in the list. A reply still running keeps its chat on screen.
-  if (want) await openChat(want);
-  else if (want === '' || (fresh && !chat!.working)) newChat();
+  if (want) {
+    await openChat(want);
+    if (mid) chat!.reveal(mid);
+  } else if (want === '' || (fresh && !chat!.working)) newChat();
   // /mnemo#fleeting-chat: a shortcut straight to a new fleeting chat.
   openFleetingFromHash(fleetAsked);
-  if (fresh || extra) showActivity(false);
   if (extra?.scope) chat!.attachScope(extra.scope);
   if (extra?.text) chat!.prefill(extra.text, !!extra.send);
   paintHead();
@@ -130,34 +128,9 @@ function build(): void {
   onUnread(() => paintList());
   root = el('div', 'mnp');
   root.innerHTML = `
-    <aside class="mnp-side" id="mnpSide" aria-label="${t('Chats')}">
-      <nav class="mnp-rail" aria-label="${A.MNEMO}">
-        <span class="mnp-rail-mark" title="${t('{mnemo}, your notes agent', { mnemo: A.MNEMO })}">${markHTML('sm')}</span>
-        <button type="button" class="mnp-rb-new" id="mnpNewRow" title="${t('New chat')}" aria-label="${t('New chat')}">${icon('plus')}</button>
-        <button type="button" class="mnp-rb" id="mnpSearchBtn" title="${t('Search chats')}" aria-label="${t('Search chats')}">${icon('search')}</button>
-        <button type="button" class="mnp-rb" id="mnpAllBtn" title="${t('All chats: pinned, recent and archived')}" aria-label="${t('All chats')}">${icon('chat')}</button>
-        <button type="button" class="mnp-rb" id="mnpActBtn" title="${t('Everything {mnemo} did, and for whom', { mnemo: A.MNEMO })}" aria-label="${t('Activity')}">${icon('activity')}</button>
-        <span class="mnp-grow"></span>
-        <button type="button" class="mnp-rb mnp-look-btn" id="mnpLook" title="${t('Appearance: theme, background, text size and width')}" aria-label="${t('Appearance')}" aria-haspopup="dialog">${icon('palette')}<small id="mnpLookSub" hidden></small></button>
-        <button type="button" class="mnp-rb" id="mnpSet" title="${t('Models, keys and instructions')}" aria-label="${t('Settings')}">${icon('settings')}</button>
-        <button type="button" class="mnp-rb" id="mnpHome" title="${t('Back to Memora')}" aria-label="${t('Back to Memora')}">${icon('overview')}</button>
-        <button type="button" class="mnp-rb mnp-fold" id="mnpFold" title="${t('Hide the chat list')}" aria-label="${t('Hide the chat list')}">${icon('sidebar')}</button>
-      </nav>
-      <div class="mnp-panel">
-        <div class="mnp-ph"><b>${t('Chats')}</b><small id="mnpCount"></small><span class="mnp-grow"></span>
-          <button type="button" class="mnp-manage" id="mnpManage" title="${t('Select or clean up chats')}" aria-label="${t('Select or clean up chats')}">${icon('more')}</button>
-          <button type="button" class="mnp-new" id="mnpNew" title="${t('New chat')}" aria-label="${t('New chat')}">${icon('plus')}</button>
-          <button type="button" class="mnp-sidex" id="mnpSideX" title="${t('Close')}" aria-label="${t('Close')}">${icon('close')}</button></div>
-        <label class="mnp-q">${icon('search')}<span class="sr-only">${t('Search chats')}</span><input type="search" id="mnpQ" placeholder="${t('Search')}" autocomplete="off"></label>
-        <div class="mnp-chips" id="mnpChips" role="tablist" aria-label="${t('Show')}"></div>
-        <div class="mnp-selbar" id="mnpSelBar" hidden></div>
-        <nav class="mnp-list" id="mnpList" aria-label="${t('Chat list')}"></nav>
-      </div>
-    </aside>
-    <div class="mnp-scrim" id="mnpScrim"></div>
     <main class="mnp-main">
       <header class="mnp-head">
-        <button type="button" class="mnp-lists" id="mnpLists" aria-label="${t('Show or hide the chat list')}" title="${t('Chats')}" aria-controls="mnpSide">${icon('sidebar')}</button>
+        <button type="button" class="mnp-lists" id="mnpLists" aria-label="${t('Open menu')}" title="${t('Open menu')}" aria-controls="sidebar">${icon('sidebar')}</button>
         <div class="mnp-title"><b id="mnpTitle">${t('New chat')}</b><small id="mnpSub"></small></div>
         <button type="button" class="mn-ibtn mnp-fleet" id="mnpFleet" aria-pressed="false" aria-label="${t('Fleeting chat')}" title="${t('Fleeting chat: not kept, gone when you leave it')}">${icon('incognito')}</button>
         <button type="button" class="mn-ibtn" id="mnpNew2" aria-label="${t('New chat')}" title="${t('New chat')}">${icon('plus')}</button>
@@ -172,7 +145,6 @@ function build(): void {
         <button type="button" class="mn-ibtn mnp-close" id="mnpClose" aria-label="${t('Close {mnemo}', { mnemo: A.MNEMO })}" title="${t('Close {mnemo} (Esc)', { mnemo: A.MNEMO })}">${icon('close')}</button>
       </header>
       <div class="mnp-chat" id="mnpChat"></div>
-      <div class="mnp-act" id="mnpAct" hidden><div class="ap mnp-ap"></div></div>
     </main>
     <aside class="mnp-art" id="mnpArt" aria-label="${t('In this chat')}">
       <div class="mnp-art-h"><b>${t('In this chat')}</b><button type="button" class="mn-ibtn" id="mnpArtX" aria-label="${t('Close')}" title="${t('Close')}">${icon('close')}</button></div>
@@ -182,19 +154,15 @@ function build(): void {
       <div class="mnp-art-h"><b>${t('Agents')}</b><small id="mnpAgSub"></small><span class="mnp-grow"></span><button type="button" class="mn-ibtn" id="mnpAgX" aria-label="${t('Close')}" title="${t('Close')}">${icon('close')}</button></div>
       <div class="mnp-agp-b" id="mnpAgB"></div>
     </aside>
+    <aside class="mnp-agp mnp-mem" id="mnpMem" aria-label="${t('Chat memory')}">
+      <div class="mnp-art-h"><b>${t('Chat memory')}</b><span class="mnp-grow"></span><button type="button" class="mn-ibtn" id="mnpMemX" aria-label="${t('Close')}" title="${t('Close')}">${icon('close')}</button></div>
+      <div class="mnp-agp-b mnp-mem-b" id="mnpMemB"></div>
+      <div class="mnp-mem-f" id="mnpMemF"></div>
+    </aside>
     <div class="mnp-ascrim" id="mnpAScrim"></div>
-    <section class="mnp-all" id="mnpAll" aria-label="${t('All chats')}" hidden>
-      <div class="mnp-all-in">
-        <header class="mnp-all-h"><button type="button" class="mn-ibtn" id="mnpAllBack" aria-label="${t('Back to the chat')}" title="${t('Back')}">${icon('chev-left')}</button><b>${t('All chats')}</b>
-          <span class="mnp-grow"></span><button type="button" class="mnp-selb" id="mnpAllSel">${icon('check')}<span>${t('Select')}</span></button></header>
-        <label class="mnp-q mnp-all-q">${icon('search')}<span class="sr-only">${t('Search chats')}</span><input type="search" id="mnpAllQ" placeholder="${t('Search chats')}" autocomplete="off"></label>
-        <div class="mnp-selbar mnp-all-bar" id="mnpAllBar" hidden></div>
-        <div class="mnp-all-list" id="mnpAllList"></div>
-      </div>
-    </section>
-    <div class="mnp-grip" data-g="side" role="separator" aria-orientation="vertical" aria-label="${t('Resize the chat list')}" tabindex="0" title="${t('Drag to resize · double-click to reset')}"></div>
     <div class="mnp-grip" data-g="right" role="separator" aria-orientation="vertical" aria-label="${t('Resize the side panel')}" tabindex="0" title="${t('Drag to resize · double-click to reset')}"></div>`;
   wireGrips(root);
+  buildChats();
   chat = new ChatView({
     scope: () => 'global',
     onChange: (s) => {
@@ -218,8 +186,10 @@ function build(): void {
     onMessages: () => paintArt(),
     onAgents: () => paintAgents(),
     openAgents: () => setPane('agents', true),
-    agentsOpen: () => !!root?.classList.contains('ag-open'),
+    agentsOpen: () => agentsShown(),
     closeAgents: () => setPane('agents', false),
+    openMemory: () => setPane('memory', true),
+    onContext: () => paintMemory(),
     // The chat on screen started or finished a reply: its row spins meanwhile.
     onBusy: (on) => {
       const s = chat?.session && sessions.find((x) => x.id === chat!.session!.id);
@@ -231,7 +201,7 @@ function build(): void {
   });
   const chatBox = root.querySelector<HTMLElement>('#mnpChat')!;
   chatBox.append(chat.el);
-  showBackdrop = mountBackdrop(chatBox);
+  showBackdrop = mountBackdrop(chatBox, true);
   window.addEventListener('hashchange', () => {
     if (root?.isConnected) openFleetingFromHash();
   });
@@ -242,10 +212,12 @@ function build(): void {
   chat.agentsSlotEl.append(root.querySelector('#mnpAgBtn')!);
   root.querySelector('#mnpAgB')!.append(chat.agents.el);
   paintAgents();
-  const q = root.querySelector<HTMLInputElement>('#mnpQ')!;
+  const q = chats!.querySelector<HTMLInputElement>('#mnpQ')!;
+  wireClear(q);
   q.oninput = () => {
     query = q.value.trim().toLowerCase();
     window.clearTimeout(searchTimer);
+    foundAll.clear();
     if (query.length < 2) found = null;
     else {
       const want = query;
@@ -263,59 +235,28 @@ function build(): void {
     }
     paintList();
   };
-  const side = (open: boolean): void => {
-    const was = root!.classList.contains('side-open');
-    root!.classList.toggle('side-open', open);
-    // Tablets and phones: the list is a drawer (a whole screen on phones) over the chat. Focus
-    // goes into it when it opens and back to its button when it closes.
-    if (open && !was && isDrawer()) requestAnimationFrame(() => root?.querySelector<HTMLElement>('#mnpSideX')?.focus({ preventScroll: true }));
-    if (!open && was && root!.contains(document.activeElement) && root!.querySelector('#mnpSide')!.contains(document.activeElement))
-      root!.querySelector<HTMLElement>('#mnpLists')?.focus({ preventScroll: true });
-  };
-  // Phones: the chat list slides over the chat. Wider screens: it folds away and back.
-  root.querySelector<HTMLElement>('#mnpLists')!.onclick = () => {
-    // A page open beside the chat hides the list: close the page to get it back.
-    if (document.documentElement.classList.contains('mn-pv-split') && !document.documentElement.classList.contains('mn-pv-roomy')) {
-      closePreview();
-      if (isDrawer()) side(true);
-      else setPane('side', true);
-      return;
-    }
-    if (isDrawer()) side(true);
-    else setPane('side', root!.classList.contains('side-closed'));
-  };
-  root.querySelector<HTMLElement>('#mnpSideX')!.onclick = () => side(false);
+  root.querySelector<HTMLElement>('#mnpLists')!.onclick = () => openDrawer();
   root.querySelector<HTMLElement>('#mnpArtBtn')!.onclick = () => setPane('art', !root!.classList.contains('art-open'));
   root.querySelector<HTMLElement>('#mnpArtX')!.onclick = () => setPane('art', false);
   root.querySelector<HTMLElement>('#mnpAScrim')!.onclick = () => {
     setPane('art', false);
     setPane('agents', false);
   };
-  root.querySelector<HTMLElement>('#mnpAgBtn')!.onclick = () => setPane('agents', !root!.classList.contains('ag-open'));
+  root.querySelector<HTMLElement>('#mnpAgBtn')!.onclick = () => setPane('agents', !agentsShown());
   root.querySelector<HTMLElement>('#mnpAgX')!.onclick = () => setPane('agents', false);
+  root.querySelector<HTMLElement>('#mnpMemX')!.onclick = () => setPane('memory', false);
+  root.querySelector<HTMLElement>('#mnpMem')!.onclick = (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cx]');
+    // Beside the chat the panel may stay; where it covers the chat it makes way for it.
+    if (b) void chat!.memoryAction(b, () => window.innerWidth < 1100 && setPane('memory', false));
+  };
   root.querySelector<HTMLElement>('#mnpArtB')!.addEventListener('click', (e) => {
-    const pg = (e.target as HTMLElement).closest<HTMLElement>('[data-page-art]');
-    if (pg) {
-      const p = chatPages()[Number(pg.dataset.pageArt)];
-      if (!p) return;
+    openUsed(e.target as HTMLElement, chat!, () => {
       if (isNarrow() || window.innerWidth < 1100) setPane('art', false);
-      openPreview(p.card);
-      return;
-    }
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-card]');
-    if (!b) return;
-    if (isNarrow() || window.innerWidth < 1100) setPane('art', false);
-    openShown(b.dataset.card || '', b.dataset.path || '');
+    });
   });
   const panes = readPanes();
-  root.classList.toggle('side-closed', !panes.side);
-  paintFold();
   root.classList.toggle('art-open', panes.art && window.innerWidth >= 1100);
-  root.querySelector<HTMLElement>('#mnpScrim')!.onclick = () => side(false);
-  root.querySelector<HTMLElement>('#mnpNew')!.onclick = () => {
-    side(false);
-    newChat();
-  };
   root.querySelector<HTMLElement>('#mnpNew2')!.onclick = () => newChat();
   // Fleeting: on a new chat it turns the mode on or off; in a fleeting chat it leaves it
   // (deleted) for a new, kept chat.
@@ -330,32 +271,7 @@ function build(): void {
     paintHead();
     if (!isNarrow()) chat!.focus();
   };
-  // Wide screens: the chat list folds from its own corner. New chat sits above the search.
-  // Desktop keeps the rail when the list is hidden: the same button brings the list back.
-  root.querySelector<HTMLElement>('#mnpFold')!.onclick = () => setPane('side', root!.classList.contains('side-closed'));
-  // With the list hidden, a click on the rail's empty space brings it back.
-  root.querySelector<HTMLElement>('.mnp-rail')!.addEventListener('click', (e) => {
-    if (root!.classList.contains('side-closed') && !(e.target as HTMLElement).closest('button, a')) setPane('side', true);
-  });
-  // Search opens the list first when it is hidden (the rail alone on desktop, or a phone).
-  root.querySelector<HTMLElement>('#mnpSearchBtn')!.onclick = () => {
-    if (isDrawer()) side(true);
-    else if (root!.classList.contains('side-closed')) setPane('side', true);
-    requestAnimationFrame(() => requestAnimationFrame(() => root?.querySelector<HTMLInputElement>('#mnpQ')?.focus()));
-  };
-  root.querySelector<HTMLElement>('#mnpAllBtn')!.onclick = () => {
-    side(false);
-    showAll(true, true);
-  };
-  root.querySelector<HTMLElement>('#mnpNewRow')!.onclick = () => newChat();
-  root.querySelector<HTMLElement>('#mnpSet')!.onclick = () => openMnemoSettings();
-  root.querySelector<HTMLElement>('#mnpHome')!.onclick = () => leave(true);
-  root.querySelector<HTMLElement>('#mnpLook')!.onclick = (e) => lookMenu(e.currentTarget as HTMLElement);
   paintPrefs();
-  root.querySelector<HTMLElement>('#mnpActBtn')!.onclick = () => {
-    side(false);
-    showActivity(true);
-  };
   root.querySelector<HTMLElement>('#mnpClose')!.onclick = () => leave(false);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || state.page !== 'assistant' || e.defaultPrevented) return;
@@ -366,13 +282,14 @@ function build(): void {
       return;
     }
     // Esc first closes whatever is open on top (a menu, a picker, a dialog, the chat list).
-    if (document.querySelector('.ui-sel-pop,.vx-menu') || !$('#modalHost').classList.contains('hidden')) return;
-    if (root!.classList.contains('all-open')) {
-      closeAll();
-      return;
-    }
-    if (root!.classList.contains('side-open')) {
-      root!.classList.remove('side-open');
+    if (document.querySelector('.ui-sel-pop,.vx-menu,.side-peek,#app.side-open') || !$('#modalHost').classList.contains('hidden')) return;
+    // Esc in the chat search clears it, then leaves the field.
+    if (on && chats?.contains(on)) {
+      const f = chats.querySelector<HTMLInputElement>('#mnpQ')!;
+      if (on === f && f.value) {
+        f.value = '';
+        f.dispatchEvent(new Event('input'));
+      } else on.blur();
       return;
     }
     // The Agents sheet covers the chat on tablets and phones: Esc closes it first.
@@ -389,8 +306,7 @@ function build(): void {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-origin-path]');
     if (b) openOrigin(b.dataset.origin || '', b.dataset.originPath || '');
   });
-  root.querySelector<HTMLElement>('#mnpManage')!.onclick = (e) => manageMenu(e.currentTarget as HTMLElement);
-  root.querySelector<HTMLElement>('#mnpSelBar')!.onclick = (e) => {
+  chats!.querySelector<HTMLElement>('#mnpSelBar')!.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sel]');
     if (!b) return;
     const act = b.dataset.sel;
@@ -403,12 +319,14 @@ function build(): void {
     }
     if (act === 'delete') askDeleteMany([...(picked || [])]);
   };
-  wireAll();
-  root.querySelector<HTMLElement>('#mnpList')!.addEventListener('click', (e) => {
+  chats!.querySelector<HTMLElement>('#mnpList')!.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest('[data-allchats]')) {
-      side(false);
-      showAll(true, true);
+    const fold = t.closest<HTMLElement>('[data-fold]');
+    if (fold) return toggleGroup(fold, 'side');
+    const all = t.closest<HTMLElement>('[data-foundall]');
+    if (all) {
+      foundAll.add(all.dataset.foundall!);
+      paintList();
       return;
     }
     const more = t.closest<HTMLElement>('[data-more]');
@@ -428,13 +346,128 @@ function build(): void {
       if (s) rowMenu(s, more);
       return;
     }
-    side(false);
-    const mid = Number(row.dataset.mid || 0);
-    void openChat(id).then(() => {
-      if (mid) chat!.reveal(mid);
-    });
+    goChat(id, Number(row.dataset.mid || 0));
   });
 }
+
+// ---- the chat list: the sidebar's Mnemo panel ----
+
+/** One list for every screen; `placeChats` moves it to where the screen wants it. */
+let chats: HTMLElement | null = null;
+
+/** Empties the search box it sits in; there only while something is typed. */
+const CLEAR = `<button type="button" class="mc-qx" aria-label="${t('Clear the search')}" title="${t('Clear the search')}">${icon('close')}</button>`;
+function wireClear(q: HTMLInputElement): void {
+  q.parentElement!.querySelector<HTMLElement>('.mc-qx')!.onclick = (e) => {
+    e.preventDefault();
+    q.value = '';
+    q.dispatchEvent(new Event('input'));
+    q.focus();
+  };
+}
+
+function buildChats(): void {
+  chats = el('div', 'mc');
+  chats.innerHTML = `<label class="mc-q">${icon('search')}<input type="search" id="mnpQ" placeholder="${t('Search chats')}" aria-label="${t('Search chats')}" autocomplete="off">${CLEAR}</label>
+    <div id="mnpChips" role="group" aria-label="${t('Show')}"></div>
+    <div class="mnp-selbar" id="mnpSelBar" hidden></div>
+    <nav class="mnp-list" id="mnpList" aria-label="${t('Chat list')}"></nav>
+    <footer class="mc-foot"><button type="button" class="mc-t mc-all" data-do="all">${icon('chat')}<span>${t('View all chats')}</span><small id="mnpAllN"></small>${icon('chev')}</button></footer>`;
+  chats.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-do=all]')) goAll();
+  });
+  wireGlance(chats.querySelector<HTMLElement>('#mnpList')!);
+}
+
+function placeChats(): void {
+  const host = $('#sideMnemo');
+  if (chats && chats.parentElement !== host) host.replaceChildren(chats);
+}
+
+function useMnemoStyles(): void {
+  useStyles('mnemo-css', MNEMO_CSS);
+  useStyles('mnemo-page-css', PAGE_CSS);
+  useStyles('mnemo-backdrop-css', BACKDROP_CSS);
+  useStyles('vx-styles', VAULT_CSS);
+}
+
+/** The sidebar shows its Mnemo panel: the chat list goes there, up to date. */
+export function showChats(): void {
+  useMnemoStyles();
+  if (!root) build();
+  placeChats();
+  paintChatNav();
+  void refreshList().then(watchRunning);
+}
+
+/** Something in the list was picked: out of the way with it, where it lies over the page. */
+function listGone(): void {
+  closeDrawer();
+  hidePeek();
+}
+
+const onPage = (): boolean => state.page === 'assistant';
+
+/** What to show once the page is there, when the list is used from another page. */
+let pendingMid = 0;
+
+function goChat(id: string, mid = 0): void {
+  listGone();
+  if (!onPage()) {
+    openOnPage(id);
+    pendingMid = mid;
+    hooks.go('assistant');
+    return;
+  }
+  void openChat(id).then(() => {
+    if (mid) chat!.reveal(mid);
+  });
+}
+
+export function goNew(): void {
+  listGone();
+  if (!onPage()) {
+    openOnPage('');
+    hooks.go('assistant');
+    return;
+  }
+  newChat();
+}
+
+export function goAll(): void {
+  listGone();
+  hooks.go('chats');
+}
+
+/** Search what was said: the list comes on screen with its field ready. */
+export function searchChats(): void {
+  showPanel('mnemo');
+  requestAnimationFrame(() => chats?.querySelector<HTMLInputElement>('#mnpQ')?.focus());
+}
+
+export function goActivity(): void {
+  listGone();
+  hooks.go('mnemolog');
+}
+
+/** Which of Mnemo's places is on screen: its chats, its activity or the schedules. */
+function paintChatNav(): void {
+  const now = { schedules: 'schedules', mnemolog: 'activity', assistant: 'all', chats: 'all' }[state.page as string] || '';
+  document.querySelectorAll<HTMLElement>('#railMnemo [data-do]').forEach((b) => {
+    const on = b.dataset.do === now;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  const all = chats?.querySelector('.mc-all');
+  if (state.page === 'chats') all?.setAttribute('aria-current', 'page');
+  else all?.removeAttribute('aria-current');
+}
+onNavigate(() => {
+  if (!chats) return;
+  paintList();
+  paintChatNav();
+});
 
 /** The page Mnemo was opened from, so closing goes back there. */
 let from: Page | null = null;
@@ -466,14 +499,13 @@ onNavigate((page) => {
 /** Leave the full-screen chat: back where you came from, or (home) to the Overview. */
 function leave(home: boolean): void {
   closeLook();
-  root?.classList.remove('side-open');
+  listGone();
   if (home || !from) hooks.go('home');
   else if (from === 'vault' && history.length > 1) history.back();
   else hooks.go(from);
 }
 
 function newChat(): void {
-  showActivity(false);
   setMnemoChat(null);
   chat!.blank();
   paintList();
@@ -506,7 +538,7 @@ function setBg(id: string): void {
 
 /** Appearance: theme, chat background and text size. A panel above the button on wide
  *  screens, a sheet from the bottom on phones. */
-function lookMenu(at: HTMLElement): void {
+export function lookMenu(at: HTMLElement): void {
   if (closeLook()) return;
   const cur = readBg();
   const sheet = isNarrow();
@@ -535,14 +567,23 @@ function lookMenu(at: HTMLElement): void {
   document.body.append(scrim, pop);
   if (!sheet) {
     const r = at.getBoundingClientRect();
-    const w = Math.min(320, window.innerWidth - 24);
+    const w = Math.min(280, window.innerWidth - 24);
     pop.style.width = w + 'px';
-    pop.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left)) + 'px';
-    if (r.top > 420) {
-      pop.style.bottom = window.innerHeight - r.top + 8 + 'px';
-      // A short landscape screen: the panel scrolls rather than running off the top.
-      pop.style.maxHeight = r.top - 20 + 'px';
-    } else pop.style.top = r.bottom + 8 + 'px';
+    const bar = at.closest('.side-rail')?.getBoundingClientRect();
+    if (bar) {
+      // Beside the rail and level with its icon, as the account menu is.
+      if (document.documentElement.dir === 'rtl') pop.style.right = window.innerWidth - bar.left + 8 + 'px';
+      else pop.style.left = bar.right + 8 + 'px';
+      pop.style.bottom = Math.max(10, Math.min(window.innerHeight - r.bottom, window.innerHeight - pop.offsetHeight - 12)) + 'px';
+      pop.style.maxHeight = window.innerHeight - 22 + 'px';
+    } else {
+      pop.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left)) + 'px';
+      if (r.top > 420) {
+        pop.style.bottom = window.innerHeight - r.top + 8 + 'px';
+        // A short landscape screen: the panel scrolls rather than running off the top.
+        pop.style.maxHeight = r.top - 20 + 'px';
+      } else pop.style.top = r.bottom + 8 + 'px';
+    }
   }
   at.setAttribute('aria-expanded', 'true');
   wireTextSize(pop.querySelector<HTMLElement>('.mnp-look-fs')!);
@@ -634,47 +675,46 @@ function paintPrefs(): void {
 
 const LS_PANES = 'memora.mnemo.panes.v1';
 const isNarrow = (): boolean => window.matchMedia('(max-width: 760px)').matches;
-/** Tablets and phones: the chat list is a drawer over the chat, not a column beside it. */
-const isDrawer = (): boolean => window.matchMedia('(max-width: 1024px)').matches;
-
-function readPanes(): { side: boolean; art: boolean } {
+function readPanes(): { art: boolean } {
   try {
-    return { side: true, art: false, ...(JSON.parse(localStorage.getItem(LS_PANES) || '{}') as object) };
+    return { art: false, ...(JSON.parse(localStorage.getItem(LS_PANES) || '{}') as object) };
   } catch {
-    return { side: true, art: false };
+    return { art: false };
   }
 }
 
-/** Open or close the chat list (wide screens) or the "In this chat" panel; remembered here. */
-/** The rail's hide/show button says what it will do. */
-function paintFold(): void {
-  const b = root?.querySelector<HTMLElement>('#mnpFold');
-  if (!b) return;
-  const closed = !!root?.classList.contains('side-closed');
-  const lbl = closed ? t('Show the chat list') : t('Hide the chat list');
-  b.title = lbl;
-  b.setAttribute('aria-label', lbl);
-  b.setAttribute('aria-expanded', String(!closed));
+/** Open or close the "In this chat" panel (remembered here) or the Agents panel. */
+/** The Agents panel is on screen (the chat's memory shares its place). */
+const agentsShown = (): boolean => !!root?.classList.contains('ag-open') && root.dataset.side !== 'memory';
+
+/** Fill the memory panel while it is on screen. */
+function paintMemory(): void {
+  if (!root?.classList.contains('ag-open') || root.dataset.side !== 'memory') return;
+  const d = chat!.memoryDetails();
+  root.querySelector('#mnpMemB')!.innerHTML = d.html;
+  root.querySelector('#mnpMemF')!.innerHTML = d.actions;
 }
 
-function setPane(which: 'side' | 'art' | 'agents', open: boolean): void {
+function setPane(which: 'art' | 'agents' | 'memory', open: boolean): void {
   if (!root) return;
-  if (which === 'agents') {
-    // The Agents panel takes the place of "In this chat": never both open at once. It is not
-    // remembered (it follows the chat's sub-agents).
-    if (open) root.classList.remove('art-open');
+  if (which !== 'art') {
+    // Agents and the chat's memory take the place of "In this chat": one panel at a time. They
+    // are not remembered (they follow the chat).
+    if (open) {
+      root.classList.remove('art-open');
+      root.dataset.side = which;
+      closePreview();
+    }
     root.classList.toggle('ag-open', open);
-    root.querySelector('#mnpAgBtn')?.setAttribute('aria-expanded', String(open));
+    root.querySelector('#mnpAgBtn')?.setAttribute('aria-expanded', String(agentsShown()));
+    paintMemory();
     return;
   }
-  if (which === 'side') {
-    root.classList.toggle('side-closed', !open);
-    paintFold();
-  } else {
-    root.classList.toggle('art-open', open);
-    if (open) root.classList.remove('ag-open');
+  root.classList.toggle('art-open', open);
+  if (open) {
+    root.classList.remove('ag-open');
+    paintArt();
   }
-  if (which === 'art' && open) paintArt();
   try {
     localStorage.setItem(LS_PANES, JSON.stringify({ ...readPanes(), [which]: open }));
   } catch {
@@ -682,67 +722,15 @@ function setPane(which: 'side' | 'art' | 'agents', open: boolean): void {
   }
 }
 
-const ART_GROUPS: { role: Artifact['role']; label: string }[] = [
-  { role: 'changed', label: t('Changed') },
-  { role: 'shown', label: t('Shown to you') },
-  { role: 'attached', label: t('You attached') },
-  { role: 'read', label: t('Read') },
-];
-
 /** The "In this chat" panel: every note, folder, image and the vault this chat touched. */
-/** The pages (HTML and SVG files) in the chat on screen: the latest version of each. */
-function chatPages(): { card: HTMLElement; versions: number }[] {
-  // The whole chat, the older part waiting outside the page included.
-  const cards = chat ? chat.findAll('.mn-file') : [];
-  const last = new Map<string, { card: HTMLElement; versions: number }>();
-  for (const c of cards) {
-    const k = `${c.dataset.art}\u0000${c.dataset.title}`;
-    last.set(k, { card: c, versions: (last.get(k)?.versions || 0) + 1 });
-  }
-  return [...last.values()].reverse();
-}
-
 function paintArt(): void {
   if (!root || !chat) return;
-  const items = chat.artifacts();
-  const pages = chatPages();
+  const u = usedIn(chat);
   const n = root.querySelector<HTMLElement>('.mnp-artn')!;
-  const total = items.length + pages.length;
-  n.hidden = !total;
-  n.textContent = String(total);
-  const body = root.querySelector<HTMLElement>('#mnpArtB')!;
-  if (!total) {
-    body.innerHTML = `<p class="mnp-art-none">${t('Pages {mnemo} writes, and the notes, folders and images this chat attaches, reads, changes or shows you collect here.', { mnemo: A.MNEMO })}</p>`;
-    return;
-  }
-  const pageHTML = pages.length
-    ? `<section><h4>${t('Pages')}<span>${pages.length}</span></h4>${pages
-        .map(
-          (p, i) =>
-            `<button type="button" class="mnp-art-i" data-page-art="${i}" title="${attr(p.card.dataset.title || t('Page'))}"><span class="mnp-art-ic k-page">${icon('code')}</span><span class="mnp-art-t"><b>${esc(
-              p.card.dataset.title || t('Page'),
-            )}</b><small>${p.card.dataset.art === 'svg' ? t('SVG image') : t('HTML page')}${p.versions > 1 ? ` · ${t('{n} versions', { n: p.versions })}` : ''}</small></span></button>`,
-        )
-        .join('')}</section>`
-    : '';
-  body.innerHTML = pageHTML + ART_GROUPS.map((g) => {
-    const list = items.filter((i) => i.role === g.role);
-    if (!list.length) return '';
-    return `<section><h4>${esc(g.label)}<span>${list.length}</span></h4>${list
-      .map((i) => {
-        const dir = i.kind === 'note' || i.kind === 'image' ? (i.path.includes('/') ? i.path.slice(0, i.path.lastIndexOf('/')) : t('Top level')) : i.kind === 'upload' ? t('Image you attached') : i.kind === 'vault' ? t('Every note') : t('Folder');
-        const lead =
-          i.kind === 'image' || i.kind === 'upload'
-            ? `<span class="mnp-art-img"><img alt="" loading="lazy" src="${attr(
-                i.kind === 'upload' ? `/api/assistant/uploads/${i.path}` : `/api/vault/file?path=${encodeURIComponent(i.path)}`,
-              )}" onerror="this.remove()"></span>`
-            : `<span class="mnp-art-ic k-${i.kind}">${icon(i.kind === 'note' ? (i.role === 'changed' ? 'edit' : 'note') : i.kind === 'folder' ? 'folder' : 'vault')}</span>`;
-        return `<button type="button" class="mnp-art-i" data-card="${attr(i.kind)}" data-path="${attr(i.path)}" title="${attr(i.path || i.title)}">${lead}<span class="mnp-art-t"><b>${esc(
-          i.title || t('Untitled'),
-        )}</b><small>${esc(dir)}</small></span></button>`;
-      })
-      .join('')}</section>`;
-  }).join('');
+  n.hidden = !u.total;
+  n.textContent = String(u.total);
+  root.querySelector<HTMLElement>('#mnpArtB')!.innerHTML =
+    u.html || `<p class="mnp-art-none">${t('Pages {mnemo} writes, and the notes, folders and images this chat attaches, reads, changes or shows you collect here.', { mnemo: A.MNEMO })}</p>`;
 }
 
 /** The Agents button: shown once the chat has had sub-agents, with how many run now. */
@@ -764,27 +752,7 @@ function paintAgents(): void {
   // The panel stays open with its empty note when the chat has no sub-agents yet.
 }
 
-/** Swap the chat for Mnemo's activity (every tool call, and who it was for), or back. */
-function showActivity(on: boolean): void {
-  if (!root) return;
-  const box = root.querySelector<HTMLElement>('#mnpAct')!;
-  if (on === showingActivity && (on ? !box.hidden : box.hidden)) return;
-  showingActivity = on;
-  root.querySelector<HTMLElement>('#mnpChat')!.hidden = on;
-  box.hidden = !on;
-  root.querySelector('#mnpActBtn')?.classList.toggle('on', on);
-  if (on) {
-    // The same look as an agent's Activity tab and the Overview.
-    useAgentPageStyles();
-    useActivityStyles();
-  }
-  if (on) mountAgentActivity(box.querySelector<HTMLElement>('.mnp-ap')!, box, { id: 'mnemo', name: A.MNEMO, used: true }, { top: () => 0, setup: () => openMnemoSettings() });
-  else leaveAgentActivity();
-  paintHead();
-}
-
 async function openChat(id: string): Promise<void> {
-  showActivity(false);
   setMnemoChat(id);
   // The address names this chat: its title shows at once, not "New chat", while it loads.
   const known = sessions.find((x) => x.id === id);
@@ -805,7 +773,7 @@ let runTimer = 0;
 function watchRunning(): void {
   if (runTimer || !sessions.some((s) => s.running)) return;
   runTimer = window.setInterval(() => {
-    if (state.page !== 'assistant' || document.hidden) return;
+    if ((!onPage() && state.page !== 'chats' && !chats?.offsetParent) || document.hidden) return;
     void refreshList().then(() => {
       paintList();
       if (!sessions.some((s) => s.running)) {
@@ -822,7 +790,7 @@ async function refreshList(): Promise<void> {
     noteSessions(sessions);
   } catch (e) {
     sessions = [];
-    const list = root?.querySelector('#mnpList');
+    const list = chats?.querySelector('#mnpList');
     if (list) list.innerHTML = `<p class="mnp-none">${esc((e as Error).message)}</p>`;
     return;
   }
@@ -840,19 +808,64 @@ function upsert(s: A.Session): void {
 /** How many chats the side list shows; the rest are in All chats. */
 const RECENT = 30;
 
-/** Which chats the list shows: all, the owner's own chats, or the ones asked from notes. */
-type ListFilter = 'all' | 'chats' | 'notes';
-let listFilter: ListFilter = 'all';
-const LS_PINS = 'memora.mnemo.pins.open';
-function pinsOpen(): boolean {
+const listFilter = new ChatFilter();
+
+function kindOf(s: A.Session): ChatKind {
+  const o = chatOrigin(s);
+  if (o) return ({ note: 'notes', board: 'boards', folder: 'folders' } as const)[o.kind];
+  // An @mnemo request whose note is not known any more still is one about a note.
+  return s.title.startsWith(A.NOTE_TASK_PREFIX) ? 'notes' : 'chats';
+}
+
+/** The side list and All chats each remember their own folded groups (Pinned, Today, a month…). */
+type Place = 'side' | 'all';
+const LS_SHUT: Record<Place, string> = { side: 'memora.mnemo.groups.shut', all: 'memora.mnemo.all.shut' };
+const shutNow: Partial<Record<Place, Set<string>>> = {};
+function shutGroups(at: Place): Set<string> {
+  const had = shutNow[at];
+  if (had) return had;
+  let kept: string[] = [];
   try {
-    return localStorage.getItem(LS_PINS) !== '0';
+    const v = JSON.parse(localStorage.getItem(LS_SHUT[at]) || '[]') as unknown;
+    if (Array.isArray(v)) kept = v.map(String);
   } catch {
-    return true;
+    /* all open */
+  }
+  return (shutNow[at] = new Set(kept));
+}
+
+/** Fold or unfold the group whose name was pressed, where it was pressed. */
+function toggleGroup(name: HTMLElement, at: Place): void {
+  const key = name.dataset.fold!;
+  const shut = shutGroups(at);
+  if (!shut.delete(key)) shut.add(key);
+  name.parentElement!.classList.toggle('shut', shut.has(key));
+  name.setAttribute('aria-expanded', String(!shut.has(key)));
+  try {
+    localStorage.setItem(LS_SHUT[at], JSON.stringify([...shut]));
+  } catch {
+    /* lasts until reload */
   }
 }
-function fromNote(s: A.Session): boolean {
-  return s.title.startsWith(A.NOTE_TASK_PREFIX) || !!chatOrigin(s);
+
+/** Chats by when they were last used, each group folding under its name; what is found or
+ *  searched for never hides in a folded one. */
+function groupsHTML(at: Place, list: A.Session[], rows: (items: A.Session[]) => string, searching: boolean): string {
+  const groups = new Map<string, { name: string; items: A.Session[] }>();
+  for (const s of list) {
+    const b = bucket(s);
+    if (!groups.has(b.key)) groups.set(b.key, { name: b.name, items: [] });
+    groups.get(b.key)!.items.push(s);
+  }
+  return [...groups]
+    .map(([key, g]) => {
+      const open = searching || !shutGroups(at).has(key);
+      const news = g.items.reduce((n, s) => n + (s.running || s.archived ? 0 : unreadOf(s)), 0);
+      return `<section class="mnp-sec${at === 'all' ? ' ac-g' : ''}${open ? '' : ' shut'}" aria-label="${attr(g.name)}"><button type="button" class="mnp-g" data-fold="${attr(key)}" aria-expanded="${open}"${searching ? ' disabled' : ''}><span>${esc(g.name)}</span><small>${g.items.length}</small>${
+        news ? `<em class="mnp-g-new" role="img" aria-label="${tn(news, '{n} new message', '{n} new messages')}"></em>` : ''
+      }<i class="mnp-g-line" aria-hidden="true"></i>${icon('chev-down', 'i mnp-g-chev')}</button><div class="mnp-fold"><div>${rows(g.items)}</div></div></section>`;
+    })
+    .join('');
 }
 
 /** Where chat `s` was started: a note, a board or a folder; null for a normal chat. */
@@ -865,10 +878,8 @@ function originWords(o: Origin): string {
   return o.kind === 'board' ? t('From the board {name}', { name: o.name }) : o.kind === 'folder' ? t('From the folder {name}', { name: o.name }) : t('From the note {name}', { name: o.name });
 }
 
-/** A link to where a chat was started (an outline icon and its name); a quiet "Chat" for a
- *  normal one. */
-function originChip(o: Origin | null): string {
-  if (!o) return `<span class="mnp-from none">${icon('chat')}<span>${t('Chat')}</span></span>`;
+/** A link to where a chat was started: an outline icon and its name. */
+function originChip(o: Origin): string {
   const words = originWords(o);
   return `<button type="button" class="mnp-from" data-origin="${attr(o.kind)}" data-origin-path="${attr(o.path)}" title="${attr(`${words} · ${o.path}`)}" aria-label="${attr(words)}">${icon(
     originIcon(o),
@@ -881,23 +892,13 @@ function openOrigin(kind: string, path: string): void {
   openShown(kind === 'folder' ? 'folder' : 'note', path);
 }
 function paintChips(): void {
-  const box = root?.querySelector<HTMLElement>('#mnpChips');
+  const box = chats?.querySelector<HTMLElement>('#mnpChips');
   if (!box) return;
-  const live = sessions.filter((s) => !s.archived);
-  const notes = live.filter(fromNote).length;
-  // Only worth showing once there are chats of both kinds.
-  box.hidden = !notes || notes === live.length;
-  if (box.hidden && listFilter !== 'all') listFilter = 'all';
-  const chip = (f: ListFilter, label: string, n: number): string =>
-    `<button type="button" role="tab" class="mnp-chip${listFilter === f ? ' on' : ''}" aria-selected="${listFilter === f}" data-filter="${f}">${label}<small>${n}</small></button>`;
-  box.innerHTML = chip('all', t('All'), live.length) + chip('chats', t('Chats'), live.length - notes) + chip('notes', t('Notes'), notes);
-  box.querySelectorAll<HTMLElement>('[data-filter]').forEach((b) => {
-    b.onclick = () => {
-      listFilter = b.dataset.filter as ListFilter;
-      paintList();
-    };
-  });
+  listFilter.paint(box, kinds(), {}, paintList);
 }
+
+/** Every chat as the filters count it. */
+const kinds = (): { kind: ChatKind; archived: boolean }[] => sessions.map((s) => ({ kind: kindOf(s), archived: !!s.archived }));
 
 /** One chat row (side list and All chats); `sel` is null when not selecting. */
 /** What a chat is, at a glance: a chat, one about a note (or asked from it), or about a
@@ -922,17 +923,75 @@ function previewHTML(s: A.Session): string {
 function rowHTML(s: A.Session, cur: string | undefined, sel: boolean | null): string {
   const news = s.running || s.id === cur ? 0 : s.archived ? 0 : unreadOf(s);
   const picking = sel !== null;
-  const pv = previewHTML(s) || (s.scope !== 'global' ? esc(A.scopeLabel(s.scope)) : t('No messages yet'));
   const title = s.title.startsWith(A.NOTE_TASK_PREFIX) ? s.title.slice(A.NOTE_TASK_PREFIX.length) : s.title;
   return `<div class="mnp-row${s.id === cur && !picking ? ' on' : ''}${s.running ? ' run' : ''}${news ? ' unread' : ''}${sel ? ' sel' : ''}" data-id="${attr(s.id)}" role="${picking ? 'checkbox' : 'button'}" tabindex="0"${
     picking ? ` aria-checked="${sel}"` : ` aria-current="${s.id === cur}"`
-  } title="${attr(rowTip(s, title))}">
-      ${picking ? `<span class="mnp-check" aria-hidden="true">${sel ? icon('check') : ''}</span>` : kindIcon(s)}
-      <span class="mnp-row-t"><span class="mnp-row-l1"><b>${esc(title)}</b><time class="mnp-row-ts" datetime="${new Date(s.updated_at * 1000).toISOString()}">${esc(shortAgo(s.updated_at))}</time></span>
-        <span class="mnp-row-l2"><small>${pv}</small>${news ? `<span class="mnp-newn" aria-label="${tn(news, '{n} new message', '{n} new messages')}">${news > 99 ? '99+' : news}</span>` : ''}</span></span>
+  }${CAN_HOVER.matches ? '' : ` title="${attr(rowTip(s, title))}"`}>
+      ${picking ? `<span class="mnp-check" aria-hidden="true">${sel ? icon('check') : ''}</span>` : ''}
+      <b>${esc(title)}</b>${news ? `<span class="mnp-newn" title="${tn(news, '{n} new message', '{n} new messages')}" aria-label="${tn(news, '{n} new message', '{n} new messages')}">${news > 99 ? '99+' : news}</span>` : ''}${s.running || kindOf(s) !== 'chats' ? kindIcon(s) : ''}<time class="mnp-row-ts" datetime="${new Date(s.updated_at * 1000).toISOString()}">${esc(shortAgo(s.updated_at))}</time>
       ${picking ? '' : `<button type="button" class="mn-ibtn mnp-row-more" data-more aria-label="${t('Chat actions')}">${icon('more')}</button>`}</div>`;
 }
 
+
+const CAN_HOVER = window.matchMedia('(hover: hover) and (min-width: 761px)');
+const words = new Map<string, Promise<{ role: string; text: string; at: number }>>();
+let glance: HTMLElement | null = null;
+let glanceTimer = 0;
+
+function hideGlance(): void {
+  window.clearTimeout(glanceTimer);
+  glance?.remove();
+  glance = null;
+}
+
+/** The last thing said in a chat, beside its row while the pointer rests on it. */
+function wireGlance(list: HTMLElement): void {
+  const show = async (row: HTMLElement): Promise<void> => {
+    const s = sessions.find((x) => x.id === row.dataset.id);
+    if (!s || picked) return;
+    const key = `${s.id} ${s.updated_at} ${s.messages}`;
+    if (!words.has(key)) words.set(key, A.lastWords(s.id));
+    let w;
+    try {
+      w = await words.get(key)!;
+    } catch {
+      words.delete(key);
+      return;
+    }
+    if (!row.isConnected || !row.matches(':hover') || document.querySelector('.vx-menu')) return;
+    glance?.remove();
+    const card = el('div', 'mnp-gl');
+    card.dataset.for = s.id;
+    const o = chatOrigin(s);
+    const title = s.title.startsWith(A.NOTE_TASK_PREFIX) ? s.title.slice(A.NOTE_TASK_PREFIX.length) : s.title;
+    card.innerHTML = `<div class="mnp-gl-h"><b>${esc(title)}</b><small>${tn(s.messages, '{n} message', '{n} messages')}</small></div>
+      <div class="mnp-gl-b"><div inert>${o ? `<p class="mnp-gl-o">${esc(originWords(o))}</p>` : ''}${w.text ? `${w.role === 'user' ? `<em>${t('You:')}</em>` : ''}<div class="mn-md">${renderReply(w.text)}</div>` : `<p>${t('No messages yet')}</p>`}</div></div>
+      <small class="mnp-gl-t">${esc(new Date((w.at || s.updated_at) * 1000).toLocaleString(lang(), { dateStyle: 'medium', timeStyle: 'short' }))}</small>`;
+    card.onmouseenter = () => window.clearTimeout(glanceTimer);
+    card.onmouseleave = later;
+    document.body.append(card);
+    glance = card;
+    const r = row.getBoundingClientRect();
+    const edge = chats!.getBoundingClientRect();
+    const rtl = document.documentElement.dir === 'rtl';
+    card.style.left = `${rtl ? Math.max(8, edge.left - card.offsetWidth - 8) : Math.min(window.innerWidth - card.offsetWidth - 8, edge.right + 8)}px`;
+    card.style.top = `${Math.max(8, Math.min(r.top - 8, window.innerHeight - card.offsetHeight - 8))}px`;
+  };
+  const later = (): void => {
+    window.clearTimeout(glanceTimer);
+    glanceTimer = window.setTimeout(hideGlance, 160);
+  };
+  list.addEventListener('mouseover', (e) => {
+    if (!CAN_HOVER.matches) return;
+    const row = (e.target as HTMLElement).closest<HTMLElement>('.mnp-row:not(.mnp-res)');
+    if (!row) return later();
+    window.clearTimeout(glanceTimer);
+    if (glance?.dataset.for === row.dataset.id) return;
+    glanceTimer = window.setTimeout(() => void show(row), glance ? 60 : 350);
+  });
+  list.addEventListener('mouseleave', later);
+  for (const ev of ['scroll', 'click', 'wheel']) list.addEventListener(ev, hideGlance, { passive: true });
+}
 
 /** A row's tip: its title, and where it was started. */
 function rowTip(s: A.Session, title: string): string {
@@ -940,38 +999,21 @@ function rowTip(s: A.Session, title: string): string {
   return o ? `${title} · ${originWords(o)}` : title;
 }
 
-/** A chat in All chats: a roomy row that uses the width. Wide screens: the chat (title and
- *  its last message), where it was started, its model and when; tablets fold the model under
- *  the title; phones stack it all. */
-function allRowHTML(s: A.Session, cur: string | undefined, sel: boolean | null): string {
-  const news = s.running || s.id === cur ? 0 : s.archived ? 0 : unreadOf(s);
+/** A chat in All chats: what kind it is, then its title, its last message and, unless it is a chat
+ *  of its own, where it was started. The model is only in its tip. */
+function allRowHTML(s: A.Session, sel: boolean | null): string {
+  const news = s.running || s.archived ? 0 : unreadOf(s);
   const picking = sel !== null;
   const o = chatOrigin(s);
-  const pv = previewHTML(s) || t('No messages yet');
   const title = s.title.startsWith(A.NOTE_TASK_PREFIX) ? s.title.slice(A.NOTE_TASK_PREFIX.length) : s.title;
-  const st = A.mnemoState();
-  const model = s.model ? A.modelLabel(st, s.model) : t('Default model');
-  const modelTip = s.model ? `${A.providerLabel(st, s.model.split('/')[0])} · ${s.model}` : t('Default model');
+  const model = s.model ? A.modelLabel(A.mnemoState(), s.model) : t('Default model');
   const when = new Date(s.updated_at * 1000);
-  const time = `<time class="mnp-arow-ts" datetime="${when.toISOString()}" title="${attr(when.toLocaleString())}">${esc(relTs(s.updated_at))}</time>`;
-  return `<div class="mnp-row mnp-arow${s.id === cur && !picking ? ' on' : ''}${s.running ? ' run' : ''}${news ? ' unread' : ''}${sel ? ' sel' : ''}" data-id="${attr(s.id)}" role="${picking ? 'checkbox' : 'button'}" tabindex="0"${
-    picking ? ` aria-checked="${sel}"` : ` aria-current="${s.id === cur}"`
-  } title="${attr(rowTip(s, title))}">
+  const fresh = tn(news, '{n} new message', '{n} new messages');
+  return `<div class="mnp-row ac-row${s.running ? ' run' : ''}${news ? ' unread' : ''}${sel ? ' sel' : ''}" data-id="${attr(s.id)}" role="${picking ? 'checkbox' : 'button'}" tabindex="0"${picking ? ` aria-checked="${sel}"` : ''} title="${attr(`${rowTip(s, title)} · ${model}`)}">
       ${picking ? `<span class="mnp-check" aria-hidden="true">${sel ? icon('check') : ''}</span>` : kindIcon(s)}
-      <span class="mnp-arow-main">
-        <span class="mnp-arow-t"><b>${esc(title)}</b>${news ? `<span class="mnp-newn" aria-label="${tn(news, '{n} new message', '{n} new messages')}">${news > 99 ? '99+' : news}</span>` : ''}<time class="mnp-arow-sts" datetime="${when.toISOString()}">${esc(shortAgo(s.updated_at))}</time></span>
-        <small class="mnp-arow-pv">${pv}</small>
-        <span class="mnp-arow-meta"><span class="mnp-arow-mf">${originChip(o)}</span><span class="mnp-arow-mm" title="${attr(modelTip)}">${icon('sparkle')}<span>${esc(model)}</span></span></span>
-      </span>
-      <span class="mnp-arow-from">${originChip(o)}</span>
-      <span class="mnp-arow-model" title="${attr(modelTip)}">${esc(model)}</span>
-      ${time}
-      ${picking ? '<span class="mnp-arow-x" aria-hidden="true"></span>' : `<button type="button" class="mn-ibtn mnp-row-more" data-more aria-label="${t('Chat actions')}">${icon('more')}</button>`}</div>`;
-}
-
-/** The column names over All chats (wide screens). */
-function allHeadHTML(): string {
-  return `<div class="mnp-arow-h" aria-hidden="true"><span></span><span>${t('Chat')}</span><span>${t('Started from')}</span><span class="mnp-arow-hm">${t('Model')}</span><span class="mnp-arow-ht">${t('Last active')}</span><span></span></div>`;
+      <span class="ac-main"><span class="ac-t"><b>${esc(title)}</b>${news ? `<span class="mnp-newn" title="${fresh}" aria-label="${fresh}">${news > 99 ? '99+' : news}</span>` : ''}</span><small>${previewHTML(s) || t('No messages yet')}</small>${o ? originChip(o) : ''}</span>
+      <time class="ac-ts" datetime="${when.toISOString()}" title="${attr(when.toLocaleString())}">${esc(shortAgo(s.updated_at))}</time>
+      ${picking ? '' : `<button type="button" class="mn-ibtn mnp-row-more" data-more aria-label="${t('Chat actions')}">${icon('more')}</button>`}</div>`;
 }
 
 /** How long ago, in a few characters: now, 5m, 3h, 2d, 3w, then the date. */
@@ -988,7 +1030,7 @@ function shortAgo(ts: number): string {
 }
 
 function rowKeys(list: HTMLElement): void {
-  list.querySelectorAll<HTMLElement>('.mnp-row, .mnp-pin').forEach((r) => {
+  list.querySelectorAll<HTMLElement>('.mnp-row').forEach((r) => {
     r.onkeydown = (e) => {
       // A button inside the row (its menu, where it was started) does its own thing.
       if (e.target !== r && (e.target as HTMLElement).closest('button')) return;
@@ -1014,88 +1056,55 @@ async function setArchived(s: A.Session, on: boolean): Promise<void> {
 // ---- All chats (/mnemo/chats): every chat, archived ones too ----
 
 let allQuery = '';
+const allFilter = new ChatFilter();
 let allPicked: Set<string> | null = null;
-let archOpen = false;
-/** The page was opened from here (Back returns), not from the address. */
-let allPushed = false;
+let allBox: HTMLElement | null = null;
 
-function showAll(on: boolean, push = false): void {
-  if (!root) return;
-  const box = root.querySelector<HTMLElement>('#mnpAll')!;
-  if (on && push) {
-    openMnemoAll();
-    allPushed = true;
+export async function renderAllChats(): Promise<void> {
+  useControlStyles();
+  useMnemoStyles();
+  if (!root) build();
+  const host = $('#view-chats');
+  if (!allBox) {
+    allBox = el('div', 'cc ac');
+    allBox.innerHTML = `${systemHeader(
+      'schedules',
+      t('All chats'),
+      '<span id="acSub"></span>',
+      `<button type="button" class="btn" id="acSel">${t('Select')}</button><button type="button" class="btn primary" id="acNew">${icon('plus')}<span>${t('New chat')}</span></button>`,
+    )}
+      <div class="ac-bar"><label class="mc-q">${icon('search')}<input type="search" id="acQ" placeholder="${t('Search chats')}" aria-label="${t('Search chats')}" autocomplete="off">${CLEAR}</label><div id="acChips" role="group" aria-label="${t('Show')}"></div></div>
+      <div class="mnp-selbar" id="acSelBar" hidden></div>
+      <div id="acList"></div>`;
+    wireAll(allBox);
   }
-  if (!on) {
-    allPicked = null;
-    if (!mnemoAllOn()) allPushed = false;
-  }
-  box.hidden = !on;
-  root.classList.toggle('all-open', on);
-  if (on) {
-    paintAll();
-    if (window.matchMedia('(min-width: 761px)').matches) box.querySelector<HTMLInputElement>('#mnpAllQ')?.focus({ preventScroll: true });
-  }
-}
-
-/** Leave All chats: Back when it was opened here, else straight to the chat. */
-function closeAll(): void {
-  if (allPushed && history.length > 1) {
-    allPushed = false;
-    history.back();
-    return;
-  }
-  closeMnemoAll(chat?.session?.id ?? null, false);
-  showAll(false);
+  if (allBox.parentElement !== host) host.replaceChildren(allBox);
+  paintAll();
+  await refreshList();
+  watchRunning();
 }
 
 function paintAll(): void {
-  const list = root?.querySelector<HTMLElement>('#mnpAllList');
-  if (!list || root?.querySelector<HTMLElement>('#mnpAll')!.hidden) return;
+  if (!allBox || state.page !== 'chats') return;
+  const list = allBox.querySelector<HTMLElement>('#acList')!;
+  const live = sessions.filter((s) => !s.archived);
+  allBox.querySelector('#acSub')!.textContent = tn(live.length, '{n} chat', '{n} chats');
+  allFilter.paint(allBox.querySelector<HTMLElement>('#acChips')!, kinds(), { archived: true }, paintAll);
   const q = allQuery;
-  const match = (s: A.Session): boolean => !q || s.title.toLowerCase().includes(q) || A.scopeLabel(s.scope).toLowerCase().includes(q);
-  const all = sessions.filter(match).sort((a, b) => b.updated_at - a.updated_at);
-  const pinned = all.filter((s) => s.pinned && !s.archived);
-  const rest = all.filter((s) => !s.pinned && !s.archived);
-  const arch = all.filter((s) => s.archived);
-  const cur = chat?.session?.id;
-  const sel = (s: A.Session): boolean | null => (allPicked ? allPicked.has(s.id) : null);
-  // Chats under a divider per time span (Today, Yesterday, Previous 7 days, months).
-  const dated = (items: A.Session[]): string => {
-    let out = '';
-    let last = '';
-    for (const s of items) {
-      const b = bucket(s);
-      if (b !== last) {
-        out += `<div class="mnp-g mnp-day" role="separator"><span>${esc(b)}</span></div>`;
-        last = b;
-      }
-      out += allRowHTML(s, cur, sel(s));
-    }
-    return out;
-  };
-  const group = (title: string, items: A.Session[]): string =>
-    items.length
-      ? `<div class="mnp-all-g${title === t('Pinned') ? ' mnp-pins' : ''}"><div class="mnp-g head">${title === t('Pinned') ? icon('pin') : ''}<span>${title}</span><small>${items.length}</small></div>${
-          title === t('Pinned') ? items.map((s) => allRowHTML(s, cur, sel(s))).join('') : dated(items)
-        }</div>`
-      : '';
-  const archived = arch.length
-    ? `<details class="mnp-all-g mnp-all-arch"${archOpen || (q && !pinned.length && !rest.length) ? ' open' : ''}><summary class="mnp-g">${icon('chev', 'i mnp-all-chev')}${t('Archived')} <span>${arch.length}</span></summary>${arch
-        .map((s) => allRowHTML(s, cur, sel(s)))
-        .join('')}</details>`
-    : '';
-  const groups = group(t('Pinned'), pinned) + group(t('Chats'), rest) + archived;
+  const shown = sift(
+    sessions.filter((s) => allFilter.shows(kindOf(s), !!s.archived)),
+    q,
+    (s) => s.title + ' ' + A.scopeLabel(s.scope),
+  )
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);
+  // Pinned first, then by when: Today, Yesterday, Previous 7 days, months.
   list.innerHTML =
-    (groups && allHeadHTML() + groups) ||
-    `<p class="mnp-none">${q ? t('No chat matches.') : t('No chats yet. Ask {mnemo} something to start one.', { mnemo: A.MNEMO })}</p>`;
-  list.querySelector<HTMLDetailsElement>('.mnp-all-arch')?.addEventListener('toggle', (e) => {
-    archOpen = (e.currentTarget as HTMLDetailsElement).open;
-  });
+    groupsHTML('all', shown, (items) => items.map((s) => allRowHTML(s, allPicked ? allPicked.has(s.id) : null)).join(''), !!q) || `<p class="ac-none">${q ? t('No chat matches.') : t('No chats yet. Ask {mnemo} something to start one.', { mnemo: A.MNEMO })}</p>`;
   rowKeys(list);
-  const bar = root!.querySelector<HTMLElement>('#mnpAllBar')!;
+  const bar = allBox.querySelector<HTMLElement>('#acSelBar')!;
   bar.hidden = !allPicked;
-  root!.querySelector<HTMLElement>('#mnpAllSel')!.hidden = !!allPicked;
+  allBox.classList.toggle('selecting', !!allPicked);
+  allBox.querySelector<HTMLButtonElement>('#acSel')!.disabled = !!allPicked || !sessions.length;
   if (allPicked) {
     const n = allPicked.size;
     bar.innerHTML = `<span class="mnp-seln">${n ? t('{n} selected', { n }) : t('Pick chats')}</span>
@@ -1105,35 +1114,31 @@ function paintAll(): void {
   }
 }
 
-function wireAll(): void {
-  const box = root!.querySelector<HTMLElement>('#mnpAll')!;
-  box.querySelector<HTMLElement>('#mnpAllBack')!.onclick = () => closeAll();
-  const q = box.querySelector<HTMLInputElement>('#mnpAllQ')!;
+function wireAll(box: HTMLElement): void {
+  const q = box.querySelector<HTMLInputElement>('#acQ')!;
+  wireClear(q);
   q.oninput = () => {
     allQuery = q.value.trim().toLowerCase();
     paintAll();
   };
-  box.querySelector<HTMLElement>('#mnpAllSel')!.onclick = () => {
+  box.querySelector<HTMLElement>('#acNew')!.onclick = goNew;
+  box.querySelector<HTMLElement>('#acSel')!.onclick = () => {
     allPicked = new Set();
     paintAll();
   };
-  box.querySelector<HTMLElement>('#mnpAllBar')!.onclick = async (e) => {
+  box.querySelector<HTMLElement>('#acSelBar')!.onclick = async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-asel]');
     if (!b || !allPicked) return;
     const ids = [...allPicked];
-    if (b.dataset.asel === 'cancel') {
-      allPicked = null;
-      return paintAll();
-    }
+    allPicked = null;
+    if (b.dataset.asel === 'cancel') return paintAll();
     if (b.dataset.asel === 'delete') {
-      allPicked = null;
+      paintAll();
       return askDeleteMany(ids);
     }
     try {
       const done = await Promise.all(ids.map((id) => A.updateSession(id, { archived: true })));
       done.forEach((r) => upsert(r.session));
-      allPicked = null;
-      paintAll();
       notify(tn(ids.length, '{n} chat archived', '{n} chats archived'), 'ok', 6000, {
         label: t('Undo'),
         run: () => void Promise.all(ids.map((id) => A.updateSession(id, { archived: false }))).then((rs) => rs.forEach((r) => upsert(r.session)), fail),
@@ -1141,50 +1146,45 @@ function wireAll(): void {
     } catch (err) {
       fail(err);
     }
+    paintAll();
   };
-  box.querySelector<HTMLElement>('#mnpAllList')!.addEventListener('click', (e) => {
-    const t = e.target as HTMLElement;
-    const row = t.closest<HTMLElement>('.mnp-row[data-id]');
-    if (!row) return;
-    const id = row.dataset.id!;
-    // Where the chat was started: open that note, board or folder (not while picking chats).
-    const from = t.closest<HTMLElement>('[data-origin-path]');
-    if (from && !allPicked) {
-      e.stopPropagation();
-      openOrigin(from.dataset.origin || '', from.dataset.originPath || '');
-      return;
-    }
+  box.querySelector<HTMLElement>('#acList')!.addEventListener('click', (e) => {
+    const at = e.target as HTMLElement;
+    const fold = at.closest<HTMLElement>('[data-fold]');
+    if (fold) return toggleGroup(fold, 'all');
+    const id = at.closest<HTMLElement>('.ac-row')?.dataset.id;
+    if (!id) return;
     if (allPicked) {
-      if (allPicked.has(id)) allPicked.delete(id);
-      else allPicked.add(id);
+      if (!allPicked.delete(id)) allPicked.add(id);
       return paintAll();
     }
+    // Where the chat was started: open that note, board or folder.
+    const from = at.closest<HTMLElement>('[data-origin-path]');
+    if (from) return openOrigin(from.dataset.origin || '', from.dataset.originPath || '');
+    const more = at.closest<HTMLElement>('[data-more]');
     const s = sessions.find((x) => x.id === id);
-    const more = t.closest<HTMLElement>('[data-more]');
     if (more) {
       if (s) rowMenu(s, more);
       return;
     }
-    allPushed = false;
-    closeMnemoAll(id, true);
-    showAll(false);
-    void openChat(id);
+    goChat(id);
   });
 }
 
-function bucket(s: A.Session): string {
-  if (s.pinned) return t('Pinned');
+/** The group a chat falls in: a name to show and a key that stays the same in every language. */
+function bucket(s: A.Session): { key: string; name: string } {
+  if (s.pinned) return { key: 'pinned', name: t('Pinned') };
   const d = new Date(s.updated_at * 1000);
   const now = new Date();
   const day = (x: Date): number => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86_400_000);
-  if (diff < 1) return t('Today');
-  if (diff < 2) return t('Yesterday');
-  if (diff < 7) return t('Previous 7 days');
-  if (diff < 30) return t('Previous 30 days');
+  if (diff < 1) return { key: 'today', name: t('Today') };
+  if (diff < 2) return { key: 'yesterday', name: t('Yesterday') };
+  if (diff < 7) return { key: 'week', name: t('Previous 7 days') };
+  if (diff < 30) return { key: 'month', name: t('Previous 30 days') };
   // Older chats by month: "October", or "October 2025" in an earlier year.
   const month = d.toLocaleString('en-US', { month: 'long' });
-  return d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}`;
+  return { key: `${d.getFullYear()}-${d.getMonth() + 1}`, name: d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}` };
 }
 
 /** `text` with each word of the query marked. */
@@ -1206,6 +1206,9 @@ function titleHTML(title: string, q = '', scope = ''): string {
   return marked(title, q);
 }
 
+/** A found piece of a message without its Markdown signs. */
+const plainHit = (text: string): string => text.replace(/`+|\*\*|==/g, '').replace(/(^|\s)#{1,6}\s+/g, '$1');
+
 /** Search results: each chat once, with the messages that matched (tap one to jump to it). */
 function paintFound(list: HTMLElement): boolean {
   if (!found || found.query !== query) return false;
@@ -1223,81 +1226,45 @@ function paintFound(list: HTMLElement): boolean {
   for (const [id, hits] of chats) {
     const s = sessions.find((x) => x.id === id);
     const h0 = found.hits.find((h) => h.chat === id)!;
-    html += `<div class="mnp-row mnp-res" data-id="${attr(id)}" role="button" tabindex="0">
-      <span class="mnp-row-t"><b>${titleHTML(s?.title || h0.title, query, s?.scope || h0.scope)}</b><small>${esc(relTs(s?.updated_at || h0.at))}</small></span></div>`;
-    for (const h of hits.slice(0, 3)) {
-      html += `<button type="button" class="mnp-hit" data-id="${attr(id)}" data-mid="${h.message_id}"><em>${h.role === 'user' ? t('You') : A.MNEMO}</em>${marked(h.snippet, query)}</button>`;
-    }
-    if (hits.length > 3) html += `<div class="mnp-hit-more">${t('+{n} more in this chat', { n: hits.length - 3 })}</div>`;
+    const shown = foundAll.has(id) ? hits : hits.slice(0, 3);
+    html += `<section class="mnp-fd"><div class="mnp-row mnp-res" data-id="${attr(id)}" role="button" tabindex="0">
+      <span class="mnp-row-t"><b>${titleHTML(s?.title || h0.title, query, s?.scope || h0.scope)}</b><small>${esc(relTs(s?.updated_at || h0.at))}</small></span></div>${shown
+        .map(
+          (h) =>
+            `<button type="button" class="mnp-hit" data-id="${attr(id)}" data-mid="${h.message_id}"><em>${h.role === 'user' ? t('You') : A.MNEMO}</em><span>${marked(plainHit(h.snippet), query)}</span></button>`,
+        )
+        .join('')}${hits.length > shown.length ? `<button type="button" class="mnp-hit-more" data-foundall="${attr(id)}">${t('+{n} more in this chat', { n: hits.length - shown.length })}</button>` : ''}</section>`;
   }
   list.innerHTML = html;
   return true;
 }
 
 function paintList(): void {
-  const list = root?.querySelector<HTMLElement>('#mnpList');
+  const list = chats?.querySelector<HTMLElement>('#mnpList');
   if (!list) return;
   paintSelBar();
+  chats!.querySelector('#mnpAllN')!.textContent = sessions.length ? String(sessions.length) : '';
   if (query.length >= 2 && paintFound(list)) return;
   // Archived chats stay out of the list (search still finds them); the newest few show.
   paintChips();
-  const cnt = root?.querySelector('#mnpCount');
-  if (cnt) cnt.textContent = String(sessions.filter((x) => !x.archived).length || '');
-  const kind = (s: A.Session): boolean => listFilter === 'all' || (listFilter === 'notes' ? fromNote(s) : !fromNote(s));
-  const matching = sessions
-    .filter((s) => (query ? s.title.toLowerCase().includes(query) || A.scopeLabel(s.scope).toLowerCase().includes(query) : !s.archived && kind(s)))
+  const matching = (query ? sift(sessions, query, (s) => s.title + ' ' + A.scopeLabel(s.scope)) : sessions.filter((s) => listFilter.shows(kindOf(s), !!s.archived)))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);
   // Pinned chats always show, apart; then the newest others.
   const shown = query || picked ? matching : [...matching.filter((x) => x.pinned), ...matching.filter((x) => !x.pinned).slice(0, RECENT)];
-  const allRow = sessions.length
-    ? `<button type="button" class="mnp-allrow" data-allchats>${icon('chat')}<span>${t('View all chats')}</span><small>${sessions.length}</small>${icon('chev')}</button>`
-    : '';
   paintAll();
   if (!shown.length) {
-    list.innerHTML = `<p class="mnp-none">${query ? t('No chat matches.') : sessions.length ? t('Every chat is archived.') : t('No chats yet. Ask {mnemo} something to start one.', { mnemo: A.MNEMO })}</p>${query ? '' : allRow}`;
+    list.innerHTML = `<p class="mnp-none">${query ? t('No chat matches.') : sessions.length ? t('Every chat is archived.') : t('No chats yet. Ask {mnemo} something to start one.', { mnemo: A.MNEMO })}</p>`;
     return;
   }
-  const cur = chat?.session?.id;
-  // Pinned chats sit in their own block; the rest fall under a divider per time span.
-  const pins = shown.filter((x) => x.pinned);
-  const rest = shown.filter((x) => !x.pinned);
-  const open = pinsOpen() || !!query;
-  // Pinned chats: their own list above the others.
-  let html = pins.length
-    ? `<section class="mnp-pins${open ? '' : ' shut'}" aria-label="${t('Pinned chats')}"><button type="button" class="mnp-g pin" data-pins aria-expanded="${open}"><span>${t('Pinned')}</span><small>${pins.length}</small>${icon('chev-down', 'i mnp-g-chev')}</button>${
-        !open ? '' : pins.map((s) => rowHTML(s, cur, picked ? picked.has(s.id) : null)).join('')
-      }</section>`
-    : '';
-  let last = '';
-  for (const s of rest) {
-    const b = bucket(s);
-    if (b !== last) {
-      html += `<div class="mnp-g" role="separator"><span>${esc(b)}</span></div>`;
-      last = b;
-    }
-    html += rowHTML(s, cur, picked ? picked.has(s.id) : null);
-  }
-  list.innerHTML = html + (query || picked ? '' : allRow);
-  list.querySelector<HTMLElement>('[data-pins]')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    try {
-      localStorage.setItem(LS_PINS, pinsOpen() ? '0' : '1');
-    } catch {
-      /* stays as it is */
-    }
-    paintList();
-  });
+  const cur = onPage() ? chat?.session?.id : undefined;
+  // Pinned chats, then the others by when, each group folding under its name.
+  list.innerHTML = groupsHTML('side', shown, (items) => items.map((s) => rowHTML(s, cur, picked ? picked.has(s.id) : null)).join(''), !!query);
   rowKeys(list);
 }
 
 function paintHead(): void {
   syncFleetHash();
   if (!root) return;
-  if (showingActivity) {
-    root.querySelector('#mnpTitle')!.textContent = t('{mnemo} activity', { mnemo: A.MNEMO });
-    root.querySelector('#mnpSub')!.textContent = t('Everything it did, and who it was for');
-    return;
-  }
   const s = chat?.session;
   const fleet = !!chat?.fleeting;
   root.classList.toggle('fleeting', fleet);
@@ -1363,10 +1330,10 @@ function headMenu(at: HTMLElement): void {
   openMenu(
     [
       ...head,
-      { label: t('All chats'), icon: icon('chat', 'vx-i'), run: () => showAll(true, true) },
+      { label: t('All chats'), icon: icon('chat', 'vx-i'), run: goAll },
       { label: t('Select chats'), icon: icon('check', 'vx-i'), run: () => select(new Set()) },
       { label: t('Clean up chats…'), icon: icon('trash', 'vx-i'), run: () => cleanUp() },
-      { label: t('{mnemo} activity', { mnemo: A.MNEMO }), icon: icon('activity', 'vx-i'), run: () => showActivity(true) },
+      { label: t('{mnemo} activity', { mnemo: A.MNEMO }), icon: icon('activity', 'vx-i'), run: goActivity },
       { label: t('Appearance'), icon: icon('sun', 'vx-i'), run: () => lookMenu(at) },
       { label: t('{mnemo} settings: models and keys', { mnemo: A.MNEMO }), icon: icon('settings', 'vx-i'), run: () => openMnemoSettings() },
       { label: t('Back to Memora'), icon: icon('overview', 'vx-i'), run: () => leave(true) },
@@ -1423,7 +1390,7 @@ function rowMenu(s: A.Session, at: HTMLElement): void {
         label: t('Select'),
         icon: icon('check', 'vx-i'),
         run: () => {
-          if (root?.classList.contains('all-open')) {
+          if (state.page === 'chats') {
             allPicked = new Set([s.id]);
             paintAll();
           } else select(new Set([s.id]));
@@ -1481,19 +1448,17 @@ let picked: Set<string> | null = null;
 function select(start: Set<string> | null): void {
   picked = start;
   root?.classList.toggle('selecting', !!start);
-  if (start) {
-    if (isDrawer()) root?.classList.add('side-open');
-    else setPane('side', true);
-  }
+  chats?.classList.toggle('selecting', !!start);
+  if (start) showPanel('mnemo');
   paintList();
 }
 
 function visibleIds(): string[] {
-  return Array.from(root?.querySelectorAll<HTMLElement>('#mnpList .mnp-row[data-id]') || []).map((r) => r.dataset.id!);
+  return Array.from(chats?.querySelectorAll<HTMLElement>('#mnpList .mnp-row[data-id]') || []).map((r) => r.dataset.id!);
 }
 
 function paintSelBar(): void {
-  const bar = root?.querySelector<HTMLElement>('#mnpSelBar');
+  const bar = chats?.querySelector<HTMLElement>('#mnpSelBar');
   if (!bar) return;
   bar.hidden = !picked;
   if (!picked) return;
@@ -1504,8 +1469,8 @@ function paintSelBar(): void {
     <button type="button" class="mn-ibtn" data-sel="cancel" aria-label="${t('Stop selecting')}" title="${t('Done')}">${icon('close')}</button>`;
 }
 
-/** The ⋯ beside New chat: pick chats, clean up old ones, or delete them all. */
-function manageMenu(at: HTMLElement): void {
+/** The list's ⋯: pick chats, clean up old ones, or delete them all. */
+export function chatsMenu(at: HTMLElement): void {
   openMenu(
     [
       { label: t('Select chats'), icon: icon('check', 'vx-i'), run: () => select(new Set()) },
@@ -1622,16 +1587,15 @@ function askDelete(s: A.Session): void {
   });
 }
 
-// ---- resizable panes (desktop): the chat list and the side panel (Agents, In this chat) ----
+// ---- the resizable side panel (desktop): Agents or In this chat ----
 
-type Grip = 'side' | 'ag' | 'art';
-const GRIP_LS: Record<Grip, string> = { side: 'mn-w-side', ag: 'mn-w-agents', art: 'mn-w-art' };
-const GRIP_VAR: Record<Grip, string> = { side: '--sw-u', ag: '--aw-ag', art: '--aw-art' };
-const GRIP_CLS: Record<Grip, string> = { side: 'sw-set', ag: 'aw-ag', art: 'aw-art' };
-/** Each pane's narrowest and widest; the chat between them keeps at least CHAT_ROOM.
- *  The chat list counts its 52px rail and never gets narrower than it starts out. */
-const GRIP_MIN: Record<Grip, number> = { side: 412, ag: 320, art: 260 };
-const GRIP_MAX: Record<Grip, number> = { side: 600, ag: 760, art: 560 };
+type Grip = 'ag' | 'art';
+const GRIP_LS: Record<Grip, string> = { ag: 'mn-w-agents', art: 'mn-w-art' };
+const GRIP_VAR: Record<Grip, string> = { ag: '--aw-ag', art: '--aw-art' };
+const GRIP_CLS: Record<Grip, string> = { ag: 'aw-ag', art: 'aw-art' };
+/** Each pane's narrowest and widest; the chat beside it keeps at least CHAT_ROOM. */
+const GRIP_MIN: Record<Grip, number> = { ag: 380, art: 340 };
+const GRIP_MAX: Record<Grip, number> = { ag: 760, art: 640 };
 const CHAT_ROOM = 440;
 
 function gripRead(g: Grip): number {
@@ -1642,15 +1606,14 @@ function gripRead(g: Grip): number {
   }
 }
 
-function paneWidth(r: HTMLElement, v: '--sw' | '--aw'): number {
-  return parseFloat(getComputedStyle(r).getPropertyValue(v)) || 0;
+function paneWidth(r: HTMLElement): number {
+  return [...r.querySelectorAll<HTMLElement>(':scope>:is(.mnp-art,.mnp-agp)')].find((p) => getComputedStyle(p).display !== 'none' && getComputedStyle(p).visibility !== 'hidden')?.getBoundingClientRect().width || 0;
 }
 
 /** A width that leaves both the pane and the chat their room. */
 function gripFit(r: HTMLElement, g: Grip, w: number): number {
   const page = r.getBoundingClientRect().width;
-  const other = g === 'side' ? paneWidth(r, '--aw') : paneWidth(r, '--sw');
-  const max = Math.max(GRIP_MIN[g], Math.min(GRIP_MAX[g], page - CHAT_ROOM - other));
+  const max = Math.max(GRIP_MIN[g], Math.min(GRIP_MAX[g], page - CHAT_ROOM));
   return Math.round(Math.min(max, Math.max(GRIP_MIN[g], w)));
 }
 
@@ -1671,12 +1634,12 @@ function gripSet(r: HTMLElement, g: Grip, w: number | null, save = false): void 
   }
 }
 
-/** Drag (or arrow keys on) the edge of the chat list or the side panel to change its width;
+/** Drag (or arrow keys on) the edge of the side panel to change its width;
  *  a double-click goes back to the default. Widths are kept per pane on this device. */
 function wireGrips(r: HTMLElement): void {
-  const which = (el: HTMLElement): Grip => (el.dataset.g === 'side' ? 'side' : r.classList.contains('ag-open') ? 'ag' : 'art');
+  const which = (): Grip => (r.classList.contains('ag-open') ? 'ag' : 'art');
   const fitAll = (): void => {
-    for (const g of ['side', 'ag', 'art'] as Grip[]) {
+    for (const g of ['ag', 'art'] as Grip[]) {
       const w = gripRead(g);
       if (w) gripSet(r, g, gripFit(r, g, w));
     }
@@ -1688,14 +1651,13 @@ function wireGrips(r: HTMLElement): void {
   r.querySelectorAll<HTMLElement>('.mnp-grip').forEach((grip) => {
     const rtl = (): boolean => getComputedStyle(r).direction === 'rtl';
     // The side panel grows toward the chat: leftward in a left-to-right page.
-    const sign = (): number => (grip.dataset.g === 'side' ? 1 : -1) * (rtl() ? -1 : 1);
-    const now = (g: Grip): number => (g === 'side' ? paneWidth(r, '--sw') : paneWidth(r, '--aw'));
+    const sign = (): number => (rtl() ? 1 : -1);
     grip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      const g = which(grip);
+      const g = which();
       const x0 = e.clientX;
-      const w0 = now(g);
+      const w0 = paneWidth(r);
       let w = w0;
       grip.setPointerCapture(e.pointerId);
       r.classList.add('resizing');
@@ -1716,43 +1678,197 @@ function wireGrips(r: HTMLElement): void {
       grip.addEventListener('pointercancel', up);
     });
     grip.addEventListener('dblclick', () => {
-      gripSet(r, which(grip), null, true);
+      gripSet(r, which(), null, true);
       window.dispatchEvent(new Event('resize'));
     });
     grip.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
-      const g = which(grip);
-      const d = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 48 : 16) * (grip.dataset.g === 'side' ? 1 : -1) * (rtl() ? -1 : 1);
-      gripSet(r, g, gripFit(r, g, now(g) + d), true);
+      const g = which();
+      const d = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 48 : 16) * sign();
+      gripSet(r, g, gripFit(r, g, paneWidth(r) + d), true);
     });
   });
 }
 
+/** The chat list: a panel of the sidebar, a whole screen on phones. */
+const CHATS_CSS = `
+.mc{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.mc-q{flex:none;display:flex;align-items:center;gap:11px;height:38px;margin:0 10px;padding:0 12px;border-radius:10px;background:var(--surface-2);color:var(--muted);cursor:text}
+.mc-q .i{flex:none;width:18px;height:18px;stroke-width:1.7}
+.mc-q input{flex:1;min-width:0;padding:0;border:0;background:none;box-shadow:none;font:inherit;font-size:14px;font-weight:450;color:var(--fg);outline:none}
+.mc-q input::placeholder{color:var(--muted);opacity:1}
+.mc-q input::-webkit-search-cancel-button{display:none}
+.mc-qx{flex:none;display:grid;place-items:center;width:28px;height:28px;margin-inline-end:-6px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.mc-qx:hover{background:var(--hover);color:var(--fg)}
+.mc-qx:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mc-qx .i{width:15px;height:15px;stroke-width:2}
+.mc-q input:placeholder-shown~.mc-qx{display:none}
+@media (pointer:coarse){.mc-qx{width:38px;height:38px;margin-inline-end:-10px}}
+.mc .mnp-selbar{margin:12px 10px 0;gap:4px;padding:5px 4px 5px 10px}
+.mc .mnp-seln{white-space:nowrap}
+.mc .mnp-selb{padding:0 8px}
+.mc .mnp-list{flex:1;min-height:0;margin-top:10px;padding:0 10px 14px;overflow-y:auto;overscroll-behavior:contain}
+/* Pinned, Today, Yesterday: a quiet name that folds its chats, and dots that run out toward the
+   edge. Titles are light to read down; only a chat with news is bold. */
+.mc .mnp-sec+.mnp-sec{margin-top:10px}
+.mnp-g{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;margin:0;padding:0 12px;border:0;border-radius:9px;background:none;font:inherit;font-size:12px;font-weight:470;text-align:start;color:color-mix(in srgb,var(--muted) 90%,transparent)}
+.mc .mnp-g{position:sticky;top:0;z-index:2;background:var(--side-bg)}
+button.mnp-g{cursor:pointer;transition:color var(--dur-1)}
+button.mnp-g:disabled{cursor:default}
+button.mnp-g:not(:disabled):hover{color:var(--fg)}
+.mnp-g:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mnp-g>span{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-g small{flex:none;font-size:11.5px;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
+.mnp-g-line{flex:1;min-width:0;height:4px;margin-inline-start:4px;background:radial-gradient(circle,currentColor 1px,transparent 1.5px) 0 50%/8px 4px repeat-x;opacity:.6;-webkit-mask:linear-gradient(90deg,#000,transparent);mask:linear-gradient(90deg,#000,transparent)}
+[dir=rtl] .mnp-g-line{-webkit-mask:linear-gradient(270deg,#000,transparent);mask:linear-gradient(270deg,#000,transparent)}
+.mnp-g-chev{flex:none;width:15px;height:15px;stroke-width:2;transition:transform .22s var(--ease-out,ease-out)}
+.mnp-g:disabled .mnp-g-chev{display:none}
+.shut>.mnp-g .mnp-g-chev{transform:rotate(-90deg)}
+[dir=rtl] .shut>.mnp-g .mnp-g-chev{transform:rotate(90deg)}
+/* News in a folded group still shows. */
+.mnp-g-new{display:none;flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.shut>.mnp-g .mnp-g-new{display:block}
+.mnp-fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s var(--ease-out,ease-out),visibility 0s}
+.mnp-fold>div{min-width:0;min-height:0;overflow:hidden}
+.shut>.mnp-fold{grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .24s var(--ease-out,ease-out),visibility 0s linear .24s}
+@media (prefers-reduced-motion:reduce){.mnp-fold,.shut>.mnp-fold,.mnp-g-chev{transition:none}}
+.mc .mnp-row{gap:8px;min-height:40px;padding:0 12px;border-radius:9px}
+.mc .mnp-row>b{flex:1;min-width:0;font-size:14.5px;font-weight:520;color:color-mix(in srgb,var(--fg) 90%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc .mnp-row+.mnp-row{margin-top:1px}
+.mc .mnp-row:hover{background:var(--hover)}
+.mc .mnp-row.on{background:var(--side-on)}
+.mc .mnp-row.on::before{display:none}
+.mc .mnp-row.sel{background:var(--accent-soft)}
+.mc .mnp-res .mnp-row-t{gap:3px}
+.mc .mnp-row:is(:hover,:focus-visible,.on,.unread)>b{color:var(--fg)}
+.mc .mnp-row.on>b{font-weight:580}
+.mc .mnp-row.unread>b{font-weight:650}
+.mc .mnp-row .mnp-row-ts{display:inline;flex:none;font-size:11.5px;font-weight:450;color:var(--muted);white-space:nowrap}
+.mc.selecting .mnp-row-ts{display:none!important}
+.mc .mnp-check{margin-inline-end:8px}
+/* What a chat is about, small beside its time; a plain chat needs no sign, and every title starts
+   on the same line. */
+.mc .mnp-kind{width:15px;height:15px;border-radius:0;background:none;color:var(--muted)}
+.mc .mnp-kind .i{width:15px;height:15px}
+.mc .mnp-kind .mnp-spin{width:12px;height:12px}
+/* Something new: a dot here, how many of them on All chats. */
+.mc .mnp-newn{display:block!important;width:7px;min-width:7px;height:7px;padding:0;font-size:0}
+/* The right edge is one column: the time, and in its place the actions while the row is pointed at. */
+.mc .mnp-row .mnp-row-more{position:absolute;inset-inline-end:5px;top:6px;display:grid;width:30px;height:28px;border-radius:8px;color:var(--muted);opacity:0}
+.mc .mnp-row .mnp-row-more:hover{background:var(--hover);color:var(--fg)}
+@media (hover:hover){.mc:not(.selecting) .mnp-row:is(:hover,:focus-within) .mnp-row-ts{visibility:hidden}}
+.mc .mnp-row:is(:hover,:focus-within) .mnp-row-more{opacity:1}
+.mc .mnp-row .mnp-row-more .i{width:16px;height:16px}
+.mc .mnp-res{min-height:0;padding:10px 12px;border-radius:0}
+.mc .mnp-none{padding:16px 12px}
+.mc-foot{flex:none;display:grid;gap:2px;padding:8px 10px 0;border-top:1px solid var(--line)}
+.mc-all span{flex:1;text-align:start}
+.mc-all small{font-size:12px;font-weight:450;color:var(--muted);font-variant-numeric:tabular-nums}
+.mc-all .i:last-child{width:14px;height:14px}
+.mc-all[aria-current=page]{background:var(--side-on);color:var(--fg)}
+.mc-t{display:flex;align-items:center;gap:9px;min-width:0;height:38px;padding:0 10px 0 12px;border-radius:9px;color:var(--text-2);font-size:13.5px;font-weight:500;transition:background var(--dur-1),color var(--dur-1)}
+.mc-t span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc-t .i{width:18px;height:18px;color:var(--muted)}
+.mc-t:is(:hover,[aria-expanded=true]){background:var(--hover);color:var(--fg)}
+.mnp-lists{display:none}
+/* All chats: a page like the others, its rows following the room it has. */
+.ac{container:ac/inline-size}
+.ac-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px}
+.ac-bar .mc-q{flex:1 1 260px;max-width:420px;height:40px;margin:0}
+.ac>.mnp-selbar{margin:12px 0 4px}
+.ac-g{margin-top:14px}
+.ac .mnp-g{min-height:40px;padding:0 6px;font-size:13.5px}
+.ac .mnp-g small{font-size:12.5px}
+.ac .ac-row{align-items:flex-start;gap:14px;min-height:0;margin:0;padding:14px 8px 14px 12px;border-radius:12px;color:var(--fg)}
+.ac .ac-row+.ac-row::before{content:"";position:absolute;inset:0 12px auto;inset-inline-start:60px;width:auto;height:1px;border-radius:0;background:var(--line)}
+.ac .ac-row:hover{background:var(--hover)}
+.ac .ac-row:hover::before,.ac .ac-row:hover+.ac-row::before{opacity:0}
+.ac .ac-row.sel{background:var(--accent-soft)}
+.ac .ac-row:focus-visible{outline-offset:-3px}
+.ac-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ac-t{display:flex;align-items:center;gap:9px;min-width:0}
+.ac-t b{min-width:0;font-size:15.5px;font-weight:560;line-height:1.35;letter-spacing:-.005em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-row.unread .ac-t b{font-weight:660}
+/* What kind of chat it is: a chat, or one started from a note, a board or a folder. */
+.ac-row>.mnp-kind{width:34px;height:34px;margin-top:2px;border-radius:10px}
+.ac-row>.mnp-kind .i{width:17px;height:17px}
+.ac-row>.mnp-check{margin:3px 8px 0}
+.ac-main small{font-size:13.5px;line-height:1.45;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-main small em{font-style:normal;color:var(--text-2)}
+.ac-row .mnp-newn{display:inline-grid!important;min-width:18px;height:18px;padding:0 5px;font-size:10.5px}
+/* Where it was started, under what was last said. */
+.ac-row .mnp-from{align-self:flex-start;height:26px;margin:1px 0 -3px -7px;padding:0 7px;border:0;font-size:13px;font-weight:500;color:var(--text-2)}
+.ac-row .mnp-from:hover{background:var(--surface-3,var(--hover))}
+.ac-ts{flex:none;min-width:52px;line-height:21px;font-size:13px;color:var(--muted);text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ac-row .mnp-row-more{display:grid;flex:none;width:36px;height:34px;color:var(--muted);opacity:.7}
+/* With a pointer the actions take the place of the time, so every time ends on one line. */
+@media (hover:hover) and (min-width:761px){
+  .ac .ac-row{padding-inline-end:12px}
+  .ac-row .mnp-row-more{position:absolute;inset-inline-end:6px;top:8px;opacity:0}
+  .ac-row:is(:hover,:focus-within) .mnp-row-more{opacity:1}
+  .ac:not(.selecting) .ac-row:is(:hover,:focus-within) .ac-ts{visibility:hidden}
+}
+.ac-none{margin:24px 0 0;padding:44px 20px;border:1px dashed var(--line-strong);border-radius:16px;text-align:center;font-size:14px;color:var(--muted)}
+/* Narrow: the last message in two lines. */
+@container ac (max-width:640px){
+  .ac-bar .mc-q{flex-basis:100%;max-width:none;height:44px}
+  .ac .ac-row{gap:12px;padding:14px 0 14px 6px}
+  .ac .ac-row+.ac-row::before{inset-inline:52px 6px}
+  .ac-t b{font-size:16px}
+  .ac-main small{font-size:14px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .ac-row .mnp-from{height:32px}
+  .ac-ts{min-width:0}
+  .ac-row .mnp-row-more{margin:-6px 0 0 -10px}
+  .ac.selecting .ac-row{padding-inline-end:8px}
+}
+@media (hover:none),(pointer:coarse){.mc .mnp-row{min-height:46px}.mc:not(.selecting) .mnp-row:not(.mnp-res){padding-inline-end:42px}.mc .mnp-row .mnp-row-more{inset-inline-end:0;top:3px;width:40px;height:40px;opacity:.8}}
+/* One row: the chat, and one side pane (In this chat or Agents, in the same cell). */
+.mnp>.mnp-main{grid-column:1;grid-row:1}
+@media (min-width:1100px){.mnp>:is(.mnp-art,.mnp-agp){grid-column:2;grid-row:1}}
+@media (min-width:761px){
+  .mnp-head{padding-inline:24px 14px}
+  .mnp-head :is(.mnp-close,.mnp-hsep){display:none}
+}
+/* Phones: the list lies in the sidebar's drawer; larger rows for thumbs. */
+@media (max-width:760px){
+  .mnp-lists{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;color:var(--fg)}
+  .mnp-lists .i{width:20px;height:20px}
+  .mnp-lists:active{background:var(--hover)}
+  .mc-q{height:44px;margin:0 14px;border-radius:12px}
+  .mc-q input{font-size:16px}
+  .mc .mnp-selbar{margin-inline:14px}
+  .mc .mnp-list{margin-top:6px;padding:0 8px 16px}
+  .mc .mnp-row{min-height:48px}
+  .mc .mnp-row>b{font-size:16px}
+  .mc .mnp-g{min-height:42px;font-size:13.5px}
+  .mc .mnp-g small{font-size:12.5px}
+  .mc-t{height:46px;font-size:15px}
+}
+`;
+
 const PAGE_CSS = `
-/* Mnemo is a full-screen place of its own: no Memora header, sidebar or tab bar. */
-:root[data-page=assistant] :is(#sidebar,#topbar,#tabbar,#sideScrim){display:none!important}
-:root[data-page=assistant] #view-assistant{position:fixed;inset:0;z-index:40;background:var(--bg);padding:var(--safe-t,0px) 0 var(--safe-b,0px)!important}
+/* The chat has a header of its own; on phones it takes the whole screen. */
+:root[data-page=assistant] #topbar{display:none}
+@media (max-width:760px){
+  :root[data-page=assistant] #tabbar{display:none!important}
+  :root[data-page=assistant] #view-assistant{position:fixed;inset:0;z-index:40;background:var(--bg);padding:var(--safe-t,0px) 0 var(--safe-b,0px)!important}
+}
 #view-assistant{padding:0!important;overflow:hidden}
-/* A page open beside the chat: the chat list and "In this chat" fold away so the chat keeps
-   its room (the list comes back when the divider leaves room for it). */
-:root.mn-pv-split:not(.mn-pv-roomy) .mnp{--sw:0px}
-:root.mn-pv-split:not(.mn-pv-roomy) .mnp-side{visibility:hidden}
+
 :root.mn-pv-split .mnp{--aw:0px}
 :root.mn-pv-split .mnp-art,:root.mn-pv-split .mnp-agp,:root.mn-pv-split .mnp-ascrim{visibility:hidden}
-:root.mn-pv-split:not(.mn-pv-roomy) .mnp .mnp-lists{display:inline-grid}
+
 .mnp-hsep{width:1px;height:20px;margin:0 4px;background:var(--line)}
 .mnp-close .i{width:18px;height:18px;stroke-width:2}
-.mnp{--sw:288px;--aw:0px;display:grid;grid-template-columns:var(--sw) minmax(0,1fr) var(--aw);height:100%;min-height:0;position:relative;
+/* The chat's bar and that of the panel beside it are one line. */
+.mnp{--bar:52px;--aw:0px;display:grid;grid-template-columns:minmax(0,1fr) var(--aw);height:100%;min-height:0;position:relative;
   transition:grid-template-columns .25s var(--ease-out,ease-out)}
-.mnp.side-closed{--sw:0px}
-.mnp.art-open{--aw:300px}
-.mnp-side,.mnp-art{min-width:0;overflow:hidden}
-.mnp.side-closed .mnp-side{visibility:hidden}
-.mnp-lists{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:10px;
-  background:var(--surface-1,var(--panel));color:var(--fg);cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
-.mnp-lists:hover{background:var(--hover);border-color:var(--line-strong)}
-.mnp-lists .i{width:18px;height:18px;stroke-width:1.9}
+
+/* As wide as it reads well; the chat beside it keeps its room first. */
+.mnp.art-open{--aw:clamp(340px,calc(100% - 440px),400px)}
+.mnp-art{min-width:0;overflow:hidden}
+
 .mnp-artbtn{position:relative}
 .mnp-artbtn .i{transform:scaleX(-1)}
 .mnp.art-open .mnp-artbtn{color:var(--accent);background:var(--accent-soft)}
@@ -1761,28 +1877,13 @@ const PAGE_CSS = `
 .mnp-artn[hidden]{display:none}
 .mnp-art{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:color-mix(in srgb,var(--surface-1,var(--panel)) 60%,transparent)}
 .mnp:not(.art-open) .mnp-art{visibility:hidden}
-.mnp-art-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:8px 10px 8px 16px;border-bottom:1px solid var(--line)}
+.mnp-art-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;box-sizing:border-box;height:var(--bar);padding:0 10px 0 16px;border-bottom:1px solid var(--line)}
 .mnp-art-h b{font-size:14px;font-weight:640;white-space:nowrap}
 .mnp-art-b{flex:1;min-height:0;overflow-y:auto;padding:8px 8px 20px}
-.mnp-art-b section{margin-bottom:10px}
-.mnp-art-b h4{display:flex;align-items:center;gap:6px;margin:8px 8px 4px;font-size:11.5px;font-weight:650;color:var(--muted);text-transform:none}
-.mnp-art-b h4 span{font-weight:500;opacity:.8}
-.mnp-art-i{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border:0;border-radius:10px;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
-.mnp-art-i:hover,.mnp-art-i:focus-visible{background:var(--hover);outline:none}
-.mnp-art-ic{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;color:var(--accent);background:var(--accent-soft)}
-.mnp-art-ic .i{width:15px;height:15px}
-.mnp-art-ic.k-folder{color:#d97706;background:color-mix(in srgb,#d97706 12%,transparent)}
-.mnp-art-ic.k-vault{color:#6366f1;background:color-mix(in srgb,#6366f1 12%,transparent)}
-.mnp-art-img{flex:none;width:30px;height:30px;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--fg) 6%,transparent)}
-.mnp-art-img img{display:block;width:100%;height:100%;object-fit:cover}
-.mnp-art-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
-.mnp-art-t b{font-size:13px;font-weight:560;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-art-t small{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-art-none{margin:12px 10px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .mnp-ascrim{display:none}
 @media (max-width:1099px){
   .mnp.art-open{--aw:0px}
-  .mnp-art{position:absolute;top:0;right:0;bottom:0;z-index:6;width:min(340px,90vw);background:var(--surface-0,var(--bg));transform:translateX(104%);
+  .mnp-art{position:absolute;top:0;right:0;bottom:0;z-index:6;width:min(400px,90vw);background:var(--surface-0,var(--bg));transform:translateX(104%);
     transition:transform .25s var(--ease-out,ease-out);visibility:visible!important}
   /* The shadow only while open: closed, it would show as a band along the right edge. */
   .mnp.art-open .mnp-art{transform:none;box-shadow:0 0 40px rgba(15,23,42,.18)}
@@ -1793,22 +1894,20 @@ const PAGE_CSS = `
    tablets and phones. */
 .mnp-agbtn{position:relative}
 .mnp-agbtn.run{color:var(--accent)}
-.mnp.ag-open .mnp-agbtn{color:var(--accent);background:var(--accent-soft)}
+.mnp.ag-open:not([data-side=memory]) .mnp-agbtn{color:var(--accent);background:var(--accent-soft)}
 .mnp-agn{position:absolute;top:-3px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;font-size:10px;font-weight:700;line-height:16px;text-align:center;
   color:var(--on-accent,#fff);background:var(--accent)}
 .mnp-agn[hidden]{display:none}
-.mnp.ag-open{--aw:380px}
-/* One row only: the list, the chat and one side pane (In this chat or Agents, stacked in the
-   same cell). Anything left to auto-placement would open a second row and halve the page. */
-@media (min-width:761px){
-  .mnp>.mnp-side{grid-column:1;grid-row:1}
-  .mnp>.mnp-main{grid-column:2;grid-row:1}
-  .mnp>.mnp-art{grid-column:3;grid-row:1}
-}
+.mnp.ag-open{--aw:clamp(380px,calc(100% - 440px),440px)}
+
 .mnp{grid-template-rows:minmax(0,1fr)}
-.mnp-agp{grid-column:3;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-left:1px solid var(--line);
+.mnp-agp{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-left:1px solid var(--line);
   background:color-mix(in srgb,var(--surface-1,var(--panel)) 60%,transparent)}
 .mnp:not(.ag-open) .mnp-agp{visibility:hidden}
+.mnp[data-side=memory] #mnpAgents,.mnp:not([data-side=memory]) .mnp-mem{display:none}
+.mnp-mem-b{display:flex;flex-direction:column;gap:14px;padding:16px 16px 24px;font-size:13px}
+.mnp-mem-f{flex:none;padding:8px 10px 10px;border-top:1px solid var(--line)}
+.mnp-mem-f:empty{display:none}
 .mnp-agp .mnp-art-h{justify-content:flex-start}
 .mnp-agp .mnp-art-h small{min-width:0;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mnp-agp-b{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
@@ -1825,38 +1924,16 @@ const PAGE_CSS = `
   .mnp-art{width:100%}
   .mnp.art-open .mnp-art{box-shadow:none}
   :is(.mnp-art,.mnp-agp){padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-  :is(.mnp-art,.mnp-agp) .mnp-art-h{min-height:50px;padding:6px 8px 6px 16px}
+  :is(.mnp-art,.mnp-agp) .mnp-art-h{padding:0 8px 0 16px}
   :is(.mnp-art,.mnp-agp) .mnp-art-h .mn-ibtn{width:40px;height:40px}
   :is(.mnp-art,.mnp-agp) .mnp-art-h .mn-ibtn .i{width:19px;height:19px}
-  .mnp-art-i{min-height:48px}
   .mnp-agp-b>.mn-agents{padding:12px 12px 28px}
+  .mnp-mem-b{padding:16px 16px 28px;font-size:14px}
 }
 @media (prefers-reduced-motion:reduce){.mnp-agp{transition:none!important}}
-.mnp-side{--side-bg:color-mix(in srgb,var(--surface-1,var(--panel)) 60%,var(--bg));display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--side-bg)}
-.mnp-brand{display:flex;align-items:center;gap:10px;padding:16px 14px 12px 16px}
-.mnp-bt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
-.mnp-bt b{font-size:15px;font-weight:680;letter-spacing:-.01em}.mnp-bt small{font-size:12px;color:var(--muted)}
-.mnp-new{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface-0,var(--bg));color:var(--fg);cursor:pointer;transition:background .15s,transform .15s}
-.mnp-new:hover{background:var(--hover)}.mnp-new:active{transform:scale(.95)}
-.mnp-new .i{width:17px;height:17px;stroke-width:2.1}
-.mnp-fold,.mnp-manage{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:10px;border:1px solid var(--line);background:var(--surface-0,var(--bg));
-  color:var(--text-2,var(--fg));cursor:pointer;transition:background .15s,border-color .15s}
-.mnp-fold:hover,.mnp-manage:hover{background:var(--hover);border-color:var(--line-strong);color:var(--fg)}
-.mnp-fold .i,.mnp-manage .i{width:17px;height:17px;stroke-width:1.9}
-.mnp-newrow{display:flex;align-items:center;justify-content:center;gap:7px;margin:0 12px 8px;padding:0 12px;height:36px;border-radius:10px;border:1px solid transparent;
-  background:var(--accent);color:var(--accent-fg,var(--on-accent,#fff));font:inherit;font-size:13.5px;font-weight:620;cursor:pointer;transition:background .15s,transform .15s}
-.mnp-newrow:hover{background:color-mix(in srgb,var(--accent) 88%,var(--fg))}
-.mnp-newrow:active{transform:scale(.985)}
-.mnp-newrow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.mnp-newrow .i{width:16px;height:16px;stroke-width:2.3}
+
 .mnp-grow{flex:1}
-/* Wide screens: the header button only brings a folded list back. */
-@media (min-width:761px){
-  .mnp:not(.side-closed) .mnp-lists{display:none}
-}
-/* New chat is the filled button above the search on every screen. */
-.mnp-new{display:none!important}
-@media (max-width:760px){.mnp-fold{display:none}}
+
 .mnp-theme{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--seg-track,color-mix(in srgb,var(--fg) 6%,transparent))}
 .mnp-theme button{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:34px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--muted);
   font:inherit;font-size:13px;cursor:pointer;transition:background .15s,color .15s}
@@ -1864,14 +1941,7 @@ const PAGE_CSS = `
 .mnp-theme button:hover{color:var(--fg)}
 .mnp-theme button.on{background:var(--seg-thumb,var(--surface-1,#fff));color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.12)}
 .mnp-bgsw{display:block;width:100%;height:64px;box-sizing:border-box;border-radius:10px;border:1px solid var(--line);background:var(--bg);overflow:hidden}
-/* The chat list's foot: one row of four, Appearance first. */
-.mnp-sfoot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:6px 6px 8px;border-top:1px solid var(--line)}
-.mnp-sfoot .mnp-set{flex-direction:column;justify-content:center;gap:4px;height:50px;padding:0 2px;font-size:11px;font-weight:550;text-align:center;border-radius:10px;color:var(--muted)}
-.mnp-sfoot .mnp-look-btn .i{color:var(--accent)}
-.mnp-sfoot .mnp-look-btn[aria-expanded=true]{background:var(--hover);color:var(--fg)}
-.mnp-sfoot .mnp-set .i{width:19px;height:19px}
-.mnp-sfoot .mnp-set span{max-width:100%;line-height:1.2}
-.mnp-sfoot .mnp-set:hover{color:var(--fg)}
+
 /* Appearance: a panel above its button, a bottom sheet on phones. */
 .mnp-lookscrim{position:fixed;inset:0;z-index:119;background:transparent;opacity:0;transition:opacity .2s}
 .mnp-look{position:fixed;z-index:120;display:flex;flex-direction:column;overflow-y:auto;padding:6px 14px 14px;border-radius:16px;background:var(--panel,var(--surface-1));border:1px solid var(--line-strong);
@@ -1879,8 +1949,22 @@ const PAGE_CSS = `
 .mnp-look.on{opacity:1;transform:none}
 .mnp-look-h{display:flex;align-items:center;justify-content:space-between;min-height:42px;margin:0 -6px 0 2px}
 .mnp-look-h b{font-size:14.5px;font-weight:650}
-.mnp-look-l{display:block;margin:12px 2px 7px;font-size:11.5px;font-weight:650;letter-spacing:.02em;color:var(--muted)}
-.mnp-look-h+.mnp-look-l{margin-top:4px}
+.mnp-look-l{display:block;margin:16px -14px 0;padding:13px 16px 9px;border-top:1px solid var(--line-strong);font-size:13px;font-weight:650;color:var(--fg)}
+.mnp-look-h+.mnp-look-l{margin-top:2px}
+.mnp-look.sheet .mnp-look-l{margin-inline:-16px}
+/* On a wide screen it is the account menu's twin: the same frame, labels and lines. */
+.mnp-look:not(.sheet){padding:6px;border-radius:12px;background:var(--surface-1);box-shadow:none;transform:translateX(-8px)}
+[dir=rtl] .mnp-look:not(.sheet){transform:translateX(8px)}
+.mnp-look:not(.sheet).on{transform:none}
+.mnp-look:not(.sheet) .mnp-look-h{min-height:0;margin:0 0 4px;padding:8px 10px 11px;border-bottom:1px solid var(--line)}
+.mnp-look:not(.sheet) .mnp-look-h b{font-size:15px;font-weight:600}
+.mnp-look:not(.sheet) [data-look-x]{display:none}
+.mnp-look:not(.sheet) .mnp-look-l{margin:8px 0 0;padding:8px 10px 6px;border-top:1px solid var(--line);font-size:12px;font-weight:500;color:var(--muted)}
+.mnp-look:not(.sheet) .mnp-look-h+.mnp-look-l{margin:0;padding-top:6px;border-top:0}
+.mnp-look:not(.sheet) :is(.mnp-theme,.mnp-look-fs){margin-inline:4px}
+.mnp-look:not(.sheet) .mnp-look-w{margin-bottom:4px}
+.mnp-look:not(.sheet) .mnp-bgpop-g{gap:4px;padding:0 2px}
+.mnp-look:not(.sheet) .mnp-bgsw{height:52px}
 .mnp-look-fs .mn-fs{display:flex;width:100%}
 /* Phones always use the full width: the choice is not offered there. */
 @media (max-width:640px){.mnp-look-wl,.mnp-look-w{display:none}}
@@ -1909,33 +1993,6 @@ const PAGE_CSS = `
 .mnp-q input::placeholder{color:var(--text-2,var(--fg));opacity:.7}
 @media (max-width:760px){.mnp-q input{font-size:16px}}
 .mnp-list{flex:1;min-height:0;overflow-y:auto;padding:0 8px 12px}
-/* Show: All, Chats, From notes. */
-.mnp-chips{display:flex;gap:4px;margin:0 12px 6px;overflow-x:auto;scrollbar-width:none}
-.mnp-chips[hidden]{display:none}
-.mnp-chip{flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--muted);
-  font:inherit;font-size:12px;font-weight:550;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
-.mnp-chip small{font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
-.mnp-chip:hover{color:var(--fg);border-color:var(--line-strong)}
-.mnp-chip.on{background:var(--fg);border-color:var(--fg);color:var(--bg)}
-.mnp-g{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;width:100%;margin:6px 0 1px;padding:9px 8px 5px;border:0;
-  font:inherit;font-size:12px;font-weight:600;text-align:left;color:var(--muted);
-  background:var(--side-bg,var(--bg))}
-.mnp-g::after{display:none}
-button.mnp-g{cursor:pointer}
-button.mnp-g:hover{color:var(--fg)}
-.mnp-g-chev{width:12px!important;height:12px!important;color:var(--muted)!important;transition:transform .15s}
-.mnp-pins.shut .mnp-g-chev{transform:rotate(-90deg)}
-.mnp-g.pin{color:var(--text-2,var(--fg))}
-.mnp-g.pin::after{display:none}
-.mnp-g.pin{padding-bottom:3px}
-.mnp-g.pin .i{width:13px;height:13px;color:var(--accent)}
-.mnp-g.pin small,.mnp-g.head small{margin-left:auto;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
-.mnp-g.head{font-size:12.5px;color:var(--fg)}
-.mnp-g.head::after,summary.mnp-g::after{display:none}
-.mnp-g.head .i{width:13px;height:13px;color:var(--accent)}
-.mnp-g.mnp-day{padding-top:10px}
-/* Pinned chats: a block of their own, set apart from the dated list under it. */
-.mnp-pins{margin:0 0 2px}
 .mnp-row{position:relative;display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 4px 5px 10px;border-radius:9px;cursor:pointer;color:var(--text-2,var(--fg));transition:background .12s,color .12s}
 .mnp-row:hover{color:var(--fg)}
 .mnp-row.on{color:var(--fg)}
@@ -1963,7 +2020,6 @@ button.mnp-g:hover{color:var(--fg)}
 .mnp-check .i{width:12px;height:12px;stroke-width:3}
 .mnp-row.sel{background:var(--accent-soft,var(--hover))}
 .mnp-row.sel .mnp-check{background:var(--accent);border-color:var(--accent)}
-.mnp-art-ic.k-page{background:linear-gradient(135deg,#14b8a6,#4f46e5);color:#fff}
 .mnp-clean-o{display:flex;flex-direction:column;gap:6px}
 .mnp-clean-r{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
 .mnp-clean-r:has(input:checked){border-color:var(--accent);background:var(--accent-soft,transparent)}
@@ -1981,264 +2037,82 @@ button.mnp-g:hover{color:var(--fg)}
 /* Touch screens have no hover: the ⋯ is always there (iOS would spend the first tap on a hover). */
 @media (hover:none){.mnp-row-more{opacity:.38}.mnp-row.on .mnp-row-more{opacity:.8}}
 .mnp-none{margin:0;padding:18px 10px;font-size:13px;color:var(--muted);line-height:1.5}
-.mnp-set{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--text-2,var(--fg));font:inherit;font-size:13.5px;cursor:pointer;
-  white-space:nowrap;text-align:left;outline:none;-webkit-tap-highlight-color:transparent}
-.mnp-set span{overflow:hidden;text-overflow:ellipsis}
-.mnp-set:focus-visible{box-shadow:inset 0 0 0 2px var(--accent-line,var(--accent))}
-.mnp-set:hover{background:var(--hover);color:var(--fg)}.mnp-set .i{width:17px;height:17px}
+
 .mnp-main{display:flex;flex-direction:column;min-width:0;min-height:0}
-.mnp-head{display:flex;align-items:center;gap:6px;min-height:56px;padding:8px 14px 8px 20px;border-bottom:1px solid var(--line)}
+.mnp-head{display:flex;align-items:center;gap:6px;flex:none;box-sizing:border-box;height:var(--bar);padding:0 14px 0 20px;border-bottom:1px solid var(--line)}
 /* Touch screens up to tablets: the header's buttons are a finger wide. */
 @media (max-width:1099px) and (pointer:coarse){.mnp-head .mn-ibtn{width:40px;height:40px}}
 .mnp-title{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .mnp-title b{font-size:14.5px;font-weight:640;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mnp-title small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mnp-chat{flex:1;min-height:0;display:flex;flex-direction:column}
-.mnp-chat[hidden],.mnp-act[hidden]{display:none}
+.mnp-chat[hidden]{display:none}
 .mnp-spin{display:block;width:15px;height:15px;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 25%,transparent);border-top-color:var(--accent);animation:mnpSpin .8s linear infinite}
 @keyframes mnpSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.mnp-spin{animation-duration:2.4s}}
 .mnp-at{display:inline-block;margin-right:5px;padding:0 4px;border-radius:5px;font:600 11px/16px var(--mono);color:var(--muted);vertical-align:1px;
   background:color-mix(in srgb,var(--fg) 6%,transparent)}
-.mnp-row-run{display:grid;place-items:center;flex:none;width:18px;height:18px}
-.mnp.selecting .mnp-row-run{display:none}
+
 .mnp-list mark{background:color-mix(in srgb,var(--accent) 26%,transparent);color:inherit;border-radius:3px;padding:0 1px}
-.mnp-hit{display:flex;gap:6px;width:calc(100% - 12px);margin:0 0 2px 12px;padding:6px 10px 6px 30px;border:0;border-radius:9px;background:none;color:var(--text-2,var(--fg));
-  font:inherit;font-size:12.5px;line-height:1.45;text-align:left;cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.mnp-hit:hover,.mnp-hit:focus-visible{background:var(--hover);outline:none}
-.mnp-hit em{font-style:normal;font-weight:620;color:var(--muted);margin-right:4px}
-.mnp-hit-more{margin:0 0 6px 42px;font-size:11.5px;color:var(--muted)}
-.mnp-act{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 28px}
-.mnp-ap{max-width:1100px;margin:0 auto}
-.mnp-set.on{background:var(--accent-soft);color:var(--fg);font-weight:560}
-.mnp-set.on .i{color:var(--accent)}
-@media (max-width:760px){.mnp-act{padding:12px 12px calc(24px + var(--under))}}
-.mnp-scrim{display:none}
+/* What was last said in a chat, beside its row. */
+.mnp-gl{position:fixed;z-index:120;display:flex;flex-direction:column;width:min(360px,calc(100vw - 24px));max-height:min(380px,calc(100vh - 16px));border:1px solid var(--line-strong);border-radius:14px;background:var(--surface-1);box-shadow:0 16px 40px -16px rgba(15,23,42,.35);animation:mnIn .14s var(--ease-out,ease-out) both}
+.mnp-gl-h{flex:none;display:flex;align-items:baseline;gap:12px;padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+.mnp-gl-h b{flex:1;min-width:0;font-size:14px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mnp-gl-h small,.mnp-gl-t{flex:none;font-size:12px;color:var(--muted)}
+.mnp-gl-b{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px;font-size:13.5px;line-height:1.55;--mn-fs:13.5px}
+.mnp-gl-b p{margin:0 0 .6em}
+.mnp-gl-b em{font-style:normal;font-weight:600;color:var(--muted)}
+.mnp-gl-o{font-size:12.5px;color:var(--muted)}
+.mnp-gl-t{padding:8px 16px 10px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.mnp-gl{animation:none}}
+
+/* Found: one block per chat, its name on top, then a line between the messages that matched. */
+.mnp-fd{margin:0 0 12px;border:1px solid var(--line-strong);border-radius:12px;overflow:clip}
+.mnp-fd .mnp-res{background:var(--surface-2)}
+.mnp-fd .mnp-res b{font-size:14px;font-weight:600;color:var(--fg)}
+.mnp-hit,.mnp-hit-more{display:block;width:100%;margin:0;padding:9px 12px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font:inherit;text-align:start;cursor:pointer}
+.mnp-hit:hover,.mnp-hit-more:hover{background:var(--hover)}
+:is(.mnp-hit,.mnp-hit-more):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mnp-hit em{display:block;margin-bottom:2px;font-style:normal;font-size:12px;font-weight:600;color:var(--muted)}
+.mnp-hit span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:13px;line-height:1.45;color:var(--text-2,var(--fg))}
+.mnp-hit-more{font-size:12.5px;font-weight:550;color:var(--fg)}
+
+
 .mnp-ren-l{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
 .mnp-ren-l input{width:100%;height:42px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--field-bg,var(--surface-0,var(--bg)));color:var(--fg);
   font:inherit;font-size:14px;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
 .mnp-ren-l input:hover{border-color:color-mix(in srgb,var(--fg) 26%,transparent)}
 .mnp-ren-l input:focus{outline:none;border-color:var(--accent-line,var(--accent));box-shadow:0 0 0 3px var(--accent-soft)}
 @media (max-width:640px){.mnp-ren-l input{font-size:16px}}
-@media (max-width:900px){.mnp{--sw:240px}.mnp.side-closed{--sw:0px}}
+
 @media (max-width:760px){
-  .mnp,.mnp.side-closed{grid-template-columns:minmax(0,1fr)}
-  .mnp.side-closed .mnp-side{visibility:visible}
+  .mnp{grid-template-columns:minmax(0,1fr)}
+
   :root[data-page=assistant] .mnp{position:fixed;left:0;right:0;top:var(--mn-vvtop,0px);height:var(--mn-vvh,100dvh);z-index:60;
     padding-top:env(safe-area-inset-top,0px);background:var(--bg)}
   /* Only the safe area is kept free, and the scene behind the chat runs on under it. */
   :root[data-page=assistant]{--tabbar:0px;--tb-gap:0px}
-  .mnp{--under:var(--safe-b)}
+  .mnp{--bar:50px;--under:var(--safe-b)}
   .mnp.kb{--under:0px}
   .mnp-chat{padding-bottom:var(--under)}
-  .mnp-side{position:absolute;inset:0 auto 0 0;width:min(320px,86vw);z-index:5;background:var(--surface-0,var(--bg));transform:translateX(-104%);transition:transform .25s var(--ease-out,ease-out);box-shadow:0 0 40px rgba(15,23,42,.18)}
-  .mnp.side-open .mnp-side{transform:none}
-  .mnp-scrim{display:block;position:absolute;inset:0;z-index:4;background:var(--scrim,rgba(15,23,42,.3));opacity:0;pointer-events:none;transition:opacity .2s}
-  .mnp.side-open .mnp-scrim{opacity:1;pointer-events:auto}
-  .mnp-lists{width:40px;height:40px;border-radius:12px}
-  .mnp-lists:active{transform:scale(.95);background:var(--hover)}
-  .mnp-lists .i{width:20px;height:20px}
-  .mnp-head{gap:2px;padding:6px 8px 6px 8px;min-height:50px}
+
+  .mnp-head{gap:2px;padding:0 8px}
 }
 
 /* The last row of the side list: every chat, on its own page. */
-.mnp-allrow{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:9px 8px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--text-2,var(--fg));
-  font:inherit;font-size:13px;font-weight:560;text-align:left;cursor:pointer}
-.mnp-allrow:hover,.mnp-allrow:focus-visible{background:var(--hover);border-radius:10px;outline:none}
-.mnp-allrow span{flex:1}
-.mnp-allrow small{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.mnp-allrow .i{width:15px;height:15px;flex:none;color:var(--muted)}
-/* All chats (/mnemo/chats): over the whole Mnemo page. */
-.mnp-all{position:absolute;inset:0;z-index:30;overflow-y:auto;background:var(--bg)}
-.mnp-all[hidden]{display:none}
-.mnp-all-in{max-width:760px;margin:0 auto;padding:16px 20px 40px}
-.mnp-all-h{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;margin:0 -4px 10px;padding:6px 4px;background:var(--bg)}
-.mnp-all-h b{font-size:17px;font-weight:680;letter-spacing:-.01em}
-.mnp-all-h .mn-ibtn{width:36px;height:36px}
-.mnp-all-h .mn-ibtn .i{width:19px;height:19px}
-.mnp-all-q{margin:0 0 10px}
-.mnp-all-bar{margin:0 0 10px}
-.mnp-all-g{margin-bottom:10px}
-.mnp-all-g .mnp-g span{margin-left:4px;font-weight:500;opacity:.8}
-.mnp-all-arch>summary{display:flex;align-items:center;gap:4px;list-style:none;cursor:pointer;border-radius:8px}
-.mnp-all-arch>summary::-webkit-details-marker{display:none}
-.mnp-all-arch>summary:hover{color:var(--fg)}
-.mnp-all-chev{width:13px;height:13px;transition:transform .15s}
-.mnp-all-arch[open] .mnp-all-chev{transform:rotate(90deg)}
-.mnp-all .mnp-row{padding:9px 6px 9px 10px}
-.mnp-all .mnp-row-more{opacity:1}
-@media (hover:hover){.mnp-all .mnp-row-more{display:grid}}
-@media (max-width:760px){.mnp-all{position:fixed;z-index:60}.mnp-all-in{padding:10px 14px calc(28px + env(safe-area-inset-bottom,0px))}}
-@media (prefers-reduced-motion:reduce){.mnp-all-chev{transition:none}}
-/* ===== Chat list, 2.2: an icon rail for actions, then the chats (pinned tiles, rows that read
-   like conversations: a coloured tile, the title and its time, a line of the last message). ===== */
-.mnp{--sw:328px}
-@media (max-width:900px){.mnp{--sw:340px}}
-.mnp.side-closed{--sw:0px}
-.mnp-side{--side-bg:var(--surface-0,var(--bg));display:grid;grid-template-columns:52px minmax(0,1fr);background:var(--side-bg)}
-.mnp-rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0 10px;border-right:1px solid var(--line);
-  background:color-mix(in srgb,var(--fg) 2.5%,var(--side-bg))}
-.mnp-rail-mark{display:grid;place-items:center;margin-bottom:8px}
-.mnp-rail-mark .mn-mark{--s:30px}
-.mnp-rb,.mnp-rb-new{position:relative;display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:11px;background:none;color:var(--muted);
-  cursor:pointer;transition:background .14s,color .14s,transform .14s}
-.mnp-rb .i,.mnp-rb-new .i{width:19px;height:19px;stroke-width:1.9}
-.mnp-rb:hover{background:var(--hover);color:var(--fg)}
-.mnp-rb.on,.mnp-rb[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
-.mnp-rb:focus-visible,.mnp-rb-new:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.mnp-rb-new{margin-bottom:6px;background:var(--accent);color:var(--accent-fg,#fff);box-shadow:0 6px 16px -8px color-mix(in srgb,var(--accent) 80%,transparent)}
-.mnp-rb-new .i{stroke-width:2.4}
-.mnp-rb-new:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--accent) 88%,var(--fg))}
-.mnp-rb.mnp-look-btn{color:var(--accent)}
-.mnp-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
-.mnp-ph{display:flex;align-items:center;gap:8px;padding:16px 10px 10px 16px}
-.mnp-ph b{font-size:17px;font-weight:700;letter-spacing:-.015em}
-.mnp-ph small{font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
-.mnp-ph .mnp-manage{width:32px;height:32px;border:0;background:none}
-.mnp-ph .mnp-manage:hover{background:var(--hover)}
-.mnp-panel .mnp-q{margin:0 12px 10px;height:36px;border:0;border-radius:10px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
-.mnp-panel .mnp-q:focus-within{background:var(--side-bg);box-shadow:0 0 0 1.5px var(--accent-line,var(--accent)),0 0 0 4px var(--accent-soft)}
-.mnp-panel .mnp-q input::placeholder{color:var(--muted);opacity:1}
-.mnp-chips{display:flex;gap:2px;margin:0 12px 6px;padding:3px;border-radius:10px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
-.mnp-chip{flex:1 1 0;justify-content:center;height:26px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:12px}
-.mnp-chip:hover{color:var(--fg)}
-.mnp-chip.on{background:var(--side-bg);color:var(--fg);border:0;box-shadow:0 1px 2px rgba(15,23,42,.14)}
-.mnp-panel .mnp-list{padding:0 8px 14px}
-.mnp-panel .mnp-g{position:sticky;top:0;z-index:2;margin:8px 0 2px;padding:8px 8px 4px;font-size:11.5px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--muted);background:var(--side-bg)}
-.mnp-panel .mnp-g.pin{color:var(--muted)}
-.mnp-panel .mnp-g.pin small{margin-left:4px}
-.mnp-panel .mnp-g-chev{margin-left:auto}
-.mnp-panel .mnp-pins{margin:0 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-/* Pinned: tiles, three to a row. */
-.mnp-pin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:2px 2px 8px}
-.mnp-pin{position:relative;display:flex;align-items:center;gap:8px;min-width:0;min-height:52px;padding:8px 8px;border-radius:12px;cursor:pointer;
-  background:color-mix(in srgb,var(--fg) 3.5%,transparent);transition:background .14s,transform .14s}
-.mnp-pin:hover{background:var(--hover)}
-@media (hover:hover){.mnp-pin:hover,.mnp-pin:focus-within{padding-right:32px}}
-.mnp-pin.on{padding-right:32px;background:color-mix(in srgb,var(--accent) 13%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 45%,transparent)}
-.mnp-pin:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.mnp-pin-t{flex:1;min-width:0;font-size:12px;font-weight:600;line-height:1.3;text-align:left;color:var(--text-2,var(--fg));display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.mnp-pin.unread .mnp-pin-t{color:var(--fg);font-weight:700}
-.mnp-pin-dot{position:absolute;top:6px;left:6px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--side-bg)}
-.mnp-pin .mnp-row-more{position:absolute;top:50%;right:4px;width:26px;height:26px;transform:translateY(-50%);background:var(--side-bg)}
-/* Tiles: two initials on a soft tint of the chat's own colour. */
-.mnp-av{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;font-size:12.5px;font-weight:700;letter-spacing:.02em;
-  background:hsl(var(--h) 70% 55% / .15);color:hsl(var(--h) 55% 36%)}
-:root:not([data-theme=light]) .mnp-av{background:hsl(var(--h) 60% 60% / .16);color:hsl(var(--h) 75% 74%)}
-.mnp-av.note{font-family:var(--mono,ui-monospace,monospace);font-size:15px}
-.mnp-av.big{width:32px;height:32px;border-radius:10px;font-size:12px}
-.mnp-av .mnp-spin{width:15px;height:15px}
-/* Rows: tile, title and time, then a line of the last message. */
-.mnp-panel .mnp-row{gap:8px;min-height:50px;padding:6px 6px 6px 10px;border-radius:11px;color:var(--fg)}
+
+
+
 .mnp-kind{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;color:var(--muted);background:color-mix(in srgb,var(--fg) 5.5%,transparent)}
 .mnp-kind .i{width:16px;height:16px;stroke-width:1.9}
 /* Started from a note, board or folder: the same quiet tile, its own outline icon. */
 .mnp-kind:is(.note,.board,.folder){color:var(--text-2,var(--fg));background:color-mix(in srgb,var(--fg) 7%,transparent)}
 .mnp-row.on .mnp-kind.chat{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .mnp-kind .mnp-spin{width:14px;height:14px}
-.mnp-row-l1 .mnp-at{flex:none;margin:0;padding:0 4px;border-radius:5px;font:600 11px/16px var(--mono,ui-monospace,monospace);color:var(--muted);background:color-mix(in srgb,var(--fg) 7%,transparent)}
-.mnp-panel .mnp-row::before{display:none}
-.mnp-panel .mnp-row:hover{background:var(--hover)}
-.mnp-panel .mnp-row.on{background:color-mix(in srgb,var(--accent) 12%,transparent)}
-.mnp-panel .mnp-row-t{gap:2px}
-.mnp-row-l1,.mnp-row-l2{display:flex;align-items:center;gap:8px;min-width:0}
+
 .mnp-row-ts{flex:none;white-space:nowrap}
-.mnp-row-l1 b{flex:1;min-width:0;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-row-l2 small{flex:1;min-width:0;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-row-l2 small em{font-style:normal;color:var(--text-2,var(--fg))}
-.mnp-panel .mnp-row-ts{font-size:11px}
-.mnp-panel .mnp-row.unread .mnp-row-l1 b{font-weight:750}
-.mnp-panel .mnp-row.unread .mnp-row-l2 small{color:var(--text-2,var(--fg))}
-.mnp-panel .mnp-newn{min-width:18px;height:18px;font-size:10.5px}
-.mnp-panel .mnp-row-more{align-self:center}
-@media (hover:hover){.mnp-panel .mnp-row:hover .mnp-row-ts{display:inline}.mnp-panel .mnp-row .mnp-row-more{display:none}.mnp-panel .mnp-row:hover .mnp-row-more,.mnp-panel .mnp-row:focus-within .mnp-row-more{display:grid}
-  .mnp-pin .mnp-row-more{display:none}.mnp-pin:hover .mnp-row-more,.mnp-pin:focus-within .mnp-row-more{display:grid}}
-@media (hover:none){.mnp-panel .mnp-row .mnp-row-more{display:none}.mnp-panel .mnp-row.on .mnp-row-more{display:grid;opacity:.8}.mnp-pin .mnp-row-more{display:none}.mnp-pin.on .mnp-row-more{display:grid}}
-.mnp-panel .mnp-allrow{margin-top:8px}
-/* Desktop: hiding the list keeps the rail; tablets and phones hide it all. */
-@media (min-width:1025px){
-  .mnp.side-closed{--sw:52px}
-  .mnp.side-closed .mnp-side{visibility:visible;grid-template-columns:52px 0}
-  .mnp.side-closed .mnp-panel{display:none}
-  .mnp.side-closed .mnp-rail{border-right:0;cursor:e-resize}
-  .mnp.side-closed .mnp-rail:hover{background:color-mix(in srgb,var(--fg) 4.5%,var(--side-bg))}
-  .mnp.side-closed .mnp-rail button{cursor:pointer}
-  .mnp .mnp-lists{display:none!important}
-  .mnp.side-closed .mnp-fold .i{transform:scaleX(-1)}
-  .mnp.side-closed .mnp-fold{color:var(--accent)}
-}
-@media (max-width:760px){
-  .mnp-side{width:min(360px,92vw);background:var(--side-bg)}
-  .mnp-ph{padding-top:14px}
-}
-/* ===== Chat list, 3.0: a roomier list on desktop; a drawer over the chat on tablets and a whole
-   screen on phones, each with its own header (title, New chat, Close). Every row shows its ⋯
-   (faint until pointed at, always there on touch), its time and its unread count. ===== */
-.mnp{--sw:412px}
-.mnp-ph{gap:6px;min-height:58px;padding-block:12px 8px;padding-inline:16px 10px}
-.mnp-ph b{font-size:18px}
-.mnp-sidex{display:none;place-items:center;flex:none;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:none;color:var(--text-2,var(--fg));cursor:pointer;transition:background .15s,color .15s}
-.mnp-sidex:hover{background:var(--hover);color:var(--fg)}
-.mnp-sidex .i{width:19px;height:19px;stroke-width:2}
-:is(.mnp-sidex,.mnp-ph .mnp-new,.mnp-ph .mnp-manage):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.mnp-panel .mnp-list{padding-block:0 16px;padding-inline:10px}
-.mnp-panel .mnp-g{margin-block:10px 2px;padding-block:8px 5px;padding-inline:10px;font-size:12px}
-.mnp-panel .mnp-row{gap:10px;min-height:58px;padding-block:8px;padding-inline:10px 4px;border-radius:12px}
-.mnp-panel .mnp-row+.mnp-row{margin-top:1px}
-.mnp-panel .mnp-row-t{gap:3px}
-.mnp-panel .mnp-row-l1 b{font-size:14px}
-.mnp-panel .mnp-kind{width:34px;height:34px;border-radius:10px}
-.mnp-panel .mnp-kind .i{width:17px;height:17px}
-/* The open chat: a tint and an accent bar on its leading edge. */
-.mnp-panel .mnp-row.on::before{display:block;content:"";position:absolute;left:auto;right:auto;inset-inline-start:0;top:14px;bottom:14px;width:3px;border-radius:3px;background:var(--accent)}
-.mnp:not(.selecting) .mnp-panel .mnp-row .mnp-row-ts{display:inline}
-.mnp-panel .mnp-row.unread .mnp-newn{display:inline-grid}
-/* The ⋯ is always in the row: faint at rest, full on the hovered, focused or open row. */
-.mnp-panel .mnp-row .mnp-row-more{display:grid;flex:none;align-self:center;width:30px;height:30px;border-radius:9px;color:var(--muted);opacity:.5;transition:opacity .15s,background .15s,color .15s}
-.mnp-panel .mnp-row:is(:hover,:focus-within,.on) .mnp-row-more{opacity:1}
-.mnp-panel .mnp-row .mnp-row-more:hover{background:color-mix(in srgb,var(--fg) 9%,transparent);color:var(--fg)}
-.mnp-panel .mnp-row .mnp-row-more:focus-visible,.mnp-all .mnp-row .mnp-row-more:focus-visible{opacity:1;outline:2px solid var(--accent);outline-offset:-2px}
-.mnp-panel .mnp-row .mnp-row-more .i{width:17px;height:17px}
-/* Touch: no hover to find it, so the ⋯ is plain to see and a full finger wide. */
-@media (hover:none),(pointer:coarse){
-  .mnp-panel .mnp-row .mnp-row-more,.mnp-all .mnp-row .mnp-row-more{display:grid;width:40px;height:40px;opacity:.85;color:var(--text-2,var(--fg))}
-  .mnp-panel .mnp-row{min-height:62px;padding-inline-end:2px}
-  .mnp-panel .mnp-row-l1 b{font-size:14.5px}
-}
-/* Tablets and phones: the list is a drawer over the chat, opened from the header. */
-@media (max-width:1024px){
-  .mnp,.mnp.side-closed{--sw:0px}
-  .mnp>.mnp-side{position:absolute;top:0;bottom:0;inset-inline-start:0;z-index:9;grid-column:auto;grid-row:auto;width:min(420px,86vw);border-right:0;
-    box-shadow:0 0 0 1px var(--line),0 24px 64px -16px rgba(15,23,42,.4);visibility:visible;transform:none;transition:transform .3s cubic-bezier(.22,.8,.24,1)}
-  .mnp:not(.side-open)>.mnp-side{visibility:hidden;transform:translateX(-104%);transition:transform .3s cubic-bezier(.22,.8,.24,1),visibility 0s linear .3s}
-  [dir=rtl] .mnp:not(.side-open)>.mnp-side{transform:translateX(104%)}
-  .mnp.side-open>.mnp-side{visibility:visible}
-  .mnp-scrim{display:block;position:absolute;inset:0;z-index:8;background:var(--scrim,rgba(15,23,42,.3));opacity:0;pointer-events:none;transition:opacity .2s}
-  .mnp.side-open .mnp-scrim{opacity:1;pointer-events:auto}
-  .mnp:not(.side-closed) .mnp-lists,.mnp.side-closed .mnp-lists{display:inline-grid}
-  .mnp-ph .mnp-sidex{display:grid}
-  .mnp-ph .mnp-new{display:grid!important;width:36px;height:36px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-fg,var(--on-accent,#fff))}
-  .mnp-ph .mnp-new:hover{background:color-mix(in srgb,var(--accent) 88%,var(--fg))}
-  /* The header has New chat and the search field is right there: the rail drops both. */
-  .mnp-rail .mnp-rb-new,.mnp-rail #mnpSearchBtn,.mnp-rail .mnp-fold{display:none}
-}
-/* Phones: the list takes the whole screen; the rail turns into a bar along the bottom. */
-@media (max-width:760px){
-  .mnp>.mnp-side{inset:0;width:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;padding-top:env(safe-area-inset-top,0px);box-shadow:none;background:var(--side-bg)}
-  .mnp-side>.mnp-panel{grid-row:1;grid-column:1}
-  .mnp-side>.mnp-rail{grid-row:2;grid-column:1;flex-direction:row;align-items:center;justify-content:space-around;gap:2px;
-    padding-block:6px calc(6px + env(safe-area-inset-bottom,0px));padding-inline:8px;border-right:0;border-top:1px solid var(--line)}
-  .mnp-side>.mnp-rail .mnp-rail-mark,.mnp-side>.mnp-rail .mnp-grow{display:none}
-  .mnp-side>.mnp-rail .mnp-rb{flex:1 1 0;width:auto;max-width:76px;height:44px}
-  .mnp-ph{min-height:60px;padding-block:10px 8px;padding-inline:18px 8px}
-  .mnp-ph b{font-size:20px}
-  .mnp-ph .mnp-new,.mnp-ph .mnp-sidex,.mnp-ph .mnp-manage{width:40px;height:40px}
-  .mnp-panel .mnp-q{margin-inline:14px;height:42px}
-  .mnp-panel .mnp-chips{margin-inline:14px}
-  .mnp-panel .mnp-list{padding-inline:8px}
-  .mnp-panel .mnp-chip{height:30px}
-}
-@media (prefers-reduced-motion:reduce){.mnp>.mnp-side,.mnp:not(.side-open)>.mnp-side{transition:none}}
+
+
 /* Fleeting (the capsule beside the model): its own small surface over the chat. */
 .mn-top .mnp-fleet{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-strong);box-shadow:0 8px 20px -12px rgba(15,23,42,.35)}
 .mn-top .mnp-fleet{background:var(--surface-1,var(--panel))}
@@ -2248,7 +2122,7 @@ button.mnp-g:hover{color:var(--fg)}
 @media (max-width:760px){
   :root[data-page=assistant] .mnp.fleeting{background:#0d0d0f}
   .mnp.fleeting .mnp-head{padding-inline:16px 6px}
-  .mnp.fleeting :is(.mnp-lists,.mnp-hsep,.mnp-artbtn:has(.mnp-artn[hidden])){display:none}
+
 }
 
 /* Resizable panes on desktop: a thin handle on the edge of the chat list and of the side
@@ -2258,48 +2132,13 @@ button.mnp-g:hover{color:var(--fg)}
 .mnp-grip:hover::after,.mnp-grip:focus-visible::after,.mnp.resizing .mnp-grip::after{opacity:1;height:64px;background:var(--accent)}
 .mnp.resizing{transition:none;user-select:none;cursor:col-resize}
 .mnp.resizing iframe{pointer-events:none}
-@media (min-width:1025px) and (pointer:fine){
-  :root:not(.mn-pv-split) .mnp.sw-set:not(.side-closed),:root.mn-pv-roomy .mnp.sw-set:not(.side-closed){--sw:var(--sw-u)}
-  .mnp:not(.side-closed)>.mnp-grip[data-g=side]{display:block;inset-inline-start:calc(var(--sw) - 5px)}
-  :root.mn-pv-split:not(.mn-pv-roomy) .mnp>.mnp-grip[data-g=side]{display:none}
-}
+
 @media (min-width:1100px) and (pointer:fine){
   :root:not(.mn-pv-split) .mnp.ag-open.aw-ag{--aw:var(--aw-ag)}
   :root:not(.mn-pv-split) .mnp.art-open:not(.ag-open).aw-art{--aw:var(--aw-art)}
   :root:not(.mn-pv-split) .mnp:is(.ag-open,.art-open)>.mnp-grip[data-g=right]{display:block;inset-inline-end:calc(var(--aw) - 5px)}
 }
-/* All chats, roomy: the chat (title, last message), where it was started, its model and when,
-   in columns on wide screens; tablets fold the model under the title; phones stack it all. */
-@media (min-width:761px){.mnp-all-in{max-width:1240px;padding:22px 32px 48px}.mnp-all-h{margin-bottom:14px}.mnp-all-q{max-width:560px;margin-bottom:16px}}
-.mnp-all .mnp-arow,.mnp-arow-h{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,200px) minmax(0,180px) 112px 40px;align-items:center;column-gap:18px}
-.mnp-all .mnp-arow{min-height:68px;padding:10px 8px 10px 14px;border-radius:12px;color:var(--fg)}
-.mnp-all .mnp-arow+.mnp-arow{margin-top:2px}
-.mnp-all .mnp-arow .mnp-kind{width:36px;height:36px;border-radius:10px}
-.mnp-all .mnp-arow .mnp-kind .i{width:17px;height:17px}
-.mnp-all .mnp-arow .mnp-check{justify-self:center}
-.mnp-arow-h{padding:0 8px 8px 14px;margin:0 0 6px;border-bottom:1px solid var(--line);font-size:11.5px;font-weight:650;color:var(--muted)}
-.mnp-arow-h span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-arow-h .mnp-arow-ht{text-align:right}
-.mnp-arow-main{display:flex;flex-direction:column;gap:4px;min-width:0}
-.mnp-arow-t{display:flex;align-items:center;gap:8px;min-width:0}
-.mnp-arow-t b{min-width:0;font-size:14.5px;font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-arow.unread .mnp-arow-t b{font-weight:750}
-.mnp-arow-sts{display:none;flex:none;margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.mnp-arow.unread .mnp-arow-sts{color:var(--accent);font-weight:600}
-.mnp-arow-pv{min-width:0;font-size:13px;line-height:1.4;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-arow-pv em{font-style:normal;color:var(--text-2,var(--fg))}
-.mnp-arow.unread .mnp-arow-pv{color:var(--text-2,var(--fg))}
-.mnp-arow-from{display:flex;min-width:0}
-.mnp-arow-model{min-width:0;font-size:12.5px;color:var(--text-2,var(--fg));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-arow-ts{min-width:0;font-size:12.5px;color:var(--muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.mnp-arow.unread .mnp-arow-ts{color:var(--accent);font-weight:600}
-.mnp-arow-meta{display:none;align-items:center;gap:10px;min-width:0}
-.mnp-arow-mf{display:flex;min-width:0;max-width:60%}
-.mnp-arow-mm{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:12px;color:var(--muted)}
-.mnp-arow-mm .i{width:13px;height:13px;flex:none}
-.mnp-arow-mm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mnp-all .mnp-arow .mnp-row-more{justify-self:end}
-.mnp-arow-x{width:1px}
+
 /* Where a chat was started: an outline icon and the name, a link to it. */
 .mnp-from{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;
   background:none;color:var(--text-2,var(--fg));font:inherit;font-size:12.5px;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
@@ -2307,35 +2146,22 @@ button.mnp-g:hover{color:var(--fg)}
 .mnp-from span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mnp-from:hover{border-color:var(--line-strong);background:var(--surface-1,var(--panel));color:var(--fg)}
 .mnp-from:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.mnp-from.none{padding:0 2px;border-color:transparent;cursor:inherit;color:var(--muted)}
-.mnp-from.none:hover{background:none;border-color:transparent;color:var(--muted)}
-.mnp.selecting .mnp-from,.mnp-all .mnp-arow.sel .mnp-from{pointer-events:none}
+
+.mnp.selecting .mnp-from{pointer-events:none}
 /* The chat header: where the chat was started, as a link. */
 .mnp-sub-from{display:inline-flex;align-items:center;gap:4px;max-width:70%;padding:0;border:0;background:none;color:var(--text-2,var(--fg));font:inherit;font-size:12px;cursor:pointer;vertical-align:bottom}
 .mnp-sub-from .i{width:13px;height:13px;flex:none;color:var(--muted)}
 .mnp-sub-from span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mnp-sub-from:hover span{text-decoration:underline;text-underline-offset:2px}
 .mnp-sub-from:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
-/* Tablets (834 to 1194 wide): the model goes under the title; where it was started keeps its column. */
-@media (min-width:761px) and (max-width:1099px){
-  .mnp-all .mnp-arow,.mnp-arow-h{grid-template-columns:36px minmax(0,1fr) minmax(0,180px) 96px 40px;column-gap:14px}
-  .mnp-arow-model,.mnp-arow-hm{display:none}
-  .mnp-arow-meta{display:flex}
-  .mnp-arow-mf{display:none}
-}
-/* Phones: one column; the time beside the title, then the last message, then where it was
+
+/* Narrow: one column; the time beside the title, then the last message, then where it was
    started and the model. */
-@media (max-width:760px){
-  .mnp-all .mnp-arow{grid-template-columns:36px minmax(0,1fr) 40px;column-gap:12px;align-items:start;min-height:0;padding:12px 2px 12px 10px}
-  .mnp-all .mnp-arow>.mnp-kind,.mnp-all .mnp-arow>.mnp-check{margin-top:2px}
-  .mnp-all .mnp-arow>.mnp-row-more{align-self:center}
-  .mnp-arow-h,.mnp-arow-from,.mnp-arow-model,.mnp-all .mnp-arow>.mnp-arow-ts{display:none}
-  .mnp-arow-sts{display:inline}
-  .mnp-arow-meta{display:flex;margin-top:2px}
-  .mnp-arow-t b{font-size:15px}
-  .mnp-arow-pv{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+@container all (max-width:640.98px){
+
   .mnp-from{height:30px}
 }
-@media (max-width:360px){.mnp-arow-mm{display:none}.mnp-arow-mf{max-width:100%}}
+
 @media (prefers-reduced-motion:reduce){.mnp-from{transition:none}}
+${CHATS_CSS}
 `;

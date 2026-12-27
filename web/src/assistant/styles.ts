@@ -1,22 +1,20 @@
 // Mnemo's look: the mark, the chat (bubbles, tool cards, composer) and shared bits.
 
 import { highlightCSS } from '../ui/highlight';
-import { icon } from '../ui/icons';
+import { mnemoBadge } from '../ui/mnemo-badge';
+import type { Mood } from './mascot';
 import { TEXT_SIZE_CSS } from './textsize';
 import { ART_CSS } from './art';
 
-/** The Mnemo mark: a memory wave with a spark, on a teal-to-indigo tile. */
-export function markHTML(cls = ''): string {
-  return `<span class="mn-mark ${cls}" aria-hidden="true">${icon('mnemo', 'i mn-mark-g')}</span>`;
+/** The Mnemo mark: a memory wave with a spark, on a teal-to-indigo tile. It moves only with a
+ *  `mood` or at `rest` (mascot.ts): on the welcome screen, not beside each reply. */
+export function markHTML(cls = '', mood: Mood | '' = '', rest = false): string {
+  return mnemoBadge(null, { cls: `mn-mark ${cls}`.trim(), mood: mood || undefined, rest });
 }
 
 export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
-.mn-mark{--s:28px;position:relative;display:inline-grid;place-items:center;flex:none;width:var(--s);height:var(--s);border-radius:calc(var(--s) * .32);
-  color:#fff;background:linear-gradient(145deg,#5eead4 0%,#14b8a6 30%,#4f46e5 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(15,23,42,.18),0 1px 2px rgba(15,23,42,.16)}
-.mn-mark .mn-mark-g{width:62%;height:62%;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
-.mn-mark.sm{--s:26px}.mn-mark.md{--s:32px}.mn-mark.lg{--s:40px}.mn-mark.xl{--s:64px}
-.mn-mark.xl .mn-mark-g{stroke-width:1.8}
+.mn-mark{--s:28px}
+.mn-mark.sm{--s:26px}.mn-mark.md{--s:32px}.mn-mark.lg{--s:40px}.mn-mark.xl{--s:104px}
 .mn-mark.pulse{animation:mnPulse 1.6s var(--ease,ease) infinite}
 @keyframes mnPulse{0%,100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 0 rgba(20,184,166,.35)}50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 8px rgba(20,184,166,0)}}
 
@@ -26,6 +24,11 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
    both edges in every width. The log shows no scrollbar, so no gutter tells them apart. */
 .mn-chat{--mn-col:780px;--mn-gut:24px}
 .mn-chat.compact{--mn-gut:14px}
+/* A schedule's log: the bubbles alone, as long as they are. */
+.mn-chat.one-way{--mn-col:none;--mn-gut:0px;height:auto}
+.mn-chat.one-way :is(.mn-top,.mn-comp,.mn-rail,[data-regen],[data-retry]){display:none!important}
+.mn-chat.one-way .mn-turn>.mn-av{display:none!important}
+.mn-chat.one-way .mn-log.mn-log{padding:0;overflow:visible;-webkit-mask:none;mask:none;--sk:0px}
 .mn-log{--lp:28px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:var(--lp) var(--mn-gut) 12px;display:flex;flex-direction:column;gap:18px;scroll-padding-bottom:24px}
 .mn-log>*{width:100%;max-width:var(--mn-col);margin-inline:auto}
 .mn-chat.compact .mn-log{--lp:16px;padding-inline:var(--mn-gut);padding-bottom:8px;gap:14px}
@@ -64,7 +67,6 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 @media (max-width:640px){.mn-err{flex-wrap:wrap}.mn-err-a{margin-left:0}}
 .mn-turn{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start;animation:mnIn .3s var(--ease-out,ease-out) both}
 .mn-av{padding-top:1px}
-.mn-turn.live .mn-av .mn-mark{animation:mnPulse 1.6s var(--ease,ease) infinite}
 .mn-tb{min-width:0;display:flex;flex-direction:column;gap:8px}
 @keyframes mnIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
@@ -83,9 +85,11 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-md th{font-weight:600;color:var(--text-2,var(--muted));font-size:12.5px}
 /* Phones: a wide table keeps whole words in its cells and scrolls sideways instead. */
 @media (max-width:760px){.mn-md :is(th,td){overflow-wrap:normal}}
-.mn-md .dc-code{margin:.6em 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-1,var(--panel))}
-.mn-md .dc-code-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 8px 5px 12px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line)}
-.mn-md .dc-copy{border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;padding:2px 6px;border-radius:6px}
+.mn-md .dc-code{margin:.6em 0;border:1px solid var(--line);border-radius:12px;overflow:clip;background:var(--surface-1,var(--panel))}
+/* The bar stays in view along a long block, so Copy is always in reach. */
+.mn-md .dc-code-bar{position:sticky;top:var(--sk,0px);z-index:1;background:var(--surface-1,var(--panel));display:flex;align-items:center;justify-content:space-between;padding:5px 8px 5px 12px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line)}
+.mn-md .dc-copy{height:28px;border:0;background:none;color:var(--text-2,var(--fg));font:inherit;font-weight:600;cursor:pointer;padding:0 10px;border-radius:8px}
+@media (pointer:coarse){.mn-md .dc-copy{height:36px;padding:0 12px}}
 .mn-md .dc-copy:hover{background:var(--hover);color:var(--fg)}
 .mn-md pre{margin:0;padding:10px 12px;overflow-x:auto;font:12.5px/1.6 var(--mono)}
 .mn-md pre code{padding:0;background:none;font-size:inherit}
@@ -102,8 +106,13 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-wl.is-kb:hover{background:color-mix(in srgb,var(--mn-kb) 12%,transparent)}
 .mn-wl-ic{width:.95em;height:.95em;vertical-align:-.12em;margin-inline-end:3px;color:var(--mn-kb);stroke-width:2}
 .mn-wl.missing{border-bottom-style:dashed;border-bottom-color:var(--line-strong);color:var(--text-2,var(--muted))!important;font-weight:inherit;cursor:help}
-.mn-caret{display:inline-block;width:7px;height:1.05em;margin-left:2px;vertical-align:-2px;border-radius:2px;background:var(--accent);animation:mnBlink 1s steps(2) infinite}
-@keyframes mnBlink{50%{opacity:0}}
+.mn-caret{display:inline-block;width:2px;height:1.15em;margin-inline-start:3px;vertical-align:-.2em;border-radius:1px;background:var(--accent);animation:mnBlink 1.06s linear infinite}
+@keyframes mnBlink{0%,52%{opacity:1}58%,94%{opacity:0}}
+/* More is coming: the shade of the next lines under the reply while it is being written. */
+.mn-turn.live.writing .mn-tb::after{content:"";order:99;flex:none;width:300px;max-width:88%;height:38px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--fg) 8%,transparent) 35%,color-mix(in srgb,var(--fg) 17%,transparent) 50%,color-mix(in srgb,var(--fg) 8%,transparent) 65%) 0 0/300% 100%;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='38'%3E%3Crect y='5' width='300' height='9' rx='4.5'/%3E%3Crect y='26' width='186' height='9' rx='4.5'/%3E%3C/svg%3E") 0 0 no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='38'%3E%3Crect y='5' width='300' height='9' rx='4.5'/%3E%3Crect y='26' width='186' height='9' rx='4.5'/%3E%3C/svg%3E") 0 0 no-repeat;animation:mnShade 1.9s linear infinite}
+@keyframes mnShade{from{background-position:100% 0}to{background-position:-50% 0}}
 
 .mn-think{display:inline-flex;align-items:center;gap:4px;height:26px;font-size:calc(var(--mn-fs,14.5px) - 1.5px);color:var(--muted)}
 .mn-think i{width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.35;animation:mnDot 1.2s ease-in-out infinite}
@@ -161,13 +170,14 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-ibtn{display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
 .mn-ibtn:hover{background:var(--hover);color:var(--fg)}
 .mn-ibtn .i{width:15px;height:15px;stroke-width:1.9}
+.mn-notice[hidden]{display:none!important}
 .mn-notice{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 .mn-notice .i{width:14px;height:14px;flex:none}
 .mn-err{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.45;color:var(--fg);
   background:var(--danger-soft,color-mix(in srgb,var(--danger) 10%,transparent));border:1px solid color-mix(in srgb,var(--danger) 30%,transparent)}
 .mn-err>.i{width:16px;height:16px;flex:none;color:var(--danger)}
 .mn-err{flex-wrap:wrap}
-.mn-err>span.mn-err-t{flex:1;min-width:0;overflow-wrap:anywhere}
+.mn-err>span.mn-err-t{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .mn-err-d{flex:1 0 100%;margin:0;font-size:12px;color:var(--muted)}
 .mn-err-d summary{display:inline-flex;cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:2px}
 .mn-err-d summary::-webkit-details-marker{display:none}
@@ -177,7 +187,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;flex:1;color:var(--muted);font-size:13px}
 
 .mn-hello{display:flex;flex-direction:column;align-items:center;text-align:center;margin:auto;padding:24px 4px 12px;max-width:620px!important}
-.mn-hello-mark{position:relative;margin-bottom:18px}
+.mn-hello-mark{position:relative;margin-bottom:18px;cursor:pointer}
 .mn-hello h2{margin:0;font-size:22px;font-weight:680;letter-spacing:-.02em;color:var(--fg)}
 .mn-chat.compact .mn-hello h2{font-size:18px}
 .mn-hello p{margin:8px 0 0;font-size:14px;line-height:1.55;color:var(--text-2,var(--muted));max-width:460px}
@@ -225,7 +235,8 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 @media (prefers-reduced-motion:reduce){.mn-sug-act.busy::after,.mn-sug-act.busy span,.mn-sug-act.busy .i,.mn-sugs.loading .mn-sug::after{animation:none}}
 .mn-sk-row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin-top:14px;font-size:12px;color:var(--muted)}
 .mn-sk-row[hidden]{display:none}
-.mn-sk-row>span{margin-right:2px}
+/* On its own ground, like the skills beside it: it stands on a picture. */
+.mn-sk-row>span{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:8px;background:var(--bg);font-weight:550;color:var(--text-2)}
 .mn-sk-chip{height:26px;padding:0 10px;border-radius:8px;border:1px dashed var(--line-strong);background:var(--bg);color:var(--fg);font:600 12px/1 var(--font-mono,ui-monospace,monospace);cursor:pointer}
 .mn-sk-chip:hover{border-style:solid;border-color:var(--accent)}
 .mn-own-sugs p{margin:0 0 10px;font-size:13px;color:var(--muted);line-height:1.5}
@@ -238,7 +249,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-slash-i{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:8px 10px;border:0;border-radius:9px;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
 .mn-slash-i b{font:600 13px/1.3 var(--font-mono,ui-monospace,monospace)}
 .mn-slash-i small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.mn-slash-i.on,.mn-slash-i:hover{background:var(--accent-soft,var(--hover))}
+.mn-slash-i.on{background:var(--accent-soft,var(--hover))}
 .mn-slash-none{margin:0;padding:8px 10px 10px;font-size:12.5px;color:var(--muted);line-height:1.5}
 .mn-chat:not(:has(.mn-hello)) .mn-fine{display:none}
 /* Fleeting chat: the lights go out. The chat, its header and the scene behind them turn to a night
@@ -308,7 +319,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
   background:color-mix(in srgb,var(--surface-1,var(--panel)) 92%,var(--fg) 2%);box-shadow:0 -10px 24px -18px rgba(15,23,42,.28);
   transform:translateY(8px);transition:transform .36s cubic-bezier(.22,.8,.24,1)}
 .mn-tray.on .mn-tray-box{transform:none}
-.mn-tray-h{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 8px 5px 14px}
+.mn-tray-h{position:relative;display:flex;align-items:center;gap:10px;min-height:34px;padding:3px 6px 3px 12px}
 .mn-plan-ttl{flex:none;font-size:12.5px;font-weight:620;color:var(--fg)}
 .mn-tray-h:has(.mn-live:not([hidden])) .mn-plan-ttl{display:none}
 .mn-plan-h{display:inline-flex;align-items:center;gap:8px;flex:none;margin-inline-start:auto;height:28px;padding:0 6px 0 8px;border:0;border-radius:8px;background:none;
@@ -323,6 +334,8 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-tray:not(.busy) .mn-ps.in_progress .mn-spin{animation:none;border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 .mn-plan-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .mn-tray:not(.has-plan) :is(.mn-plan-ttl,.mn-plan-h){opacity:0;pointer-events:none}
+/* Without a plan its button takes no room, so the live line is as wide as the tray. */
+.mn-tray:not(.has-plan) .mn-plan-h{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%)}
 .mn-plan-n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .mn-plan-bar{flex:none;width:64px;height:3px;border-radius:3px;background:var(--line);overflow:hidden}
 .mn-plan-bar>i{display:block;width:0;height:100%;background:var(--ok,#10b981);border-radius:3px;transition:width .4s cubic-bezier(.22,.8,.24,1)}
@@ -360,6 +373,10 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-top .mn-pin{width:28px;height:28px;flex:none}
 /* The first message starts on its own row, below the model picker that floats over the log. */
 .mn-log{padding-top:calc(var(--lp) + 34px)}
+/* Where the header of an open section stops while you scroll through it (--st, from the top of
+   the chat): right below the model pill. Sticky counts from inside the padding, hence --sk. */
+.mn-log{--st:50px;--sk:calc(var(--st) - var(--lp) - 34px)}
+@media (pointer:coarse){.mn-log{--st:54px}}
 /* Under the box on the right: Agents (when there are any), the context meter and Think, plain
    icons of one size, outside the message box. */
 .mn-under .ui-sel.mn-think{position:relative;width:32px;height:32px;padding:0;justify-content:center;border:0;border-radius:50%;background:none;max-width:none;color:var(--muted)}
@@ -391,10 +408,10 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
    one-line suggestions, skills in one row that scrolls sideways. */
 @media (max-width:760px){
   .mn-top{position:relative;top:auto;inset-inline:auto;flex:none;padding:6px 12px 0}
-  .mn-chat .mn-log{padding-top:var(--lp)}
+  .mn-chat .mn-log{padding-top:var(--lp);--st:0px;--sk:calc(0px - var(--lp))}
   .mn-hello{padding:4px 0 8px}
-  .mn-hello-mark{margin-bottom:10px}
-  .mn-hello-mark .mn-mark.xl{--s:44px}
+  .mn-hello-mark{margin:52px 0 10px}
+  .mn-hello-mark .mn-mark.xl{--s:80px}
   .mn-hello h2{font-size:19px}
   .mn-hello p{margin-top:6px;font-size:13.5px;line-height:1.5}
   .mn-sugs{gap:6px;margin-top:14px}
@@ -408,7 +425,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
   .mn-sug-act{height:36px}
   .mn-sk-row{flex-wrap:nowrap;justify-content:flex-start;width:100%;margin-top:10px;overflow-x:auto;scrollbar-width:none}
   .mn-sk-row>*{flex:none}
-  .mn-sk-chip{height:32px}
+  .mn-sk-chip,.mn-sk-row>span{height:32px}
 }
 /* The model list: wide, grouped, the chosen model marked with an accent bar, each row with its
    context size and a pin that makes it the default for new chats. */
@@ -462,22 +479,28 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 @media (prefers-reduced-motion:reduce){.mn-ps.now .mn-ps-i{animation:none}}
 /* The live status: the tray's top row, only while Mnemo works (it fades out with the row). */
 .mn-live{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;height:28px;margin:0;padding:0 6px;margin-inline-start:-6px;border:0;background:none;
-  font:inherit;font-size:calc(var(--mn-fs,14.5px) - 1.5px);color:var(--muted);text-align:start;cursor:pointer;border-radius:8px}
+  font:inherit;font-size:calc(var(--mn-fs,14.5px) - 2.5px);color:var(--muted);text-align:start;cursor:pointer;border-radius:8px}
 .mn-live:hover{background:var(--hover)}
+.mn-now{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px 0 7px;border:1px solid var(--line-strong);border-radius:8px;background:none;color:var(--fg);
+  font:inherit;font-size:12px;font-weight:550;white-space:nowrap;cursor:pointer}
+.mn-now[hidden]{display:none}
+.mn-now:hover{background:var(--hover)}
+.mn-now:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.mn-now>.i{width:13px;height:13px;color:var(--accent)}
+@media (max-width:640px){.mn-now:not([hidden])~.mn-plan-h .mn-plan-bar{display:none}}
 .mn-live[hidden]{display:none}
 .mn-tray-hc:not(.on) .mn-live[hidden]{display:flex}
-.mn-live>i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent);animation:mnLive 1.4s ease-in-out infinite}
+.mn-live>.mm-in{width:23px;height:23px;margin-inline-end:2px;color:var(--accent)}
 .mn-live-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   background:linear-gradient(90deg,var(--muted) 30%,var(--fg) 50%,var(--muted) 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:mnShine 2.4s linear infinite}
 .mn-live-s{flex:none;font-variant-numeric:tabular-nums;opacity:.75}
-.mn-live>.i,.mn-live>svg{flex:none;width:14px;height:14px;opacity:.6;transition:transform .15s}
-.mn-live:hover{color:var(--fg)}.mn-live:hover>.i,.mn-live:hover>svg{transform:translateX(2px);opacity:1}
+.mn-live>.i{flex:none;width:14px;height:14px;opacity:.6;transition:transform .15s}
+.mn-live:hover{color:var(--fg)}.mn-live:hover>.i{transform:translateX(2px);opacity:1}
 .mn-live:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mn-live:focus:not(:focus-visible){outline:none}
-.mn-live.still{cursor:default;pointer-events:none}.mn-live.still>.i,.mn-live.still>svg{display:none}
-@keyframes mnLive{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
+.mn-live.still{cursor:default;pointer-events:none}.mn-live.still>.i{display:none}
 .mn-turn.live:has(.mn-tb:empty){display:none}
-@media (prefers-reduced-motion:reduce){.mn-live>i,.mn-live-t{animation:none}.mn-live-t{color:var(--muted);background:none}}
+@media (prefers-reduced-motion:reduce){.mn-live-t{animation:none}.mn-live-t{color:var(--muted);background:none}}
 .mn-comp-box{max-width:var(--mn-col);margin:0 auto;border:1px solid var(--line-strong);border-radius:20px;background:var(--surface-0,var(--bg));
   box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px -12px rgba(15,23,42,.12);transition:border-color .15s,box-shadow .15s}
 .mn-comp-box:focus-within{border-color:var(--accent-line,var(--accent));box-shadow:0 0 0 3px var(--accent-soft),0 8px 24px -12px rgba(15,23,42,.14)}
@@ -544,7 +567,8 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-chat.compact .mn-fine{display:none}
 .mn-chat.compact .mn-under{margin-top:4px;padding-left:4px}
 .mn-chat.cw-narrow .mn-log{--lp:18px;padding-inline:var(--mn-gut);padding-bottom:8px}.mn-chat.cw-narrow .mn-comp{padding:8px var(--mn-gut) 10px}.mn-chat.cw-narrow .mn-sugs{grid-template-columns:1fr}.mn-chat.cw-narrow .mn-under{padding-left:4px;margin-top:4px}
-@media (prefers-reduced-motion:reduce){.mn-u,.mn-turn,.mn-tool,.mn-sug{animation:none}.mn-mark.pulse,.mn-turn.live .mn-av .mn-mark{animation:none}.mn-think i,.mn-think span,.mn-caret{animation:none}}
+@media (prefers-reduced-motion:reduce){.mn-u,.mn-turn,.mn-tool,.mn-sug{animation:none}.mn-mark.pulse{animation:none}.mn-think i,.mn-think span,.mn-caret{animation:none}}
+@media (prefers-reduced-motion:reduce){.mn-turn.live.writing .mn-tb::after{animation:none}}
 
 /* Composer: + attach, chips that grow the box, the model pill once there is something to send. */
 .mn-plus{display:grid;place-items:center;flex:none;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:50%;background:none;color:var(--fg);cursor:pointer;
@@ -583,7 +607,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-u-att{max-width:min(82%,620px);min-width:0}
 /* One sliding row of chips (no scrollbar); arrows fade in where there is more. */
 .mn-car{position:relative;min-width:0}
-.mn-car-row{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 0}
+.mn-car-row{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-inline:-2px;padding:2px}
 .mn-car-row::-webkit-scrollbar{display:none}
 .mn-car-row>*{flex:none;scroll-snap-align:start}
 .mn-u-att .mn-car-row{justify-content:flex-start}
@@ -649,6 +673,8 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 @media (pointer:coarse){.mn-chat.fade-top .mn-log{--fa0:44px;--fa:88px}}
 /* Phones: the model row is not over the log, so only a short soft edge. */
 @media (max-width:760px){.mn-chat.fade-top .mn-log{--fa0:0px;--fa:24px}}
+/* A section's header is held there: the fade ends above it, so the header itself stays whole. */
+.mn-chat.fade-top.held .mn-log{--fa0:calc(var(--st) - 1px);--fa:var(--st)}
 .mn-chat.fade-bot .mn-log{--fb:28px}
 
 /* Timeline rail, right: one bar per question at a fixed spacing; the one in view is longer and darker.
@@ -697,16 +723,36 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-chat.cw-narrow .mn-rb.on i{width:10px}
 
 /* Chat memory popover (the ring in the composer). */
-.mn-cx{position:fixed;z-index:120;max-height:min(76vh,640px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:16px;background:var(--panel,var(--surface-1));-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--line-strong);
+.mn-cx{position:fixed;z-index:120;max-height:min(76vh,640px);overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:16px;background:var(--panel,var(--surface-1));-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--line-strong);
   box-shadow:0 24px 60px -20px rgba(15,23,42,.35),0 8px 20px -10px rgba(15,23,42,.18);font-size:13px;animation:mnIn .18s var(--ease-out,ease-out) both}
 .mn-cx-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .mn-cx-h b{font-size:14px;font-weight:650}
 .mn-cx-h small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mn-cx-n{color:var(--text-2,var(--fg))}.mn-cx-n b{font-weight:650;color:var(--fg)}
-.mn-cx p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+:is(.mn-cx,.mnp-mem-b,.sl-tok) p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
 .mn-cx-k{display:flex;align-items:center;gap:6px}.mn-cx-k .i{width:14px;height:14px;flex:none}
-.mn-cx-a{display:flex;gap:8px;flex-wrap:wrap}
-.mn-cx-a .btn{flex:1;justify-content:center}
+.mn-cx-m{margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.mn-cx-a{display:flex}
+.mn-cx .mn-cx-a{margin:6px -10px -10px;border-top:1px solid var(--line)}
+/* Two halves with a line between them, each its whole width to press. */
+.mn-cx-r{display:flex;align-items:center;justify-content:center;gap:9px;flex:1 1 0;min-width:0;min-height:44px;padding:0 10px;border:0;background:none;color:var(--fg);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer}
+.mn-cx-r+.mn-cx-r{border-inline-start:1px solid var(--line)}
+.mn-cx-r>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-cx-r:hover{background:var(--hover)}
+.mn-cx-r:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mn-cx-r:disabled{opacity:.5;cursor:default}
+.mn-cx-r .i{flex:none;width:18px;height:18px;stroke-width:1.7;color:var(--muted)}
+.mn-cx-r:hover .i{color:var(--fg)}
+@media (pointer:coarse){.mn-cx-r{min-height:50px;font-size:14.5px}}
+/* A long model name gives way; the numbers and the time stay in the bubble. */
+.mn-foot{min-width:0;max-width:100%}
+.mn-foot .mn-foot-m{min-width:0;max-width:100%;overflow:hidden}
+.mn-foot .mn-foot-m>span{flex:none;white-space:nowrap}
+.mn-foot .mn-foot-m>span:first-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mn-cx-more{padding:0;border:0;background:none;color:var(--fg);font:inherit;font-weight:600;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px;cursor:pointer}
+.mn-cx-more:hover{text-decoration-color:currentColor}
+.mn-cx-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+@media (pointer:coarse){.mn-cx-more{padding:6px 0;margin:-6px 0}}
 
 /* Cards Mnemo hands over (show_items): notes, folders, images, the vault. */
 /* Everything a reply hands over (notes, boards, images, pages) stacks in one column, each card as
@@ -920,7 +966,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-qh-b:hover{color:var(--fg);border-color:var(--line-strong)}
 .mn-qh-b .i{width:12px;height:12px}
 .mn-qh-b.acc{color:var(--accent);border-color:var(--accent-line,var(--accent))}
-.mn-q-list{display:flex;flex-direction:column;gap:2px;max-height:106px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.mn-q-list{display:flex;flex-direction:column;gap:2px;max-height:106px;overflow-y:auto;overscroll-behavior:contain;}
 .mn-q-list.all{max-height:min(46vh,420px)}
 .mn-q-list.fb{-webkit-mask-image:linear-gradient(#000 calc(100% - 26px),transparent);mask-image:linear-gradient(#000 calc(100% - 26px),transparent)}
 .mn-q-list.ft{-webkit-mask-image:linear-gradient(transparent,#000 22px);mask-image:linear-gradient(transparent,#000 22px)}
@@ -929,7 +975,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-notice.fb{color:var(--warn,#d97706)}
 .mn-notice b{font-weight:600;color:var(--fg)}
 .mn-md.mn-cut{opacity:.5;text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--fg) 35%,transparent)}
-.mn-compact-live-b{align-self:stretch;max-height:220px;overflow:auto;margin:2px 0 4px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--fg) 2.5%,transparent);font-size:13px;color:var(--fg);-webkit-mask-image:linear-gradient(transparent,#000 18px);mask-image:linear-gradient(transparent,#000 18px)}
+.mn-compact-live-b{max-height:220px;overflow:auto}
 .mn-modelchg{display:flex;align-items:center;gap:10px;align-self:stretch;margin:6px auto;font-size:12px;color:var(--muted)}
 .mn-modelchg::before,.mn-modelchg::after{content:"";flex:1 1 0;min-width:12px;height:1px;background:var(--line)}
 .mn-modelchg span{flex:none;display:inline-flex;align-items:center;gap:6px;max-width:86%;padding:3px 12px;border-radius:99px;border:1px solid var(--line);background:var(--bg);white-space:nowrap;overflow:hidden}
@@ -960,39 +1006,37 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 
 /* An open section keeps its header in view while you scroll through it, so it can be closed
    from anywhere (overflow: clip above, not hidden, lets the headers stick to the chat).
-   Sticky offsets count from inside the chat's top padding (--lp), so they start at minus it:
-   the header sits at the very top edge and nothing scrolls past above it. */
+   It stops below the model pill (--sk, set where the pill's room is), and nothing shows above it. */
 .mn-act>summary{box-sizing:border-box;height:52px;min-height:52px}
-.mn-act[open]>summary{position:sticky;top:calc(0px - var(--lp,0px));z-index:4;background:var(--surface-1,var(--panel));border-bottom:1px solid var(--line);
+.mn-act[open]>summary{position:sticky;top:var(--sk,0px);z-index:4;background:var(--surface-1,var(--panel));border-bottom:1px solid var(--line);
   box-shadow:0 8px 14px -12px rgba(15,23,42,.35)}
 /* A step's header sticks right under the Activity header (52px), with nothing showing between. */
-.mn-tool[open]>summary{position:sticky;top:calc(52px - var(--lp,0px));z-index:3;background:var(--surface-1,var(--panel));border-bottom:1px solid var(--line);
+.mn-tool[open]>summary{position:sticky;top:calc(52px + var(--sk,0px));z-index:3;background:var(--surface-1,var(--panel));border-bottom:1px solid var(--line);
   box-shadow:0 0 0 1px var(--surface-1,var(--panel)),0 8px 14px -12px rgba(15,23,42,.3)}
 .mn-tools{padding-top:0}
-.mn-compact[open]>summary{position:sticky;top:calc(0px - var(--lp,0px));z-index:2;padding:4px 0;background:var(--bg)}
+.mn-compact[open]>summary{position:sticky;top:var(--sk,0px);z-index:2;background:var(--surface-1,var(--panel))}
 
 /* A search hit opened in the chat. */
 .mn-flash{animation:mnFlash 2.2s var(--ease-out,ease-out)}
 @keyframes mnFlash{0%,30%{box-shadow:0 0 0 3px var(--accent);border-radius:12px;background:var(--accent-soft)}100%{box-shadow:0 0 0 0 transparent}}
 
 /* Where older messages were compacted into a summary. */
-.mn-compact{align-self:stretch;margin:2px auto;font-size:12.5px;color:var(--muted)}
-.mn-compact summary{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;cursor:pointer;list-style:none;text-align:center}
+.mn-compact{align-self:stretch;box-sizing:border-box;width:100%;margin:2px auto;border:1px solid var(--line);border-radius:16px;background:var(--surface-1,var(--panel));font-size:13px;color:var(--muted);overflow:clip}
+.mn-compact summary,.mn-compact-s{display:flex;align-items:center;gap:10px;box-sizing:border-box;min-height:46px;padding:8px 14px}
+.mn-compact summary{cursor:pointer;list-style:none}
 .mn-compact summary::-webkit-details-marker{display:none}
-.mn-compact summary::before,.mn-compact summary::after{content:"";flex:1 1 0;min-width:12px;height:1px;background:var(--line)}
-.mn-compact summary span{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:3px 12px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;line-height:1.4}
-.mn-compact summary .i{width:13px;height:13px}
-.mn-compact[open] summary span{color:var(--fg);border-color:var(--line-strong)}
-.mn-compact-t{font-style:normal;font-variant-numeric:tabular-nums;color:var(--text-3,var(--muted));margin-left:2px}
-.mn-compact.live{display:flex;flex-direction:column;align-items:center;gap:6px;animation:mnIn .2s var(--ease-out,ease-out) both}
-.mn-compact-s{display:flex;align-items:center;gap:10px;width:100%}
-.mn-compact-s::before,.mn-compact-s::after{content:"";flex:1 1 0;min-width:12px;height:1px;background:linear-gradient(90deg,transparent,var(--accent-line,var(--line)),transparent)}
-.mn-compact-s span{flex:none;display:inline-flex;align-items:center;gap:8px;padding:4px 13px;border-radius:99px;border:1px solid var(--accent-line,var(--line-strong));background:var(--accent-soft,transparent);white-space:nowrap;line-height:1.4}
-.mn-compact-s b{font-weight:600;background:linear-gradient(90deg,var(--muted) 30%,var(--fg) 50%,var(--muted) 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:mnShine 1.6s linear infinite}
-.mn-compact-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 30%,transparent);border-top-color:var(--accent);animation:mnSpin .8s linear infinite}
-.mn-compact-why{margin:0;max-width:46ch;text-align:center;font-size:12px;line-height:1.5;color:var(--muted)}
-@media (prefers-reduced-motion:reduce){.mn-compact-s b,.mn-compact-spin{animation:none}}
-.mn-compact-b{margin-top:10px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--fg) 4%,transparent);font-size:13px;color:var(--text-2,var(--fg))}
+.mn-compact summary>.i{flex:none;width:16px;height:16px}
+.mn-compact summary b,.mn-compact-s b{flex:1;min-width:0;font-weight:560;line-height:1.4;color:var(--fg)}
+.mn-compact summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:15px}
+.mn-compact .mn-compact-c{transition:transform .2s var(--ease-out,ease)}
+.mn-compact[open] .mn-compact-c{transform:rotate(180deg)}
+@media (hover:hover){.mn-compact summary:hover{background:var(--hover)}}
+.mn-compact-t{flex:none;font-style:normal;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.mn-compact.live{animation:mnIn .2s var(--ease-out,ease-out) both}
+.mn-compact-spin{flex:none;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 30%,transparent);border-top-color:var(--accent);animation:mnSpin .8s linear infinite}
+.mn-compact-why{margin:0;padding:0 14px 14px 38px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.mn-compact-spin{animation:none}.mn-compact .mn-compact-c{transition:none}}
+.mn-compact-b,.mn-compact-live-b{padding:12px 16px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--text-2,var(--fg))}
 
 /* Mic in the composer: a pulsing dot and the seconds while recording. */
 .mn-mic{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:999px;background:none;color:var(--fg);cursor:pointer;
@@ -1141,7 +1185,7 @@ details.mn-ag-done{display:block}
 .mn-sub-log:empty{display:none}
 /* A sub-agent's activity: newest first in a short window, no scrollbar, fading at the bottom;
    Show all grows it down smoothly and folds it back up. */
-.mn-agents .mn-sub-log{max-height:300px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;transition:max-height .32s var(--ease-out,ease-out)}
+.mn-agents .mn-sub-log{--sk:-52px;max-height:300px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;transition:max-height .32s var(--ease-out,ease-out)}
 .mn-agents .mn-sub-log::-webkit-scrollbar{display:none}
 .mn-agents .mn-sub-log.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent)}
 .mn-agents .mn-sub-log.all{overflow:hidden}

@@ -159,6 +159,7 @@ state database with `memora-cli config`; a stored value wins):
   MEMORA_ADMIN_USER, MEMORA_ADMIN_PASSWORD[_FILE]  owner created at first start
   MEMORA_API_KEY[_FILE]                            API key installed at start
   MEMORA_BASE_URL, MEMORA_DOMAIN, MEMORA_TRUSTED_PROXIES, MEMORA_ARM_TTL, RUST_LOG
+  MEMORA_CA_FILE    more certificates (PEM) to trust for what Memora connects to
 
 Options:
   -h, --help        print this help and exit
@@ -206,15 +207,28 @@ fn main() -> anyhow::Result<()> {
             std::process::exit(2);
         }
     }
+    // As it was given to this process: the settings below are added to it, and a restart after
+    // a restore must not carry the old ones over.
+    let env: Vec<_> = std::env::vars_os().collect();
     let state = env_or("MEMORA_STATE", "state");
-    let (db, startup_log) = open_state(Path::new(&state))?;
+    let restored = memora_state::restore::apply(Path::new(&state));
+    let (db, mut startup_log) = open_state(Path::new(&state))?;
+    if let Some(r) = restored {
+        let how = if r.ok {
+            format!("restored from {}", r.name)
+        } else {
+            format!("the restore of {} failed: {}", r.name, r.error)
+        };
+        memora_state::activity::log_activity(&db, "state_restored", None, None, &how);
+        startup_log.push(how);
+    }
     // RUST_LOG may come from the database, so tracing starts after apply_to_env.
     init_tracing();
     for line in &startup_log {
         tracing::info!("{line}");
     }
     raise_open_file_limit();
-    tokio::runtime::Runtime::new()?.block_on(serve(state, db))
+    tokio::runtime::Runtime::new()?.block_on(serve(state, db, env))
 }
 
 /// Open files the server asks for: 1024 concurrent requests plus sockets, database,
@@ -302,7 +316,37 @@ async fn shutdown_signal() {
     memora_http::assistant::live::shutdown();
 }
 
-async fn serve(state: String, db: Db) -> anyhow::Result<()> {
+type Env = Vec<(std::ffi::OsString, std::ffi::OsString)>;
+
+/// Start this program again in place of this process, so whatever watches it (systemd, Docker,
+/// a terminal) sees it going on.
+fn start_again(env: Env) -> ! {
+    let exe = std::env::current_exe().map(|p| {
+        // An update replaced the file: the new one is at the same path.
+        let s = p.to_string_lossy().into_owned();
+        s.strip_suffix(" (deleted)").map(Into::into).unwrap_or(p)
+    });
+    if let Ok(exe) = exe {
+        let mut again = std::process::Command::new(exe);
+        again
+            .args(std::env::args_os().skip(1))
+            .env_clear()
+            .envs(env);
+        #[cfg(unix)]
+        {
+            let e = std::os::unix::process::CommandExt::exec(&mut again);
+            tracing::error!("could not start again: {e}");
+        }
+        #[cfg(not(unix))]
+        match again.spawn() {
+            Ok(_) => std::process::exit(0),
+            Err(e) => tracing::error!("could not start again: {e}"),
+        }
+    }
+    std::process::exit(1)
+}
+
+async fn serve(state: String, db: Db, env: Env) -> anyhow::Result<()> {
     let port: u16 = setting(&db, "MEMORA_PORT", "8400").parse().unwrap_or(8400);
     let bind = setting(&db, "MEMORA_BIND", "127.0.0.1");
     let trusted = setting(&db, "MEMORA_TRUSTED_PROXIES", "");
@@ -358,6 +402,12 @@ async fn serve(state: String, db: Db) -> anyhow::Result<()> {
     memora_http::assistant::mentions::follow_moves(&app_state);
     memora_http::images::load_media_settings(&app_state);
     memora_http::storage::spawn(&app_state);
+    memora_http::webhooks::spawn(&app_state);
+    memora_http::assistant::schedules::spawn(&app_state);
+    memora_http::autobackup::spawn(&app_state);
+    memora_http::assistant::docs::serve(&app_state);
+    memora_http::restore::settle(&app_state);
+    memora_mcp::review::sweep(std::path::Path::new(&state));
     memora_http::release::spawn();
 
     let router = build_router(app_state.clone());
@@ -390,6 +440,9 @@ async fn serve(state: String, db: Db) -> anyhow::Result<()> {
     // would wait for on its way out (up to the provider's read timeout): everything that
     // matters is written, so leave now.
     tracing::info!("stopped");
+    if memora_http::shutdown::restarts() {
+        start_again(env);
+    }
     std::process::exit(0)
 }
 

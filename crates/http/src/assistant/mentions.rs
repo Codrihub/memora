@@ -356,9 +356,11 @@ pub fn watch(st: &AppState) {
 
 /// Whether a change can ask Mnemo: anyone's, Mnemo's own too (a chat or the console asking it
 /// to write `@mnemo:` into a note works like the owner writing it), except Mnemo's work on a
-/// note's request, so a request never sets off another one by itself.
+/// note's request or on a schedule, so neither sets off another run by itself.
 fn asks_again(actor: &str, on_behalf: Option<&str>) -> bool {
-    actor != NAME || !on_behalf.is_some_and(|f| f.contains("@mnemo in "))
+    actor != NAME
+        || !on_behalf
+            .is_some_and(|f| f.contains("@mnemo in ") || f.starts_with(super::schedules::BY))
 }
 
 fn note_text(st: &AppState, path: &str) -> Option<String> {
@@ -446,7 +448,7 @@ fn note_chat(store: &memora_state::assistant::Store, scope: &str) -> Option<Stri
 #[allow(clippy::too_many_arguments)]
 fn ask(
     st: &AppState,
-    store: &memora_state::assistant::Store,
+    store: &'static memora_state::assistant::Store,
     path: &str,
     name: &str,
     by: &str,
@@ -608,6 +610,7 @@ mod tests {
         assert!(super::asks_again(NAME, Some("owner · chat")));
         assert!(super::asks_again(NAME, Some("owner · console")));
         assert!(!super::asks_again(NAME, Some("owner · @mnemo in Plan")));
+        assert!(!super::asks_again(NAME, Some("owner · schedule Recap")));
         let t = "intro\n@mnemo: what is due?\nafter\n";
         let p = &pending(t)[0];
         let out = answered(t, p, "Two tasks.\n\n- A\n- B").unwrap();

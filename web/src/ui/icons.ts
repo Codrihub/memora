@@ -61,12 +61,27 @@ const P: Record<string, string> = {
   enter: '<path d="M19.5 5v6a3 3 0 0 1-3 3h-12"/><path d="m8.5 10-4 4 4 4"/>',
   'arrow-down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  routine: '<path d="M20.5 11V7.5a2.5 2.5 0 0 0-2.5-2.5H6a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 6 20h5"/><path d="M3.5 9.8h17M8 3v4M16 3v4"/><circle cx="17" cy="17" r="4.2"/><path d="M17 15v2.2l1.4.9"/>',
+  timeline: '<path d="M6.5 4v2.6M6.5 10.4v3.2M6.5 17.4V20"/><circle cx="6.5" cy="8.5" r="1.9"/><circle cx="6.5" cy="15.5" r="1.9"/><path d="M12 8.5h8M12 15.5h6"/>',
+  cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+  compact: '<path d="M4 12h16M12 3v5.5M9.5 6.5 12 9l2.5-2.5M12 21v-5.5M9.5 17.5 12 15l2.5 2.5"/>',
+  gauge: '<path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/><path d="M12 8a4 4 0 1 1-4 4" opacity=".55"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  review: '<path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13.5 3.5V9H19M9 14.5l2 2 4-4"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   kanban: '<rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="16.5" y="4" width="4" height="7" rx="1.5"/>',
+  hand:
+    '<path d="M17.3 10.8V6.3a1.7 1.7 0 0 0-3.4 0"/><path d="M13.9 10.3V4.6a1.7 1.7 0 0 0-3.4 0v5.7"/><path d="M10.5 10.5V6.3a1.7 1.7 0 0 0-3.4 0v8.2"/><path d="M17.3 9.3a1.7 1.7 0 0 1 3.4 0V14a6.8 6.8 0 0 1-6.8 6.8h-1.5c-2.2 0-3.6-.7-4.9-2l-3.7-3.8a1.65 1.65 0 0 1 2.4-2.3l1.9 1.8"/>',
+  'folder-in':
+    '<path d="M3.5 10V7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V17"/><path d="M2.5 13.5H12M9.2 10.7l2.8 2.8-2.8 2.8"/>',
   alert: '<path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2h.01"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8h.01"/>',
   x_circle: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   mnemo: '<path d="M4 18v-8a2.6 2.6 0 0 1 5.2 0v4.2a2.8 2.8 0 0 0 5.6 0V10a2.6 2.6 0 0 1 5.2 0v8"/><path d="M12 2.8v2.6M10.7 4.1h2.6"/>',
+  /** Three ends, each hooked to the next. */
+  webhook:
+    '<path d="M18 17h-6c-1.1 0-2 .9-2.5 1.9A4 4 0 1 1 2.6 15"/><path d="m6 17 3.1-5.8c.6-1 .1-2.2-.5-3.1a4 4 0 1 1 6.9-4"/><path d="m12 6 3.1 5.7c.6 1 1.8 1.3 2.9 1.3a4 4 0 0 1 0 8"/>',
   send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   archive: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/>',
   mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
