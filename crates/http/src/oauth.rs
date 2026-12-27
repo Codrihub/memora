@@ -12,11 +12,12 @@ use axum::{
 use memora_state::oauth::{self as store, Client};
 use serde_json::{json, Value};
 use std::io::Read;
-use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
 use crate::api::{act_tx, bad, body_str, csrf_fail, csrf_ok, db_err};
 use crate::cache;
+use crate::outbound::public_ip;
 use crate::AppState;
 
 /// Authorization codes live this long (seconds).
@@ -322,69 +323,6 @@ async fn h_register(State(st): State<AppState>, Json(b): Json<Value>) -> Respons
         })),
     )
         .into_response()
-}
-
-/// Whether an address is safe to fetch from (public unicast only).
-fn public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v) => {
-            let o = v.octets();
-            !(v.is_private()
-                || v.is_loopback()
-                || v.is_link_local()
-                || v.is_unspecified()
-                || v.is_broadcast()
-                || v.is_multicast()
-                // 0.0.0.0/8 ("this network"), 100.64.0.0/10 (CGNAT), 240.0.0.0/4 (reserved)
-                || o[0] == 0
-                || o[0] == 100 && (64..128).contains(&o[1])
-                || o[0] >= 240
-                // 192.0.0.0/24 (protocol assignments), 198.18.0.0/15 (benchmarking),
-                // and the documentation ranges.
-                || o[..3] == [192, 0, 0]
-                || o[0] == 198 && (o[1] == 18 || o[1] == 19)
-                || o[..3] == [192, 0, 2]
-                || o[..3] == [198, 51, 100]
-                || o[..3] == [203, 0, 113])
-        }
-        IpAddr::V6(v) => {
-            let s = v.segments();
-            let seg = s[0];
-            // An IPv4 address carried inside IPv6 (NAT64, 6to4, IPv4-compatible)
-            // must itself be public: a gateway would deliver it to that address.
-            let embedded = if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] || s[..6] == [0; 6] {
-                Some(std::net::Ipv4Addr::new(
-                    (s[6] >> 8) as u8,
-                    s[6] as u8,
-                    (s[7] >> 8) as u8,
-                    s[7] as u8,
-                ))
-            } else if seg == 0x2002 {
-                Some(std::net::Ipv4Addr::new(
-                    (s[1] >> 8) as u8,
-                    s[1] as u8,
-                    (s[2] >> 8) as u8,
-                    s[2] as u8,
-                ))
-            } else {
-                None
-            };
-            !(v.is_loopback()
-                || v.is_unspecified()
-                || v.is_multicast()
-                || seg & 0xfe00 == 0xfc00
-                || seg & 0xffc0 == 0xfe80
-                // fec0::/10 (old site-local), 64:ff9b:1::/48 (local NAT64),
-                // 2001::/32 (Teredo), 2001:db8::/32 (documentation), 100::/64 (discard).
-                || seg & 0xffc0 == 0xfec0
-                || s[..3] == [0x64, 0xff9b, 1]
-                || s[..2] == [0x2001, 0]
-                || s[..2] == [0x2001, 0xdb8]
-                || s[..4] == [0x100, 0, 0, 0])
-                && v.to_ipv4_mapped().is_none_or(|m| public_ip(IpAddr::V4(m)))
-                && embedded.is_none_or(|m| public_ip(IpAddr::V4(m)))
-        }
-    }
 }
 
 /// Fetch and check a client metadata document (CIMD): HTTPS on a public address,

@@ -94,9 +94,34 @@ pub(crate) const TOPICS: &[Topic] = &[
         summary: "scopes, per-key tools, privacy, access rules",
     },
     Topic {
+        id: "mnemo",
+        title: "Mnemo",
+        summary: "the built-in agent: models, chats, what it may do",
+    },
+    Topic {
+        id: "approvals",
+        title: "Approvals",
+        summary: "agents ask, you approve or reject",
+    },
+    Topic {
+        id: "automation",
+        title: "Schedules & webhooks",
+        summary: "what Memora does by itself",
+    },
+    Topic {
+        id: "access",
+        title: "Access & privacy",
+        summary: "who reaches Memora; locked out; what agents see",
+    },
+    Topic {
         id: "commands",
         title: "Commands",
         summary: "every console command in one line",
+    },
+    Topic {
+        id: "notes",
+        title: "Notes",
+        summary: "find, write, tag, link and restore notes; boards",
     },
     Topic {
         id: "backups-updates",
@@ -167,7 +192,10 @@ pub(crate) fn find(arg: &str) -> Option<&'static Topic> {
     let alias = match a.as_str() {
         "prompt" | "instructions" | "agent-prompt" => "agent-instructions",
         "mcp" | "connect" | "agents" => "connecting-agents",
-        "keys" | "permissions" | "scopes" | "privacy" => "keys-permissions",
+        "keys" | "permissions" | "scopes" => "keys-permissions",
+        "privacy" | "locked-out" | "lockout" => "access",
+        "schedules" | "webhooks" | "schedule" | "webhook" => "automation",
+        "ask" | "approve" | "changes" => "approvals",
         "backup" | "backups" | "update" | "updates" | "db" => "backups-updates",
         "errors" | "help" | "trouble" => "troubleshooting",
         "setup" | "install" => "getting-started",
@@ -307,7 +335,12 @@ pub(crate) fn render(topic: &Topic, base: &str, width: usize) -> Vec<String> {
             .cyan()
             .to_string(),
     ];
-    let blocks = page(topic.id, base);
+    out.extend(render_blocks(&page(topic.id, base), width));
+    out
+}
+
+fn render_blocks(blocks: &[Block], width: usize) -> Vec<String> {
+    let mut out = Vec::new();
     for (n, b) in blocks.iter().enumerate() {
         let after_text = n > 0 && !matches!(blocks[n - 1], H(_) | Def(..));
         match b {
@@ -345,7 +378,8 @@ pub(crate) fn render(topic: &Topic, base: &str, width: usize) -> Vec<String> {
                     out.push(String::new());
                 }
                 let left = 22;
-                if width >= left + 24 {
+                // A long command gets a line of its own.
+                if width >= left + 24 && term.chars().count() + 4 <= left {
                     let mut in_code = false;
                     for (i, l) in super::wrap(text, width - left).iter().enumerate() {
                         let head = if i == 0 {
@@ -422,7 +456,12 @@ fn page(id: &str, base: &str) -> Vec<Block> {
         "connecting-agents" => connecting_agents(base),
         "agent-instructions" => agent_instructions(),
         "keys-permissions" => keys_permissions(),
+        "mnemo" => mnemo(),
+        "approvals" => approvals(),
+        "automation" => automation(),
+        "access" => access(),
         "commands" => commands(),
+        "notes" => notes(),
         "backups-updates" => backups_updates(),
         "manage" => manage(),
         "troubleshooting" => troubleshooting(base),
@@ -455,13 +494,13 @@ fn getting_started(base: &str) -> Vec<Block> {
         li("Type `/web` here (or run `memora-cli setup`). It opens a setup window, 5 minutes by \
             default (1-60), and prints a one-time code."),
         li(format!("Open `{base}/login`, enter the code, then choose a username and password.")),
-        li("One try only: a wrong code voids the window, so run `/web` again. If the window \
-            expires unfinished the instance is locked; `/unlock` lifts it."),
+        li("After a few wrong codes from one address you wait before the next try. An expired \
+            window only closes: run `/web` again."),
         li("Rather stay in the terminal? `/setup` creates the owner right here."),
         h("3. Choose the vault"),
         li("After the first sign-in the app asks for the vault folder: the folder of Markdown \
             notes on this server. In Docker that is the mounted volume, `/data`."),
-        li("From the console: `/vault` (the running server picks it up after `/restart`)."),
+        li("From the console: `/vault`; a running server switches at once."),
         h("4. Connect an agent"),
         li("Claude and ChatGPT: add a custom connector with the URL below and sign in (OAuth). \
             No key to paste."),
@@ -554,8 +593,9 @@ fn connecting_agents(base: &str) -> Vec<Block> {
         li("Amp: `~/.config/amp/settings.json`, under `amp.mcpServers`."),
         li("Goose: `~/.config/goose/config.yaml`, under `extensions`, with \
             `type: streamable_http` and the address as `uri`."),
-        li("Kiro: `~/.kiro/settings/mcp.json`. Junie: `~/.junie/mcp/mcp.json`. Trae and LM \
-            Studio: their mcp.json in the app. All with plain `url` and `headers`."),
+        li("Kiro: `~/.kiro/settings/mcp.json`, with plain `url` and `headers`."),
+        li("Junie: `~/.junie/mcp/mcp.json`, with plain `url` and `headers`."),
+        li("Trae and LM Studio: their mcp.json in the app, with plain `url` and `headers`."),
         li("Antigravity: `~/.gemini/config/mcp_config.json` with `serverUrl`."),
         li("Cherry Studio: `\"type\": \"streamableHttp\"` with the address as `baseUrl`."),
         li("Hermes Agent: `~/.hermes/config.yaml`, under `mcp_servers`, with `url` and \
@@ -575,6 +615,42 @@ fn connecting_agents(base: &str) -> Vec<Block> {
         )),
         note("A JSON list of tools means the key works. `/mcp` prints the short version of this page."),
     ]
+}
+
+/// The setup steps of each app, for one agent: its name and what to do, with the address and
+/// the key filled in (a gap when `key` is not given).
+pub(super) fn apps(base: &str, key: Option<&str>) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<Block>)> = Vec::new();
+    let mut more = false;
+    for b in connecting_agents(base) {
+        match b {
+            H(t) => {
+                more = t == "More apps";
+                if !more {
+                    out.push((t, Vec::new()));
+                }
+            }
+            // One line each: the name, then what differs from the usual config.
+            Li(t) if more => {
+                if let Some((name, how)) = t.split_once(": ") {
+                    let both = format!("Address  {base}/mcp\nHeader   Authorization: Bearer {KEY}");
+                    out.push((name.to_string(), vec![li(how), code(both)]));
+                }
+            }
+            b => {
+                if let Some(last) = out.last_mut() {
+                    last.1.push(b);
+                }
+            }
+        }
+    }
+    out.into_iter()
+        .map(|(name, blocks)| {
+            let lines = render_blocks(&blocks, width());
+            let fill = |l: String| key.map_or(l.clone(), |k| l.replace(KEY, k));
+            (name, lines.into_iter().map(fill).collect())
+        })
+        .collect()
 }
 
 /// A client config the way the web guide prints it (`JSON.stringify(v, null, 2)`):
@@ -632,10 +708,15 @@ fn agent_instructions() -> Vec<Block> {
 
 fn keys_permissions() -> Vec<Block> {
     vec![
-        p("Each agent connects with its own API key (or its own OAuth sign-in), so you can see \
-           what it does and limit or revoke it on its own."),
+        p(
+            "Each agent connects with its own API key (or its own OAuth sign-in), so you can see \
+           what it does and limit or revoke it on its own.",
+        ),
         h("Scopes"),
-        Def("mcp".into(), "use MCP tools at all (`/mcp` endpoint)".into()),
+        Def(
+            "mcp".into(),
+            "use MCP tools at all (`/mcp` endpoint)".into(),
+        ),
         Def("read".into(), "read notes over the HTTP API".into()),
         Def(
             "write".into(),
@@ -646,25 +727,193 @@ fn keys_permissions() -> Vec<Block> {
             "admin tools: switch tools, privacy rules; off by default".into(),
         ),
         note("New keys get mcp, read and write. A key without write only sees read-only tools."),
+        h("Agents that ask first"),
+        li(
+            "`/approvals agents`: an agent can ask first. What it wants to write waits \
+            until you approve or reject it in `/approvals` or on the Approvals page.",
+        ),
         h("Per-key tools"),
         li("`/keys` -> Manage -> Permissions: allow every tool, or only the ones you tick."),
-        li("`/tools` switches a tool off for every key and agent at once; per-key grants cannot \
-            turn it back on."),
+        li(
+            "`/tools` switches a tool off for every key and agent at once; per-key grants cannot \
+            turn it back on.",
+        ),
         li("A tool the key may not use is hidden from `tools/list` and refused with `-32003`."),
         h("Privacy per agent"),
-        li("In the app, open a note's or folder's menu -> Privacy: visible to all agents, all \
-            except some, or only some."),
-        li("Hidden notes do not exist for that agent: not in search, listings, links or reads. \
-            You, the owner, always see everything."),
+        li(
+            "In the app, open a note's or folder's menu -> Privacy: visible to all agents, all \
+            except some, or only some.",
+        ),
+        li(
+            "Hidden notes do not exist for that agent: not in search, listings, links or reads. \
+            You, the owner, always see everything.",
+        ),
         li("Rules follow notes when they are renamed or moved."),
         h("Access rules"),
-        li("Access rules in the app: an ordered list of IP, range, CIDR and domain rules, checked \
-            top-down before anything else. The first match wins; the default decides the rest."),
+        li(
+            "`/access`, or Access rules in the app: an ordered list of IP, range, CIDR and domain \
+            rules, checked top-down before anything else. The first match wins; the default \
+            decides the rest. See `/docs access`.",
+        ),
         li("This machine (loopback) is always allowed, so you cannot lock yourself out."),
         h("Keeping an eye on agents"),
-        li("`/keys` shows when and from which IP each key was last used; `/activity` is the \
-            security log. Turning a key off stops it at once without deleting it."),
+        li(
+            "`/keys` shows when and from which IP each key was last used; `/activity` is the \
+            security log. Turning a key off stops it at once without deleting it.",
+        ),
     ]
+}
+
+fn mnemo() -> Vec<Block> {
+    vec![
+        p("Mnemo is the agent built into Memora. It finds, reads, writes, tags, links and tidies \
+           notes with Memora's own tools. It never deletes for good, browses the web or runs \
+           commands. The console and the browser show the same chats."),
+        h("Start"),
+        li("`/mnemo setup`: connect a provider or a server of your own, then pin the models you \
+            use. The key is sealed on the server."),
+        li("`/mnemo`: pick a chat or start one, and type. `/help` in a chat lists its commands."),
+        h("What it may do"),
+        li("Ask first (`/ask`): it asks before it changes notes. This is how it starts."),
+        li("Auto (`/auto`): it changes notes without asking."),
+        li("Read only (`/read`): it reads and answers, and never changes notes."),
+        li("Everything it does shows in `/activity ai Mnemo`."),
+        h("While it answers"),
+        li("Ctrl+C stops the reply; what it wrote stays. Ctrl+C again ends the console."),
+        li("`/think` sets how hard it thinks, `/plan` shows its plan for a long job."),
+        li("`/edit` changes one of your messages and `/retry` asks again. Nothing is lost: \
+            `/version` goes through the versions."),
+        h("Skills"),
+        li("A skill is a note with steps for a job you do often, in the folder that `/skills` \
+            names. `/NAME` in a chat runs it."),
+        h("What it knows about you"),
+        li("`/mnemo about` lists its notes about you. Change or remove them, or stop it from \
+            learning. A fleeting chat (`/fleeting`) teaches it nothing and is gone when you \
+            leave it."),
+        h("When a model fails"),
+        li("Set fallback models in `/mnemo setup`: Mnemo carries on with the next one."),
+    ]
+}
+
+fn approvals() -> Vec<Block> {
+    vec![
+        p("Between reading and changing there is asking first: what the agent wants to change waits \
+           until you decide, with every changed line on screen."),
+        h("Let an agent ask first"),
+        li("`/approvals agents`: for each agent, what it wants to change is refused, waits for you, \
+            or goes through."),
+        li("When an agent that may only read was refused, `/needs` offers it too."),
+        h("Decide"),
+        li("`/approvals`: pick one, read the lines, approve or reject. The agent reads your reason."),
+        li("An approval covers exactly what you saw. When the note changed meanwhile, both \
+            changes are kept, or you are asked first if they are in the same place."),
+        li("`/approvals history`: what you approved and rejected."),
+        li("A webhook can tell your phone that something waits: `/webhooks`."),
+    ]
+}
+
+fn automation() -> Vec<Block> {
+    vec![
+        p("Three things run by themselves once you set them up."),
+        h("Schedules"),
+        li("`/schedules`: a prompt Mnemo runs every day, on weekdays you pick, or once a month. \
+            What each run did is kept in the schedule, apart from your chats. Watch one as it \
+            happens, or see where the tokens of the last one went."),
+        li("It only reads, unless you let it ask or make changes. Every run stops at a token \
+            limit; `/mnemo usage` shows what was used."),
+        h("Certificates"),
+        li("`/certificates`: servers of your own that Memora trusts, for model servers and webhooks. \
+            Memora gets the certificate from the server or reads your file; you compare its \
+            fingerprint and say for which servers it counts. `MEMORA_CA_FILE` in the environment \
+            does it for everything."),
+        h("Webhooks"),
+        li("`/webhooks`: a signed message to your phone, a chat, an automation or a program of yours. \
+            Tick what it is told about, whose doings, in which folders and what it may say; it goes \
+            out at once or as a summary every few minutes. Each has a key of its own to renew or \
+            revoke. The whole guide is under Documentation, Webhooks in \
+            the web app (`docs/WEBHOOKS.md`)."),
+        li("It holds no text of a note, and names no note unless you switch that on. It starts \
+            as a test: send one, then turn it on."),
+        h("Backups"),
+        li("`/backup auto`: your notes, their history and the databases in one checked file, in \
+            a folder you choose. Best on another disk."),
+    ]
+}
+
+fn access() -> Vec<Block> {
+    vec![
+        p("Two different questions: who reaches Memora at all, and what an agent sees once it is \
+           in."),
+        h("Who reaches Memora"),
+        li("`/access` lists the rules. They are checked from the top, before the sign-in page; \
+            the first one that fits decides, and the last line decides for everything else."),
+        li("Only your own network: add an allow rule for it, such as `192.168.1.0/24`, then set \
+            everything else to block."),
+        li("You are warned before a change that keeps out an address that was here lately."),
+        li("`/access test 203.0.113.7` says what an address would get, and which rule decides."),
+        h("Locked out"),
+        li("This computer always gets in, and the console needs no web page: open it on the \
+            server (over SSH, or `docker exec -it memora memora-cli`), type `/access` and turn \
+            the rule off."),
+        li("Too many wrong passwords: `/cooldowns`. Forgotten password: `/reset`. `/status` says \
+            locked: `/unlock`."),
+        h("What agents see"),
+        li("Privacy hides a note or a folder from all agents, from some, or from all but some. A \
+            hidden note does not exist for them: not in search, lists, links or reads."),
+        li("You always see everything. Rules follow notes that move."),
+        li("`/activity ai refused` shows what agents were refused, and why."),
+    ]
+}
+
+/// `/news`: the newest section of the changelog.
+pub(super) fn news(theme: &ColorfulTheme) -> Result<()> {
+    super::pick::page(
+        theme,
+        &newest(include_str!("../../../../CHANGELOG.md"), width()),
+    )
+}
+
+/// The first version in `log` that says something, as lines.
+fn newest(log: &str, width: usize) -> Vec<String> {
+    let Some((name, body)) = log
+        .split("\n## ")
+        .skip(1)
+        .filter_map(|s| s.split_once('\n'))
+        .find(|(_, body)| body.lines().any(|l| l.starts_with("- ")))
+    else {
+        return Vec::new();
+    };
+    let mut blocks: Vec<Block> = Vec::new();
+    // Lines of one item or paragraph belong together; an empty line ends it.
+    let mut open = false;
+    for l in body.lines() {
+        let l = l.trim_end().replace("**", "");
+        if let Some(t) = l.strip_prefix("### ") {
+            blocks.push(h(t));
+            open = false;
+        } else if let Some(t) = l.strip_prefix("- ") {
+            blocks.push(li(t));
+            open = true;
+        } else if l.is_empty() {
+            open = false;
+        } else {
+            match blocks.last_mut() {
+                Some(P(t) | Li(t)) if open => {
+                    t.push(' ');
+                    t.push_str(l.trim());
+                }
+                _ => blocks.push(p(l.trim())),
+            }
+            open = true;
+        }
+    }
+    let title = format!(
+        "What is new in {}",
+        name.trim().replace(['[', ']'], "").replace(" - ", ", ")
+    );
+    let mut out = vec![style(title).cyan().bold().to_string()];
+    out.extend(render_blocks(&blocks, width));
+    out
 }
 
 fn commands() -> Vec<Block> {
@@ -692,23 +941,60 @@ fn commands() -> Vec<Block> {
     b
 }
 
+fn notes() -> Vec<Block> {
+    let def = |term: &str, what: &str| Def(term.into(), what.into());
+    vec![
+        p("The console works on the same notes as the browser, over the running server. Every list \
+           has Back, and Esc does the same. Nothing is deleted or moved without asking."),
+        h("Find and read"),
+        def("/find launch plan", "search; `#tag` and `in:Work` narrow it down"),
+        def("/note Work/Plan", "open one note by its path, or by words from it"),
+        def("/folders", "walk through your folders"),
+        def("/pins", "what you keep at hand"),
+        h("Write"),
+        p("`/note new` asks for a title and a folder, then opens your editor. `Edit` below a note \
+           does the same. Memora takes the editor from `VISUAL` or `EDITOR`, else nano or vi:"),
+        code("EDITOR=nano memora-cli"),
+        p("If someone changed the note while you wrote, you can keep both changes, save yours in its \
+           place or as a new note. Your text is never dropped without asking. For one line, `Add a \
+           line at the end` is quicker."),
+        def("/image add FILE NOTE", "a picture from this machine, at the end of a note"),
+        h("Keep in order"),
+        def("/tags", "rename a tag everywhere, join two, take one off its notes"),
+        def("/links", "links that lead nowhere, notes without links, the way between two notes"),
+        def("/history Work/Plan", "earlier versions, what each changed, and back to one"),
+        def("/trash", "bring a note back; only here can you delete for good"),
+        def("/privacy Work", "which agents can see a note or a folder"),
+        note("Earlier versions need version history: run `git init` once in the notes folder."),
+        h("Boards"),
+        p("A board is a note whose headings are lanes and whose list items are cards."),
+        def("/boards", "pick a board, a lane, a card: tick, move, change, archive"),
+        def("/due", "cards that are late, for today or for the next 7 days"),
+    ]
+}
+
 fn backups_updates() -> Vec<Block> {
     vec![
         p("Notes are plain Markdown files in the vault folder; back that folder up like any \
            other. Accounts, keys, settings and logs live in the state database \
            `state/memora.db`."),
-        h("Back up the database"),
-        li("`/backup` (or `memora-cli db backup`) copies it to `state/backups/memora-<time>.db` \
-            while the server keeps running. The newest 10 are kept."),
+        h("Back up"),
+        li("`/backup` makes one checked file with what you choose (settings and agents, Mnemo, \
+            notes, earlier versions), for as many days as you like, locked with a password if you \
+            want. `memora-cli db backup` copies the databases alone to \
+            `state/backups/memora-<time>.db`; the newest 10 of those are kept."),
         code("memora-cli db backup --keep 20\nmemora-cli db backup --to /path/to/memora.db"),
         h("Check and compact"),
         li("`/db check` looks for damage, wrong owners or permissions, and the age of the last \
             backup. As `memora-cli db check` it exits 1 on problems, for timers and health checks."),
         li("`/db vacuum` drops old log rows and compacts the file."),
         h("Restore"),
-        li("Stop the server first, restore, then start it again. The replaced database is kept \
-            in `state/backups`."),
-        code("sudo systemctl stop memora\nsudo memora-cli db restore state/backups/memora-<time>.db\nsudo systemctl start memora"),
+        li("`/restore` puts a backup back while the server runs: pick the backup, what comes \
+            back (settings and agents, Mnemo, notes, earlier versions) and confirm. The server \
+            starts again by itself. What was replaced is kept in `state/backups` and \
+            `state/before-restore`."),
+        li("Without a running server, on the same file:"),
+        code("sudo systemctl stop memora\nsudo memora-cli db restore /mnt/usb/memora-backup-<time>.zip\nsudo systemctl start memora"),
         h("Update"),
         li("Check the version first: `memora --version`, `memora-cli --version`. `/update` (or \
             `memora-cli update`) works out how Memora was installed and runs or prints the \
@@ -859,7 +1145,7 @@ fn troubleshooting(base: &str) -> Vec<Block> {
         li("`tool not allowed for this API key`: the key's tool list leaves it out, or it lacks \
             the mcp scope. Fix it in `/keys` -> Manage -> Permissions."),
         li("`API key lacks the 'write' scope`: the tool changes the vault; give the key write."),
-        li("`tool disabled on this server`: switched off for everyone in `/tools`."),
+        li("`unknown tool` for one you know: it is switched off for everyone in `/tools`."),
         h("403"),
         li("The key lacks the mcp scope, or an access rule blocks the caller's IP or domain."),
         h("Can't reach the server"),
@@ -870,9 +1156,9 @@ fn troubleshooting(base: &str) -> Vec<Block> {
         li("With MEMORA_DOMAIN or MEMORA_BASE_URL set, use that host: other hosts get 404."),
         li("From the internet you need a tunnel or reverse proxy; check firewalls and access rules."),
         h("Setup window, locked, cooldowns"),
-        li("Code rejected: one try per window. Run `/web` for a new one."),
-        li("Window expired unfinished: the instance is locked. `/web` opens a new window, \
-            `/unlock` only lifts the lock."),
+        li("Code rejected: check it and try again; after a few wrong ones you wait. Window \
+            expired: run `/web` for a new code."),
+        li("`/status` says locked: `/web` opens a new window, `/unlock` only lifts the lock."),
         li("Too many failed sign-ins: wait 5 to 15 minutes, or `/cooldowns` if it was you."),
         li("Forgot the password: `/reset`."),
         h("Older versions"),
@@ -1015,6 +1301,36 @@ mod tests {
             assert!(page.contains(c.name), "{} missing", c.name);
         }
         assert!(page.contains("/docs"));
+    }
+
+    #[test]
+    fn news_is_the_newest_version_with_something_in_it() {
+        console::set_colors_enabled(false);
+        let log =
+            "# Changelog\n\n## [Unreleased]\n\n## [2.0.0] - 2026-01-02\n\nIn short\nthis.\n\n\
+                   ### Added\n\n- **One** thing\n  over two lines.\n- Two\n\n## [1.0.0]\n\n- Old\n";
+        let page = newest(log, 80);
+        assert_eq!(page[0], "What is new in 2.0.0, 2026-01-02");
+        assert!(page.contains(&"  In short this.".to_string()));
+        assert!(page.contains(&"  • One thing over two lines.".to_string()));
+        assert!(!page.iter().any(|l| l.contains("Old")));
+        assert!(!newest(include_str!("../../../../CHANGELOG.md"), 60).is_empty());
+    }
+
+    #[test]
+    fn every_app_has_steps_with_the_key_filled_in() {
+        console::set_colors_enabled(false);
+        let list = apps(BASE, Some("mk_test"));
+        for name in ["Claude Code", "Cursor", "Goose", "Junie", "n8n"] {
+            let (_, lines) = list.iter().find(|a| a.0 == name).expect(name);
+            let all = lines.join("\n");
+            assert!(
+                all.contains("mk_test") && all.contains(BASE),
+                "{name}: {all}"
+            );
+            assert!(!all.contains(KEY), "{name}");
+        }
+        assert!(apps(BASE, None).iter().any(|a| a.1.join(" ").contains(KEY)));
     }
 
     #[test]

@@ -113,6 +113,19 @@ fn heading_before(content: &str, at: usize) -> Option<String> {
 }
 
 impl MemoryStore {
+    /// Whether saving `content` at `note_rel` would copy a picture from another folder beside it
+    /// (see [`Self::localize_images`]).
+    pub fn copies_images(&self, note_rel: &str, content: &str) -> bool {
+        let dir = parent_folder(note_rel);
+        re_path_image().captures_iter(content).any(|c| {
+            let target = pct_decode(&c[2]);
+            let target = target.trim_start_matches('/');
+            target.contains('/')
+                && parent_folder(target) != dir
+                && self.vault_image_file(target).is_ok()
+        })
+    }
+
     /// Duplicate every `path:Folder/name` image of `content` that lives in another folder
     /// into the folder of `note_rel`, and point the reference at the copy.
     pub(crate) fn localize_images(&self, note_rel: &str, content: &str) -> String {
@@ -393,6 +406,7 @@ impl MemoryStore {
             format!("{dir}/{placed}")
         };
         self.git_commit(&format!("image: {rel}"));
+        crate::did::did(crate::did::What::ImageAdded, &rel, None);
         let stem = placed.rsplit_once('.').map_or(placed.as_str(), |(s, _)| s);
         Ok(json!({
             "ok": true, "path": rel, "name": placed, "bytes": bytes.len(),
@@ -408,6 +422,7 @@ impl MemoryStore {
             .map_err(|_| MemoryErr(format!("image not found: {rel}")))?;
         fs::remove_file(&full).map_err(|e| MemoryErr(e.to_string()))?;
         self.git_commit(&format!("delete image: {rel}"));
+        crate::did::did(crate::did::What::ImageDeleted, rel, None);
         Ok(json!({"ok": true, "deleted": rel}))
     }
 

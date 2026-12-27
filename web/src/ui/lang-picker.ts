@@ -1,6 +1,7 @@
 // The language picker: a searchable drop-down of every interface language (region code, the
 // name in its own words and in English), plus Auto. Settings and the welcome tour open it.
 
+import { sift } from '../sift';
 import { esc, useStyles } from '../dom';
 import { LANGS, langPref, t } from '../i18n';
 import { icon } from './icons';
@@ -106,10 +107,8 @@ export function openLangMenu(anchor: HTMLElement, current: string, pick: (code: 
   };
   scrim.onclick = close;
   q.oninput = () => {
-    const v = q.value.trim().toLowerCase();
-    items.forEach((x, i) => {
-      opts[i].hidden = !!v && ![x.label, x.english, x.code, x.flag].some((s) => s.toLowerCase().includes(v));
-    });
+    const fits = new Set(sift(items, q.value, (x) => [x.label, x.english, x.code, x.flag].join(' ')));
+    items.forEach((x, i) => (opts[i].hidden = !fits.has(x)));
     none.hidden = shown().length > 0;
     at = 0;
     mark();

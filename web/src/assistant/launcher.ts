@@ -13,6 +13,7 @@ import { t } from '../i18n';
 import { prefs as vaultPrefs } from '../vault/store';
 import * as A from './api';
 import { leaveMnemo, openOnPage } from './page';
+import { faceHTML, smile } from './mascot';
 import { MNEMO_CSS } from './styles';
 
 let dock: HTMLElement | null = null;
@@ -215,8 +216,9 @@ export function initMnemoLauncher(): void {
   fab.type = 'button';
   fab.setAttribute('aria-label', t('Ask {mnemo}', { mnemo: A.MNEMO }));
   fab.title = t('Ask {mnemo} (Ctrl+J). Drag to move it.', { mnemo: A.MNEMO });
-  fab.innerHTML = `<span class="mnf-glyph">${icon('mnemo')}</span><span class="mnf-tip">${t('Ask {mnemo}', { mnemo: A.MNEMO })}<small>${t('drag to move')}</small></span>`;
+  fab.innerHTML = `<span class="mnf-glyph">${faceHTML()}</span><span class="mnf-tip">${t('Ask {mnemo}', { mnemo: A.MNEMO })}<small>${t('drag to move')}</small></span>`;
   fab.onclick = () => go(contextScope(), undefined, true);
+  fab.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && fab && smile(fab));
   const hideBtn = el('button', 'mnf-hide', icon('close')) as HTMLButtonElement;
   hideBtn.type = 'button';
   hideBtn.title = t('Hide the {mnemo} button', { mnemo: A.MNEMO });
@@ -274,7 +276,7 @@ export function sendToMnemo(text: string): void {
 
 const CSS = `
 .mnf-dock{position:fixed;right:22px;bottom:22px;z-index:70;width:52px;height:52px;touch-action:none}
-.mnf-dock[hidden]{display:none}
+.mnf-dock[hidden],:root:is(:has(#app.side-open),:has(#app .view:not(.hidden) :is(.rv-f,.page-bar,.ap-save,.an-foot))) .mnf-dock{display:none}
 .mnf-dock.snap{transition:left .35s cubic-bezier(.2,.9,.25,1.15),top .3s var(--ease-out,ease-out)}
 .mnf-dock.drag .mnf-fab{transform:scale(1.08);cursor:grabbing;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 18px 40px -10px rgba(79,70,229,.6)}
 .mnf-dock.drag .mnf-tip,.mnf-dock.drag .mnf-hide{display:none}
@@ -304,7 +306,7 @@ const CSS = `
 :root:not([data-theme=light]) .mnf-fab,:root:not([data-theme=light]) .mnf-fab:hover{background:var(--primary);color:var(--on-primary);box-shadow:0 1px 0 rgba(0,0,0,.45),0 8px 20px -10px rgba(0,0,0,.8)}
 .mnf-fab:active{transform:scale(.96)}
 .mnf-fab:focus-visible{outline:3px solid var(--accent-soft);outline-offset:3px}
-.mnf-fab .i{width:24px;height:24px;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mnf-glyph mn-face{width:28px;height:28px}
 .mnf-glyph{position:absolute;inset:0;display:grid;place-items:center;transition:opacity .2s,transform .3s var(--ease-out,ease-out)}
 .mnf-tip{position:absolute;right:calc(100% + 10px);top:50%;transform:translate(6px,-50%);padding:6px 10px;border-radius:9px;white-space:nowrap;pointer-events:none;
   font-size:12.5px;font-weight:550;color:var(--fg);background:var(--ovl-bg,var(--surface-0));border:1px solid var(--line-strong);opacity:0;transition:opacity .15s,transform .2s}

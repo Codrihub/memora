@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { relTs, stemTitle } from '../src/format.ts';
-import { deletedTs, itemTitle, matchesTrash, originPlaces, placeOf, restoreInto, whoLabel } from '../src/vault/trash-model.ts';
+import { deletedTs, itemTitle, searchTrash, originPlaces, placeOf, restoreInto, whoLabel } from '../src/vault/trash-model.ts';
 
 test('file names read as titles without underscores', () => {
   assert.equal(stemTitle('Sprint_retro'), 'Sprint retro');
@@ -54,8 +54,8 @@ test('a restore goes back where a note was, or to the folder picked', () => {
 
 test('the Trash search matches titles and old folders', () => {
   const it = { name: 'Café_notes.md', original: 'Journal/2026/Café_notes.md' };
-  assert.ok(matchesTrash(it, 'cafe'));
-  assert.ok(matchesTrash(it, 'journal/2026'));
-  assert.ok(matchesTrash(it, '  '));
-  assert.ok(!matchesTrash(it, 'roadmap'));
+  assert.equal(searchTrash([it], 'cafe').length, 1);
+  assert.equal(searchTrash([it], 'journal/2026').length, 1);
+  assert.equal(searchTrash([it], '  ').length, 1);
+  assert.equal(searchTrash([it], 'roadmap').length, 0);
 });

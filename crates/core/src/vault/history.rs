@@ -19,6 +19,11 @@ thread_local! {
 /// as their author. The previous author comes back when it drops.
 pub struct CommitAuthor(Option<String>);
 
+/// Who the write on this thread is for.
+pub(crate) fn author() -> Option<String> {
+    COMMIT_AUTHOR.with(|a| a.borrow().clone())
+}
+
 impl CommitAuthor {
     pub fn set(name: &str) -> Self {
         let clean: String = name

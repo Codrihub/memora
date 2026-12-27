@@ -38,6 +38,9 @@ const KIND_OF: Record<string, Kind> = {
   set_folder_meta: 'edited',
   restore_memory: 'edited',
   mention_agent: 'edited',
+  ask_approval: 'other',
+  list_approvals: 'read',
+  withdraw_approval: 'other',
   kanban_add_card: 'edited',
   kanban_move_card: 'edited',
   kanban_update_card: 'edited',
@@ -277,6 +280,8 @@ function done(it: ActivityItem): string {
       if (a === 'set_my_color') return t('changed its colour');
       if (a === 'lock_node') return p ? t('reserved {note} while it works on it', { note: n }) : t('reserved a note');
       if (a === 'release_lock') return p ? t('let go of {note}', { note: n }) : t('let go of a note');
+      if (a === 'ask_approval') return p ? t('asked to change {note}', { note: n }) : t('asked to change something');
+      if (a === 'withdraw_approval') return t('took back a change that waited');
       if (a === 'snapshot') return t('saved a snapshot of all your notes');
       if (a === 'mark_seen') return t('marked changes made outside Memora as seen');
       if (a.startsWith('privacy_')) return t('changed who can see what');
@@ -307,6 +312,7 @@ function readLine(it: ActivityItem, n: string, lbl: string): string {
   if (a === 'get_logs' || a === 'get_events') return t('looked at recent activity');
   if (a === 'list_trash') return t('looked in Trash');
   if (a === 'list_pins') return t('looked at your pinned notes');
+  if (a === 'list_approvals') return t('checked on the changes it asked for');
   if (a === 'list_outside') return t('looked at changes made outside Memora');
   if (/^(get_locks|get_assignments|presence|list_actors)$/.test(a)) return t('checked who is working on what');
   if (/^(get_todos|follow_ups|stale_detection)$/.test(a)) return t('looked for notes that need attention');
@@ -536,6 +542,8 @@ export function reconcile(items: ActivityItem[]): void {
     // Looking leaves no note event: one close by belongs to the write that followed.
     const kind = kindOf(it);
     if (kind === 'read' || kind === 'searched') continue;
+    // An approval changes nothing yet: the event belongs to the write that carries it out.
+    if (it.action === 'ask_approval') continue;
     const mine = (nodes.get(it.actor) || []).filter((n) => !used.has(n) && n.ts >= it.ts - 2 && n.ts - it.ts <= ECHO_SECS);
     const a = it.action;
     let hit: ActivityItem | undefined;

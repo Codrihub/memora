@@ -95,17 +95,22 @@ fn list_and_call_follow_key_and_switches() {
     let r = rpc(&srv, &only, "tools/call", json!({"name":"get_stats"}));
     assert_eq!(r["result"]["isError"], false);
 
-    // Global switch: hidden and refused for everyone, including full access.
+    // Global switch: for everyone, full access included, the tool does not exist.
     cli_set_tool(&dir, "get_stats", false);
     // The HTTP server calls reload_tools when the `tools` domain changes.
     assert!(srv.reload_tools());
     assert!(!names(&rpc(&srv, &def, "tools/list", json!({}))).contains(&"get_stats".to_string()));
     for c in [&def, &only, &Caller::full("owner")] {
         let r = rpc(&srv, c, "tools/call", json!({"name":"get_stats"}));
-        assert_eq!(r["error"]["code"], -32003);
+        let never = rpc(&srv, c, "tools/call", json!({"name":"get_nothing"}));
+        assert_eq!(r["result"]["isError"], true);
         assert_eq!(
-            r["error"]["message"],
-            "tool disabled on this server: get_stats"
+            r["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .replace("get_stats", "get_nothing"),
+            never["result"]["content"][0]["text"].as_str().unwrap(),
+            "a tool that is off reads like one that never was"
         );
     }
     cli_set_tool(&dir, "get_stats", true);
@@ -675,6 +680,7 @@ fn tools_on_demand_open_the_rest_under_the_same_rules() {
         "use_tool",
         json!({"name": "pin", "arguments": {"path": "Plan/Index.md"}}),
     );
-    assert_eq!(r["error"]["code"], -32003, "{r}");
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert!(text(&r).starts_with("pin: unknown tool: pin."), "{r}");
     let _ = std::fs::remove_dir_all(&dir);
 }

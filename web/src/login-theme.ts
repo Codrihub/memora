@@ -212,7 +212,7 @@ h1:focus{outline:none}
 .clirow code{
   flex:1; min-width:0; display:block; font-size:13px; color:var(--code-fg); background:var(--code-bg);
   border:1px solid var(--line); border-radius:8px; padding:9px 11px; line-height:1.4;
-  white-space:normal; overflow-x:auto; user-select:all; scrollbar-width:thin; text-align:left;
+  white-space:normal; overflow-x:auto; user-select:all; text-align:left;
 }
 .clirow code .w{white-space:nowrap}
 .clirow code::before{content:'$ ';color:var(--faint);user-select:none}

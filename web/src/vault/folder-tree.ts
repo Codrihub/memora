@@ -1,5 +1,7 @@
 // Pure helpers behind the folder picker (tree, search matching, visible rows). No DOM.
 
+import { mend, plain } from '../sift';
+
 export interface PickNode {
   /** Vault-relative folder path ('' = the vault root). */
   path: string;
@@ -135,11 +137,11 @@ function mergeRanges(ranges: Range[]): Range[] {
 
 /** Every matching folder, best first (ties alphabetical). */
 export function searchFolders(paths: Iterable<string>, query: string): FolderMatch[] {
-  const out: FolderMatch[] = [];
-  for (const p of paths) {
-    const m = matchFolder(p, query);
-    if (m) out.push(m);
-  }
+  const all = [...paths];
+  const find = (q: string): FolderMatch[] => all.map((p) => matchFolder(p, q)).filter((m): m is FolderMatch => !!m);
+  let out = find(query);
+  // Nothing has these words: what is spelled close.
+  if (!out.length && query.trim()) out = find(mend(query, all.map(plain)).join(' '));
   return out.sort((a, b) => a.score - b.score || collator.compare(a.path, b.path));
 }
 

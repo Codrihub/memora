@@ -1,13 +1,14 @@
-// Sidebar shell: an icon rail on desktop, a drawer plus bottom tab bar on phones.
-// The folder tree belongs to the Vault package; the tree below is only a fallback for when its mount fails.
+// The sidebar: a rail of icons, and beside it the panel of the open area (ui/nav-model.ts). Closed,
+// the panel shows while its icon is pointed at. On phones both slide in as a drawer, over a bottom
+// tab bar. The folder tree belongs to the Vault package; the tree below is only a fallback for when
+// its mount fails.
 
-import { folderCount } from './core-data';
+import { avatarHTML } from './control/agents';
 import { requestSettingsSection } from './version';
 import { $, $$, el, esc, attr } from './dom';
 import { hooks } from './hooks';
 import { CARET, ICO_GEO, ICO_MOVE, ICO_PIN, ICO_PIN_OFF, ICO_TRASH } from './icons';
-import { PAGE_META, PAGES, onNavigate } from './router';
-import { MOD_LABEL } from './search';
+import { PAGE_META, PAGES, onNavigate, setSchedule, setWebhook, webhookOpen } from './router';
 import { saveOpenFolders, saveUI, ui } from './storage';
 import { nav as vaultNav } from './vault/nav';
 import { isPinned, pinnedItems, togglePin, unpin } from './vault/store';
@@ -18,13 +19,27 @@ import { repaintDueBadge } from './views/due-watch';
 import { fadeScroll } from './ui/scroll-fade';
 import type { NoteRef } from './types';
 import { t, tn } from './i18n';
-import { SIDEBAR_GROUPS, TAB_PAGES, groupOf, navPage } from './ui/nav-model';
+import { chatsMenu, goActivity, goAll, goNew, lookMenu, searchChats, showChats } from './assistant/page';
+import { openMnemoSettings } from './assistant/chat';
+import { setThemePref } from './theme';
+import { waitingBadge } from './control/review';
+import { countDot } from './ui/counts';
+import { onAgents } from './realtime';
+import { MENU_LABEL, PANELS, PANEL_OF_ICON, RAIL, TAB_PAGES, navPage, panelOf, type PanelId } from './ui/nav-model';
+import { loadWebhooks, onWebhooks, webhookRows } from './views/webhooks';
+import { agentsHref, appFor, bumpSeen, data as agents, loadAgents, nameOf, navAgents, onAgentsData, statusOf, usageOf, type KeyRowFull } from './views/agents-data';
 
 const MOBILE = '(max-width: 760px)';
-const TABLET = '(min-width: 761px) and (max-width: 1099px)';
 
 export function isMobile(): boolean {
   return window.matchMedia(MOBILE).matches;
+}
+
+const side = (): HTMLElement => $('#sidebar');
+
+/** Closed on a computer or tablet: only the rail is there. */
+function railMode(): boolean {
+  return $('#app').classList.contains('side-collapsed') && !isMobile();
 }
 
 /** `Alt+n` shortcut index for a page (1-based). */
@@ -32,123 +47,451 @@ function shortcutOf(page: Page): number {
   return PAGES.indexOf(page) + 1;
 }
 
-function buildNav(): void {
-  const nav = $('#nav');
-  nav.innerHTML = '';
-  // Grouped as in every other menu (ui/nav-model.ts); Graph and Canvas are views inside Brain.
-  for (const gid of SIDEBAR_GROUPS) {
-    const g = groupOf(gid);
-    const box = el('div', 'nav-group');
-    box.setAttribute('role', 'group');
-    box.setAttribute('aria-labelledby', 'navg-' + g.id);
-    // The label folds its group like an accordion; a folded group still shows the page that is open.
-    const head = el('button', 'nav-glabel', `<span>${esc(g.label)}</span>${CARET}`);
-    head.type = 'button';
-    head.id = 'navg-' + g.id;
-    const folded = (): boolean => (ui.navFolded || []).includes(g.id);
-    const paint = (): void => {
-      box.classList.toggle('folded', folded());
-      head.setAttribute('aria-expanded', String(!folded()));
-    };
-    head.onclick = () => {
-      const set = new Set(ui.navFolded || []);
-      if (set.has(g.id)) set.delete(g.id);
-      else set.add(g.id);
-      ui.navFolded = [...set];
-      saveUI();
-      paint();
-    };
-    box.appendChild(head);
-    for (const p of g.pages) box.appendChild(navButton(p));
-    paint();
-    nav.appendChild(box);
-  }
-  repaintDueBadge();
+function openPage(p: Page): void {
+  // "Notes" in the nav always opens All notes, never the last folder or note.
+  if (p === 'vault') {
+    closeDrawer();
+    vaultNav.allNotes();
+  } else hooks.go(p);
 }
+
+// ── the rail ────────────────────────────────────────────────────────────────────────────────────
+
+/** What waits in an area, as a dot on its icon. */
+const RAIL_DOT: Partial<Record<Page, string>> = {
+  vault: '<span class="rail-dot warn" data-due-badge hidden></span>',
+  keys: '<span class="rail-dot" data-waiting hidden></span>',
+  needs: countDot('needs'),
+  outside: countDot('outside'),
+};
+
+function railButton(p: Page): HTMLElement {
+  const m = PAGE_META[p];
+  const n = shortcutOf(p);
+  const b = el('button', 'rail-item', icon(m.icon) + (RAIL_DOT[p] || ''));
+  b.type = 'button';
+  b.dataset.page = p;
+  b.dataset.tip = MENU_LABEL[p] || m.label;
+  b.dataset.hint = m.hint;
+  if (n <= 9) b.dataset.kbd = 'Alt ' + n;
+  b.setAttribute('aria-label', b.dataset.tip);
+  // Mnemo's icon carries its unread count (assistant/unread.ts).
+  if (p === 'assistant') b.classList.add('side-mnemo');
+  if (p === 'brain') wireModes(b);
+  return wireIcon(b, PANEL_OF_ICON[p], () => (p === 'settings' && side().dataset.panel === 'mnemo' ? openMnemoSettings() : openPage(p)));
+}
+
+const MODES: [Page, string, string, string][] = [
+  ['brain', 'cube', '3D', t('3D: your notes as points in a 3D brain')],
+  ['graph', 'graph', t('Graph'), t('Graph: a map of the links between notes')],
+  ['canvas', 'canvas', t('Canvas'), t('Canvas: your notes as cards on a board')],
+];
+
+/** Brain's icon opens the 3D brain; pointed at with a mouse, it also offers its other two views. */
+function wireModes(b: HTMLElement): void {
+  let timer = 0;
+  let box: HTMLElement | null = null;
+  const close = (): void => {
+    clearTimeout(timer);
+    box?.remove();
+    box = null;
+    b.setAttribute('aria-expanded', 'false');
+  };
+  const leave = (): void => {
+    clearTimeout(timer);
+    timer = window.setTimeout(close, 220);
+  };
+  const open = (): void => {
+    clearTimeout(timer);
+    if (box) return;
+    hideTip();
+    box = el('div', 'nav-fly rail-modes');
+    box.setAttribute('role', 'menu');
+    box.setAttribute('aria-label', PAGE_META.brain.label);
+    for (const [page, ico, label, hint] of MODES) {
+      const row = el('button', 'nav-fi', `${icon(ico)}<span>${esc(label)}</span>`);
+      row.type = 'button';
+      row.title = hint;
+      row.setAttribute('role', 'menuitem');
+      if (state.page === page) row.setAttribute('aria-current', 'page');
+      row.onclick = () => {
+        close();
+        hooks.go(page);
+      };
+      box.append(row);
+    }
+    box.onmouseenter = () => clearTimeout(timer);
+    box.onmouseleave = leave;
+    box.onkeydown = (e) => {
+      const rows = Array.from(box!.querySelectorAll<HTMLElement>('.nav-fi'));
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (step) rows[(rows.indexOf(document.activeElement as HTMLElement) + step + rows.length) % rows.length].focus();
+      else if (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') {
+        close();
+        b.focus();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.body.append(box);
+    const rail = $('.side-rail').getBoundingClientRect();
+    if (document.documentElement.dir === 'rtl') box.style.right = window.innerWidth - rail.left + 8 + 'px';
+    else box.style.left = rail.right + 8 + 'px';
+    box.style.top = Math.max(8, Math.min(b.getBoundingClientRect().top, window.innerHeight - box.offsetHeight - 8)) + 'px';
+    b.setAttribute('aria-expanded', 'true');
+  };
+  b.dataset.modes = '';
+  b.setAttribute('aria-haspopup', 'menu');
+  b.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse' && !isMobile()) open();
+  });
+  b.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') leave();
+  });
+  b.addEventListener('click', close);
+  b.addEventListener('keydown', (e) => {
+    if ((e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') || isMobile()) return;
+    e.preventDefault();
+    open();
+    box?.querySelector<HTMLElement>('.nav-fi')?.focus();
+  });
+}
+
+/** Mnemo's own icons, where Memora's are elsewhere. */
+function mnemoButton(act: string, ico: string, label: string, run: () => void): HTMLElement {
+  const b = el('button', 'rail-item', icon(ico));
+  b.type = 'button';
+  b.dataset.do = act;
+  b.dataset.tip = label;
+  b.setAttribute('aria-label', label);
+  return wireIcon(b, act === 'all' ? 'mnemo' : undefined, run);
+}
+
+/** A click runs `run`; an icon with a panel also shows it: pointed at while the sidebar is closed,
+ *  on the first tap, or with the arrow keys. */
+function wireIcon(b: HTMLElement, panel: PanelId | undefined, run: () => void): HTMLElement {
+  if (panel) b.dataset.panelOf = panel;
+  let touch = false;
+  b.addEventListener('pointerdown', (e) => (touch = e.pointerType === 'touch'));
+  b.onclick = () => {
+    if (panel && isMobile() && side().dataset.panel !== panel) return setPanel(panel);
+    // Touch has no pointing, so the first tap shows the panel.
+    if (panel && railMode() && touch && !(peeking() && side().dataset.panel === panel)) return peek(b, panel);
+    hidePeek();
+    run();
+  };
+  if (panel) {
+    b.addEventListener('pointerenter', (e) => {
+      if (railMode() && e.pointerType === 'mouse') peek(b, panel);
+    });
+    b.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') leavePeek();
+    });
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      if (railMode()) peek(b, panel);
+      else setPanel(panel);
+      $$<HTMLElement>('#nav .nav-item, #mnpQ')
+        .find((x) => x.offsetParent)
+        ?.focus();
+    });
+  }
+  return b;
+}
+
+// ── the panels ──────────────────────────────────────────────────────────────────────────────────
 
 function navButton(p: Page): HTMLElement {
   const m = PAGE_META[p];
-  const n = shortcutOf(p);
-  const b = el(
-    'button',
-    'nav-item',
-    `<span class="ni-tile">${icon(m.icon)}${p === 'boards' ? '<span class="ni-due" data-due-badge hidden></span>' : ''}</span><span class="ni-label">${esc(m.label)}</span>${
-      p === 'logs' ? '<span class="ni-badge" data-live-badge></span>' : ''
-    }${n <= 9 ? `<span class="ni-kbd" aria-hidden="true">Alt ${n}</span>` : ''}`,
-  );
+  const label = p === 'keys' ? t('All agents') : p === 'webhooks' ? t('All webhooks') : MENU_LABEL[p] || m.label;
+  const end =
+    p === 'boards'
+      ? '<span class="ni-due" data-due-badge hidden></span>'
+      : p === 'logs'
+        ? '<span class="ni-badge" data-live-badge></span>'
+        : p === 'approvals'
+          ? waitingBadge()
+          : '';
+  const b = el('button', 'nav-item', `<span class="ni-tile">${icon(m.icon)}</span><span class="ni-label">${esc(label)}</span>${end}`);
   b.type = 'button';
-  // Mnemo's item carries its unread count (assistant/unread.ts).
-  if (p === 'assistant') b.classList.add('side-mnemo');
   b.dataset.page = p;
-  b.dataset.tip = m.label;
-  b.dataset.hint = m.hint;
-  if (n <= 9) b.dataset.kbd = 'Alt ' + n;
-  b.setAttribute('aria-label', m.label);
+  b.title = m.hint;
+  b.setAttribute('aria-label', label);
   b.onclick = () => {
-    // "Notes" in the nav always opens All notes, never the last folder or note.
-    if (p === 'vault') {
-      closeDrawer();
-      vaultNav.allNotes();
-    } else hooks.go(p);
+    hidePeek();
+    openPage(p);
   };
   return b;
 }
 
-function wireSideLinks(): void {
-  $$<HTMLElement>('.side-links .nav-item:is([data-page],[data-act])').forEach((b) => {
-    b.onclick = () => (b.dataset.act === 'trash' ? hooks.openTrash() : hooks.go(b.dataset.page as Page));
-  });
+function buildNav(): void {
+  $('#rail').replaceChildren(...RAIL.map(railButton));
+  $('#railMnemo').replaceChildren(
+    mnemoButton('new', 'edit', t('New chat'), goNew),
+    mnemoButton('search', 'search', t('Search chats'), searchChats),
+    mnemoButton('all', 'chat', t('All chats'), goAll),
+    mnemoButton('schedules', 'routine', t('Schedules'), () => setSchedule('')),
+    mnemoButton('activity', 'activity', t('Activity'), goActivity),
+  );
+  $('#railFoot').replaceChildren(railButton('settings'));
+  $('#nav').replaceChildren(
+    ...(Object.keys(PANELS) as PanelId[]).map((id) => {
+      const box = el('nav', 'nav');
+      box.dataset.in = id;
+      box.setAttribute('aria-label', PANELS[id].label);
+      box.append(...PANELS[id].pages.map(navButton));
+      return box;
+    }),
+  );
+  repaintDueBadge();
 }
 
-/** The rail has its own tip; the expanded sidebar uses a native tooltip. */
-function paintNavHints(): void {
-  const rail = railMode();
-  $$<HTMLElement>('#nav .nav-item').forEach((b) => {
-    if (rail) b.removeAttribute('title');
-    else b.title = b.dataset.hint || '';
-  });
+function setPanel(id: PanelId): void {
+  side().dataset.panel = id;
+  applySideWidth();
+  $('#sideTitle').textContent = PANELS[id].label;
+  const add = $('#sideNew');
+  add.title = id === 'agents' ? t('New agent') : id === 'webhooks' ? t('New webhook') : id === 'mnemo' ? t('New chat') : t('New');
+  add.setAttribute('aria-label', add.title);
+  if (id === 'mnemo') showChats();
+  if (id === 'agents') {
+    paintAgents();
+    void loadAgents();
+  }
+  if (id === 'webhooks') {
+    paintHooks();
+    void loadWebhooks().catch(() => undefined);
+  }
 }
 
-function wireLibrary(): void {
-  const head = document.getElementById('libHead');
-  const box = head?.closest('.side-sec') as HTMLElement | null;
-  if (!head || !box) return;
-  box.classList.remove('collapsed');
-  box.querySelector<HTMLElement>('.sec-inner')?.removeAttribute('inert');
-  const fold = document.getElementById('libFold');
-  const row = head.closest<HTMLElement>('.sec-row');
-  const scroller = box.closest<HTMLElement>('.side-scroll');
-  // The Library row sticks to the top only once the list scrolls under it, so it can still be folded.
-  const stuck = (): boolean =>
-    !!row && !!scroller && box.getBoundingClientRect().top < scroller.getBoundingClientRect().top - 0.5;
-  const paintStuck = (): void => {
-    const on = stuck();
-    row?.classList.toggle('stuck', on);
-    scroller?.classList.toggle('lib-stuck', on);
+/** Bring a panel on screen, opening the sidebar when it is closed. */
+export function showPanel(id: PanelId): void {
+  if (railMode()) toggleCollapsed(false);
+  setPanel(id);
+  if (isMobile()) openDrawer();
+}
+
+/** The agents in the panel, in one of three orders; its button goes through them. */
+const MAX_AGENTS = 24;
+type AgentOrder = 'recent' | 'name' | 'app';
+const ORDERS: Record<AgentOrder, string> = { recent: t('Last active'), name: t('Name'), app: t('App') };
+const LS_ORDER = 'memora.side.agents.v1';
+
+function agentOrder(): AgentOrder {
+  try {
+    const v = localStorage.getItem(LS_ORDER) || '';
+    return v in ORDERS ? (v as AgentOrder) : 'recent';
+  } catch {
+    return 'recent';
+  }
+}
+
+function nextOrder(): void {
+  const all = Object.keys(ORDERS) as AgentOrder[];
+  try {
+    localStorage.setItem(LS_ORDER, all[(all.indexOf(agentOrder()) + 1) % all.length]);
+  } catch {
+    /* storage blocked: the order stays */
+  }
+  paintAgents();
+}
+
+function paintAgents(): void {
+  const host = $('#sideAgents');
+  if (side().dataset.panel !== 'agents') return;
+  const now = Date.now() / 1000;
+  const last = (k: KeyRowFull): number => Math.max(usageOf(k)?.last || 0, k.last_used || 0);
+  const open = location.pathname.split('/')[2] || '';
+  // One agent is open: its row is where you are, not the whole list.
+  $$<HTMLElement>('#nav .nav-item[data-page=keys]').forEach((b) => b.classList.toggle('active', state.page === 'keys' && !open));
+  const order = agentOrder();
+  const byName = (a: KeyRowFull, b: KeyRowFull): number => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true });
+  // Agents whose app is not known come after the others.
+  const app = (k: KeyRowFull): string => appFor(k).label || '\uffff';
+  const sort = { recent: (a: KeyRowFull, b: KeyRowFull) => last(b) - last(a) || byName(a, b), name: byName, app: (a: KeyRowFull, b: KeyRowFull) => app(a).localeCompare(app(b)) || byName(a, b) }[order];
+  const focused = !!document.activeElement?.closest('[data-order]');
+  const head = agents.keys.length
+    ? `<button type="button" class="side-order" data-order title="${attr(t('Sort by'))}" aria-label="${attr(`${t('Sort by')}: ${ORDERS[order]}`)}">${SORT}<span>${ORDERS[order]}</span></button>`
+    : '';
+  host.innerHTML = head + [...agents.keys]
+    .sort(sort)
+    .slice(0, MAX_AGENTS)
+    .map((k) => {
+      const s = statusOf(k, now);
+      const label = appFor(k).label;
+      return `<a class="side-ag${s.st === 'off' ? ' off' : ''}" href="${attr(agentsHref(k.id))}" data-agent="${attr(k.id)}" title="${attr(s.label)}"${
+        state.page === 'keys' && open === k.id ? ' aria-current="page"' : ''
+      }>${avatarHTML(nameOf(k), 32, '', k.id)}<b>${esc(nameOf(k))}${label.toLowerCase() === nameOf(k).toLowerCase() ? '' : `<small>${esc(label || t('App not set'))}</small>`}</b>${s.st === 'active' ? '<i></i>' : ''}</a>`;
+    })
+    .join('');
+  if (focused) host.querySelector<HTMLElement>('[data-order]')?.focus({ preventScroll: true });
+}
+
+/** The webhooks in their panel: where each goes, and a dot on those that send. */
+function paintHooks(): void {
+  if (side().dataset.panel !== 'webhooks') return;
+  const [open] = webhookOpen().split('/');
+  $$<HTMLElement>('#nav .nav-item[data-page=webhooks]').forEach((b) => b.classList.toggle('active', state.page === 'webhooks' && !open));
+  $('#sideHooks').innerHTML = webhookRows()
+    .map(
+      (w) =>
+        `<a class="side-ag${w.on ? '' : ' off'}" href="${attr(w.href)}" data-hook="${attr(w.id)}" title="${attr(w.state)}"${state.page === 'webhooks' && open === w.id ? ' aria-current="page"' : ''}>${w.icon}<b dir="auto">${esc(w.name)}<small>${esc(w.on ? w.goes : w.state)}</small></b>${w.on ? '<i></i>' : ''}</a>`,
+    )
+    .join('');
+}
+
+function wireHooks(): void {
+  $('#sideHooks').onclick = (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-hook]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    hidePeek();
+    setWebhook(a.dataset.hook!);
   };
-  scroller?.addEventListener('scroll', paintStuck, { passive: true });
-  const toggle = (): void => {
-    const was = stuck();
-    window.dispatchEvent(new Event('memora:sections-toggle'));
-    // Folding from the stuck row keeps the row in view instead of leaving the list scrolled past it.
-    if (was && scroller) requestAnimationFrame(() => {
-      scroller.scrollTop += box.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      paintStuck();
-    });
-  };
-  head.title = t('Fold or unfold Pinned and Folders');
-  head.onclick = toggle;
-  if (fold) fold.onclick = toggle;
-  window.addEventListener('memora:sections', (e) => {
-    const open = !!(e as CustomEvent<{ anyOpen: boolean }>).detail?.anyOpen;
-    head.setAttribute('aria-expanded', String(open));
-    fold?.setAttribute('aria-expanded', String(open));
-    fold?.classList.toggle('folded', !open);
-  });
-  window.dispatchEvent(new Event('memora:sections-ask'));
+  onWebhooks(paintHooks);
 }
 
-let flipTimer = 0;
+const SORT =
+  '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 5v14M4.5 15.5 8 19l3.5-3.5M16 19V5M12.5 8.5 16 5l3.5 3.5"/></svg>';
+
+function wireAgents(): void {
+  $('#sideAgents').onclick = (e) => {
+    if ((e.target as HTMLElement).closest('[data-order]')) return nextOrder();
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-agent]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    hidePeek();
+    navAgents(a.dataset.agent!);
+  };
+  onAgentsData(paintAgents);
+  let soon = 0;
+  onAgents((_n, seen) => {
+    if (side().dataset.panel === 'agents' && bumpSeen(seen) && !soon) soon = window.setTimeout(() => ((soon = 0), paintAgents()), 800);
+  });
+}
+
+// ── the closed sidebar's panel ──────────────────────────────────────────────────────────────────
+
+let peekTimer = 0;
+let peekFrom: HTMLElement | null = null;
+
+const peeking = (): boolean => side().classList.contains('side-peek');
+
+/** Show a panel beside the rail, over the page. */
+function peek(from: HTMLElement, id: PanelId): void {
+  clearTimeout(peekTimer);
+  hideTip();
+  if (peekFrom !== from) peekFrom?.setAttribute('aria-expanded', 'false');
+  peekFrom = from;
+  from.setAttribute('aria-expanded', 'true');
+  if (!peeking() || side().dataset.panel !== id) setPanel(id);
+  side().classList.add('side-peek');
+}
+
+export function hidePeek(): void {
+  clearTimeout(peekTimer);
+  peekFrom?.setAttribute('aria-expanded', 'false');
+  peekFrom = null;
+  if (!peeking()) return;
+  side().classList.remove('side-peek');
+  setPanel(panelOf(state.page) ?? (side().dataset.panel as PanelId));
+}
+
+/** The pointer left: close soon, unless it comes back, a name is being typed or the New menu is open. */
+function leavePeek(): void {
+  clearTimeout(peekTimer);
+  peekTimer = window.setTimeout(() => {
+    const at = document.activeElement;
+    if (document.getElementById('sideMenu') || (at instanceof HTMLInputElement && side().contains(at))) return;
+    hidePeek();
+  }, 240);
+}
+
+function wirePeek(): void {
+  const panel = $('#sidePanel');
+  panel.addEventListener('pointerenter', () => clearTimeout(peekTimer));
+  panel.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && peeking()) leavePeek();
+  });
+  document.addEventListener('pointerdown', (e) => {
+    const at = e.target as HTMLElement;
+    if (peeking() && !side().contains(at) && !at.closest?.('#sideMenu,.vx-menu,.modal')) hidePeek();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !peeking() || document.getElementById('sideMenu')) return;
+    const back = peekFrom;
+    hidePeek();
+    back?.focus();
+  });
+}
+
+// ── New ─────────────────────────────────────────────────────────────────────────────────────────
+
+let closeMenu: (() => void) | null = null;
+
+/** The + of a panel: a new chat, a new agent, or a menu of what the Library can hold. */
+function openNew(): void {
+  const button = $('#sideNew');
+  if (closeMenu) return closeMenu();
+  if (side().dataset.panel === 'mnemo') return goNew();
+  if (side().dataset.panel === 'agents') {
+    hidePeek();
+    return navAgents('new');
+  }
+  if (side().dataset.panel === 'webhooks') {
+    hidePeek();
+    return setWebhook('new');
+  }
+  const menu = el('div', 'nav-fly');
+  menu.id = 'sideMenu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', button.title);
+  const rows: [string, string, () => void][] = [
+    ['edit', t('New note'), () => hooks.openNewNote()],
+    ['kanban', t('New board'), () => hooks.openNewBoard()],
+    ['folder-plus', t('New folder'), () => hooks.openNewFolder()],
+  ];
+  for (const [ico, label, run] of rows) {
+    const b = el('button', 'nav-fi', `${icon(ico)}<span>${esc(label)}</span>`);
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.onclick = () => {
+      closeMenu?.();
+      hidePeek();
+      run();
+    };
+    menu.append(b);
+  }
+  menu.onkeydown = (e) => {
+    const all = Array.from(menu.querySelectorAll<HTMLElement>('.nav-fi'));
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (step) all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length].focus();
+    else if (e.key === 'Escape' || e.key === 'Tab') {
+      closeMenu?.();
+      button.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const outside = (e: Event): void => {
+    if (!menu.contains(e.target as Node) && !button.contains(e.target as Node)) closeMenu?.();
+  };
+  closeMenu = () => {
+    closeMenu = null;
+    menu.remove();
+    button.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', outside, true);
+    if (peeking() && !side().matches(':hover')) leavePeek();
+  };
+  document.body.append(menu);
+  const r = button.getBoundingClientRect();
+  menu.style.top = r.bottom + 6 + 'px';
+  menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+  button.setAttribute('aria-expanded', 'true');
+  document.addEventListener('pointerdown', outside, true);
+  menu.querySelector<HTMLElement>('.nav-fi')?.focus({ preventScroll: true });
+}
 
 export function setLiveAgents(n: number): void {
   const txt = n > 99 ? '99+' : String(n);
@@ -158,90 +501,33 @@ export function setLiveAgents(n: number): void {
     b.setAttribute('aria-label', tn(n, '{n} agent working', '{n} agents working'));
     b.title = tn(n, '{n} agent working now', '{n} agents working now');
   });
-  // The footer shows vault size; while agents run it alternates with their count.
-  const sub = $('#profileSub');
-  if (n > 0) $('#profileLive').textContent = tn(n, '{n} agent running', '{n} agents running', { n: txt });
-  sub.classList.toggle('live', n > 0);
-  if (n > 0 && !flipTimer) {
-    sub.classList.add('flip');
-    flipTimer = window.setInterval(() => sub.classList.toggle('flip'), 3200);
-  } else if (n === 0 && flipTimer) {
-    clearInterval(flipTimer);
-    flipTimer = 0;
-    sub.classList.remove('flip');
-  }
 }
 
-/** Tablets: a rail too short for every page scrolls to the open one when it is out of view. */
-function showActiveInRail(): void {
-  if (!railMode() || !window.matchMedia(TABLET).matches) return;
-  const item = document.querySelector<HTMLElement>('#nav .nav-item.active');
-  const box = item?.closest<HTMLElement>('.side-scroll')?.getBoundingClientRect();
-  if (!item || !box) return;
-  const r = item.getBoundingClientRect();
-  if (r.top < box.top || r.bottom > box.bottom) item.scrollIntoView({ block: 'nearest' });
+/** The open sidebar's width, dragged between SIDE_MIN and SIDE_MAX. The chat list has titles and
+ *  messages to read, so it starts out wider and keeps a width of its own. */
+const SIDE_MIN = 336;
+const SIDE_MAX = 600;
+const onChats = (): boolean => side().dataset.panel === 'mnemo';
+
+function sideDefault(): number {
+  return onChats() ? Math.round(Math.max(SIDE_MIN, Math.min(460, window.innerWidth * 0.32))) : SIDE_MIN;
 }
 
-function railMode(): boolean {
-  return $('#app').classList.contains('side-collapsed') && !isMobile();
-}
+const sideWidth = (): number => (onChats() ? ui.chatWidth : ui.width) ?? sideDefault();
 
-function paintCollapse(): void {
-  const collapsed = $('#app').classList.contains('side-collapsed');
-  const b = $('#sideCollapse');
-  const label = collapsed ? t('Expand sidebar') : t('Collapse sidebar');
-  b.setAttribute('aria-label', label);
-  const text = b.querySelector('.sc-label');
-  if (text) text.textContent = label;
-  b.setAttribute('aria-expanded', String(!collapsed));
-  b.dataset.tip = label;
-  b.dataset.kbd = '[';
-  b.title = label + ' ([)';
-  paintNavHints();
-}
-
-function wireStatsPop(): void {
-  const btn = $('#sideStats');
-  const pop = $('#sideStatsPop');
-  const close = (): void => {
-    pop.hidden = true;
-    btn.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', outside, true);
-  };
-  const outside = (e: Event): void => {
-    if (!pop.contains(e.target as Node) && !btn.contains(e.target as Node)) close();
-  };
-  btn.onclick = () => {
-    if (!pop.hidden) return close();
-    hideTip();
-    const n = (v: number | undefined): string => (v || 0).toLocaleString();
-    pop.innerHTML = `<h4>${t('Your notes')}</h4><dl><dt>${t('Notes')}</dt><dd>${n(state.stats.notes)}</dd><dt>${t('Links')}</dt><dd>${n(state.stats.links)}</dd><dt>${t('Folders')}</dt><dd>${n(folderCount())}</dd></dl>`;
-    const r = btn.getBoundingClientRect();
-    pop.style.left = $('#sidebar').getBoundingClientRect().right + 8 + 'px';
-    pop.style.top = '0px';
-    pop.hidden = false;
-    pop.style.top = Math.max(8, r.bottom - pop.offsetHeight) + 'px';
-    btn.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', outside, true);
-  };
-  onNavigate(() => close());
-}
-
-/** The open sidebar's width: the default from the theme, dragged up to SIDE_MAX. */
-const SIDE_MIN = 280;
-const SIDE_MAX = 440;
-
-function applySideWidth(w: number | undefined): void {
+function applySideWidth(): void {
   const root = document.documentElement;
-  if (w === undefined || w <= SIDE_MIN) root.style.removeProperty('--sb');
-  else root.style.setProperty('--sb', Math.min(SIDE_MAX, Math.round(w)) + 'px');
+  const w = sideWidth();
+  if (w <= SIDE_MIN || isMobile()) root.style.removeProperty('--sb');
+  else root.style.setProperty('--sb', Math.min(SIDE_MAX, w) + 'px');
 }
 
 function setSideWidth(w: number | undefined, save: boolean): void {
   const next = w === undefined ? undefined : Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w)));
-  applySideWidth(next);
-  if (next === undefined || next <= SIDE_MIN) delete ui.width;
-  else ui.width = next;
+  const key = onChats() ? 'chatWidth' : 'width';
+  if (next === undefined || next === sideDefault()) delete ui[key];
+  else ui[key] = next;
+  applySideWidth();
   if (save) saveUI();
   window.dispatchEvent(new Event('resize'));
 }
@@ -250,7 +536,8 @@ function setSideWidth(w: number | undefined, save: boolean): void {
 function wireSideResize(): void {
   const grip = document.getElementById('sideResize');
   if (!grip) return;
-  applySideWidth(ui.width);
+  applySideWidth();
+  window.addEventListener('resize', applySideWidth);
   let raf = 0;
   grip.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || isMobile() || $('#app').classList.contains('side-collapsed')) return;
@@ -273,7 +560,7 @@ function wireSideResize(): void {
   });
   grip.addEventListener('dblclick', () => setSideWidth(undefined, true));
   grip.addEventListener('keydown', (e) => {
-    const cur = ui.width ?? SIDE_MIN;
+    const cur = sideWidth();
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       setSideWidth(cur + (e.key === 'ArrowRight' ? 16 : -16), true);
@@ -282,6 +569,17 @@ function wireSideResize(): void {
       setSideWidth(undefined, true);
     }
   });
+}
+
+const lightNow = (): boolean => document.documentElement.dataset.theme === 'light';
+
+/** One button closes and opens the sidebar, always in the same place. */
+function paintToggle(): void {
+  const closed = $('#app').classList.contains('side-collapsed');
+  const b = $('#sideCollapse');
+  b.dataset.tip = closed ? t('Expand sidebar') : t('Collapse sidebar');
+  b.setAttribute('aria-label', b.dataset.tip);
+  b.setAttribute('aria-expanded', String(!closed));
 }
 
 export function toggleCollapsed(force?: boolean): void {
@@ -293,7 +591,8 @@ export function toggleCollapsed(force?: boolean): void {
   ui.collapsed = next;
   saveUI();
   hideTip();
-  paintCollapse();
+  hidePeek();
+  paintToggle();
   // Canvas-based views follow every frame of the width transition.
   const until = performance.now() + 380;
   const tick = (): void => {
@@ -305,7 +604,7 @@ export function toggleCollapsed(force?: boolean): void {
 
 let drawerReturn: HTMLElement | null = null;
 
-function openDrawer(): void {
+export function openDrawer(): void {
   const app = $('#app');
   if (app.classList.contains('side-open')) return;
   drawerReturn = document.activeElement as HTMLElement | null;
@@ -314,7 +613,7 @@ function openDrawer(): void {
   $('#sidebar').setAttribute('aria-modal', 'true');
   $('#sidebar').setAttribute('role', 'dialog');
   window.setTimeout(() => {
-    const active = document.querySelector<HTMLElement>('#nav .nav-item.active');
+    const active = $$<HTMLElement>('#nav .nav-item.active').find((b) => b.offsetParent);
     (active || document.getElementById('sideClose'))?.focus();
   }, 60);
 }
@@ -370,19 +669,22 @@ function wireDrawerGestures(): void {
   });
 }
 
+/** Names an icon of the rail (one that shows its panel instead needs no name). */
 function showTip(target: HTMLElement): void {
-  if (!railMode()) return;
-  const label = target.dataset.tip || target.getAttribute('aria-label') || '';
-  if (!label) return;
+  if (target.id === 'sideTheme') target.dataset.tip = lightNow() ? t('Use dark theme') : t('Use light theme');
+  const label = target.dataset.tip || '';
+  if (!label || isMobile() || 'modes' in target.dataset || (railMode() && target.dataset.panelOf)) return hideTip();
   const tip = $('#navTip');
   tip.innerHTML =
     esc(label) +
     (target.dataset.kbd ? `<kbd>${esc(target.dataset.kbd)}</kbd>` : '') +
     (target.dataset.hint ? `<small>${esc(target.dataset.hint)}</small>` : '');
   const r = target.getBoundingClientRect();
-  // Clear of the rail's border line, not just of the button.
-  const edge = document.getElementById('sidebar')?.getBoundingClientRect().right ?? r.right;
-  tip.style.left = Math.max(edge, r.right) + 10 + 'px';
+  const rail = $('.side-rail').getBoundingClientRect();
+  if (document.documentElement.dir === 'rtl') {
+    tip.style.left = 'auto';
+    tip.style.right = window.innerWidth - rail.left + 10 + 'px';
+  } else tip.style.left = rail.right + 10 + 'px';
   tip.style.top = r.top + (r.height - (tip.offsetHeight || 30)) / 2 + 'px';
   tip.classList.add('on');
 }
@@ -392,23 +694,20 @@ function hideTip(): void {
 }
 
 function wireTips(): void {
-  const side = document.getElementById('sidebar');
-  if (!side) return;
-  const pick = (e: Event): HTMLElement | null =>
-    (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null;
-  side.addEventListener('mouseover', (e) => {
-    const t = pick(e);
-    if (t) showTip(t);
+  const rail = $('.side-rail');
+  const pick = (e: Event): HTMLElement | null => (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null;
+  rail.addEventListener('mouseover', (e) => {
+    const at = pick(e);
+    if (at) showTip(at);
     else hideTip();
   });
-  side.addEventListener('mouseleave', hideTip);
-  side.addEventListener('focusin', (e) => {
-    const t = pick(e);
-    if (t && t.matches(':focus-visible')) showTip(t);
+  rail.addEventListener('mouseleave', hideTip);
+  rail.addEventListener('focusin', (e) => {
+    const at = pick(e);
+    if (at && at.matches(':focus-visible')) showTip(at);
   });
-  side.addEventListener('focusout', hideTip);
-  side.addEventListener('click', hideTip);
-  $('.side-scroll').addEventListener?.('scroll', hideTip, { passive: true });
+  rail.addEventListener('focusout', hideTip);
+  rail.addEventListener('click', hideTip);
 }
 
 interface TabDef {
@@ -514,48 +813,48 @@ interface SidebarDeps {
 
 export function initSidebar(deps: SidebarDeps): void {
   buildNav();
-  wireSideLinks();
   buildTabbar(deps.openProfile);
-  wireLibrary();
   fadeScroll(document.querySelector<HTMLElement>('.side-scroll'));
 
-  // Tablets start as a rail.
+  // Tablets start with the rail alone.
   const w = window.innerWidth;
-  const startCollapsed = ui.collapsed || (w > 760 && w < 1100);
-  $('#app').classList.toggle('side-collapsed', startCollapsed);
-  paintCollapse();
+  $('#app').classList.toggle('side-collapsed', ui.collapsed || (w > 760 && w < 1100));
 
   wireSideResize();
+  wirePeek();
+  wireAgents();
+  wireHooks();
+  paintToggle();
   $('#sideCollapse').onclick = () => toggleCollapsed();
-  $('#sideCollapseTop').onclick = () => toggleCollapsed(true);
-  wireStatsPop();
   $('#sideToggle').onclick = () => openDrawer();
   wireEdgeSwipe();
   $('#sideClose').onclick = () => closeDrawer();
   $('#sideScrim').onclick = () => closeDrawer();
-  $('#sideNewNode').onclick = () => hooks.openNewNote();
-  $('#sideNewBoard').onclick = () => hooks.openNewBoard();
-  const find = $('#sideSearchBtn');
-  find.dataset.kbd = MOD_LABEL;
-  find.onclick = () => {
-    hideTip();
+  const look = $('#sideLook');
+  look.innerHTML = icon('palette');
+  look.onclick = () => lookMenu(look);
+  $('#sideTheme').onclick = () => setThemePref(lightNow() ? 'dark' : 'light');
+  $('#sideNew').onclick = () => openNew();
+  $('#sideHome').onclick = () => hooks.go('home');
+  $('#sideMore').onclick = () => chatsMenu($('#sideMore'));
+  $('#sideSearchBtn').onclick = () => {
+    hidePeek();
     closeDrawer();
     deps.openSearch();
   };
-  // Collapsed rail: a click on any empty spot expands it.
-  $('#sidebar').addEventListener('click', (e) => {
-    if (!railMode()) return;
-    if ((e.target as HTMLElement).closest('button,a,input,select,textarea,[role="button"],[role="treeitem"]')) return;
-    toggleCollapsed(false);
+  // Closed: a click on an empty spot of the rail opens the sidebar.
+  $('.side-rail').addEventListener('click', (e) => {
+    if (railMode() && !(e.target as HTMLElement).closest('button')) toggleCollapsed(false);
   });
   $('#brandHome').onclick = () => hooks.go('home');
   $('#brandVersion').onclick = () => {
+    hidePeek();
     requestSettingsSection('stVersion');
     hooks.go('settings');
   };
-  $('#newFolderBtn').onclick = () => hooks.openNewFolder();
   $('#profileBtn').onclick = () => {
     hideTip();
+    hidePeek();
     deps.openProfile($('#profileBtn'));
   };
 
@@ -579,10 +878,19 @@ export function initSidebar(deps: SidebarDeps): void {
     hideTip();
     // Lets the toast stack make room for a page's own controls.
     document.documentElement.dataset.page = page;
-    showActiveInRail();
+    const panel = panelOf(page);
+    if (peeking()) return;
+    if (panel && side().dataset.panel !== panel) setPanel(panel);
+    else {
+      paintAgents();
+      paintHooks();
+    }
   });
 
-  window.matchMedia(MOBILE).addEventListener?.('change', () => closeDrawer());
+  window.matchMedia(MOBILE).addEventListener?.('change', () => {
+    closeDrawer();
+    setPanel(panelOf(state.page) ?? 'library');
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('#app').classList.contains('side-open')) {
       e.preventDefault();

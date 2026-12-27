@@ -7,13 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.4.5]
+## [3.5.0] - 2026-12-27
 
-Mnemo and agents carry far fewer tokens, every token is accounted for, and each model has its
-own limits and abilities.
+A new year, a new Memora. Agents can ask you before they change a note, Mnemo and backups run on a
+schedule, webhooks tell other apps that something happened, search forgives typos, and chats carry far
+fewer tokens. Your notes stay the plain files they are.
+
+Many of these started as ideas and reports from @ast0ne1. Thank you!
 
 ### Added
 
+- **Agents that ask first** (#71). A new access level between reading and changing: what the agent wants to
+  change waits until the owner approves or rejects it, with every changed line on screen. An approval
+  covers exactly what was shown; a note that changed since is shown again first. Agents get
+  `list_approvals` and `withdraw_approval`, and say in `why` what a change is for. They wait on a page of
+  their own, Approvals, under Agents in the menu.
+- **Mnemo on a schedule** (#72): saved prompts that run every day, week or month. What each run did is a log on
+  the schedule's page, apart from your chats. A run
+  only reads unless it is allowed to ask for or make changes, and stops at a token limit. Each can have its
+  own model. It goes by the
+  clock of this device, of another city or of an offset such as UTC+7. Schedules has its own page, in
+  Mnemo's sidebar: a list, and a page for each with what it does, how it went and its results. A run
+  going on shows live, with Stop; each run has the notes it used and where its tokens went. Mnemo can
+  look up earlier runs when a job builds on them, and only then. A History tab has the runs of all
+  schedules, and typing `/` in a prompt offers your skills.
+- **Backups of what you choose** (#73): settings and agents, Mnemo, notes and files, earlier versions, each in or out.
+  They run on a schedule, to a folder of your choice, or right now from the same form. They stay by number, for
+  some days or until you delete them, and one can be kept for good. Each is read back before older ones are
+  deleted, and nothing is written when the drive is not connected. The page shows what every backup holds and
+  until when it stays.
+- **Backups with a password of their own.** All of it is encrypted (AES-256), note names included, and the stored keys
+  go in only then. Any program that opens such zips opens it with the password; without it nobody does.
+- **Restore**, in the browser, in the console (`/restore`) and with `memora-cli db restore`, also from another Memora: from
+  a backup in the list, a file on your device or one on the server. Pick the parts, say what happens to the
+  notes that are there (add what is missing, go back where they differ, or exactly the backup), and keep your
+  sign-in or take the old one. The server starts again by itself. What was replaced is kept, and the notes folder,
+  address and port of the server stay as they are.
+- **Select several notes and folders** in Structure, Folders and Notes, from the ⋯ menu, with Ctrl or ⌘ and a click,
+  or in the console's `/folders`: move them, tag, pin, copy their paths, ask Mnemo about them or move them to the
+  Trash, with one Undo for a move. Every row of Structure has its ⋯.
+- **Webhooks** (#74): Memora tells your phone, a chat, an automation or a program of yours what happened. They have a place of
+  their own in the sidebar. Pick the app and fill in only what differs for you: Memora checks each part, puts the address
+  together and writes the message the way that app reads it; any other address gets JSON signed like Standard Webhooks.
+  Tick whole categories or any of 44 events, say whose doings count (you, all agents, only some, all but some, changes
+  from outside Memora) and in which folders, and what a message may say. It goes out at once or as a summary every few
+  minutes. Each has a key of its own to show, renew with some overlap, revoke or delete, and headers of your own. The
+  address, key, token and headers are stored encrypted, and a note hidden from any agent is never named. The guide is in
+  the documentation.
+- **A link opened while signed out** leads to its page after signing in, on every page of the app.
+- **Certificates of your own** (#70), in Settings, Certificates, and with `/certificates` in the console: Memora connects to
+  model servers and webhooks whose certificate you or a private authority made. It gets the certificate from the server or
+  reads your file, you compare the fingerprint and say for which servers it counts. Self-signed ones work too.
+  `MEMORA_CA_FILE` does the same from the environment. Certificates are always checked.
+- **The other way round**, the same page looks at the certificate of Memora's own address. When it is one of your own, it
+  offers the file and says how the computers of your agents come to trust it, and New agent says so before its steps.
+- **Titles in every list agents get** (#75): `search_memory`, `list_memory`, `find_similar` and the other tools that name
+  notes give the title when it says more than the file name.
+- **Search looks at cards, lanes and headings**, says which one it found, and has the documentation in the same box and,
+  with `docs: true`, in `search_memory`.
 - **Tools on demand.** Mnemo and its sub-agents see their most used tools and open the others by
   group with `find_tools` and `use_tool`. On a clean install the tools of a request go from
   about 16,000 tokens to about 3,400. The list never changes during a chat, so a provider's
@@ -21,8 +72,17 @@ own limits and abilities.
 - **The same for agents over MCP**, per agent (off unless you switch it on), on the agent's page
   or with `/api/keys/tool-list`. A tool run through `use_tool` obeys the same scopes, tool list,
   switches and privacy rules, and shows in Activity under its own name.
+- **Chats fold by day:** Pinned, Today, Yesterday and older groups open and close, in the sidebar and on All
+  chats. A chat has a name from its first message. All chats shows what kind each is, its title, the last
+  message and where it was started. View all chats is at the foot of the list, Appearance among the icons
+  beside it.
+- **A reply shows that more is coming:** a cursor and the shade of the next lines stay at its end until it is done. The chat keeps
+  to the end through tables, code and pictures, until you scroll up.
+- **Mnemo keeps its plan true:** in long jobs it is shown the plan as it stands every few steps, and a wrong step
+  number is answered with the plan.
 - **Chat memory shows its parts:** instructions, tools, your messages, answers, tool results and
-  pictures, with what the chat has sent, read from cache and written so far, sub-agents included.
+  pictures, with what the chat has sent, read from cache and written so far, sub-agents included. Each
+  part says where it comes from, and what the provider or Memora adds by itself is told apart.
 - **Token use** in Settings, Mnemo: per day, model and job, deleted chats included.
 - **Limits and abilities per model** (#69): context limit, reply limit, and whether it reads
   pictures, uses tools, thinks or makes pictures. A setting belongs to the model at that
@@ -30,8 +90,33 @@ own limits and abilities.
 - A chat model that makes pictures itself is used for `generate_image` when no image model is
   set: OpenAI's chat models through their image tool, others that report or are set to do it.
 
+- **The console (`memora-cli`) catches up.** `/approvals` shows what agents want to change, line by line, to
+  approve or reject, with the history and the choice per agent. `/schedules`, `/webhooks`, `/backup auto` and
+  `/outside` do what their pages do in the browser. `/mnemo usage` shows the tokens of the last 30 days, and a
+  model's limits and abilities can be set in `/mnemo setup`. `/keys` can let an agent ask first.
+- **Your notes in the console.** `/find`, `/note`, `/folders`, `/tags`, `/pins` and `/links` search, read, move,
+  tag and link them, and open them in your own editor. If a note changed while you wrote, it asks, and can
+  keep both changes. `/boards` and `/due` show lanes and cards as text, to add, tick, move and archive.
+  `/history`, `/trash`, `/privacy` and `/image add` do what their places in the browser do.
+- **Agents, Mnemo and the server in the console.** `/needs` lists what waits for you, and the start screen says
+  so in a line. `/keys` renames, shows and renews keys, `/access` works even when you are locked out of the
+  browser, and `/activity ai` shows what each AI did. `/mnemo` has the chat commands of the browser, and the
+  first Ctrl+C only stops a reply. `/backup list`, `/storage`, `/settings`, `/sessions`, `/mnemo about` and
+  `/news` complete it.
+
 ### Changed
 
+- **Search forgives.** Slips, missing accents, two words written as one and other forms of a word find the note, and a
+  question in plain words does too: rare words count, common ones hardly. It says what it searched for. Chats, boards,
+  the Trash, folders, tags, tools, models and every other list you can search look for the words in any order and forgive
+  the same way. The tools of agents and of Mnemo search with the very same
+  function as the boxes in the browser, tags and tools included. All of it is plain matching on your server, without a model.
+- The notice about a newer version can say what that version brings, in your language.
+- **Token use** shows today, 7, 30 or 90 days or all time, by model whoever serves it, or by provider with its
+  models. Days follow the server's clock instead of UTC.
+- Point at a bar in **Token use** for its numbers and models. What a provider read from its cache is found under
+  every name servers give it, and a dash stands where the provider does not say.
+- Backups, Storage and Images count and round sizes the same way.
 - Chat memory counts everything that is sent, names and descriptions of tools included (#69),
   and corrects itself with what the provider counts.
 - A model whose provider does not report its limits gets the ones its maker documents, or those of
@@ -39,11 +124,62 @@ own limits and abilities.
 - Claude requests use Anthropic's prompt cache, so the tools, the instructions and the chat so far
   are not paid in full at every step.
 - Mnemo's own instructions are less than half as long.
+- Settings, Mnemo is split into tabs: models, jobs, behaviour, about you, tools and token use.
+  Providers and models are lists with one line each, and the models start with the pinned ones and
+  can be narrowed to one provider.
+- **A new sidebar.** Five icons stay where they are, and the panel beside them changes with where you are:
+  the Library with boards, tags, pins and folders, or Agents with approvals, activity and your
+  agents. Mnemo has its own icons (New chat, Search, All chats, Activity, Schedules) and its chats in the
+  very same frame, so going there no longer changes the layout. A button above Settings switches between light and dark. Folders get most of the height. Closed, only the icons stay, and the panel opens over
+  the page when you point at one. Tools and Access rules moved there from the account menu.
+- The sidebar and every page share one background, white in light and near-black in dark.
+- On phones, Folders and Activity in Brain, Graph and Canvas stay in place under the search and open as
+  a sheet from below; the one that is open is filled in.
+- On phones, Memora opens with the Overview instead of the 3D brain, which is lighter. The brain is one tap away.
+- On phones, Mnemo's menu is the same sidebar as everywhere: its icons with the chats beside them, as on a computer.
+- **Approvals** has a second tab with every agent: what it wants to change is refused, waits for you
+  or goes through. An agent that was refused a change can be let to ask first from Overview.
+- **An approval no longer replaces newer text unseen.** When the note changed while it waited, both changes are kept.
+  If they are in the same place, Memora asks before the newer version goes. Approvals follow a note
+  that is moved or renamed.
+- **Approve all** approves what waits in one go and leaves out what would replace a newer version. A
+  **History** tab lists every change you approved or rejected.
+- **Tools** says what its switches mean and who has each tool. A tool that is off there does not exist for
+  Mnemo and the agents: a call answers `unknown tool`, and an agent's Access page shows it as gone.
+- **Notes opens on Structure**, before Folders and Notes. Folders there stay open until you close them, a
+  row only opens and closes its folder, and the arrow at its end goes to the folder.
+- **All chats and Mnemo's activity are pages of their own**, at `/mnemo/chats` and `/mnemo/activity`. The chat
+  lists show All, or what you pick under Filter: chats, notes, boards, folders, one or several.
+- On phones, a tap on the path above a note or a folder unfolds all of it, a step per line, to jump to any
+  folder on the way. A long path is shortened in the middle.
+- An agent's page has a **Timeline** tab beside Activity.
+- **Needs you** and **New changes from outside Memora** have a page of their own, behind Show all. Needs you
+  lists everything that waits for you and what you put off, to bring back one by one. Changes from outside
+  are sorted by folder, with tabs for new, moved and deleted, a search, and Mark as seen for one, a folder
+  or all. The sidebar shows the first three.
+- **Tabs no longer need a sideways swipe.** On an agent's page and in Settings, Mnemo, tabs that do not fit
+  become one button that names the open tab and unfolds the others below it.
+- **Fewer holes when the window gets narrower.** In Activity, the cards sit beside the list only while both fill
+  their column, and end together below it otherwise. Due on Overview gives a column only to what has cards.
+- Pointing at Brain in the sidebar offers 3D, Graph and Canvas. The agents in the sidebar show their app and
+  can be sorted by last activity, name or app.
+- Section names in Settings slide in and out.
+- An agent's Settings tab has two columns of the same height, with the danger zone in place.
 - A double click in the sidebar no longer starts a rename, which the folder opening or closing
   used to interrupt. Rename from the right-click or "..." menu, or with F2.
 
 ### Fixed
 
+- Activity said "1 problem" for a change approved within seconds of being asked for.
+- On phones, the text of an error in Mnemo's chat was squeezed beside its buttons.
+- On phones, Approve and Reject under a long change were hidden behind the bar at the bottom. On
+  tablets, Mnemo's round button covered Save on an agent's Access page.
+- Console: `/db delete-backup` never saw the name of the backup. Ctrl+C or a closed terminal now signs the
+  console's session out. The help no longer says that one wrong code voids a setup window.
+- Console: a refusal no longer ends a chat with Mnemo, archived chats are no longer mixed in with the others,
+  and the security log names every event in plain words. `/vault` switches a running server at once.
+- In a narrow window, the bar of Brain, Graph and Canvas ran under the open Folders or Activity panel. The
+  panel now opens below the bar.
 - A request that is too long for its model is shortened and sent again. The limit the provider
   names is remembered for that model.
 - A long job no longer outgrows its model: the oldest tool results of the reply make room.
@@ -53,6 +189,8 @@ own limits and abilities.
   page leaves full screen.
 - Graph is no longer black in full screen, and its keyboard shortcuts work there (#68).
 - A note opened after a "not found" page no longer has its Sources and links cover the screen.
+- A note could stay on "Note not found" when it was opened again from another page. It now always opens.
+- Under a reply of Mnemo, Related no longer lists a source written in words as if it were a note.
 
 ## [3.4.4] - 2026-12-24
 

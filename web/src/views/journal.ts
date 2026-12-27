@@ -48,7 +48,6 @@ button.jn-who{cursor:pointer}
 button.jn-who:hover b{text-decoration:underline;text-underline-offset:3px}
 button.jn-who:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
 .jn-who b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.jn-who .ag-av{border-radius:30%}
 .jn-ln.on .jn-who{font-weight:650}
 .jn-tk{position:relative;flex:1;min-width:0;align-self:stretch;direction:ltr;background:linear-gradient(90deg,transparent calc(100% - 1px),var(--line) 0) 0 0/12.5% 100%}
 .jn-bk{position:absolute;top:0;bottom:0;padding:0;border:0;background:none;cursor:pointer;min-width:9px}
@@ -73,7 +72,6 @@ button.jn-who:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;
 .jn-s:hover{background:var(--hover)}
 .jn-s:hover::before,.jn-s:hover+.jn-s::before{border-color:transparent}
 .jn-s:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.jn-s .ag-av{border-radius:30%}
 .jn-s>.go{align-self:center;color:var(--text-3)}
 .jn-s:hover>.go{color:var(--fg)}
 .jn-s>.go .cc-i{width:16px;height:16px}
@@ -98,7 +96,6 @@ button.jn-who:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;
 
 .cc-drawer.jn-d{width:min(560px,100vw)}
 .jn-d .cc-drawer-h h3{white-space:normal}
-.jn-d .cc-drawer-h .ag-av{border-radius:30%}
 .jn-ch{padding:16px 0;border-top:1px solid var(--line)}
 .jn-ch:first-child{padding-top:0;border-top:0}
 .jn-chh{display:flex;align-items:center;gap:10px;min-width:0;min-height:32px}
@@ -127,10 +124,12 @@ button.jn-who:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;
 .jn-steps[open] summary::after{transform:rotate(225deg)}
 .jn-steps summary span{font-weight:400;color:var(--muted)}
 
-@container ax (max-width:1000px){.jn-grid{grid-template-columns:minmax(0,1fr)}.jn-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
-@container at (max-width:900px){.jn-grid{grid-template-columns:minmax(0,1fr)}.jn-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
-@container ax (max-width:640px){.jn-side{display:flex;align-items:stretch;gap:16px}}
-@container at (max-width:640px){.jn-side{display:flex;align-items:stretch;gap:16px}}
+/* The cards under the journal: two columns that end together, the agents beside the two shorter cards. */
+.jn-grid.stack{grid-template-columns:minmax(0,1fr)}
+.jn-grid.stack>.jn-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.jn-grid.stack .ax-agents{grid-row:span 2}
+.jn-grid.stack :is(.ax-probs,.at-probs){grid-column:1/-1}
+.jn-grid.stack.thin>.jn-side{display:flex;gap:16px}
 @container jnc (max-width:620px){
   .jn-days{height:88px;gap:6px;padding:14px 14px 12px}
   .jn-lanes{--who:44px;padding:10px 14px 12px}
@@ -448,7 +447,7 @@ function openSitting(s: Sitting, redraw: () => void): void {
   const d = openDrawer({
     title: main,
     sub: `${s.who}, ${dayName(dayStart(s.from))}, ${span(s)}`,
-    lead: avatarHTML(s.who, 38, s.running ? 'live' : '', s.kid),
+    lead: avatarHTML(s.who, 40, s.running ? 'live' : '', s.kid),
     body: `${
       notes.length
         ? notes
@@ -502,4 +501,40 @@ async function fill(sec: HTMLElement, path: string, s: Sitting): Promise<void> {
     });
   };
   draw(LINES);
+}
+
+/** Below these widths of the journal and its cards, in px: cards under it, and in one column. */
+const BESIDE = 900;
+const PAIRED = 640;
+
+/** Put the cards beside the journal only where both fill their column: not on a narrow page, and not
+ *  while the journal is much shorter than the cards, which would leave a hole under it. */
+export function settleCards(root: HTMLElement): void {
+  const grid = root.querySelector<HTMLElement>('.jn-grid');
+  const [main, side] = grid ? (Array.from(grid.children) as HTMLElement[]) : [];
+  if (!grid || !main || !side) return;
+  let width = 0;
+  let frame = 0;
+  const fit = (): void => {
+    frame = 0;
+    const w = grid.clientWidth;
+    if (!w) return;
+    width = w;
+    grid.classList.toggle('thin', w < PAIRED);
+    grid.classList.toggle('stack', w < BESIDE);
+    if (w >= BESIDE) grid.classList.toggle('stack', main.offsetHeight < side.offsetHeight * 0.6);
+  };
+  const size = new ResizeObserver(() => {
+    if (!grid.isConnected) {
+      size.disconnect();
+      drawn.disconnect();
+    } else if (grid.clientWidth !== width) fit();
+  });
+  // Drawn again: measured again, but never while the reader has an entry open.
+  const drawn = new MutationObserver(() => {
+    if (!frame && !main.querySelector('[aria-expanded=true],details[open]')) frame = requestAnimationFrame(fit);
+  });
+  fit();
+  size.observe(grid);
+  drawn.observe(grid, { childList: true, subtree: true });
 }

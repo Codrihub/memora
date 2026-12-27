@@ -1,6 +1,7 @@
 // Tools: the server-wide switch per MCP tool (docs/contracts/tools-permissions.md). Switches are optimistic and
 // roll back with a toast when the server refuses.
 
+import { sift } from '../sift';
 import { fetchTools, setToolEnabled } from '../api';
 import { $, $$, attr, esc, useStyles } from '../dom';
 import { toast } from '../toast';
@@ -9,6 +10,8 @@ import { ICO, openMenu, systemHeader, useControlStyles } from '../control/ui';
 import { skBlock } from '../ui/skeleton';
 import { icon } from '../ui/icons';
 import type { ToolInfo } from '../types';
+import { loadState, MNEMO } from '../assistant/api';
+import { data as agents, loadAgents, permsOf } from './agents-data';
 import { t, tn } from '../i18n';
 
 /** Category names and one plain line each, in the order people think of them. */
@@ -79,13 +82,9 @@ export function groupTools(tools: ToolInfo[]): [string, ToolInfo[]][] {
     .map(([c, list]) => [c, list.sort((a, b) => a.name.localeCompare(b.name))]);
 }
 
-/** Case insensitive match on name, title, description and category. */
-export function toolMatches(t: ToolInfo, q: string): boolean {
-  if (!q) return true;
-  return (t.name + ' ' + toolTitle(t.name) + ' ' + t.description + ' ' + t.category + ' ' + categoryLabel(t.category))
-    .toLowerCase()
-    .includes(q);
-}
+/** The tools that `q` means, by name, title, description and category. */
+export const findTools = (list: ToolInfo[], q: string): ToolInfo[] =>
+  sift(list, q, (t) => t.name + ' ' + toolTitle(t.name) + ' ' + t.description + ' ' + t.category + ' ' + categoryLabel(t.category));
 
 /** "notes_admin" -> "Notes admin"; known categories get their plain name. */
 export function categoryLabel(c: string): string {
@@ -184,12 +183,13 @@ const TL_CSS = `
 .tl3-meter{display:flex;gap:3px;margin-top:14px;height:12px}
 .tl3-meter i{flex:1;border-radius:3px;background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .tl3-meter i.on{background:var(--brand-mark,var(--accent))}
-.tl3-why{grid-column:1/-1;display:flex;gap:12px 32px;flex-wrap:wrap;padding:14px 24px;border-top:1px solid var(--line);
-  background:color-mix(in srgb,var(--fg) 2%,transparent);border-radius:0 0 14px 14px}
-.tl3-why>span{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);min-width:0}
-.tl3-why>span>span{min-width:0}
-.tl3-why b{font-weight:550;color:var(--fg)}
-.tl3-why .cc-i{width:16px;height:16px;color:var(--text-3)}
+.tl3-why{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.tl3-why>div{padding:18px 24px 20px;min-width:0}
+.tl3-why>div+div{border-inline-start:1px solid var(--line)}
+.tl3-why b{font-size:14px;font-weight:600;color:var(--fg)}
+.tl3-why p{margin:4px 0 0;max-width:58ch;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.tl3-who{margin-top:4px;font-size:12.5px;color:var(--text-2)}
+.tl3-row.off .tl3-who{color:var(--warn)}
 
 .tl3-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;position:sticky;top:-32px;z-index:3;padding:12px 0;background:var(--surface-0)}
 .tl3-q{display:flex;align-items:center;gap:9px;flex:1 1 260px;max-width:400px;height:40px;padding:0 12px;border-radius:10px;
@@ -271,16 +271,15 @@ const TL_CSS = `
   .tl3-sum{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tl3-k:nth-child(3){border-left:0}
   .tl3-k:nth-child(n+3){border-top:1px solid var(--line)}
-  .tl3-why{flex-direction:column;gap:8px}
-  .tl3-why>span{align-items:flex-start}
-  .tl3-why .cc-i{margin-top:2px}
+  .tl3-why{grid-template-columns:1fr}
+  .tl3-why>div+div{border-inline-start:0;border-top:1px solid var(--line)}
 }
 @container tl (max-width:600px){
   .tl3-sum{margin-bottom:16px}
   .tl3-k{padding:14px 16px}
   .tl3-k .v{font-size:24px}
   .tl3-meter{height:10px;gap:2px}
-  .tl3-why{padding:12px 16px}
+  .tl3-why>div{padding:14px 16px 16px}
   .tl3-bar{gap:8px;padding:8px 0}
   .tl3-q{max-width:none;flex-basis:100%}
   .tl3-pills{flex:1;min-width:0}
@@ -316,8 +315,8 @@ function summaryHTML(): string {
   return `<div class="tl3-k"><div class="lb">${t('Switched on')}</div><div class="v">${on}<small>/ ${total}</small></div>
       <div class="tl3-meter" aria-hidden="true">${Array.from({ length: TICKS }, (_, i) => `<i${i < lit ? ' class="on"' : ''}></i>`).join('')}</div></div>
     ${(Object.keys(RISKS) as ToolRisk[]).map(tier).join('')}
-    <div class="tl3-why"><span>${ICO.x}<span><b>${t('Off for every AI.')}</b> ${t('A switched off tool is hidden from all of them.')}</span></span>
-      <span>${ICO.shield}<span><b>${t('Less for one AI.')}</b> ${t("An agent's own page can allow it fewer tools.")}</span></span></div>`;
+    <div class="tl3-why"><div><b>${t("On here: each agent's own page decides")}</b><p>${t('An agent gets the tool if its Access page allows it: all tools, or the ones you picked. {mnemo} follows its own list in Settings.', { mnemo: MNEMO })}</p></div>
+      <div><b>${t('Off here: it does not exist')}</b><p>${t('Nobody sees the tool or can call it, neither {mnemo} nor any agent, even if an Access page allows it.', { mnemo: MNEMO })}</p></div></div>`;
 }
 
 export async function renderTools(): Promise<void> {
@@ -327,7 +326,7 @@ export async function renderTools(): Promise<void> {
   host.innerHTML = `<div class="cc tl3">${systemHeader(
     'tools',
     t('Tools'),
-    t('What connected AIs can do in Memora. A tool switched off here is off for every AI.'),
+    t('This page comes first: it counts for {mnemo} and for every agent that connects.', { mnemo: MNEMO }),
     `<button type="button" class="cc-ibtn" id="tlMore" aria-haspopup="menu" aria-label="${t('More actions')}" title="${t('More')}">${ICO.more}</button>`,
   )}
     <section class="tl3-sum" id="tlSum" aria-label="${t('Summary')}"><div class="tl3-k">${skBlock('40%', 12)}<div style="height:12px"></div>${skBlock('55%', 28)}</div>${[0, 1, 2]
@@ -409,6 +408,17 @@ export async function renderTools(): Promise<void> {
   if (seq !== loadSeq) return;
   tools = list;
   paint();
+  // Then who gets what, which needs the agents and Mnemo's list.
+  await Promise.all([
+    loadAgents(),
+    loadState()
+      .then((s) => {
+        const off = new Set(s.prefs.tools_off_main || []);
+        mnemoTools = new Set(s.tools.filter((x) => !off.has(x)));
+      })
+      .catch(() => (mnemoTools = new Set())),
+  ]);
+  if (seq === loadSeq && host.querySelector('#tlList')) paint();
 }
 
 /** Ask before switching tools off; `every` = the whole list, which leaves AIs unable to do anything. */
@@ -431,7 +441,7 @@ function confirmOff(names: string[], every = false): void {
 }
 
 function visible(): ToolInfo[] {
-  return tools.filter((t) => toolMatches(t, query) && (show === 'all' || (show === 'on') === t.enabled));
+  return findTools(tools, query).filter((t) => (show === 'all' || (show === 'on') === t.enabled));
 }
 
 function paint(): void {
@@ -513,6 +523,23 @@ function paint(): void {
 /** Descriptions longer than this are clamped to two lines with a "More" toggle. */
 const LONG_DESC = 150;
 
+/** Mnemo's own tools, once known. */
+let mnemoTools: Set<string> | null = null;
+
+/** Who gets a tool right now: this page first, then what each agent is allowed. */
+function whoHTML(tool: ToolInfo): string {
+  if (!tool.enabled) return `<div class="tl3-who">${t('Nobody')}</div>`;
+  if (!agents.loaded || !mnemoTools) return '';
+  const on = agents.keys.filter((k) => k.enabled !== false);
+  const n = on.filter((k) => {
+    const p = permsOf(k);
+    if (!p.scopes.includes('mcp') || (Array.isArray(p.tools) && !p.tools.includes(tool.name))) return false;
+    return toolRisk(tool) === 'read' || p.scopes.includes('write') || !!p.ask_first;
+  }).length;
+  const vars = { mnemo: MNEMO, n, total: on.length };
+  return `<div class="tl3-who">${mnemoTools.has(tool.name) ? t('{mnemo} and {n} of {total} agents', vars) : t('{n} of {total} agents', vars)}</div>`;
+}
+
 function row(tool: ToolInfo): string {
   const id = 'tls-' + tool.name.replace(/[^a-z0-9_-]+/gi, '-');
   const code = `<code class="tl-code" title="${t('The technical name an AI uses for it')}">${esc(tool.name)}</code>`;
@@ -523,7 +550,7 @@ function row(tool: ToolInfo): string {
       tool.description.length > LONG_DESC
         ? `<button type="button" class="tl3-more" data-more aria-expanded="false" aria-controls="${attr(id)}-d">${t('More')}</button>`
         : ''
-    }<div class="tl3-mt">${riskChip(toolRisk(tool))}${code}</div></div>
+    }${whoHTML(tool)}<div class="tl3-mt">${riskChip(toolRisk(tool))}${code}</div></div>
     <span class="tl3-rk">${riskChip(toolRisk(tool))}</span>
     <button type="button" class="cc-sw" role="switch" id="${attr(id)}" data-name="${attr(tool.name)}" aria-checked="${tool.enabled}"
       aria-labelledby="${attr(id)}-l"${tool.description ? ` aria-describedby="${attr(id)}-d"` : ''}${pending.has(tool.name) ? ' disabled' : ''}><i></i></button></div>`;

@@ -12,13 +12,15 @@ import { activeAgents } from './realtime';
 import { icon } from './ui/icons';
 import { state, type Page } from './state';
 import { PAGE_META, PAGES } from './router';
-import { NAV_GROUPS, SIDEBAR_FOOT, SIDEBAR_GROUPS, TAB_PAGES } from './ui/nav-model';
+import { MENU_LABEL, NAV_GROUPS, SIDEBAR_PAGES, TAB_PAGES } from './ui/nav-model';
 import { Modal } from './modal';
 import { BRAND_DESC, BRAND_MOTTO, BRAND_NAME, BRAND_ONCE, markSvg } from './brand';
 import { openWelcome } from './views/welcome';
 import { THEME_ICON, THEME_LABEL, setThemePref, themePref, type ThemePref } from './theme';
 import { segmented } from './ui/components';
 import { toast } from './toast';
+import { waitingBadge } from './control/review';
+import { countBadge } from './ui/counts';
 import { repaintUnread } from './assistant/unread';
 import { t, tn } from './i18n';
 
@@ -198,37 +200,24 @@ function profileMenuOpen(): boolean {
   return !menu.classList.contains('hidden') && !menu.classList.contains('pm-closing');
 }
 
-function modeFor(anchor: HTMLElement): MenuMode {
-  if (window.matchMedia(SHEET_QUERY).matches) return 'sheet';
-  return anchor.getBoundingClientRect().width < 80 ? 'rail' : 'panel';
+function modeFor(): MenuMode {
+  return window.matchMedia(SHEET_QUERY).matches ? 'sheet' : 'rail';
 }
 
 function placeMenu(menu: HTMLElement, anchor: HTMLElement): void {
   const st = menu.style;
-  st.left = st.right = st.top = st.bottom = st.width = st.maxHeight = '';
-  menuMode = modeFor(anchor);
+  st.left = st.right = st.bottom = st.maxHeight = '';
+  menuMode = modeFor();
   menu.dataset.mode = menuMode;
   menu.classList.toggle('sheet', menuMode === 'sheet');
   if (menuMode === 'sheet') return;
+  // Beside the sidebar's rail, bottom aligned to the avatar.
   const r = anchor.getBoundingClientRect();
-  if (menuMode === 'rail') {
-    // Beside the rail, a clear gap from its edge, bottom aligned to the chip.
-    const side = document.getElementById('sidebar')?.getBoundingClientRect();
-    st.left = (side ? side.right : r.right) + 12 + 'px';
-    st.bottom = Math.max(10, window.innerHeight - r.bottom) + 'px';
-    st.maxHeight = Math.max(240, r.bottom - 12) + 'px';
-  } else {
-    // As wide as the sidebar footer's content box, just above the chip.
-    const foot = anchor.closest<HTMLElement>('.side-foot');
-    const box = (foot || anchor).getBoundingClientRect();
-    const cs = foot ? getComputedStyle(foot) : null;
-    const padL = cs ? parseFloat(cs.paddingLeft) || 0 : 0;
-    const padR = cs ? parseFloat(cs.paddingRight) || 0 : 0;
-    st.left = box.left + padL + 'px';
-    st.width = Math.max(200, box.width - padL - padR) + 'px';
-    st.bottom = window.innerHeight - r.top + 8 + 'px';
-    st.maxHeight = Math.max(240, r.top - 20) + 'px';
-  }
+  const rail = (anchor.closest('.side-rail') || anchor).getBoundingClientRect();
+  if (document.documentElement.dir === 'rtl') st.right = window.innerWidth - rail.left + 8 + 'px';
+  else st.left = rail.right + 8 + 'px';
+  st.bottom = Math.max(10, window.innerHeight - r.bottom) + 'px';
+  st.maxHeight = Math.max(240, r.bottom - 12) + 'px';
 }
 
 /** True when installing is possible and the app is not already installed. */
@@ -272,20 +261,21 @@ export function openProfileMenu(anchor: HTMLElement): void {
   /** One page as a menu row, named and drawn as in the sidebar (ui/nav-model.ts). */
   const pageItem = (p: Page): string => {
     const m = PAGE_META[p];
-    const label = p === 'keys' ? t('Agents & API keys') : m.label;
+    const label = p === 'keys' ? t('Agents & API keys') : MENU_LABEL[p] || m.label;
     const extra =
       p === 'assistant'
         ? '<span class="pm-new">AI</span>'
         : p === 'logs' && live
           ? `<span class="pm-live"><i></i>${t('{n} live', { n: live })}</span>`
-          : (p === 'boards' ? '<span class="pm-due" data-due-badge hidden></span>' : '') +
+          : (p === 'approvals' ? waitingBadge() : p === 'needs' || p === 'outside' ? countBadge(p) : '') +
+            (p === 'boards' ? '<span class="pm-due" data-due-badge hidden></span>' : '') +
             (PAGES.indexOf(p) >= 0 && PAGES.indexOf(p) < 9 ? keys(PAGES.indexOf(p) + 1) : '');
     return item(p, label, m.icon, extra);
   };
   // Phones: this sheet is the tab bar's More, so it holds every page the bar has no room for, in the
   // sidebar's groups. Wider screens: the sidebar holds the pages; the menu keeps what it does not.
   const sheet = window.matchMedia(SHEET_QUERY).matches;
-  const shown = new Set<Page>(sheet ? TAB_PAGES : [...NAV_GROUPS.filter((g) => SIDEBAR_GROUPS.includes(g.id)).flatMap((g) => g.pages), ...SIDEBAR_FOOT]);
+  const shown = new Set<Page>(sheet ? TAB_PAGES : SIDEBAR_PAGES);
   const navGroups = NAV_GROUPS.map((g) => {
     const rows = g.pages.filter((p) => !shown.has(p)).map(pageItem).join('') + (g.id === (sheet ? 'agents' : 'system') ? mnemoToggle : '');
     return rows ? group(g.id, g.label, rows) : '';
@@ -419,7 +409,7 @@ function onMenuKey(menu: HTMLElement, e: KeyboardEvent): void {
 function wireMenu(menu: HTMLElement, anchor: HTMLElement): () => void {
   const onResize = (): void => {
     if (!profileMenuOpen()) return;
-    if (modeFor(anchor) !== menuMode || !document.contains(anchor) || anchor.getClientRects().length === 0) closeProfileMenu(false);
+    if (modeFor() !== menuMode || !document.contains(anchor) || anchor.getClientRects().length === 0) closeProfileMenu(false);
     else placeMenu(menu, anchor);
   };
   window.addEventListener('resize', onResize);

@@ -17,7 +17,7 @@ Memora is a Cargo workspace with six crates. The web UI is a TypeScript app in
 | `memora-state` | (library) | The state database `memora.db` (SQLite, WAL): opening, migrations, change detection, and one typed repository per table group (owner, settings, `server_config`, keys, tools, usage, sessions, arm window, access rules, activity, control requests, OAuth, privacy rules, UI layouts, retention), plus the one-time import of JSON state files. No SQL lives outside this crate. |
 | `memora-mcp` | (library) | The MCP server: the tool catalog, JSON-RPC 2.0 handling, the discovery card, client detection, `ai_activity` events, and the privacy view applied to agent callers. |
 | `memora-http` | `memora` | The axum server: routing, middleware, the REST API, OAuth 2.1 endpoints, the privacy API, the WebSocket and intake bus, sealed key copies, and serving the UI assets. |
-| `memora-cli` | `memora-cli` | The operator console (slash commands such as `/guide`, `/web`, `/keys`, `/tools`, `/sessions`, `/config`, `/backup`, `/db`, `/update`) and one-shot commands (`setup`, `reset-password`, `status`, `disarm`, `unlock`, `list`, `clear-cooldowns`, `vault`, `db ...`, `update`, `version`). It opens `memora.db` directly; run as root, it does database work as the state directory's owner. |
+| `memora-cli` | `memora-cli` | The operator console (slash commands such as `/guide`, `/web`, `/keys`, `/tools`, `/sessions`, `/config`, `/backup`, `/db`, `/update`, and for notes `/find`, `/note`, `/folders`, `/tags`, `/pins`, `/links`, `/boards`, `/due`, `/history`, `/privacy`, `/image`, `/trash`) and one-shot commands (`setup`, `reset-password`, `status`, `disarm`, `unlock`, `list`, `clear-cooldowns`, `vault`, `db ...`, `update`, `version`). It opens `memora.db` directly; run as root, it does database work as the state directory's owner. |
 
 Dependencies point one way: `http` depends on `core`, `mcp`, `gateway`, and
 `state`; `mcp` depends on `core`, `gateway`, and `state`; `cli` depends on
@@ -40,8 +40,9 @@ through the UI and one made through an agent take the same code path.
   checklist items) kept in memory and checked against each file's mtime and
   size on every call, so notes changed outside Memora are seen at once. Nothing
   is stored on disk.
-- `search()` blends word matching over name and body with `tag:` and `#tag`
-  filters, scored by hits, name hits, phrase, and position.
+- `search()` (`search.rs`, `near.rs`) ranks names, cards, lanes, headings, folders,
+  tags and text, with `tag:`, `#tag` and `in:folder` filters. It forgives slips,
+  missing accents and other forms of a word by plain matching, without a model.
 - The graph: nodes are notes, links are resolved wikilinks.
 - Kanban boards (`vault::kanban`): notes in the Obsidian Kanban format parsed
   into lanes and cards that keep their raw lines, so a board renders back byte
@@ -112,6 +113,10 @@ through the UI and one made through an agent take the same code path.
   path.
 - `oauth.rs` is an OAuth 2.1 authorization server for remote MCP clients;
   `privacy.rs` serves `/api/privacy`; `secrets.rs` seals API key copies.
+- `outbound.rs` decides which addresses and certificates requests to owner-entered addresses may use, and
+  `certificates.rs` keeps those the owner trusts;
+  `webhooks.rs` (with `webhook_apps.rs` for how each app wants its message), `autobackup.rs` and `assistant/schedules.rs` run by themselves, and `review.rs` is the owner's
+  side of approvals (`memora_mcp::review`).
 
 ### memora-cli
 
@@ -290,7 +295,9 @@ Set by `MEMORA_STATE` (default `state`).
 - `key-seal.bin` is the 32-byte master key (0600) for the sealed API key copies
   (ChaCha20-Poly1305). The database holds only ciphertext, so a copy of
   `memora.db` alone reveals no key.
-- `backups/` holds `memora-cli db backup` copies.
+- `backups/` holds backups made by hand and `memora-cli db backup` copies. `memora_state::restore` opens,
+  checks and prepares one in `restore/`; the server then execs itself and puts it in place before it
+  opens its databases. What it replaces goes to `backups/` and `before-restore/`.
 - `legacy-json-<unix time>/` holds JSON state files found at startup, moved
   there after their one-time import.
 - `internal.token` is created by the container entrypoint. Memora does not use

@@ -3,6 +3,7 @@
 // the next or previous card, and the counts of the Boards page. Pure (no DOM, no translations), so it
 // runs under `node --test` (web/scripts/board-model.test.ts).
 
+import { mend, plain } from '../sift';
 import { dayOf, todayISO } from './due';
 
 /** How close a due date is: past, today, within the next few days, or later. */
@@ -122,12 +123,19 @@ export function cardMatches(c: CardLike, f: CardFilter, today: string = todayISO
     else if (f.due === 'today' && info.days !== 0) return false;
     else if (f.due === 'week' && (info.days < 0 || info.days > 7)) return false;
   }
-  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length) {
-    const hay = (c.text + ' ' + c.tags.map((x) => '#' + x).join(' ')).toLowerCase();
-    if (!words.every((w) => hay.includes(w))) return false;
-  }
-  return true;
+  const words = plain(f.q).split(' ').filter(Boolean);
+  const hay = words.length ? cardText(c) : '';
+  return words.every((w) => hay.includes(w));
+}
+
+const cardText = (c: CardLike): string => plain(c.text + ' ' + c.tags.map((x) => '#' + x).join(' '));
+
+/** The filter as it is meant: when no card has the words, those that are spelled close. */
+export function meantFilter(f: CardFilter, cards: CardLike[]): CardFilter {
+  const words = plain(f.q).split(' ').filter(Boolean);
+  if (!words.length) return f;
+  const texts = cards.map(cardText);
+  return texts.some((x) => words.every((w) => x.includes(w))) ? f : { ...f, q: mend(f.q, texts).join(' ') };
 }
 
 // ── mentions, neighbours, board counts ──────────────────────────────────────────────────────────

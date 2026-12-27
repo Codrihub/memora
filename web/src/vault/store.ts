@@ -80,6 +80,16 @@ export function saveOpen(): void {
 
 /** Selected note paths in the list (multi-select). */
 export const selection = new Set<string>();
+/** Folders ticked beside the notes in `selection`. */
+export const pickedFolders = new Set<string>();
+/** The list shows a box on every row, and a press ticks it instead of opening it. */
+export const picking = { on: false };
+/** Nothing is ticked, and rows open again. */
+export function clearPicks(): void {
+  selection.clear();
+  pickedFolders.clear();
+  picking.on = false;
+}
 
 export function dirOf(path: string): string {
   const i = path.lastIndexOf('/');
@@ -409,6 +419,11 @@ export function folderPathChanged(from: string, to: string | null): void {
     if (r != null) openFolders.add(r);
   }
   saveOpen();
+  for (const p of Array.from(pickedFolders)) {
+    const r = remap(p);
+    pickedFolders.delete(p);
+    if (r != null) pickedFolders.add(r);
+  }
   if (prefs.folder != null) {
     const r = remap(prefs.folder);
     prefs.folder = r;
@@ -442,17 +457,6 @@ function notify(): void {
       console.error(e);
     }
   });
-}
-
-export function initials(name: string): string {
-  const parts = String(name || '?')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (!parts.length) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
 /** An agent working on a note right now (coin in the tree). */

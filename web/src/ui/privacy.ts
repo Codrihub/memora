@@ -1,3 +1,4 @@
+import { siftRows } from '../sift';
 import { t, tn } from '../i18n';
 import { api } from '../api';
 import { attr, esc, useStyles } from '../dom';
@@ -423,13 +424,7 @@ export async function openPrivacy(kind: PrivacyKind, path: string): Promise<void
   const search = body.querySelector<HTMLInputElement>('.pv-search input');
   if (search) {
     search.oninput = () => {
-      const q = search.value.trim().toLowerCase();
-      let shown = 0;
-      body.querySelectorAll<HTMLElement>('.pv-row').forEach((row) => {
-        const hit = !q || row.dataset.q!.includes(q);
-        row.hidden = !hit;
-        if (hit) shown++;
-      });
+      const shown = siftRows(body.querySelectorAll<HTMLElement>('.pv-row'), search.value, (row) => row.dataset.q!);
       (body.querySelector('.pv-list .pv-empty') as HTMLElement).hidden = shown > 0;
     };
   }

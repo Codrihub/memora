@@ -6,7 +6,7 @@
 //! `<backup>.key-seal.bin`. The newest backups in the default folder are kept; older
 //! ones go with the files beside them.
 
-use crate::{Connection, DB_FILE};
+use crate::{Connection, APPLICATION_ID, DB_FILE, SCHEMA_VERSION};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use std::io::Write;
@@ -20,6 +20,16 @@ pub const DEFAULT_KEEP: usize = 10;
 pub const MNEMO_SUFFIX: &str = "mnemo.sqlite3";
 /// The key seal, in the state folder and (as a suffix) beside a backup that includes it.
 pub const SEAL_FILE: &str = "key-seal.bin";
+
+/// An empty file beside a backup the owner wants kept for good: rotation passes it by.
+pub const KEEP_MARK: &str = "keep";
+
+/// Beside a zip the owner made by hand: when it may go, as unix time. Without it, and without
+/// [`KEEP_MARK`], nothing deletes the zip but the owner.
+const UNTIL_MARK: &str = "until";
+
+/// Every file that may lie beside a backup.
+const BESIDE: [&str; 4] = [MNEMO_SUFFIX, SEAL_FILE, KEEP_MARK, UNTIL_MARK];
 
 /// `dir/stem.suffix` for the backup at `db`: the files that travel with it.
 pub fn sidecar(db: &Path, suffix: &str) -> PathBuf {
@@ -104,7 +114,7 @@ pub fn create(state: &Path, to: Option<&Path>, keep: usize, with_seal: bool) -> 
             if std::fs::remove_file(&old).is_ok() {
                 removed.push(old.display().to_string());
                 // Its files beside it go with it, so no stray key seal is left behind.
-                for suffix in [MNEMO_SUFFIX, SEAL_FILE] {
+                for suffix in BESIDE {
                     let _ = std::fs::remove_file(sidecar(&old, suffix));
                 }
             }
@@ -123,8 +133,8 @@ pub fn create(state: &Path, to: Option<&Path>, keep: usize, with_seal: bool) -> 
 }
 
 /// The backups in `state/backups/`, newest first: `{name, size, modified, kind, mnemo,
-/// mnemo_size, key_seal}`, where `kind` is `backup` or `pre-restore` (the copy a restore
-/// keeps of what it replaced).
+/// mnemo_size, key_seal, pinned, until}`, where `kind` is `backup`, `pre-restore` (the copy a
+/// restore keeps of what it replaced) or `zip` (one file with the parts the owner picked).
 pub fn list(state: &Path) -> Vec<Value> {
     let Ok(rd) = std::fs::read_dir(state.join(BACKUP_DIR)) else {
         return Vec::new();
@@ -148,10 +158,18 @@ pub fn list(state: &Path) -> Vec<Value> {
                 "name": name,
                 "size": meta.len(),
                 "modified": modified,
-                "kind": if name.contains("pre-restore") { "pre-restore" } else { "backup" },
+                "kind": if name.ends_with(".zip") {
+                    "zip"
+                } else if name.contains("pre-restore") {
+                    "pre-restore"
+                } else {
+                    "backup"
+                },
+                "until": until(&path),
                 "mnemo": mnemo.is_some(),
                 "mnemo_size": mnemo.map(|m| m.len()),
                 "key_seal": sidecar(&path, SEAL_FILE).is_file(),
+                "pinned": sidecar(&path, KEEP_MARK).is_file(),
             });
             Some((modified, row))
         })
@@ -163,7 +181,7 @@ pub fn list(state: &Path) -> Vec<Value> {
     rows.into_iter().map(|(_, v)| v).collect()
 }
 
-/// The backup named `name` in `state/backups/` (a plain `memora-*.db` file name, never a
+/// The backup named `name` in `state/backups/` (a plain `memora-*` file name, never a
 /// path), or `None` when there is no such backup.
 pub fn find(state: &Path, name: &str) -> Option<PathBuf> {
     if !is_backup_name(name) {
@@ -174,6 +192,61 @@ pub fn find(state: &Path, name: &str) -> Option<PathBuf> {
         .ok()
         .filter(|m| m.is_file())
         .map(|_| path)
+}
+
+/// Keep the backup `name` for good, or let it go with the others again.
+pub fn pin(state: &Path, name: &str, on: bool) -> Result<()> {
+    let db = find(state, name).with_context(|| format!("no backup named {name}"))?;
+    let mark = sidecar(&db, KEEP_MARK);
+    if on && !mark.exists() {
+        create_private(&mark)?;
+    } else if !on && mark.exists() {
+        std::fs::remove_file(&mark)?;
+    }
+    Ok(())
+}
+
+fn until(path: &Path) -> Option<i64> {
+    let text = std::fs::read_to_string(sidecar(path, UNTIL_MARK)).ok()?;
+    text.trim().parse().ok()
+}
+
+/// How long the zip `name` stays: until `at`, or with `None` until the owner deletes it.
+pub fn stay(state: &Path, name: &str, at: Option<i64>) -> Result<()> {
+    let zip = find(state, name).with_context(|| format!("no backup named {name}"))?;
+    for mark in [KEEP_MARK, UNTIL_MARK] {
+        let _ = std::fs::remove_file(sidecar(&zip, mark));
+    }
+    match at {
+        Some(t) => write_new_private(&sidecar(&zip, UNTIL_MARK), t.to_string().as_bytes()),
+        None => create_private(&sidecar(&zip, KEEP_MARK)),
+    }
+}
+
+/// Delete the zips whose time has come.
+pub fn sweep(state: &Path, now: i64) {
+    for v in list(state) {
+        let due = v["until"].as_i64().is_some_and(|t| t <= now) && v["pinned"] != true;
+        if let Some(name) = v["name"].as_str().filter(|_| due && v["kind"] == "zip") {
+            let _ = remove(state, Some(name));
+        }
+    }
+}
+
+/// A free name for a new zip in `state/backups/`, which is made when missing.
+pub fn zip_name(state: &Path, now: i64) -> Result<PathBuf> {
+    let dir = state.join(BACKUP_DIR);
+    std::fs::create_dir_all(&dir)?;
+    make_private_dir(&dir)?;
+    let stamp = utc_stamp(now);
+    (1..1000)
+        .map(|n| match n {
+            1 => dir.join(format!("memora-{stamp}.zip")),
+            n => dir.join(format!("memora-{stamp}-{n}.zip")),
+        })
+        // A database copy of the same second would share the files beside it.
+        .find(|p| !p.exists() && !p.with_extension("db").exists())
+        .context("no free name for the backup")
 }
 
 /// Delete the backup `name` in `state/backups/` (or, with `None`, every backup there,
@@ -190,7 +263,7 @@ pub fn remove(state: &Path, name: Option<&str>) -> Result<Vec<String>> {
     let mut removed = Vec::new();
     for db in targets {
         std::fs::remove_file(&db).with_context(|| format!("deleting {}", db.display()))?;
-        for suffix in [MNEMO_SUFFIX, SEAL_FILE] {
+        for suffix in BESIDE {
             let _ = std::fs::remove_file(sidecar(&db, suffix));
         }
         let _ = std::fs::remove_file(with_suffix(&db, "-journal"));
@@ -205,28 +278,29 @@ pub fn remove(state: &Path, name: Option<&str>) -> Result<Vec<String>> {
     Ok(removed)
 }
 
-/// `memora-<letters, digits, '-'>.db`: the names this module writes.
+/// `memora-<letters, digits, '-'>.db` or `.zip`: the names Memora writes here.
 fn is_backup_name(name: &str) -> bool {
     name.strip_prefix("memora-")
-        .and_then(|n| n.strip_suffix(".db"))
+        .and_then(|n| n.strip_suffix(".db").or_else(|| n.strip_suffix(".zip")))
         .is_some_and(|mid| {
             !mid.is_empty() && mid.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         })
 }
 
-/// Newest `*.db` in `state/backups/` and its age in seconds.
+/// The newest backup in `state/backups/` and its age in seconds.
 pub fn last(state: &Path) -> Option<(PathBuf, i64)> {
     let newest = std::fs::read_dir(state.join(BACKUP_DIR))
         .ok()?
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "db"))
+        .filter(|e| is_backup_name(&e.file_name().to_string_lossy()))
         .filter_map(|e| Some((e.path(), e.metadata().ok()?.modified().ok()?)))
         .max_by_key(|(_, t)| *t)?;
     let age = newest.1.elapsed().map(|d| d.as_secs() as i64).unwrap_or(0);
     Some((newest.0, age))
 }
 
-/// Backups subject to rotation: `memora-<stamp>.db` (pre-restore copies are kept).
+/// Backups subject to rotation: `memora-<stamp>.db` (pre-restore copies and those the owner
+/// keeps for good stay).
 pub fn rotation_set(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
         .map(|rd| {
@@ -234,7 +308,10 @@ pub fn rotation_set(dir: &Path) -> Vec<PathBuf> {
                 .map(|e| e.path())
                 .filter(|p| {
                     let n = p.file_name().unwrap_or_default().to_string_lossy();
-                    n.starts_with("memora-") && n.ends_with(".db") && !n.contains("pre-restore")
+                    n.starts_with("memora-")
+                        && n.ends_with(".db")
+                        && !n.contains("pre-restore")
+                        && !sidecar(p, KEEP_MARK).is_file()
                 })
                 .collect()
         })
@@ -289,12 +366,57 @@ pub fn integrity(c: &Connection) -> Result<Vec<String>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Number of `foreign_key_check` violations.
+pub fn fk_errors(c: &Connection) -> Result<usize> {
+    let mut st = c.prepare("PRAGMA foreign_key_check")?;
+    let mut rows = st.query([])?;
+    let mut n = 0;
+    while rows.next()?.is_some() {
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// Verify a candidate database file: `Ok(user_version)` or a plain-language error.
+pub fn verify_state(path: &Path) -> Result<i64> {
+    let c = raw_conn(path)?;
+    c.pragma_update(None, "query_only", true)?;
+    let app: i64 = c
+        .query_row("PRAGMA application_id", [], |r| r.get(0))
+        .context("not an SQLite database (or badly damaged)")?;
+    if app != APPLICATION_ID {
+        bail!(
+            "not a Memora state database (application_id {app:#x}, expected {APPLICATION_ID:#x})"
+        );
+    }
+    let ver: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if ver > SCHEMA_VERSION {
+        bail!(
+            "it was made by a newer Memora (schema version {ver}, this one supports \
+             {SCHEMA_VERSION}): update this server first"
+        );
+    }
+    let ic = integrity(&c)?;
+    if ic != ["ok"] {
+        bail!("integrity_check failed: {}", ic.join("; "));
+    }
+    let fk = fk_errors(&c)?;
+    if fk > 0 {
+        bail!("foreign_key_check found {fk} broken reference(s)");
+    }
+    Ok(ver)
+}
+
 /// Create an empty 0600 file (VACUUM INTO accepts an existing empty file and keeps its mode).
 pub fn create_private(path: &Path) -> Result<()> {
+    new_private(path).map(|_| ())
+}
+
+/// A new owner-only file, open for writing; never one that exists, or a link.
+pub fn new_private(path: &Path) -> Result<std::fs::File> {
     private_options()
         .open(path)
-        .with_context(|| format!("creating {}", path.display()))?;
-    Ok(())
+        .with_context(|| format!("creating {}", path.display()))
 }
 
 /// Write `bytes` to a new owner-only file (never over an existing one), synced.
@@ -428,6 +550,20 @@ mod tests {
             ["memora-20261222-040506-pre-restore.db"]
         );
         assert!(state.join("memora.db").exists());
+        // A zip stays as long as it was told to.
+        let zip = zip_name(&state, 1_000).unwrap();
+        std::fs::write(&zip, b"x").unwrap();
+        let name = zip.file_name().unwrap().to_string_lossy().to_string();
+        assert_ne!(zip_name(&state, 1_000).unwrap(), zip);
+        stay(&state, &name, Some(2_000)).unwrap();
+        assert_eq!(list(&state)[0]["until"], 2_000);
+        sweep(&state, 1_999);
+        stay(&state, &name, None).unwrap();
+        sweep(&state, 9_999);
+        assert!(zip.exists());
+        stay(&state, &name, Some(2_000)).unwrap();
+        sweep(&state, 2_000);
+        assert!(!zip.exists() && !zip.with_extension("until").exists());
         std::fs::remove_dir_all(&state).unwrap();
     }
 }

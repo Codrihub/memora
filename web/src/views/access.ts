@@ -334,7 +334,7 @@ function paintRules(): void {
   const defAct = `<span class="ac3-act ${defaultAllow ? 'allow' : 'block'}">${defaultAllow ? t('Allow') : t('Block')}</span>`;
   const def = `<div class="ac3-rule ac3-def"><span class="ac3-num" aria-hidden="true">${ICO_GLOBE}</span>${defAct}
     <span class="ac3-what"><span class="ac3-val plain">${t('Everything else')}</span><span class="ac3-sm">${defAct}<span>${t('When no rule fits')}</span></span></span>
-    <span class="ac3-kind">${t('When no rule fits. Change it on the server with memora-cli.')}</span><span></span></div>`;
+    <span class="ac3-kind">${t('When no rule fits. Change it on the server with memora-cli (/access).')}</span><span></span></div>`;
   if (!rules.length) {
     $('#aList').innerHTML = `<div class="ac3-empty"><span class="ic">${ICO.shield}</span><b>${t('No rules yet')}</b>
       <p>${t('Anyone who reaches the server sees the sign-in page and still needs a password or a key. Add a rule to keep an address out or let only your network in.')}</p>

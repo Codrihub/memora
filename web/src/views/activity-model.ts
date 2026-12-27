@@ -1,5 +1,6 @@
 // Activity page state: filters, event classification and agent classes.
 
+import { plain } from '../sift';
 import { rangeWindow, settleRunning, verb, type ActivityItem, type FeedRange, type Source } from '../control/feed';
 import { isSystem, problemOf, sentenceText } from '../control/sentence';
 import type { KeyRow } from '../types';
@@ -163,8 +164,8 @@ export function matches(it: ActivityItem, skip?: Facet): boolean {
   if (skip !== 'agents' && F.agents.size && !F.agents.has(it.actor)) return false;
   if (skip !== 'status' && F.status.size && !F.status.has(stOf(it))) return false;
   if (skip !== 'q' && F.q) {
-    const hay = searchText(it);
-    if (!F.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))) return false;
+    const hay = plain(searchText(it));
+    if (!plain(F.q).split(' ').every((w) => hay.includes(w))) return false;
   }
   return true;
 }

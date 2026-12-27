@@ -35,3 +35,10 @@ test('two quick writes each keep their own note event', () => {
   reconcile([events[1], b, events[0], a]);
   assert.deepEqual([a.ok, b.ok], [true, true]);
 });
+
+test('a change approved right after it was asked for worked', () => {
+  const asked = row(100, 'ask_approval', 'Plan.md', 'agent', true);
+  const write = row(105, 'patch_memory', 'Plan.md');
+  reconcile([asked, write, row(105.1, 'node_updated', 'Plan.md', 'vault')]);
+  assert.equal(write.ok, true);
+});

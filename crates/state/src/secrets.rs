@@ -6,7 +6,7 @@ use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use std::io::Write;
 use std::path::Path;
 
-const FILE: &str = "key-seal.bin";
+use crate::backup::SEAL_FILE as FILE;
 
 /// The master key, created when missing. `None` when the state folder is not usable.
 fn master(state_dir: &Path) -> Option<Key> {
@@ -42,20 +42,51 @@ pub fn seal(state_dir: &Path, raw: &str) -> Option<String> {
     let ct = cipher.encrypt(&nonce, raw.as_bytes()).ok()?;
     let mut out = nonce.to_vec();
     out.extend_from_slice(&ct);
-    Some(memora_gateway::base64url(&out))
+    Some(b64url(&out))
 }
 
 /// The secret behind a sealed value; `None` when it cannot be opened.
 pub fn open(state_dir: &Path, sealed: &str) -> Option<String> {
+    open_with(master(state_dir)?.as_slice(), sealed)
+}
+
+/// [`open`], with the contents of a key seal that is not in a state folder.
+pub fn open_with(seal: &[u8], sealed: &str) -> Option<String> {
     let bytes = b64url_decode(sealed)?;
-    if bytes.len() < 12 + 16 {
+    if bytes.len() < 12 + 16 || seal.len() != 32 {
         return None;
     }
-    let cipher = ChaCha20Poly1305::new(&master(state_dir)?);
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(seal));
     let pt = cipher
         .decrypt(Nonce::from_slice(&bytes[..12]), &bytes[12..])
         .ok()?;
     String::from_utf8(pt).ok()
+}
+
+/// Random bytes for a new secret.
+pub fn random_bytes() -> [u8; 32] {
+    ChaCha20Poly1305::generate_key(&mut OsRng).into()
+}
+
+/// A random name for something short-lived.
+pub fn random_id() -> String {
+    ChaCha20Poly1305::generate_key(&mut OsRng)[..12]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn b64url(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let at = |i: usize| u32::from(*c.get(i).unwrap_or(&0));
+        let n = at(0) << 16 | at(1) << 8 | at(2);
+        for i in 0..=c.len() {
+            out.push(A[(n >> (18 - 6 * i)) as usize & 63] as char);
+        }
+    }
+    out
 }
 
 fn b64url_decode(s: &str) -> Option<Vec<u8>> {

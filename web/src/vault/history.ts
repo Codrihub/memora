@@ -2,13 +2,12 @@
 
 import { apiGet, apiPost } from '../api';
 import { attr, el, esc } from '../dom';
-import { hashColor } from '../format';
+import { avatarHTML } from '../control/agents';
 import { t, tn } from '../i18n';
 import { Modal } from '../modal';
 import { fadeScroll } from '../ui/scroll-fade';
 import { I } from './icons';
 import { openPanel } from './panel';
-import { initials } from './store';
 import {
   actionOf,
   diffCounts,
@@ -82,12 +81,7 @@ export async function fetchDiff(path: string, rev: string, to = ''): Promise<str
   return r.diff || '';
 }
 
-const avatar = (v: Version): string => {
-  const who = whoOf(v);
-  return v.owner
-    ? `<span class="vh-av you" aria-hidden="true">${I.check}</span>`
-    : `<span class="vh-av" style="--ac:${attr(hashColor(who))}" aria-hidden="true">${esc(initials(who))}</span>`;
-};
+const avatar = (v: Version): string => avatarHTML(v.owner ? 'owner' : whoOf(v), 22);
 
 /** The panel body: a skeleton, then the versions by day (or why there are none). */
 function historyBody(h: HistoryHost): HTMLElement {
@@ -324,11 +318,6 @@ export const HIST_CSS = `
 .vh-who{flex:none;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;max-width:60%}
 .vh-act{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .vh-was{overflow:hidden;text-overflow:ellipsis;color:var(--text-3)}
-.vh-av{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;border-radius:6px;font-size:8.5px;font-weight:700;color:var(--ac);
-  background:color-mix(in srgb,var(--ac) 16%,transparent)}
-:root[data-theme=light] .vh-av{color:color-mix(in srgb,var(--ac) 55%,#111)}
-.vh-av.you{background:linear-gradient(180deg,#1b2433,#0d121b);color:#5eead4}
-.vh-av.you .vx-i{width:11px;height:11px;stroke-width:2.4}
 .vh-loading{display:flex;flex-direction:column;gap:8px;padding:2px 4px 10px;font-size:12.5px;color:var(--muted)}
 .vh-bar{position:relative;display:block;height:2px;border-radius:2px;overflow:hidden;background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .vh-bar::after{content:"";position:absolute;top:0;bottom:0;left:-40%;width:40%;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:vhBar 1.15s cubic-bezier(.4,0,.2,1) infinite}

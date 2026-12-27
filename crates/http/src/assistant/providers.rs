@@ -55,6 +55,10 @@ pub struct Endpoint {
     pub style: String,
     pub base_url: String,
     pub api_key: String,
+    /// Certificates the owner trusts for this address, besides the public ones (PEM).
+    pub ca: String,
+    /// They count for this server only: no redirect is followed.
+    pub ca_bound: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -162,6 +166,23 @@ impl Options {
             "off" => reasoning_model(model).then(|| NO_EFFORT.to_string()),
             _ => Some(level),
         };
+    }
+}
+
+impl Options {
+    /// As little thinking as this model can do, for an answer that has to come now. `thinker`:
+    /// it was seen thinking, so a model this does not know by name is asked for a low level.
+    pub fn set_least(&mut self, ep: &Endpoint, model: &str, thinker: bool) {
+        let known = think_levels(&ep.kind, &ep.style, model);
+        let claude = ep.kind == "anthropic" || ep.style == "messages";
+        let level = match known {
+            Some(l) if l.contains(&"off") => "off",
+            Some(l) if l.contains(&"low") => "low",
+            Some(_) => "auto",
+            None if thinker && !claude && takes_effort(model) => "low",
+            None => "off",
+        };
+        self.set_level(ep, model, level);
     }
 }
 
@@ -384,12 +405,43 @@ pub fn with_read_timeout<T>(secs: u64, f: impl FnOnce() -> T) -> T {
     out
 }
 
-fn agent() -> ureq::Agent {
+/// How long a read may wait on this thread, to hand to another one.
+pub fn read_timeout() -> u64 {
+    READ_SECS.with(|c| c.get())
+}
+
+fn builder() -> ureq::AgentBuilder {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(READ_SECS.with(|c| c.get())))
         .user_agent(concat!("Memora/", env!("CARGO_PKG_VERSION")))
-        .build()
+}
+
+/// Connections to a provider. Its own certificates count for its address only: with some set,
+/// a redirect is not followed, since it could lead elsewhere.
+fn agent(ep: &Endpoint) -> ureq::Agent {
+    if ep.ca.is_empty() {
+        return builder().build();
+    }
+    match crate::outbound::trusting(&ep.ca) {
+        Ok(tls) if ep.ca_bound => builder().redirects(0).tls_config(tls).build(),
+        Ok(tls) => builder().tls_config(tls).build(),
+        // They were checked when saved. Without them the connection fails with the reason.
+        Err(e) => {
+            tracing::warn!("the provider's certificate is not used: {e}");
+            builder().build()
+        }
+    }
+}
+
+/// For a file the provider links to: its certificates only when the link stays on its server.
+fn by_link(ep: &Endpoint, link: &str) -> ureq::Agent {
+    let origin = |u: &str| url::Url::parse(u).ok().map(|u| u.origin());
+    if origin(link).is_some_and(|o| Some(o) == origin(&ep.base_url)) {
+        agent(ep)
+    } else {
+        builder().build()
+    }
 }
 
 fn url(ep: &Endpoint, path: &str) -> String {
@@ -459,8 +511,16 @@ fn call_error(e: ureq::Error) -> String {
                 .unwrap_or_else(|| body.clone());
             format!("the provider answered {code}: {}", condense_error(&msg))
         }
-        ureq::Error::Transport(t) => format!("could not reach the provider: {t}"),
+        ureq::Error::Transport(t) => reach_error(&t.to_string()),
     }
+}
+
+/// Why there was no connection, with the way out when it is the certificate.
+fn reach_error(e: &str) -> String {
+    format!(
+        "could not reach the provider: {}",
+        crate::outbound::untrusted(e).unwrap_or(e)
+    )
 }
 
 fn media_only(ep: &Endpoint, what: &str) -> Result<(), String> {
@@ -485,7 +545,7 @@ fn read_body(resp: ureq::Response, max: u64) -> Result<Vec<u8>, String> {
 /// A picture made by an OpenAI-style image model (`images/generations`): its bytes.
 pub fn image(ep: &Endpoint, model: &str, prompt: &str, size: &str) -> Result<Vec<u8>, String> {
     media_only(ep, "image")?;
-    let resp = authed(ep, agent().post(&url(ep, "images/generations")))
+    let resp = authed(ep, agent(ep).post(&url(ep, "images/generations")))
         .set("Content-Type", "application/json")
         .send_string(&json!({"model": model, "prompt": prompt, "n": 1, "size": size}).to_string())
         .map_err(call_error)?;
@@ -507,7 +567,7 @@ pub fn image(ep: &Endpoint, model: &str, prompt: &str, size: &str) -> Result<Vec
         if !u.starts_with("https://") && !u.starts_with("http://") {
             return Err("the image model sent no picture".into());
         }
-        let r = agent().get(u).call().map_err(call_error)?;
+        let r = by_link(ep, u).get(u).call().map_err(call_error)?;
         return read_body(r, 32 * 1_048_576);
     }
     Err("the image model sent no picture".into())
@@ -528,7 +588,7 @@ pub fn draw(ep: &Endpoint, model: &str, prompt: &str, size: &str) -> Result<Vec<
         "tool_choice": {"type": "image_generation"},
         "store": false,
     });
-    let resp = authed(ep, agent().post(&url(ep, "responses")))
+    let resp = authed(ep, agent(ep).post(&url(ep, "responses")))
         .set("Content-Type", "application/json")
         .send_string(&body.to_string())
         .map_err(call_error)?;
@@ -551,7 +611,7 @@ pub fn speech(
     text: &str,
 ) -> Result<(Vec<u8>, String), String> {
     media_only(ep, "speech")?;
-    let resp = authed(ep, agent().post(&url(ep, "audio/speech")))
+    let resp = authed(ep, agent(ep).post(&url(ep, "audio/speech")))
         .set("Content-Type", "application/json")
         .send_string(
             &json!({"model": model, "input": text, "voice": voice, "response_format": "mp3"})
@@ -597,7 +657,7 @@ pub fn transcribe(ep: &Endpoint, model: &str, audio: &[u8], mime: &str) -> Resul
     );
     body.extend_from_slice(audio);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    let resp = authed(ep, agent().post(&url(ep, "audio/transcriptions")))
+    let resp = authed(ep, agent(ep).post(&url(ep, "audio/transcriptions")))
         .set(
             "Content-Type",
             &format!("multipart/form-data; boundary={boundary}"),
@@ -717,7 +777,7 @@ pub fn list_models(ep: &Endpoint) -> Result<Vec<ListedModel>, String> {
         if let Some(a) = &after {
             path.push_str(&format!("&after_id={a}"));
         }
-        let resp = authed(ep, agent().get(&url(ep, &path)))
+        let resp = authed(ep, agent(ep).get(&url(ep, &path)))
             .call()
             .map_err(call_error)?;
         let v: Value = serde_json::from_reader(resp.into_reader().take(8 << 20))
@@ -815,6 +875,10 @@ fn chat_completions(
     }
     match chat(ep, model, system, history, tools, &o, ask, on) {
         Err(e) if wants_responses(&e) => Err(e),
+        Err(e) if takes_cache(ep) && rejects_field(&e, "cache_control") => {
+            refuse_cache(ep);
+            chat(ep, model, system, history, tools, &o, ask, on)
+        }
         // Any 400 while asking: once more without the fields; remember which when that
         // works (the effort first, when one was sent).
         Err(e) if (ask || o.effort.is_some()) && e.contains("answered 400") => {
@@ -1027,6 +1091,29 @@ impl ThinkSplit {
     }
 }
 
+/// The part of what was sent that the provider read from its cache, under the name each server
+/// gives it. `None` when it does not say.
+fn from_cache(usage: &Value) -> Option<u64> {
+    [
+        // OpenAI and most who follow it, on Chat Completions and on Responses.
+        &usage["prompt_tokens_details"]["cached_tokens"],
+        &usage["input_tokens_details"]["cached_tokens"],
+        // Kimi, and routers that flatten the details.
+        &usage["cached_tokens"],
+        // DeepSeek.
+        &usage["prompt_cache_hit_tokens"],
+        // Claude behind an OpenAI-style proxy.
+        &usage["cache_read_input_tokens"],
+        // Gemini and Ollama behind one.
+        &usage["cachedContentTokenCount"],
+        &usage["prompt_eval_cached_count"],
+    ]
+    .into_iter()
+    // A server may fill in one of them and leave another at 0.
+    .filter_map(Value::as_u64)
+    .max()
+}
+
 /// Reasoning text in a streamed delta, in the field each server uses.
 fn delta_reasoning(delta: &Value) -> String {
     // DeepSeek, vLLM, LM Studio: reasoning_content; OpenRouter, Groq, Ollama: reasoning;
@@ -1086,6 +1173,10 @@ fn chat(
         // OpenAI and OpenAI-style routers: the standard field (it stops at xhigh here).
         body["reasoning_effort"] = json!(if e == "max" { "xhigh" } else { e });
     }
+    if ep.base_url.contains("openrouter.ai") && model.starts_with("anthropic/") && takes_cache(ep) {
+        // The other makers cache there on their own; Claude has to be asked.
+        body["cache_control"] = json!({"type": "ephemeral"});
+    }
     if let Some(n) = opts.max_output {
         // OpenAI's newer models only take max_completion_tokens; compatible servers take max_tokens.
         body[if ep.kind == "openai" {
@@ -1094,7 +1185,7 @@ fn chat(
             "max_tokens"
         }] = json!(n);
     }
-    let resp = authed(ep, agent().post(&url(ep, "chat/completions")))
+    let resp = authed(ep, agent(ep).post(&url(ep, "chat/completions")))
         .set("Accept", "text/event-stream")
         .set("Content-Type", "application/json")
         .send_string(&body.to_string())
@@ -1111,13 +1202,14 @@ fn chat(
             return true;
         };
         if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
-            turn.input_tokens = u["prompt_tokens"].as_u64();
-            turn.output_tokens = u["completion_tokens"].as_u64();
-            turn.cached_tokens = u["prompt_tokens_details"]["cached_tokens"]
+            // It may come in more than one chunk, and not every chunk has all of it.
+            turn.input_tokens = u["prompt_tokens"].as_u64().or(turn.input_tokens);
+            turn.output_tokens = u["completion_tokens"].as_u64().or(turn.output_tokens);
+            turn.cached_tokens = from_cache(u).max(turn.cached_tokens);
+            turn.thinking_tokens = u["completion_tokens_details"]["reasoning_tokens"]
                 .as_u64()
-                // DeepSeek's name for it.
-                .or_else(|| u["prompt_cache_hit_tokens"].as_u64());
-            turn.thinking_tokens = u["completion_tokens_details"]["reasoning_tokens"].as_u64();
+                .or_else(|| u["reasoning_tokens"].as_u64())
+                .or(turn.thinking_tokens);
         }
         let delta = &v["choices"][0]["delta"];
         let r = delta_reasoning(delta);
@@ -1334,7 +1426,7 @@ fn responses_once(
     if let Some(e) = &opts.effort {
         body["reasoning"]["effort"] = json!(e);
     }
-    let resp = authed(ep, agent().post(&url(ep, "responses")))
+    let resp = authed(ep, agent(ep).post(&url(ep, "responses")))
         .set("Accept", "text/event-stream")
         .set("Content-Type", "application/json")
         .send_string(&body.to_string())
@@ -1384,7 +1476,7 @@ fn responses_once(
                 let u = &v["response"]["usage"];
                 turn.input_tokens = u["input_tokens"].as_u64();
                 turn.output_tokens = u["output_tokens"].as_u64();
-                turn.cached_tokens = u["input_tokens_details"]["cached_tokens"].as_u64();
+                turn.cached_tokens = from_cache(u);
                 turn.thinking_tokens = u["output_tokens_details"]["reasoning_tokens"].as_u64();
                 return false;
             }
@@ -1569,7 +1661,7 @@ fn anthropic_once(
     } else if let Some(t) = opts.temperature {
         body["temperature"] = json!(t.min(1.0));
     }
-    let resp = authed(ep, agent().post(&url(ep, "messages")))
+    let resp = authed(ep, agent(ep).post(&url(ep, "messages")))
         .set("Accept", "text/event-stream")
         .set("Content-Type", "application/json")
         .send_string(&body.to_string())
@@ -1650,7 +1742,19 @@ fn anthropic_once(
                 }
             }
             "message_delta" => {
-                turn.output_tokens = v["usage"]["output_tokens"].as_u64().or(turn.output_tokens)
+                let u = &v["usage"];
+                turn.output_tokens = u["output_tokens"].as_u64().or(turn.output_tokens);
+                // Some servers only know what came from the cache once the reply is written.
+                if let Some(n) = u["cache_read_input_tokens"]
+                    .as_u64()
+                    .filter(|n| *n > turn.cached_tokens.unwrap_or(0))
+                {
+                    turn.cached_tokens = Some(n);
+                    turn.input_tokens = u["input_tokens"]
+                        .as_u64()
+                        .map(|i| i + n + u["cache_creation_input_tokens"].as_u64().unwrap_or(0))
+                        .max(turn.input_tokens);
+                }
             }
             "message_stop" => return false,
             "error" => {
@@ -1696,6 +1800,40 @@ fn anthropic_once(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn what_came_from_the_cache_is_read_under_every_name() {
+        for (usage, want) in [
+            (
+                json!({"prompt_tokens": 9, "prompt_tokens_details": {"cached_tokens": 7}}),
+                Some(7),
+            ),
+            (
+                json!({"input_tokens": 9, "input_tokens_details": {"cached_tokens": 6}}),
+                Some(6),
+            ),
+            (json!({"prompt_tokens": 9, "cached_tokens": 5}), Some(5)),
+            (
+                json!({"prompt_tokens": 9, "prompt_cache_hit_tokens": 4}),
+                Some(4),
+            ),
+            (
+                json!({"prompt_tokens": 9, "cache_read_input_tokens": 3}),
+                Some(3),
+            ),
+            (
+                json!({"prompt_tokens": 9, "cached_tokens": 5, "prompt_tokens_details": {"cached_tokens": 0}}),
+                Some(5),
+            ),
+            (json!({"prompt_tokens": 9, "cached_tokens": 0}), Some(0)),
+            (
+                json!({"prompt_tokens": 9, "prompt_tokens_details": null}),
+                None,
+            ),
+        ] {
+            assert_eq!(from_cache(&usage), want, "{usage}");
+        }
+    }
 
     #[test]
     fn think_levels_follow_the_model() {
@@ -1775,6 +1913,8 @@ mod tests {
             style: style.into(),
             base_url: base.into(),
             api_key: "k".into(),
+            ca: String::new(),
+            ca_bound: false,
         }
     }
 
@@ -1962,6 +2102,44 @@ mod tests {
             anthropic_messages(&h, true)[1]["content"][0]["type"],
             "tool_use"
         );
+    }
+
+    #[test]
+    fn an_answer_now_asks_for_as_little_thinking_as_the_model_can_do() {
+        let least = |kind: &str, model: &str, thinker: bool| {
+            let ep = Endpoint {
+                kind: kind.into(),
+                style: String::new(),
+                base_url: "https://ai.example.com/v1".into(),
+                api_key: String::new(),
+                ca: String::new(),
+                ca_bound: false,
+            };
+            let mut o = Options {
+                think: true,
+                effort: Some("high".into()),
+                ..Default::default()
+            };
+            o.set_least(&ep, model, thinker);
+            (o.think, o.effort)
+        };
+        // It can be told not to think; it cannot, so low; it takes no level at all.
+        assert_eq!(
+            least("openai", "gpt-5.2", true),
+            (false, Some("none".into()))
+        );
+        assert_eq!(
+            least("custom", "gpt-oss-120b", true),
+            (true, Some("low".into()))
+        );
+        assert_eq!(least("custom", "deepseek-r1", true), (true, None));
+        assert!(!least("anthropic", "claude-opus-5-5", true).0);
+        // Unknown by name: low once it was seen thinking, else nothing is asked for.
+        assert_eq!(
+            least("custom", "house-blend", true),
+            (true, Some("low".into()))
+        );
+        assert_eq!(least("custom", "house-blend", false), (false, None));
     }
 
     #[test]

@@ -5,7 +5,7 @@ import { mapFocus, setMapFocus } from '../router';
 import { on, type AgentActivity } from '../bus';
 import { esc } from '../dom';
 import { noteName, relTs } from '../format';
-import { agentColor } from '../control/agents';
+import { agentColor, avatarHTML } from '../control/agents';
 import { hooks } from '../hooks';
 import { Modal } from '../modal';
 import { colorOfFolder, folderNames, state } from '../state';
@@ -23,7 +23,6 @@ import {
   frameBox,
   freeFramePos,
   freeSlot,
-  initials,
   movedPath,
   normalizeFrame,
   overlaps,
@@ -749,9 +748,7 @@ export class Board {
         n ? `<span title="${tn(n, '{n} link to other notes', '{n} links to other notes')}">↔ ${n}</span>` : ''
       }<span class="grow"></span>${
         tc
-          ? `<span class="cv-agent${tc.live ? ' live' : ''}" title="${esc(tc.actor)}: ${esc(tc.label)} (${esc(
-              relTs(tc.at / 1000),
-            )})">${esc(initials(tc.actor))}</span>`
+          ? `<span class="cv-by" title="${esc(tc.actor)}: ${esc(tc.label)} (${esc(relTs(tc.at / 1000))})">${avatarHTML(tc.actor, 22, tc.live ? 'live' : '')}</span>`
           : ''
       }</div>
       <button class="cv-copen" title="${t('Preview (Enter)')}" aria-label="${t('Preview')}">${ICON.open}</button>`;

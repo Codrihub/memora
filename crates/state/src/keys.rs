@@ -420,6 +420,10 @@ pub fn update(tx: &Transaction<'_>, id: &str, patch: &KeyPatch) -> Result<ApiKey
     }
     if let Some(scopes) = &patch.scopes {
         write_scopes(tx, id, scopes)?;
+        // A key that may write has nothing left to ask for; it never falls back to it later.
+        if scopes.contains(&Scope::Write) || scopes.contains(&Scope::Admin) {
+            crate::settings::set_ask_first(tx, id, false)?;
+        }
     }
     if let Some(tools) = &patch.tools {
         validate_tools(tx, tools)?;

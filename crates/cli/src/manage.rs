@@ -2,6 +2,7 @@
 //! security activity log and the MCP connection guide.
 
 use crate::store::{self, KeyView, SessionView};
+use crate::tui::{agents, approvals::clean};
 use crate::{fmt_secs, ok, Ctx};
 use console::style;
 use dialoguer::theme::ColorfulTheme;
@@ -16,7 +17,7 @@ fn now() -> i64 {
 }
 
 /// "3m 05s ago", "2h ago", "4d ago" or "never".
-fn ago(ts: i64) -> String {
+pub(crate) fn ago(ts: i64) -> String {
     if ts <= 0 {
         return "never".into();
     }
@@ -40,15 +41,42 @@ fn print_keys(rows: &[KeyView], disabled: &BTreeSet<String>) {
         return;
     }
     let total = catalog_names().len();
-    println!(
-        "  {}",
-        style(format!(
-            "{:<3} {:<20} {:<14} {:<6} {:<20} {:<11} {:<12} {:<16} {}",
-            "#", "name", "prefix", "status", "may", "tools", "last used", "last IP", "calls"
-        ))
-        .dim()
-    );
-    for (i, r) in rows.iter().enumerate() {
+    // Too narrow for the table: two lines for each key.
+    let narrow = console::Term::stdout().size().1 < 125;
+    for (i, r) in rows.iter().enumerate().filter(|_| narrow) {
+        println!(
+            "  {} {} {}",
+            i + 1,
+            truncate(&clean(&r.name), 40),
+            if r.enabled {
+                style("on").green()
+            } else {
+                style("off").red()
+            }
+        );
+        let may = r.scopes.join(",") + if r.ask_first { ",ask first" } else { "" };
+        println!(
+            "    {}",
+            style(format!(
+                "{may} · {} · {}",
+                tools_label(&r.tools, total),
+                ago(r.last_used)
+            ))
+            .dim()
+        );
+    }
+    let table = if narrow { &[] } else { rows };
+    if !narrow {
+        println!(
+            "  {}",
+            style(format!(
+                "{:<3} {:<20} {:<14} {:<6} {:<20} {:<11} {:<12} {:<16} {}",
+                "#", "name", "prefix", "status", "may", "tools", "last used", "last IP", "calls"
+            ))
+            .dim()
+        );
+    }
+    for (i, r) in table.iter().enumerate() {
         let status = if r.enabled {
             style("on".to_string()).green()
         } else {
@@ -56,6 +84,8 @@ fn print_keys(rows: &[KeyView], disabled: &BTreeSet<String>) {
         };
         let may = if r.scopes.is_empty() {
             "nothing".to_string()
+        } else if r.ask_first {
+            format!("{},ask first", r.scopes.join(","))
         } else {
             r.scopes.join(",")
         };
@@ -83,8 +113,12 @@ fn print_keys(rows: &[KeyView], disabled: &BTreeSet<String>) {
     );
     println!(
         "  {}",
-        style("     write = change notes (HTTP API and MCP write tools), admin = manage tools and keys.")
+        style("     write = change notes (HTTP API and MCP write tools), admin = manage tools and keys,")
             .dim()
+    );
+    println!(
+        "  {}",
+        style("     ask first = what it wants to change waits for you (/approvals).").dim()
     );
     let off = disabled.len();
     if off > 0 {
@@ -183,75 +217,159 @@ fn create_key(ctx: &Ctx, theme: &ColorfulTheme) -> Result<bool> {
         })
         .interact_text()?;
     let name = name.trim().to_string();
-    println!(
-        "  {}",
-        style("Default: use every MCP tool, read and write notes over the HTTP API.").dim()
-    );
-    let Some(defaults) = Confirm::with_theme(theme)
-        .with_prompt("Default permissions (everything except admin)?")
-        .default(true)
-        .interact_opt()?
-    else {
+    let p = what_it_may_do(ctx, theme, &name, None)?;
+    let Some(p) = p else {
         println!("Cancelled. No key created.");
         return Ok(false);
     };
-    let p = if defaults {
-        default_perms()
-    } else {
-        match permissions_questionnaire(ctx, theme, &name, &default_perms())? {
-            Some(p) => p,
-            None => {
-                println!("Cancelled. No key created.");
-                return Ok(false);
-            }
-        }
+    // The running server also keeps it sealed, so the owner can see it again later.
+    let made = agents::create(ctx, &name, &p.scopes, &p.tools, p.ask_first)?;
+    let kept = made.is_some();
+    let (id, raw) = match made {
+        Some(m) => m,
+        None => create_offline(ctx, &name, &p)?,
     };
+    agents::print_key(&raw);
+    println!(
+        "  {}",
+        style(if kept {
+            "Copy it now. Your password shows it again later: /keys, Show the key."
+        } else {
+            "Copy it now: it is shown only once and stored only as a hash."
+        })
+        .yellow()
+    );
+    if let Some(k) = store::key_list(ctx)?.live.iter().find(|k| k.id == id) {
+        agents::offer_steps(ctx, theme, k, Some(&raw))?;
+    }
+    Ok(true)
+}
+
+/// Without a server: straight into the state database, as a hash only.
+fn create_offline(ctx: &Ctx, name: &str, p: &Perms) -> Result<(String, String)> {
     let k = store::new_key(
-        &name,
+        name,
         store::parse_scopes(&p.scopes)?,
         store::grant(&p.tools),
     );
     let new = k.new.clone();
-    let detail = perms_detail(&name, &p);
+    let detail = perms_detail(name, p);
     store::write(ctx, |tx| {
         store::sync_catalog(tx)?;
         keys::create(tx, &new, now())?;
+        memora_state::settings::set_ask_first(tx, &new.id, p.ask_first)?;
         store::log(tx, "key_created", &format!("{} ({})", new.name, new.id))?;
-        if !defaults {
-            store::log(tx, "key_permissions", &detail)?;
-        }
-        Ok(())
+        store::log(tx, "key_permissions", &detail)
     })?;
-    println!();
-    println!(
-        "  {} {}",
-        style("New API key:").bold(),
-        style(&k.raw).green().bold()
-    );
-    println!(
-        "  {}",
-        style("Copy it now: it is shown only once and stored only as a hash.").yellow()
-    );
-    println!(
-        "  {}",
-        style("Type /mcp to see how to connect an agent with it.").dim()
-    );
-    Ok(true)
+    Ok((k.new.id, k.raw))
+}
+
+/// The choices of the browser's Access page, the same for a new agent (`now` is `None`) and for one
+/// that exists: a level, a ready-made list, or each permission on its own.
+fn what_it_may_do(
+    ctx: &Ctx,
+    theme: &ColorfulTheme,
+    name: &str,
+    now: Option<&Perms>,
+) -> Result<Option<Perms>> {
+    let start = now.cloned().unwrap_or_else(default_perms);
+    let level = level_of(&start);
+    let Some(i) = Select::with_theme(theme)
+        .with_prompt("What it may do (Esc cancels)")
+        .items(&[
+            "Can only read: any change it tries is refused",
+            "Asks first: a change waits until you approve or reject it",
+            "Can read and change: saves notes, does not manage Memora",
+            "Full control: also switches tools off and manages agents",
+            "Ready-made lists: Reader, Notes, Boards",
+            "Choose each permission",
+        ])
+        .default(level.unwrap_or(5))
+        .interact_opt()?
+    else {
+        return Ok(None);
+    };
+    match i {
+        4 => ready_made(theme, &start),
+        5 => permissions_questionnaire(ctx, theme, name, &start),
+        _ => Ok(Some(at_level(&start, i))),
+    }
+}
+
+/// The level these permissions are, as a row of the menu; `None` for a mix of its own.
+fn level_of(p: &Perms) -> Option<usize> {
+    let has = |s: &str| p.scopes.iter().any(|x| x == s);
+    match (has("mcp"), has("write"), has("admin")) {
+        (true, true, true) => Some(3),
+        (true, true, false) => Some(2),
+        (true, false, false) => Some(usize::from(p.ask_first)),
+        _ => None,
+    }
+}
+
+/// `p` at another level. A tool list picked by hand stays, unless it is a ready-made one or could
+/// never do what the level says.
+fn at_level(p: &Perms, level: usize) -> Perms {
+    let mut scopes = vec!["mcp", "read"];
+    if level >= 2 {
+        scopes.push("write");
+    }
+    if level == 3 {
+        scopes.push("admin");
+    }
+    let keeps = |t: &Vec<String>| {
+        !agents::is_ready_made(t)
+            && (level == 0 || t.iter().any(|x| memora_mcp::review::can_ask(x)))
+    };
+    Perms {
+        scopes: scopes.into_iter().map(String::from).collect(),
+        tools: p.tools.clone().filter(keeps),
+        ask_first: level == 1,
+    }
+}
+
+/// Ready-made tool lists as permissions. It goes on asking first when the list has something to
+/// ask for and does not let it write.
+fn ready_made(theme: &ColorfulTheme, now: &Perms) -> Result<Option<Perms>> {
+    Ok(agents::ready_made(theme)?.map(|(scopes, tools)| {
+        let can = tools
+            .as_ref()
+            .is_none_or(|t| t.iter().any(|x| memora_mcp::review::can_ask(x)));
+        Perms {
+            ask_first: now.ask_first && can && !scopes.iter().any(|s| s == "write"),
+            scopes,
+            tools,
+        }
+    }))
+}
+
+/// Everything about one agent, by its key id (for `/needs`).
+pub(crate) fn open_key(ctx: &Ctx, theme: &ColorfulTheme, id: &str) -> Result<()> {
+    if let Some(k) = store::key_list(ctx)?.live.iter().find(|k| k.id == id) {
+        manage_key(ctx, theme, k)?;
+    }
+    Ok(())
 }
 
 /// Permissions, on/off or delete for one key. Returns false when cancelled.
 fn manage_key(ctx: &Ctx, theme: &ColorfulTheme, k: &KeyView) -> Result<bool> {
     println!(
-        "  {} {}  prefix {}  last used {} from {}",
-        style(&k.name).bold(),
+        "  {} {}  prefix {}",
+        style(clean(&k.name)).bold(),
         style(&k.id).dim(),
-        k.prefix,
+        k.prefix
+    );
+    println!(
+        "  made {}, last used {} from {}, {} calls",
+        ago(k.created_at),
         ago(k.last_used),
-        k.last_ip
+        k.last_ip,
+        k.count
     );
     let current = Perms {
         scopes: k.scopes.clone(),
         tools: k.tools.clone(),
+        ask_first: k.ask_first,
     };
     print_perms(&current);
     let toggle = if k.enabled {
@@ -262,19 +380,26 @@ fn manage_key(ctx: &Ctx, theme: &ColorfulTheme, k: &KeyView) -> Result<bool> {
     let Some(a) = Select::with_theme(theme)
         .with_prompt("Action (Esc to go back)")
         .items(&[
-            "Permissions (what it may do, which tools it may use)",
+            "What it may do: levels, ready-made lists, each tool",
             toggle,
             "Delete (moved to the trash; restore it from /keys -> Trash)",
+            "Setup steps for an app",
+            "Show the key",
+            "New secret (the old one stops working)",
+            "Rename",
+            "Tools on demand",
+            "Always give sources",
             "Back",
         ])
         .default(0)
+        .max_length(15)
         .interact_opt()?
     else {
         return Ok(false);
     };
     match a {
         0 => {
-            let Some(p) = permissions_questionnaire(ctx, theme, &k.name, &current)? else {
+            let Some(p) = what_it_may_do(ctx, theme, &k.name, Some(&current))? else {
                 println!("Nothing changed.");
                 return Ok(false);
             };
@@ -287,8 +412,10 @@ fn manage_key(ctx: &Ctx, theme: &ColorfulTheme, k: &KeyView) -> Result<bool> {
             store::write(ctx, |tx| {
                 store::sync_catalog(tx)?;
                 keys::update(tx, &k.id, &patch)?;
+                memora_state::settings::set_ask_first(tx, &k.id, p.ask_first)?;
                 store::log(tx, "key_permissions", &detail)
             })?;
+            print_perms(&p);
             ok(&format!(
                 "Permissions of {} saved. The server applies them on the next request.",
                 k.name
@@ -335,12 +462,18 @@ fn manage_key(ctx: &Ctx, theme: &ColorfulTheme, k: &KeyView) -> Result<bool> {
                 k.name
             ));
         }
+        3 => agents::steps(ctx, theme, k, None)?,
+        4 => agents::show_key(ctx, theme, k)?,
+        5 => agents::new_secret(ctx, theme, k)?,
+        6 => agents::rename(ctx, theme, k)?,
+        7 => agents::on_demand(ctx, theme, k)?,
+        8 => agents::sources(ctx, theme, k)?,
         _ => {}
     }
     Ok(true)
 }
 
-/// The trash: deleted keys, newest first; restore one. Returns false when cancelled.
+/// The trash: deleted keys, newest first; restore one or delete it for good. Returns false when cancelled.
 fn trash(ctx: &Ctx, theme: &ColorfulTheme, rows: &[KeyView]) -> Result<bool> {
     println!("{}", style("Deleted API keys").bold());
     println!(
@@ -371,11 +504,11 @@ fn trash(ctx: &Ctx, theme: &ColorfulTheme, rows: &[KeyView]) -> Result<bool> {
     );
     let mut items: Vec<String> = rows
         .iter()
-        .map(|r| format!("Restore {} ({})", r.name, r.prefix))
+        .map(|r| format!("{} ({})", clean(&r.name), r.prefix))
         .collect();
     items.push("Back".into());
     let Some(i) = Select::with_theme(theme)
-        .with_prompt("Restore a key? (Esc to go back)")
+        .with_prompt("Restore a key, or delete it for good? (Esc to go back)")
         .items(&items)
         .default(items.len() - 1)
         .interact_opt()?
@@ -385,16 +518,34 @@ fn trash(ctx: &Ctx, theme: &ColorfulTheme, rows: &[KeyView]) -> Result<bool> {
     let Some(k) = rows.get(i) else {
         return Ok(true);
     };
-    let sure = Confirm::with_theme(theme)
-        .with_prompt(format!(
-            "Restore {}? Agents holding it can use it again at once.",
-            k.name
-        ))
-        .default(true)
-        .interact_opt()?;
-    if sure != Some(true) {
-        println!("Nothing changed.");
-        return Ok(false);
+    let Some(act) = Select::with_theme(theme)
+        .with_prompt(clean(&k.name))
+        .items(&[
+            "Restore (agents holding it can use it again at once)",
+            "Delete for good now",
+            "Back",
+        ])
+        .default(2)
+        .interact_opt()?
+        .filter(|a| *a < 2)
+    else {
+        return Ok(true);
+    };
+    if act == 1 {
+        let sure = Confirm::with_theme(theme)
+            .with_prompt("Delete it for good? It cannot come back.")
+            .default(false)
+            .interact_opt()?;
+        if sure != Some(true) {
+            println!("Nothing changed.");
+            return Ok(true);
+        }
+        store::write(ctx, |tx| {
+            keys::purge_trashed(tx, &k.id)?;
+            store::log(tx, "key_purged", &format!("{} ({})", k.name, k.id))
+        })?;
+        ok(&format!("{} is gone for good.", clean(&k.name)));
+        return Ok(true);
     }
     store::write(ctx, |tx| {
         keys::restore(tx, &k.id)?;
@@ -432,6 +583,8 @@ const SCOPES: &[(&str, &str)] = &[
 struct Perms {
     scopes: Vec<String>,
     tools: Option<Vec<String>>,
+    /// What it wants to change waits for the owner (only without `write` and `admin`).
+    ask_first: bool,
 }
 
 /// Scopes and tools of a new key.
@@ -442,6 +595,7 @@ fn default_perms() -> Perms {
             .map(|s| s.as_str().to_string())
             .collect(),
         tools: None,
+        ask_first: false,
     }
 }
 
@@ -457,7 +611,8 @@ fn perms_detail(name: &str, p: &Perms) -> String {
         Some(t) if t.is_empty() => "none".to_string(),
         Some(t) => t.join(","),
     };
-    format!("{name}: scopes {scopes}; tools {tools}")
+    let ask_first = if p.ask_first { "; asks first" } else { "" };
+    format!("{name}: scopes {scopes}; tools {tools}{ask_first}")
 }
 
 /// The tool catalog grouped by category, categories in catalog order.
@@ -579,6 +734,7 @@ pub fn tools(ctx: &Ctx, theme: &ColorfulTheme) -> Result<()> {
                     .items(&labels)
                     .defaults(&checked)
                     .max_length(15)
+                    .report(false)
                     .interact_opt()?
                 else {
                     println!("Nothing changed.");
@@ -739,6 +895,9 @@ fn print_perms(p: &Perms) {
     if !may_not.is_empty() {
         println!("  may not   : {}", style(may_not.join(", ")).dim());
     }
+    if p.ask_first {
+        println!("  asks first: what it wants to change waits for you in /approvals");
+    }
     let total = catalog_names().len();
     let tools = match &p.tools {
         None => format!("all tools ({total}, and any added by future updates)"),
@@ -812,6 +971,22 @@ fn permissions_questionnaire(
             style("Give it only to an agent you fully trust.").yellow()
         );
     }
+    let has = |x: &str| scopes.iter().any(|s| s == x);
+    let mut ask_first = false;
+    if has("mcp") && !has("write") && !has("admin") {
+        let Some(yes) = Select::with_theme(theme)
+            .with_prompt("When it wants to change a note (Esc cancels)")
+            .items(&[
+                "Refuse it: this key only reads",
+                "Let it ask first: the change waits until you approve it in /approvals",
+            ])
+            .default(usize::from(current.ask_first))
+            .interact_opt()?
+        else {
+            return Ok(None);
+        };
+        ask_first = yes == 1;
+    }
     println!();
     let tools = if scopes.iter().any(|s| s == "mcp") {
         println!(
@@ -844,7 +1019,11 @@ fn permissions_questionnaire(
         );
         current.tools.clone()
     };
-    let p = Perms { scopes, tools };
+    let p = Perms {
+        scopes,
+        tools,
+        ask_first,
+    };
     println!();
     println!(
         "{} {}",
@@ -924,6 +1103,7 @@ fn pick_tools(
         .items(&labels)
         .defaults(&checked)
         .max_length(15)
+        .report(false)
         .interact_opt()?
     else {
         return Ok(None);
@@ -944,7 +1124,7 @@ fn pick_tools(
 // ---------------------------------------------------------------------------
 
 /// A short "Chrome on Windows" style label from a User-Agent.
-fn device_name(ua: &str) -> String {
+pub(crate) fn device_name(ua: &str) -> String {
     if ua.is_empty() {
         return "unknown device".into();
     }
@@ -979,6 +1159,15 @@ fn device_name(ua: &str) -> String {
     format!("{browser} on {os}")
 }
 
+/// The name the owner gave a device, else what its browser says.
+fn device(r: &SessionView) -> String {
+    match r.alias.as_str() {
+        "" if r.source == "console" => "this console".into(),
+        "" => device_name(&r.user_agent),
+        a => clean(a),
+    }
+}
+
 /// The signed-in devices table.
 fn print_sessions(rows: &[SessionView]) {
     if rows.is_empty() {
@@ -999,7 +1188,7 @@ fn print_sessions(rows: &[SessionView]) {
             i + 1,
             r.short_id,
             truncate(&r.source, 10),
-            truncate(&device_name(&r.user_agent), 20),
+            truncate(&device(r), 20),
             r.ip,
             ago(r.created),
             ago(r.last_seen)
@@ -1007,50 +1196,80 @@ fn print_sessions(rows: &[SessionView]) {
     }
 }
 
-/// `/sessions`: signed-in devices, with sign-out of one or all.
+/// `/sessions`: signed-in devices: their names, what came from them, and sign-out of one or all.
 pub fn sessions(ctx: &Ctx, theme: &ColorfulTheme) -> Result<()> {
-    let rows = store::sessions(ctx)?;
-    println!("{}", style("Signed-in devices").bold());
-    print_sessions(&rows);
-    if rows.is_empty() {
-        return Ok(());
+    loop {
+        let rows = store::sessions(ctx)?;
+        println!("{}", style("Signed-in devices").bold());
+        print_sessions(&rows);
+        if rows.is_empty() {
+            return Ok(());
+        }
+        println!();
+        let mut items: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| format!("#{} {} ({})", i + 1, device(r), r.ip))
+            .collect();
+        items.push("Sign out every device".into());
+        items.push("Done".into());
+        let Some(i) = Select::with_theme(theme)
+            .with_prompt("Pick a device (Esc to go back)")
+            .items(&items)
+            .default(items.len() - 1)
+            .max_length(15)
+            .interact_opt()?
+        else {
+            return Ok(());
+        };
+        if i == rows.len() {
+            return logout_all(ctx, theme);
+        }
+        let Some(r) = rows.get(i) else {
+            return Ok(());
+        };
+        let label = format!("#{} {} ({})", i + 1, device(r), r.short_id);
+        match Select::with_theme(theme)
+            .with_prompt(&label)
+            .items(&["Sign it out", "Give it a name", "What came from it", "Back"])
+            .default(0)
+            .interact_opt()?
+        {
+            Some(0) => sign_out(ctx, theme, &r.sid_hash, &label)?,
+            Some(1) => {
+                let name: String = Input::with_theme(theme)
+                    .with_prompt("Name, such as Work laptop (empty = no name)")
+                    .with_initial_text(&r.alias)
+                    .allow_empty(true)
+                    .validate_with(|n: &String| {
+                        if n.trim().chars().count() <= 64 {
+                            Ok(())
+                        } else {
+                            Err("at most 64 characters")
+                        }
+                    })
+                    .interact_text()?;
+                store::write(ctx, |tx| {
+                    session::set_alias(tx, &r.sid_hash, Some(name.trim()))
+                })?;
+                ok("Saved.");
+            }
+            Some(2) => {
+                println!(
+                    "{} {}",
+                    style("From this address since it signed in").bold(),
+                    style("(newest first)").dim()
+                );
+                let events = store::session_activity(ctx, r)?;
+                if events.is_empty() {
+                    println!("  Nothing recorded.");
+                }
+                print_events(&events);
+            }
+            _ => {}
+        }
+        println!();
     }
-    println!();
-    let mut items: Vec<String> = rows
-        .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            format!(
-                "Sign out #{} ({}, {})",
-                i + 1,
-                device_name(&r.user_agent),
-                r.ip
-            )
-        })
-        .collect();
-    items.push("Sign out every device".into());
-    items.push("Done".into());
-    let Some(i) = Select::with_theme(theme)
-        .with_prompt("What next? (Esc to go back)")
-        .items(&items)
-        .default(items.len() - 1)
-        .interact_opt()?
-    else {
-        return Ok(());
-    };
-    if i == items.len() - 1 {
-        return Ok(());
-    }
-    if i == items.len() - 2 {
-        return logout_all(ctx, theme);
-    }
-    let r = &rows[i];
-    sign_out(
-        ctx,
-        theme,
-        &r.sid_hash,
-        &format!("#{} {} ({})", i + 1, device_name(&r.user_agent), r.short_id),
-    )
 }
 
 /// `/logout <#|id|all>`.
@@ -1208,12 +1427,42 @@ fn describe(event: &str) -> &str {
         "unlocked" => "instance unlocked",
         "config_changed" => "server setting changed",
         "state_imported" => "old JSON state imported into the database",
+        "console_opened" | "mnemo_console" => "console connected to the server",
+        "change_approved" => "change approved",
+        "change_rejected" => "change rejected",
+        "webhook_saved" => "webhook saved",
+        "certificate_saved" => "certificate trusted or changed",
+        "certificate_deleted" => "certificate no longer trusted",
+        "webhook_changed" => "webhook changed",
+        "webhook_secret_shown" => "key of a webhook shown",
+        "webhook_secret_fail" => "wrong password for showing the key of a webhook",
+        "backup_plan" => "automatic backups changed",
         "state_restored" => "database restored from a backup",
+        "access_rules" => "access rules changed",
+        "privacy_set" => "privacy rule set",
+        "privacy_clear" => "privacy rule removed",
+        "privacy_follow" => "privacy rule followed a moved note",
+        "server_settings" => "server settings changed",
+        "server_shutdown" => "server stopped from the web app",
+        "log_limits" => "activity log limits changed",
+        "sessions_revoked" => "devices signed out from settings",
+        "key_revealed" => "API key shown again",
+        "key_reveal_fail" => "wrong password for showing an API key",
+        "oauth_approved" => "app allowed to connect",
+        "oauth_connected" => "app connected by signing in",
+        "backup_created" => "backup made",
+        "backup_deleted" => "backup deleted",
+        "backup_downloaded" => "backup downloaded",
+        "backup_restore" => "restoring a backup",
+        "backup_restore_fail" => "wrong password while restoring a backup",
+        "backup_delete_fail" => "wrong password for deleting a backup",
+        "backup_download_fail" => "wrong password for downloading a backup",
+        "backup_plan_fail" => "wrong password for automatic backups",
         other => other,
     }
 }
 
-/// `/activity [N|fail]`: newest security events first.
+/// `/activity [N|fail]`: newest security events first (what agents did: `tui::ai`).
 pub fn activity(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
     let only_bad = matches!(arg, Some("fail") | Some("failed") | Some("bad"));
     let limit = arg
@@ -1235,8 +1484,20 @@ pub fn activity(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
         println!("  Nothing recorded yet.");
         return Ok(());
     }
-    for e in &events {
-        let label = describe(&e.event).to_string();
+    print_events(&events);
+    println!(
+        "  {}",
+        style(
+            "/activity 100 shows more, /activity fail only failures, /activity ai what agents did."
+        )
+        .dim()
+    );
+    Ok(())
+}
+
+fn print_events(events: &[store::EventView]) {
+    for e in events {
+        let label = clean(describe(&e.event));
         let label = if memora_state::activity::is_failure(&e.event) {
             style(label).red().bold()
         } else if matches!(
@@ -1259,7 +1520,7 @@ pub fn activity(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
             extra.push(format!("from {ip}"));
         }
         if !e.detail.is_empty() {
-            extra.push(e.detail.clone());
+            extra.push(truncate(&clean(&e.detail), 120));
         }
         println!(
             "  {:<10} {}  {}",
@@ -1268,11 +1529,6 @@ pub fn activity(ctx: &Ctx, arg: Option<&str>) -> Result<()> {
             style(extra.join(" · ")).dim()
         );
     }
-    println!(
-        "  {}",
-        style("Tip: /activity 100 shows more, /activity fail shows only failures.").dim()
-    );
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -1353,4 +1609,41 @@ pub fn mcp_guide(ctx: &Ctx) -> Result<()> {
     note("other hosts get 404.");
     note("Watch what agents do with /keys (last used, IP, calls) and /activity.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_level_replaces_the_level_and_a_ready_made_list() {
+        let new = default_perms();
+        assert_eq!(level_of(&new), Some(2));
+        for level in 0..4 {
+            assert_eq!(level_of(&at_level(&new, level)), Some(level));
+        }
+        let with = |t: &[&str]| Perms {
+            tools: Some(t.iter().map(|x| x.to_string()).collect()),
+            ..new.clone()
+        };
+        // A list picked by hand stays; one that could never ask for anything does not.
+        assert!(at_level(&with(&["search_memory", "patch_memory"]), 1)
+            .tools
+            .is_some());
+        assert!(at_level(&with(&["search_memory"]), 1).tools.is_none());
+        let reader: Vec<String> = memora_mcp::key_presets()
+            .into_iter()
+            .find(|p| p.name == "reader")
+            .and_then(|p| p.tools)
+            .unwrap()
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        assert!(agents::is_ready_made(&reader));
+        let p = Perms {
+            tools: Some(reader),
+            ..new
+        };
+        assert!(at_level(&p, 0).tools.is_none());
+    }
 }

@@ -38,10 +38,13 @@ export const VAULT_CSS = `${highlightCSS('.vx-prose')}
 .vx-crumbs{display:flex;align-items:center;gap:2px;min-width:0;overflow:hidden;flex:0 1 auto}
 .vx-crumb{display:inline-flex;align-items:center;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;
   height:28px;padding:0 6px;border-radius:var(--r-xs);cursor:pointer;white-space:nowrap;min-width:0;flex:0 1 auto}
-.vx-crumb span{overflow:hidden;text-overflow:ellipsis}
+.vx-crumb span{overflow:hidden;text-overflow:ellipsis;padding-inline-end:2px}
 .vx-crumb:hover{background:var(--hover);color:var(--fg)}
 .vx-crumb.vx-drop-into{background:var(--accent-soft);color:var(--fg)}
 .vx-crumb-sep{color:var(--text-3);font-size:12px;flex:none}
+.vx-crumb-mid{display:contents}
+.vx-crumb-dots,.vx-path-b{display:none}
+@media (prefers-reduced-motion:reduce){.vx-path-b .vx-i{transition:none}}
 
 /* ── tree ──────────────────────────────────────────────────────── */
 .vx-treehost{font-size:13px;user-select:none}
@@ -405,10 +408,7 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-group{display:flex;align-items:center;gap:8px;padding:18px 20px 8px;font-size:12.5px;font-weight:600;color:var(--text-2);border-top:1px solid var(--line)}
 .vx-group:first-child{border-top:0}
 .vx-group i{width:7px;height:7px;border-radius:50%;background:var(--fc)}
-.vx-agent{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 4px;border-radius:12px;font-size:10px;font-weight:700;line-height:1;
-  letter-spacing:.02em;color:var(--ac);background:color-mix(in srgb,var(--ac) 18%,transparent);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ac) 45%,transparent);flex:none}
-.vx-agent.sm{min-width:18px;height:18px;font-size:8.5px;border-radius:9px;padding:0 3px}
+.vx-by{display:inline-grid;flex:none}
 .vx-empty{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--muted);font-size:14px;padding:56px 24px}
 .vx-empty>.vx-i{box-sizing:border-box;width:44px;height:44px;padding:12px;margin-bottom:10px;border-radius:12px;color:var(--muted);stroke-width:1.7;
   background:color-mix(in srgb,var(--fg) 5%,transparent)}
@@ -459,7 +459,7 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-unfocus:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:760px){.vx-focus .vx-note-scroll{padding-top:34px}}
 @media (prefers-reduced-motion:reduce){.vx-rbar,.vx-pcrumbs,#topbar,.vx-unfocus{transition:none !important}}
-/* Phones: the breadcrumb on its own scrollable row under the bar. */
+/* Phones: the breadcrumb on its own row under the bar. */
 .vx-pcrumbs{display:none;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 12px;height:40px;flex:none;
   border-bottom:1px solid var(--line);background:var(--surface-0);white-space:nowrap}
 .vx-pcrumbs::-webkit-scrollbar{display:none}
@@ -1012,7 +1012,7 @@ ${SERIF_FACES}
   .vx-note-meta>time{flex:none}
   .vx-note-meta>time::before{content:"·";margin-right:6px;color:var(--text-3)}
   .vx-note-meta .vx-note-mf{font-size:12.5px;color:var(--text-2);gap:6px;min-width:2.5em;flex:0 1 auto}
-  .vx-note-meta .vx-agent{margin-left:2px}
+  .vx-note-meta .vx-by{margin-left:2px}
   .vx-note .vx-row-more{opacity:1;width:40px;height:40px}
   .vx-ltools{padding-left:16px}
   .vx-ltools .vx-label em{display:none}
@@ -1129,7 +1129,17 @@ ${SERIF_FACES}
   .vx-rbar .vx-icon-btn{width:40px;height:40px}
   .vx-mode{height:36px}
   /* The note's path fits the row: "All notes" stays whole, the folders between give way first,
-     then the note's name; it scrolls sideways only when even that is not enough. */
+     then the note's name. The arrow at the end stays in sight. */
+  .vx-crumb-mid{display:none}
+  .vx-crumb-dots{display:block;flex:none;padding:0 2px;color:var(--text-3);font-size:12px;white-space:nowrap}
+  .vx-path-b{display:grid;place-items:center;flex:none;width:32px;height:32px;margin-inline-start:auto;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+  .vx-path-b .vx-i{width:16px;height:16px;transform:rotate(90deg);transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+  .path-open .vx-path-b{color:var(--fg)}
+  .path-open .vx-path-b .vx-i{transform:rotate(-90deg)}
+  :is(.vx-pcrumbs,.vx-phead .vx-crumbs){cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .vx-phead .vx-crumbs{margin-inline-end:-6px}
+  .vx-phead .vx-crumb.cur{cursor:pointer}
+  .vx-pcrumbs{overflow:hidden;padding-inline-end:8px}
   .vx-pcrumbs .vx-crumb{flex:0 4 auto;min-width:2.6em}
   .vx-pcrumbs .vx-crumb[data-f=""]{flex:none}
   .vx-pcrumbs .vx-crumb.cur{flex-shrink:1;min-width:4em}
@@ -1167,7 +1177,6 @@ ${SERIF_FACES}
 /* light theme */
 :root[data-theme=light] .vx-fico,:root[data-theme=light] .vx-pin-ico{filter:saturate(1.5) brightness(.8)}
 :root[data-theme=light] :is(.vx-tile-ico,.vx-bico:not(.brand)){color:color-mix(in srgb,var(--fc) 72%,#0f172a)}
-:root[data-theme=light] .vx-agent{color:color-mix(in srgb,var(--ac) 55%,#111)}
 :root[data-theme=light] .vx-ghost{color:#fff}
 :root[data-theme=light] .vx-rows,:root[data-theme=light] .vx-tile{box-shadow:none}
 

@@ -23,6 +23,8 @@ from the menu under your name), or with **Ask** on a note (**Ask Mnemo** on a fo
    the ones you use and pick a **default model**. In a chat, every model in the picker
    has a pin: the default's is filled, carries a **Default** badge and is listed first;
    tap another model's pin to make it the default for new chats.
+   A server whose certificate you made yourself has to be trusted once: press **Trust it** in the provider's form, or
+   see **Settings → Certificates** ([DEPLOYMENT.md](DEPLOYMENT.md#certificates-of-your-own)).
 3. Optionally line up **fallback models** (their own card, **Add** in its header): when
    a reply's model fails after its retries, the next one carries on and the chat says so.
 
@@ -75,7 +77,9 @@ earlier.
 - **While it works.** A tray on top of the message box says what Mnemo is doing and for
   how long, with its plan and your queued messages under it; it opens and folds by
   itself. Send a new message to queue it, **Send now** to cut the reply and answer the
-  new one, or **Stop** (the next queued message then goes out). A reply keeps running if
+  new one, or **Stop** (the next queued message then goes out). Thinking for too long?
+  **Answer now** ends the thinking and has it answer from what it has, what it thought so
+  far kept; in the console that is Ctrl+\ (Ctrl+Break on Windows). A reply keeps running if
   you close the tab or the server restarts, and the chat follows live on every device.
 - **Long chats.** Only the latest questions go on the page at first; earlier ones come in
   as you scroll up (or with **Show earlier questions**), jump to them on the timeline, or
@@ -108,13 +112,17 @@ earlier.
   and sub-agent still works; changes to notes are kept. Start one with the incognito icon
   on a new chat, or go to `/mnemo#fleeting-chat`.
 - **The chat list.** Pin, rename, archive, export as Markdown or save as a note, and
-  search everything said. **All chats** shows them on one page.
-- **Appearance.** Theme, backdrop, text size and chat width (Compact, Wide, Full), kept
+  search everything said. **All chats** (`/mnemo/chats`) shows them on one page.
+  **Filter** narrows either list to plain chats, or the ones about notes, boards or folders, one
+  or several.
+- **Activity.** `/mnemo/activity` shows what Mnemo did and for whom, with the timeline in a
+  tab of its own.
+- **Appearance** (the palette among the icons on the left; on phones under **More**). Theme, backdrop, text size and chat width (Compact, Wide, Full), kept
   per device. The width follows the room the chat has, so it holds when the side panes
   change.
-- **Resizable panes.** On a desktop, drag the edge of the chat list or of the side panel
+- **Resizable panes.** On a desktop, drag the edge of the sidebar or of the side panel
   (Agents, In this chat) to change its width, like the page preview. Each keeps a
-  minimum (412 px for the chat list), a double-click resets it, and the width is
+  minimum, a double-click resets it, and the width is
   remembered on the device.
 
 ## Ask first, Auto or Read only
@@ -138,6 +146,38 @@ The plan belongs to the chat, not to one reply: **Stop** leaves it as it was, an
 sees it again on your next message and carries on, changes it or clears it. It closes the
 moment every step is done, and the **×** on it puts away a plan you no longer want (while
 no reply runs). Without a plan, the checklist follows the reply's sub-agents.
+
+## Schedules
+
+**Schedules**, in Mnemo's sidebar (`/mnemo/schedules`; on phones under **More**), runs a saved prompt by itself: every day, on some weekdays or once a
+month, at a time in your time zone (it stays at that time through summer time), in that of another city or at a
+fixed offset such as UTC+7. What it did is a log on
+the schedule's own page, newest first and apart from your chats, in the same bubbles: the steps, the notes it
+read and changed, and what Mnemo wrote. It goes one way: nothing can be written in it. A line
+marks each day, and *Period* shows the runs from one day to another. While one is going on, by its time or by
+*Run now* under its prompt, the answer runs right below the prompt: what Mnemo does and writes, as it happens. *Stop*
+takes the place of *Run now* meanwhile. Each run
+also opens the notes, folders and pages it used, and where its tokens went. The page also has
+*Edit*, what it does and when it runs next.
+
+- **What it may do.** *Can only read* is the default: it looks up, sums up and answers. *Asks first* puts
+  every change to notes, boards, tags or folders in the queue you approve from. *Can read and change* saves
+  without asking; something Mnemo reads could mislead it, so keep that for jobs you trust. Read only mode in
+  the chat holds for schedules too.
+- **Model.** Each schedule can have its own. *Default model* is your default, else the first one you pinned; with
+  neither, you choose one. A run never takes another model because its own is gone: it fails and says why.
+- **Tokens.** A run uses them whether you look or not. It stops at the limit you set (200k by
+  default, or as many as the model holds). Token use counts it like any chat.
+- **Earlier runs.** Every run starts afresh, so its past costs nothing. Mnemo is told when it last ran and can look
+  an earlier run up when the job compares with or builds on it: first the list, then the one it needs. You can
+  also ask about a schedule's runs in a chat.
+- A run has no sub-agents, makes no pictures, asks nothing and learns nothing about you. Type `/` in the prompt
+  to use a skill, anywhere in it; in a chat it works the same.
+- **History**, a tab beside the list, has the runs of all schedules by day, for one schedule or a period. *See
+  results* on a schedule opens its log.
+- A run the server missed is made up within 12 hours. Three failed runs in a row switch the schedule off,
+  and its page says why.
+- The last 30 runs are kept. Deleting a schedule deletes its log.
 
 ## Sub-agents
 
@@ -202,7 +242,7 @@ What keeps a chat small:
 - **Tools per agent.** **Settings → Mnemo → What Mnemo can use** lists every tool: the
   Memora ones (reads and changes) and Mnemo's own (pictures, chats, plans, sub-agents).
   Tap a tool to switch it off or on, for Mnemo itself or for its sub-agents. A tool
-  switched off on the Tools page is off for both.
+  switched off on the Tools page does not exist for either.
 - **Private from Mnemo.** Mnemo is listed with the agents in every note's, folder's and
   picture's privacy panel. Hide anything from it there: its searches, reads and picture
   tools then never see it, and neither do its sub-agents.

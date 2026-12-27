@@ -36,15 +36,35 @@ single port, with all server state in one embedded SQLite database.
 
 | | |
 |---|---|
-| ![Brain](docs/screenshots/brain.jpg) **Brain**: every folder is a region, every note a node | ![Node card](docs/screenshots/brain-node.jpg) **Node card**: links, backlinks and a preview |
-| ![Graph](docs/screenshots/graph.jpg) **Graph**: force, radial or cluster layouts | ![Canvas](docs/screenshots/canvas.jpg) **Canvas**: one frame per folder |
-| ![Reader](docs/screenshots/reader.jpg) **Reader**: checklists, tables and links, with contents and reading settings | ![Activity](docs/screenshots/activity.jpg) **Activity**: what each AI did, and the text it changed |
-| ![Agents](docs/screenshots/agents.jpg) **Agents & API keys**: one key per agent, scoped | ![Mnemo](docs/screenshots/mnemo.jpg) **Mnemo**: the notes agent, with its steps and the notes it used |
+| ![Approvals](docs/screenshots/approvals.jpg) **Approvals**: an agent asks, you see every line, you decide | ![Mnemo](docs/screenshots/mnemo.jpg) **Mnemo**: ask your notes, with every step and source on show |
+| ![A schedule](docs/screenshots/schedule.jpg) **Schedules**: a job for Mnemo every day, week or month | ![Search](docs/screenshots/search.jpg) **Search**: typos, accents and other forms of a word are fine |
+| ![Reader](docs/screenshots/reader.jpg) **Notes** that read like a page, with covers and highlights | ![Board](docs/screenshots/board.jpg) **Boards** in plain Markdown, the Obsidian Kanban format |
+| ![Brain](docs/screenshots/brain.jpg) **Brain**: every folder is a region, every note a point | ![Node card](docs/screenshots/brain-node.jpg) **A note in the brain**: its text, links and backlinks |
+| ![Graph](docs/screenshots/graph.jpg) **Graph**: how your notes hang together | ![Canvas](docs/screenshots/canvas.jpg) **Canvas**: one frame per folder |
+| ![Activity](docs/screenshots/activity.jpg) **Activity**: when each AI worked and what it changed | ![Agents](docs/screenshots/agents.jpg) **Agents**: one key per app, with its own access |
+| ![Webhooks](docs/screenshots/webhooks.jpg) **Webhooks**: your phone or another app hears about it | ![Backups](docs/screenshots/backups.jpg) **Backups** that run, clean up and restore from the browser |
+
+The same app on a phone:
+
+![Memora on a phone](docs/screenshots/phone.jpg)
 
 Screenshots use a demo vault.
 
 ## Features
 
+- **You decide what agents change.** Each agent can only read, ask first, or read and change.
+  When it asks, the change waits on the Approvals page with every line it would touch, and an
+  approval covers exactly what you saw.
+- **Search that gets what you mean.** Names, titles, cards, lanes, headings, tags, text and the
+  documentation in one box. Slips, missing accents and other forms of a word still find the note,
+  and so does a question in plain words. Agents search with the same function. It is plain
+  matching on your server: no model, no index to rebuild.
+- **Jobs that run by themselves.** Give Mnemo a prompt and a time, and it does it every day, week
+  or month. Each schedule has a log of its runs and a token limit.
+- **Webhooks.** Tell your phone, a chat or a program of yours about any of 44 events, signed, at
+  once or as a summary, with only what you allow a message to say.
+- **Backups and restore.** On a schedule or right now, whole or in parts, encrypted with a password
+  if you like, and restored from the browser or the console.
 - **Markdown you own.** Every note is a `.md` file with optional frontmatter and
   `[[wikilinks]]` (the graph keeps same-named notes in different folders apart).
   Edit it with any tool; nothing is locked in a database.
@@ -58,7 +78,8 @@ Screenshots use a demo vault.
 - **MCP for agents.** 89 tools for notes, folders, search, tags, graph traversal,
   history, locks, activity, pins, Kanban boards, changes made outside Memora and
   import/export, plus admin
-  tools, over the streamable HTTP transport.
+  tools, over the streamable HTTP transport. With tools on demand (a switch per agent) it sees
+  the ones it uses most and opens the rest when a job needs them, which saves thousands of tokens.
 - **Kanban boards.** A note in the Obsidian Kanban format opens as a board,
   across the whole page like a kanban app (or compact, per device):
   drag cards and lanes with a mouse or a finger, edit a card in a form (linked
@@ -110,6 +131,10 @@ Screenshots use a demo vault.
 - **Safe first run.** An unclaimed instance cannot be taken over by whoever
   finds the port: the operator console opens a short setup window and you
   finish in the browser.
+- **Certificates of your own.** Model servers and webhooks at home may use a certificate you
+  made: look at it once, trust it, and find all of them in Settings.
+- **A console for everything.** `memora-cli` finds and writes notes, moves cards, approves
+  changes, chats with Mnemo and manages agents, schedules, webhooks and backups in a terminal.
 - **One port, one process.** HTTP API, MCP, UI and WebSocket share port 8400.
   The database has no network port.
 

@@ -7,7 +7,7 @@ import { initMnemoLauncher } from './assistant/launcher';
 import { initPromo } from './assistant/promo';
 import { translateStatic } from './i18n';
 import { initKeepAlive } from './keepalive';
-import { renderAssistant } from './assistant/page';
+import { renderAssistant, renderAllChats } from './assistant/page';
 import { updateInfo } from './version';
 import { apiGet } from './api';
 import {
@@ -50,7 +50,8 @@ import { initLightbox } from './ui/lightbox';
 import { watchKeyboard } from './ui/keyboard';
 import { folderExists, initVault, mountTree, openNote, renderTrash, renderVault, showFolderRoute, showMissing } from './vault/index';
 import { renderPinnedPage } from './views/pinned';
-import { renderHome } from './views/home';
+import { renderOutside } from './views/outside';
+import { countNeeds, renderHome, renderNeeds } from './views/home';
 import { renderGraph } from './views/graph';
 import { renderTags } from './views/tags';
 import { renderBoards } from './views/boards';
@@ -72,7 +73,13 @@ import { initToTop } from './ui/totop';
 import { initBell } from './ui/bell';
 import { initMapEnter } from './ui/map-enter';
 import { closeNotFound, isNotFoundOpen, showNotFound } from './ui/notfound';
-import { initToasts, toast } from './toast';
+import { hushToasts, initToasts, notify, toast } from './toast';
+import { toastPrefs } from './storage';
+import { wireApprovals } from './control/review';
+import { renderApprovals } from './views/approvals';
+import { renderSchedules } from './views/schedules';
+import { renderWebhooks } from './views/webhooks';
+import { renderMnemoLog } from './views/mnemo-log';
 import { installStyles } from './ui';
 import { watchUnread } from './assistant/unread';
 import { watchScrollbars } from './assistant/scrollbars';
@@ -105,6 +112,9 @@ let booted = false;
 function wireShell(): void {
   initToasts();
   initBell();
+  wireApprovals((text, open) => {
+    if (!toastPrefs.off) notify(text, 'info', 8000, { label: t('Review'), run: open });
+  });
   initLightbox();
   watchKeyboard();
   initSidebar({ openSearch: () => openPalette(), openProfile: (a) => openProfileMenu(a) });
@@ -152,6 +162,8 @@ function wireShell(): void {
     { id: 'welcome', title: t('Welcome to Memora'), icon: 'sparkle', keywords: 'about intro tour what is memora', run: () => openWelcome() },
     { id: 'account', title: t('Account'), hint: t('Session and appearance'), icon: 'user', keywords: 'profile session', run: () => void openAccount() },
     { id: 'open-nodes', title: t('Open notes'), hint: t('Browse every note'), icon: 'note', keywords: 'notes vault list', run: () => { state.note = null; go('vault'); } },
+    { id: 'needs', title: t('Needs you'), hint: t('Things only you can decide'), icon: 'hand', keywords: 'attention approve decide problems todo', run: () => go('needs') },
+    { id: 'outside', title: t('New changes from outside Memora'), hint: t('Notes added, moved or deleted in the vault folder'), icon: 'folder-in', keywords: 'outside sync folder external seen', run: () => go('outside') },
     { id: 'open-trash', title: t('Open Trash'), hint: t('Deleted notes, ready to restore'), icon: 'trash', keywords: 'trash deleted restore bin recycle undo', run: () => hooks.openTrash() },
     { id: 'signout', title: t('Sign out'), icon: 'logout', keywords: 'logout exit', run: () => void signOut() },
   ]);
@@ -185,6 +197,7 @@ function wireShell(): void {
     applyRoute(parseLocation());
   });
   onNavigate(() => closeNotFound());
+  onNavigate((page) => hushToasts(page === 'assistant'));
   initMapEnter();
 }
 
@@ -284,9 +297,16 @@ async function boot(): Promise<void> {
   registerView('settings', renderSettings);
   registerView('docs', renderDocs);
   registerView('assistant', renderAssistant);
+  registerView('schedules', renderSchedules);
+  registerView('chats', renderAllChats);
+  registerView('mnemolog', renderMnemoLog);
+  registerView('approvals', renderApprovals);
+  registerView('webhooks', renderWebhooks);
   registerView('trash', renderTrash);
   registerView('boards', renderBoards);
   registerView('pinned', renderPinnedPage);
+  registerView('needs', renderNeeds);
+  registerView('outside', renderOutside);
   watchUnread();
   watchScrollbars();
 
@@ -309,7 +329,7 @@ async function boot(): Promise<void> {
   hooks.vaultChanged = (vault: string) => {
     if (vaultSwitch.pending || (vault && vault === state.health.vault)) return;
     void reloadVaultData().then(() => {
-      if (state.page !== 'settings') go('brain');
+      if (state.page !== 'settings') go(isMobile() ? 'home' : 'brain');
       toast(t('The vault was switched to {vault}', { vault }), 'warn', 5000);
     });
   };
@@ -339,7 +359,7 @@ async function boot(): Promise<void> {
 
   if (!state.me) {
     splash.step(t('Opening sign-in…'), 1);
-    window.location.replace('/login?r=' + encodeURIComponent(location.pathname + location.search));
+    window.location.replace('/login?r=' + encodeURIComponent(location.pathname + location.search + location.hash));
     return;
   }
 
@@ -362,6 +382,8 @@ async function boot(): Promise<void> {
   if (onboarded) await loadCore();
   const brandSub = $('#brandVault');
   const pUpdate = state.health.version ? updateInfo(state.health.version) : null;
+  // After the first page has what it asked for.
+  window.setTimeout(countNeeds, 2500);
   if (state.health.version) brandSub.textContent = 'v' + state.health.version;
   void pUpdate?.then((u) => {
     const badge = document.getElementById('brandUpd');

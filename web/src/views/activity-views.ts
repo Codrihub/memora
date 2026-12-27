@@ -5,7 +5,6 @@ import { dayLabel, debounce, noteName } from '../format';
 import { actRowHTML, canUndo } from '../control/activity';
 import { actionLabel, groupBursts, plainText, predicate, problemOf } from '../control/sentence';
 import { agentColor, avatarHTML } from '../control/agents';
-import { agentCoin } from './agents-data';
 import type { ActivityItem } from '../control/feed';
 import { ago, download, ICO } from '../control/ui';
 import { rowsSkeleton, skBlock } from '../ui/skeleton';
@@ -134,8 +133,6 @@ const CSS = `
 .tl .ax-day .act-list>.act:only-child::before{display:none}
 .tl .ax-day .act:hover{background:var(--hover)}
 .tl .ax-day .act .av{grid-column:2;position:relative;z-index:1;padding-top:0}
-.tl .ax-day .act .ag-av{border-radius:30%;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ag) 50%,transparent),0 0 0 4px var(--surface-1)}
-.tl .ax-day .act:hover .ag-av{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ag) 50%,transparent),0 0 0 4px color-mix(in srgb,var(--surface-1) 92%,var(--fg))}
 .tl .ax-day .act>span:nth-child(3){grid-column:3;padding-top:5px}
 .tl .ax-day .act-meta{grid-column:4;padding-top:6px}
 .tl .act-t{grid-column:1;display:flex;flex-direction:column;gap:1px;padding-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.25}
@@ -214,7 +211,8 @@ const CSS = `
 .sm-prob{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:9px 10px;border-radius:10px;text-align:left;width:100%}
 .sm-prob:hover{background:var(--hover)}
 .sm-prob:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.sm-prob .ag-av,.sm-prob-i{grid-row:1/span 2;border-radius:30%}
+.sm-prob .ag-av,.sm-prob-i{grid-row:1/span 2}
+.sm-prob-i{border-radius:28%}
 .sm-prob-i{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--danger-soft);color:var(--danger)}
 .sm-prob-i .cc-i{width:15px;height:15px}
 .sm-prob .s{font-size:13.5px;line-height:1.4;color:var(--fg);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -270,7 +268,6 @@ const CSS = `
 .ax-agopt{display:flex;align-items:center;gap:11px;padding:7px 9px;border-radius:10px;text-align:left;min-height:48px;border:1px solid transparent}
 .ax-agopt[hidden]{display:none}
 .ax-agopt:hover{background:var(--hover)}
-.ax-agopt .ag-av{border-radius:30%}
 .ax-agopt[aria-pressed=true]{background:var(--tile);border-color:var(--line-strong)}
 .ax-agopt .t{flex:1;min-width:0;display:flex;flex-direction:column}
 .ax-agopt b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -281,10 +278,10 @@ const CSS = `
 .ax-agopt[aria-pressed=true] .ax-box{background:var(--fg);border-color:var(--fg)}
 .ax-agopt[aria-pressed=true] .ax-ck{opacity:1}
 
-@container tl (max-width:820px){
+@container tl (max-width:900px){
   .tl-bar-in{flex-wrap:wrap;gap:8px}
   .ax-q{flex:1 1 0}
-  .tl-pills{order:3;flex:1 1 100%}
+  .tl-pills{order:3;flex:1 1 100%;flex-wrap:wrap;overflow:visible}
   .ax-q kbd{display:none}
 }
 @container tl (max-width:600px){
@@ -726,7 +723,7 @@ export function problemsHTML(rows: ActivityItem[], n = 4, withWho = true): strin
       const kid = typeof it.raw.actor_id === 'string' ? it.raw.actor_id : null;
       const said = plainText(predicate(it));
       const kind = problemOf(it) === 'refused' ? t('Refused') : t('Did not work');
-      const lead = withWho ? avatarHTML(it.actor, 30, '', kid) : `<span class="sm-prob-i">${CAT_ICON[catOf(it)] || ICO.x}</span>`;
+      const lead = withWho ? avatarHTML(it.actor, 32, '', kid) : `<span class="sm-prob-i">${CAT_ICON[catOf(it)] || ICO.x}</span>`;
       return `<button type="button" class="sm-prob" data-prob="${attr(it.actor)}" title="${attr(withWho ? t("Show {name}'s problems in the timeline", { name: it.actor }) : t('Show its problems in the timeline'))}">${lead}<span class="s">${withWho ? `<b>${esc(it.actor)}</b> ` : ''}${esc(withWho ? said : said.charAt(0).toUpperCase() + said.slice(1))}</span><span class="m">${kind} · ${esc(
         agoText(it.ts),
       )}</span><span class="n">${xs.length > 1 ? xs.length + '×' : ''}</span></button>`;
@@ -790,7 +787,7 @@ export function agentRowsHTML(agents: AgentInfo[], rowsOf: (a: AgentInfo) => Act
     html += `${tag} style="--ag:${agentColor(a.name, a.id)}" aria-label="${attr(
       `${a.name}, ${st.word}: ${tn(rows.length, '{n} action', '{n} actions')}. ${open ? t('Open its activity') : t('Show only its activity below')}`,
     )}">
-      <span class="sm-ag-av">${agentCoin(a.name, 36, a.cls === 'active' ? 'live' : '', a.id)}</span>
+      <span class="sm-ag-av">${avatarHTML(a.name, 36, a.cls === 'active' ? 'live' : '', a.id)}</span>
       <span class="sm-ag-id"><b>${esc(a.name)}</b><span class="sm-st ${st.cls}">${esc(st.word)}${a.fails ? `<em>${tn(a.fails, '{n} problem', '{n} problems')}</em>` : ''}</span></span>
       <span class="sm-ag-last"><span class="t">${esc(lastLine(a))}</span><small>${esc(when)}</small></span>
       <span class="sm-ag-n r${rows.length ? '' : ' z'}">${rows.length}</span>

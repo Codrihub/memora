@@ -144,7 +144,7 @@ ${SERIF_FACES}
 .mpr.tight .mpr-a .btn .i{display:none}
 @media (min-width:1100px){:root:not([data-page=assistant],[data-page=brain],[data-page=graph],[data-page=canvas]) body:has(.mpr:not(.out)) .toasts{bottom:calc(var(--mpr-h,0px) + 32px)}}
 /* Out of the way, not answered: Mnemo's message box, the maps, writing, and pages with a bar of their own. */
-:root:is(.kb-open,[data-page=assistant],[data-page=brain],[data-page=graph],[data-page=canvas],:has(#app .view:not(.hidden) :is(.vx-page.editing,.an-foot,.ap-save))) .mpr.auto{display:none}
+:root:is(.kb-open,:has(.modal-host:not(.hidden)),[data-page=assistant],[data-page=brain],[data-page=graph],[data-page=canvas],:has(#app .view:not(.hidden) :is(.vx-page.editing,.an-foot,.ap-save,.rv-f,.page-bar))) .mpr.auto{display:none}
 @keyframes mprIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes mprOut{to{opacity:0;transform:translateY(10px)}}
 /* Phones: a card the width of the screen, just above the tab bar, so the bar stays in reach. */

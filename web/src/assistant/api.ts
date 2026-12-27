@@ -1,5 +1,6 @@
 // Mnemo, the notes agent: types and calls for /api/assistant/*, and the streaming chat reader.
 
+import type { Certificate } from '../ui/certificate';
 import { apiGet, apiPost } from '../api';
 import { langName, t, tn } from '../i18n';
 import { ts } from '../i18n/server';
@@ -19,6 +20,8 @@ export interface Provider {
   api_style: ApiStyle;
   /** Last four characters of the key; '' when there is none. */
   key_hint: string;
+  /** Certificates of the owner's own, trusted for this provider only. */
+  certificates?: Certificate[];
   enabled: boolean;
   created_at: number;
   updated_at: number;
@@ -202,6 +205,8 @@ export interface ChatContext {
   /** Compaction starts once `used` passes this. */
   compact_at: number;
   compactions: number;
+  /** Compact now has something to fold; absent from an older server. */
+  can_compact?: boolean;
   model: string;
   /** The same tokens by what they are for. */
   parts?: ContextParts;
@@ -212,9 +217,13 @@ export interface ChatContext {
 }
 
 export interface ContextParts {
+  /** What the provider puts in front of every request. */
+  provider: number;
   instructions: number;
   tools: number;
   messages: number;
+  /** What Memora adds to the owner's messages: notes about them, the time, a summary. */
+  added: number;
   pictures: number;
   answers: number;
   results: number;
@@ -225,6 +234,8 @@ export interface Spent {
   requests: number;
   input: number;
   cached: number;
+  /** Requests whose provider said how much came from its cache; at 0 `cached` is unknown. */
+  told: number;
   output: number;
   thinking: number;
 }
@@ -313,7 +324,7 @@ export interface NoticeAction {
 }
 
 export type ChatEvent =
-  | { type: 'start'; model: string; context?: ChatContext }
+  | { type: 'start'; model: string; title?: string; context?: ChatContext }
   | ({ type: 'ask' } & Ask)
   | { type: 'compacting' }
   | { type: 'steered'; text: string }
@@ -323,6 +334,9 @@ export type ChatEvent =
   | { type: 'notice'; text: string; action?: NoticeAction; toast?: 'info' | 'err' }
   | { type: 'text'; delta: string }
   | { type: 'thinking'; delta: string }
+  | { type: 'now' }
+  /** The chat's memory after a step, while the reply goes on. */
+  | { type: 'context'; context?: ChatContext }
   | { type: 'tool_start'; id: string; name: string; args: unknown }
   | { type: 'tool_end'; id: string; name: string; ok: boolean; summary: string; ms: number; shown?: Shown[]; output?: unknown; plan?: PlanItem[] }
   | ({ type: 'sub' } & SubEvent)
@@ -381,7 +395,7 @@ async function postState(path: string, body: unknown): Promise<MnemoState> {
   return setState(await apiPost<MnemoState>(path, body));
 }
 
-export const saveProvider = (b: Partial<Omit<Provider, 'key_hint'>> & { api_key?: string }): Promise<MnemoState & { saved?: string }> =>
+export const saveProvider = (b: Partial<Omit<Provider, 'key_hint' | 'certificates'>> & { api_key?: string; ca?: string; confirm?: string }): Promise<MnemoState & { saved?: string }> =>
   postState('/api/assistant/providers', b) as Promise<MnemoState & { saved?: string }>;
 export const deleteProvider = (id: string): Promise<MnemoState> => postState('/api/assistant/providers/delete', { id });
 /** A connection check, and whether the model in use there answered. */
@@ -485,6 +499,8 @@ export const compactSession = (id: string): Promise<{ ok: boolean; messages?: nu
   apiPost(`/api/assistant/sessions/${encodeURIComponent(id)}/compact`, {});
 export const getSession = (id: string): Promise<{ session: Session; messages: Message[]; context: ChatContext | null; running?: boolean; queue?: QueueState; plan?: PlanItem[]; agents?: AgentsInfo }> =>
   apiGet(`/api/assistant/sessions/${encodeURIComponent(id)}`);
+/** The last thing said in a chat, without opening it. */
+export const lastWords = (id: string): Promise<{ role: string; text: string; at: number }> => apiGet(`/api/assistant/sessions/${encodeURIComponent(id)}/last`);
 /** One step of a chat's plan. */
 export interface PlanItem {
   text: string;
@@ -566,6 +582,7 @@ export type WatchEvent =
   | { type: 'hello'; running: boolean }
   | { type: 'user'; via: string; client: string | null; message: Message }
   | { type: 'running' }
+  | { type: 'title'; title: string }
   | { type: 'idle'; outcome: string }
   | ({ type: 'queue' } & QueueState)
   | { type: 'queue_error'; message: string }
@@ -611,6 +628,8 @@ export const steerChat = (id: string, body: Record<string, unknown>): Promise<{ 
   apiPost(`/api/assistant/sessions/${encodeURIComponent(id)}/steer`, body);
 
 /** Stop the reply running in chat `id` (leaving a chat does not stop it). */
+/** The reply running leaves its thinking and answers from what it has. */
+export const answerNow = (id: string): Promise<{ ok: boolean }> => apiPost(`/api/assistant/sessions/${encodeURIComponent(id)}/now`, {});
 export const stopChat = (id: string): Promise<{ stopped: boolean }> => apiPost(`/api/assistant/sessions/${encodeURIComponent(id)}/stop`, {});
 
 /** Watch the reply running in chat `id` from its start. `false` when none is running. */

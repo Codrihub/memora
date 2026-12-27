@@ -1,6 +1,7 @@
 // Documentation page: /docs and /docs/<section>#<heading>. Section changes inside the page push history entries
 // themselves; back and forward come through the router.
 
+import { mend } from '../sift';
 import { $, esc, useStyles } from '../dom';
 import { copyText } from '../control/ui';
 import { go, isPage } from '../router';
@@ -409,9 +410,16 @@ function paintSearch(raw: string): void {
     paintToc();
     return;
   }
-  const words = q.split(/\s+/).filter(Boolean);
-  const hits = buildIndex()
-    .filter((e) => words.every((w) => e.text.includes(w)))
+  const pages = buildIndex();
+  const words = mend(
+    q,
+    pages.map((e) => e.text),
+  );
+  // A page with every word; for a question, the pages with most of them.
+  const has = (e: (typeof pages)[number]): number => words.filter((w) => e.text.includes(w)).length;
+  const most = Math.max(...pages.map(has));
+  const hits = pages
+    .filter((e) => most * 5 >= words.length * 3 && has(e) === most)
     .map((e) => {
       const title = e.sec.title.toLowerCase();
       const heads = e.heads.filter((h) => words.some((w) => h.text.toLowerCase().includes(w))).slice(0, 4);

@@ -159,6 +159,9 @@ pub(crate) struct KeyView {
     pub scopes: Vec<String>,
     /// `None` = every tool, `Some(names)` = only these.
     pub tools: Option<Vec<String>>,
+    /// What it wants to change waits for the owner.
+    #[serde(default)]
+    pub ask_first: bool,
     pub created_at: i64,
     pub deleted_at: Option<i64>,
     pub last_used: i64,
@@ -174,7 +177,11 @@ pub(crate) struct KeyList {
     pub disabled_tools: BTreeSet<String>,
 }
 
-fn key_view(k: &keys::ApiKey, u: Option<&usage::KeyUsage>) -> KeyView {
+fn key_view(
+    k: &keys::ApiKey,
+    u: Option<&usage::KeyUsage>,
+    ask_first: &BTreeSet<String>,
+) -> KeyView {
     KeyView {
         id: k.id.clone(),
         name: k.name.clone(),
@@ -185,6 +192,7 @@ fn key_view(k: &keys::ApiKey, u: Option<&usage::KeyUsage>) -> KeyView {
             keys::ToolGrant::All => None,
             keys::ToolGrant::Only(t) => Some(t.iter().cloned().collect()),
         },
+        ask_first: ask_first.contains(&k.id),
         created_at: k.created_at,
         deleted_at: k.deleted_at,
         last_used: u.map(|u| u.last_used).unwrap_or(0),
@@ -199,14 +207,15 @@ fn key_view(k: &keys::ApiKey, u: Option<&usage::KeyUsage>) -> KeyView {
 pub(crate) fn key_list(ctx: &Ctx) -> Result<KeyList> {
     read(ctx, |c| {
         let use_map = usage::all_usage(c)?;
+        let ask_first = memora_state::settings::ask_first(c);
         let mut live: Vec<KeyView> = keys::list(c)?
             .iter()
-            .map(|k| key_view(k, use_map.get(&k.id)))
+            .map(|k| key_view(k, use_map.get(&k.id), &ask_first))
             .collect();
         live.sort_by(|a, b| b.last_used.cmp(&a.last_used).then(a.name.cmp(&b.name)));
         let trash = keys::list_trash(c)?
             .iter()
-            .map(|k| key_view(k, use_map.get(&k.id)))
+            .map(|k| key_view(k, use_map.get(&k.id), &ask_first))
             .collect();
         Ok(KeyList {
             live,
@@ -268,6 +277,8 @@ pub(crate) struct SessionView {
     pub source: String,
     pub ip: String,
     pub user_agent: String,
+    /// The name the owner gave it, or empty.
+    pub alias: String,
     pub created: i64,
     pub last_seen: i64,
 }
@@ -285,6 +296,7 @@ pub(crate) fn sessions(ctx: &Ctx) -> Result<Vec<SessionView>> {
                 source: x.source.clone(),
                 ip: x.ip.clone().unwrap_or_else(|| "-".into()),
                 user_agent: x.user_agent.clone().unwrap_or_default(),
+                alias: x.alias.clone().unwrap_or_default(),
                 created: x.created_at,
                 last_seen: x.last_seen,
                 sid_hash: x.sid_hash,
@@ -317,15 +329,29 @@ pub(crate) fn activity(ctx: &Ctx, limit: usize, failures_only: bool) -> Result<V
         } else {
             activity::query(c, limit, &activity::ActivityQuery::default())?
         };
-        Ok(rows
+        Ok(rows.into_iter().map(event_view).collect())
+    })
+}
+
+fn event_view(e: activity::ActivityEvent) -> EventView {
+    EventView {
+        at: e.at,
+        event: e.event,
+        ip: e.ip,
+        actor: e.actor,
+        detail: e.detail,
+    }
+}
+
+/// What came from a device's address since it signed in, agents left out, newest first.
+pub(crate) fn session_activity(ctx: &Ctx, s: &SessionView) -> Result<Vec<EventView>> {
+    read(ctx, |c| {
+        Ok(activity::recent(c, 2000, None)?
             .into_iter()
-            .map(|e| EventView {
-                at: e.at,
-                event: e.event,
-                ip: e.ip,
-                actor: e.actor,
-                detail: e.detail,
-            })
+            .filter(|e| e.at >= s.created - 60 && e.ip.as_deref() == Some(s.ip.as_str()))
+            .filter(|e| !e.actor.as_deref().is_some_and(|a| a.starts_with("key:")))
+            .take(50)
+            .map(event_view)
             .collect())
     })
 }

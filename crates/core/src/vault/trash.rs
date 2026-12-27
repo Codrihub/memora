@@ -23,7 +23,7 @@ impl DeletedBy {
         DeletedBy(DELETED_BY.with(|a| a.replace(Some(by))))
     }
 
-    fn current() -> Option<Value> {
+    pub(crate) fn current() -> Option<Value> {
         DELETED_BY.with(|a| a.borrow().clone())
     }
 }

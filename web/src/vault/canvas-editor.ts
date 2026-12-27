@@ -6,6 +6,7 @@
 // changes a note. Text blocks are one `contenteditable` each; links, tags, mentions, images and
 // boards in them are chips; code, raw Markdown and frontmatter get plain fields.
 
+import { sift } from '../sift';
 import { attr, el, esc, useStyles } from '../dom';
 import { t } from '../i18n';
 import { allNotes, isBoard, noteTitle } from '../state';
@@ -899,8 +900,11 @@ export function mountCanvas(container: HTMLElement, md: string, h: CanvasHost): 
     const me = h.path();
     const s = q.trim().toLowerCase();
     // Every note, not every name: same-named notes in different folders both show.
-    return allNotes()
-      .filter((n) => n.path !== me && (n.name.toLowerCase().includes(s) || n.path.toLowerCase().includes(s)))
+    return sift(
+      allNotes().filter((n) => n.path !== me),
+      s,
+      (n) => n.name + ' ' + n.path,
+    )
       .sort(
         (a, b) =>
           (a.name.toLowerCase().startsWith(s) ? 0 : 1) - (b.name.toLowerCase().startsWith(s) ? 0 : 1) ||

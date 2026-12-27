@@ -217,17 +217,6 @@ export function cleanFolderName(name: string): string {
     .replace(/ /g, '_');
 }
 
-export function initials(name: string): string {
-  const parts = String(name || '?')
-    .replace(/[_\-.@]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (!parts.length) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
-
 /** Cascade frames overlapping `anchor` down or right so frames never stack. */
 export function separateFrames(frames: Frame[], anchor: Frame): void {
   const gap = 60;

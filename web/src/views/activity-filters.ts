@@ -1,5 +1,6 @@
 // The Activity filter sheet. Changes apply at once; each group's counts ignore its own selection.
 
+import { siftRows } from '../sift';
 import { attr, esc } from '../dom';
 import { agentColor, avatarHTML } from '../control/agents';
 import type { ActivityItem, Source } from '../control/feed';
@@ -82,7 +83,7 @@ function bodyHTML(ctx: SheetCtx): string {
         const on = F.agents.has(a.name);
         return `<button type="button" class="ax-agopt" data-k="agents" data-v="${attr(a.name)}" data-name="${attr(
           a.name.toLowerCase(),
-        )}" aria-pressed="${on}" style="--ag:${agentColor(a.name, a.id)}">${avatarHTML(a.name, 30, a.cls === 'active' ? 'live' : '', a.id)}
+        )}" aria-pressed="${on}" style="--ag:${agentColor(a.name, a.id)}">${avatarHTML(a.name, 32, a.cls === 'active' ? 'live' : '', a.id)}
           <span class="t"><b>${esc(a.name)}</b><small>${
             a.lastTs ? t('Last seen {ago}', { ago: esc(ago(a.lastTs)) }) : t('No activity yet')
           }${a.disabled ? ` · ${t('turned off')}` : ''}</small></span><span class="n">${n}</span><span class="ax-box">${CSS_CHECK}</span></button>`;
@@ -172,8 +173,7 @@ function paint(): void {
 }
 
 function filterAgents(d: HTMLElement, q: string): void {
-  const s = q.trim().toLowerCase();
-  d.querySelectorAll<HTMLElement>('.ax-agopt').forEach((b) => (b.hidden = !!s && !b.dataset.name!.includes(s)));
+  siftRows(d.querySelectorAll<HTMLElement>('.ax-agopt'), q, (b) => b.dataset.name!);
 }
 
 export function toggle<T>(set: Set<T>, v: T): void {

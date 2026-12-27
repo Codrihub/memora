@@ -68,6 +68,11 @@ tool. Keys that MCP clients obtain through OAuth start with the same defaults.
 `admin` is never granted by default. An empty scope list on create also means
 the defaults.
 
+A key can also **ask first**: it holds `mcp` and `read`, and is listed under `ask_first` in the `meta`
+table. MCP tools that change notes then wait for the owner instead of being refused (see
+[MCP.md](../MCP.md#agents-that-ask-first)); every other route treats the key as read-only, and so does a
+Memora that does not know the list. Giving the key `write` or `admin` ends it.
+
 ## Per-key tool list
 
 Each key either may use every catalog tool (`"tools": "*"`, stored as
@@ -87,7 +92,8 @@ A key may call catalog tool T over MCP when all of these hold:
 2. The key has the `mcp` scope.
 3. T is not switched off globally.
 4. The key's tool list is `"*"` or contains T.
-5. T is read-only, or the key has the `write` scope.
+5. T is read-only, or the key has the `write` scope, or the key asks first and T can wait for the owner
+   (then T is not run but queued).
 
 Read-only tools are the ones listed as read-only in `crates/mcp/src/activity.rs`
 (the R tools in [../MCP.md](../MCP.md#tools)). Every other catalog tool needs
@@ -112,10 +118,10 @@ with one of these messages:
 | Message | Cause |
 |---|---|
 | `tool not allowed for this API key: <name>` | The key's tool list does not include the tool, or the caller lacks `admin` for an admin tool. |
-| `tool disabled on this server: <name>` | The tool is switched off globally. |
 | `API key lacks the 'write' scope for tool: <name>` | The tool is not read-only and the key has no `write` scope. |
 
-A name that is neither a catalog tool nor an admin tool is not refused with
+A name that is neither a catalog tool nor an admin tool, and a tool that is switched off
+globally (it does not exist for callers; Activity keeps the real reason), are not refused with
 `-32003`; the call returns a tool result with `isError: true` and
 `unknown tool: <name>`.
 

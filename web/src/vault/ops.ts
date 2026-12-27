@@ -94,6 +94,60 @@ async function moveOne(path: string, folder: string): Promise<Moved> {
   }
 }
 
+/** "2 folders and 3 notes": what an action is about, said the same way everywhere. */
+export function thingsText(notes: number, folders: number): string {
+  const a = folders ? tn(folders, '{n} folder', '{n} folders') : '';
+  const b = notes ? tn(notes, '{n} note', '{n} notes') : '';
+  return a && b ? t('{a} and {b}', { a, b }) : a || b;
+}
+
+async function moveFolderOne(from: string, into: string): Promise<Moved> {
+  const r = await apiPost<{ to?: string }>('/api/folder/move', { folder: from, into });
+  const to = (r && r.to) || joinPath(into, baseName(from));
+  folderPathChanged(from, to);
+  return { from, to };
+}
+
+/** Move notes and folders into one folder, with one Undo for all of it. */
+export async function moveMany(notes: string[], folders: string[], into: string): Promise<void> {
+  const errors: string[] = [];
+  const attempt = async (paths: string[], go: (p: string) => Promise<Moved>): Promise<Moved[]> => {
+    const done: Moved[] = [];
+    for (const p of paths) {
+      if (dirOf(p) === into) continue;
+      try {
+        done.push(await go(p));
+      } catch (e) {
+        errors.push(noteName(p) + ': ' + (e as Error).message);
+      }
+    }
+    return done;
+  };
+  const dirs = await attempt(folders, (p) => moveFolderOne(p, into));
+  const files = await attempt(notes, (p) => moveOne(p, into));
+  await reload();
+  files.forEach((m) => markMoving(m.to, null));
+  if (errors.length) undoToast(t('{n} could not be moved. {error}', { n: errors.length, error: errors[0] }), null, 'err');
+  if (!dirs.length && !files.length) return;
+  undoToast(t('Moved {what} to {folder}', { what: thingsText(files.length, dirs.length), folder: into || ROOT_LABEL }), async () => {
+    for (const m of files) await moveOne(m.to, dirOf(m.from)).catch(() => undefined);
+    for (const m of dirs.slice().reverse()) {
+      try {
+        const back = await moveFolderOne(m.to, dirOf(m.from));
+        // A name that was taken there had a number added to it.
+        if (baseName(back.to) !== baseName(m.from)) {
+          await apiPost('/api/folder/rename', { folder: back.to, name: baseName(m.from) });
+          folderPathChanged(back.to, m.from);
+        }
+      } catch {
+        /* keep going */
+      }
+    }
+    await reload();
+    files.forEach((m) => markMoving(m.from, null));
+  });
+}
+
 /** Move notes into a folder. Returns the moves that succeeded. */
 export async function moveNotes(paths: string[], folder: string, withUndo = true): Promise<Moved[]> {
   const done: Moved[] = [];

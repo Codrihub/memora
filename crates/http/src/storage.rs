@@ -60,25 +60,7 @@ fn limits(st: &AppState) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-/// Free and total bytes of the disk holding `p`.
-#[cfg(not(unix))]
-fn disk(_p: &Path) -> Option<(u64, u64)> {
-    None
-}
-
-/// Free and total bytes of the disk holding `p`.
-#[cfg(unix)]
-fn disk(p: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `c` is a valid NUL-terminated path and `s` a writable statvfs.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-        return None;
-    }
-    let unit = s.f_frsize as u64;
-    Some((s.f_bavail as u64 * unit, s.f_blocks as u64 * unit))
-}
+pub(crate) use memora_state::restore::disk;
 
 fn vault_root(st: &AppState) -> std::path::PathBuf {
     st.store
@@ -168,18 +150,12 @@ pub fn measure(st: &AppState) -> Value {
     let vfree = disk(&vault_dir).map(|x| x.0);
     let sfree = disk(&state_dir).map(|x| x.0);
     // Chats: the assistant database and the pictures staged for chats.
-    let chat_bytes: u64 = std::fs::read_dir(&state_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .starts_with("assistant.sqlite3")
-        })
-        .map(|e| e.metadata().map_or(0, |m| m.len()))
-        .sum::<u64>()
-        + dir_bytes(&state_dir.join("assistant-uploads"));
+    // Not SQLite's log beside it, which comes and goes: backups weigh them the same way.
+    let chat_bytes = state_dir
+        .join(memora_state::assistant::FILE)
+        .metadata()
+        .map_or(0, |m| m.len())
+        + dir_bytes(&state_dir.join(memora_state::restore::UPLOADS));
     let chats = crate::assistant::chat_count(st);
     let n = |k: &str| vault[k].as_u64().unwrap_or(0);
     let mb = |k: &str| lim[k].as_f64().filter(|x| *x > 0.0);

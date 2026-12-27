@@ -1,6 +1,7 @@
 // One agent's own page, at /agents/<key id>[/<tab>]: a header and five tabs, each with its own address.
 // An agent's app is picked once (a guess from its name holds until the first call) and then never changes.
 
+import { siftRows } from '../sift';
 import { apiPost, updateKeyPermissions } from '../api';
 import { attr, esc, useStyles } from '../dom';
 import { fmtTs, noteName } from '../format';
@@ -13,9 +14,10 @@ import { plainText, predicate, problemOf } from '../control/sentence';
 import { setAgentApp } from '../control/agent-apps';
 import { appById, appIconHTML, appSearchText, mountConnectWizard, snippets, type ClientSnippet, type Wizard } from '../control/connect';
 import { onLive, pushLive, type ActivityItem } from '../control/feed';
-import { loadCatalog, permsHTML, SCOPES, summarize, wirePerms, type PermEditor } from '../control/perms';
+import { loadCatalog, permsHTML, permsUpdate, SCOPES, summarize, wirePerms, type PermEditor } from '../control/perms';
 import { ago, clock, ICO, openMenu, sparkSVG, switchHTML, whileVisible, wireCopy } from '../control/ui';
 import { sourcesHelp, wireSourceSwitch } from '../control/source-rules';
+import { openReview } from '../control/review';
 import { onDemandHelp, wireToolList } from '../control/tool-list';
 import { colorPickHTML, wireColorPick } from '../ui/color-pick';
 import { skBlock } from '../ui/skeleton';
@@ -24,11 +26,11 @@ import { agentActivityLive, fetchAgentEvents, leaveAgentActivity, mountAgentActi
 import { hooks } from '../hooks';
 import { setRouteAgent } from '../router';
 import { icon } from '../ui/icons';
+import { foldTabs } from '../ui/tab-fold';
 import { catOf, type Cat } from './activity-model';
 import { CAT_COLOR } from './activity-views';
 import {
   agentsHref,
-  agentCoin,
   appFor,
   bumpSeen,
   connectKey,
@@ -64,8 +66,8 @@ import {
 import { t } from '../i18n';
 
 type Tab = (typeof AGENT_TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { overview: t('Overview'), setup: t('Setup'), activity: t('Activity'), access: t('Access'), settings: t('Settings') };
-const TAB_ICON: Record<Tab, string> = { overview: 'overview', setup: 'tools', activity: 'activity', access: 'shield', settings: 'settings' };
+const TAB_LABEL: Record<Tab, string> = { overview: t('Overview'), setup: t('Setup'), activity: t('Activity'), timeline: t('Timeline'), access: t('Access'), settings: t('Settings') };
+const TAB_ICON: Record<Tab, string> = { overview: 'overview', setup: 'tools', activity: 'activity', timeline: 'timeline', access: 'shield', settings: 'settings' };
 
 /** The wizard's steps as a vertical rail (Setup tab, new-agent page), for wide containers. */
 export const railCSS = (sc: string): string => `
@@ -87,8 +89,6 @@ const CSS = `
   --tile-h:color-mix(in srgb,var(--fg) 8%,transparent)}
 @media (min-width:1101px){.ap{padding:8px 8px 0}}
 .ap a.btn{text-decoration:none}
-.ap .ag-av,.an .ag-av{border-radius:30%}
-.ap .ag-av.live::after{border-radius:34%}
 .ap-crumb{display:flex;align-items:center;gap:6px;min-width:0;margin:0 0 12px}
 .ap-back{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 6px;margin-left:-6px;border-radius:8px;font-size:13.5px;font-weight:500;
   color:var(--muted);text-decoration:none}
@@ -96,7 +96,6 @@ const CSS = `
 .ap-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ap-back .cc-i{width:15px;height:15px}
 .ap-head{display:flex;align-items:center;gap:18px;min-width:0;margin:0 0 22px}
-.ap-head .ag-av{flex:none;font-weight:700;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ag) 55%,transparent)}
 .ap-id{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
 .ap-id h1{margin:0;font-size:26px;font-weight:650;letter-spacing:-.02em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;outline:none}
 .ap-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;font-size:13.5px;color:var(--muted);min-width:0}
@@ -116,8 +115,7 @@ const CSS = `
 
 .ap-tabs{position:sticky;top:calc(-1 * var(--ap-pt));z-index:7;margin:0 0 20px;padding:calc(var(--ap-pt) - 4px) 0 10px;transition:background .15s}
 .ap-tabs.stuck{background:var(--surface-0);border-bottom:1px solid var(--line)}
-.ap-tabs-in{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--seg-track);max-width:100%;overflow-x:auto;scrollbar-width:none}
-.ap-tabs-in::-webkit-scrollbar{display:none}
+.ap-tabs-in{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--seg-track);max-width:100%;overflow:hidden}
 .ap-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 18px;font-size:14px;font-weight:550;
   color:var(--muted);white-space:nowrap;border-radius:9px;border:1px solid transparent;flex:none;transition:background .15s,color .15s}
 .ap-tab:hover{color:var(--fg)}
@@ -264,7 +262,7 @@ const CSS = `
 .ap-ptile small{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ap-pnone{margin:6px 0 0;font-size:13px;color:var(--muted)}
 
-.ap-acc-ed{padding:20px 22px 6px}
+.ap-acc-ed{padding:22px}
 .ap-save{position:sticky;bottom:calc(-1 * var(--ap-pb));z-index:5;display:flex;align-items:center;gap:8px;margin:16px 0 0;padding:12px 0}
 .ap-save-in{display:flex;align-items:center;justify-content:flex-end;gap:10px;width:100%;padding:10px 10px 10px 18px;border-radius:var(--r14);border:1px solid var(--line-strong);
   background:var(--ovl-bg);-webkit-backdrop-filter:var(--ovl-filter);backdrop-filter:var(--ovl-filter);box-shadow:none}
@@ -272,8 +270,12 @@ const CSS = `
 .ap-save.dirty .msg{color:var(--fg);font-weight:600}
 .ap-save .btn{height:40px;border-radius:10px}
 
-.ap-set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
-.ap-set .full{grid-column:1/-1}
+.ap-set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.ap-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+/* The two columns end on one line: the name card takes what is left. */
+.ap-name{flex:1;display:flex;flex-direction:column}
+.ap-name .ap-namef{flex:1;display:flex;flex-direction:column}
+.ap-name .ap-namef .acts{margin-top:auto}
 .ap-row{position:relative;display:flex;align-items:center;gap:14px;padding:14px 22px;min-height:68px}
 .ap-row+.ap-row::before{content:"";position:absolute;top:0;left:22px;right:22px;border-top:1px solid var(--line)}
 .ap-row .tx{flex:1;min-width:0}
@@ -302,6 +304,10 @@ const CSS = `
 @container ap (max-width:760px){
   .ap-tab{padding:0 12px}
 }
+/* The icons go before the row folds into one button (ui/tab-fold.ts). */
+@container ap (max-width:660px){
+  .ap-tab .cc-i{display:none}
+}
 @container ap (max-width:719px){
   .ap-set{grid-template-columns:minmax(0,1fr)}
 }
@@ -312,6 +318,8 @@ const CSS = `
 @container ap (max-width:599px){
   .ap-head{flex-wrap:wrap;align-items:center;gap:12px 14px;margin-bottom:16px}
   .ap-head .ag-av{width:48px!important;height:48px!important;font-size:18px!important}
+  .ap-head .ag-app{right:-6px!important;bottom:-6px!important}
+  .ap-head .ag-app .cn-app{--s:20px!important}
   .ap-acts{order:3;width:100%;gap:8px}
   .ap-acts .btn{flex:1 1 0;min-width:0;padding:0 10px;height:44px}
   .ap-acts .cc-ibtn{width:44px;height:44px}
@@ -319,9 +327,6 @@ const CSS = `
   .ap-id h1{font-size:22px;white-space:normal;overflow-wrap:anywhere}
   .ap-meta{gap:6px 12px;font-size:13px}
   .ap-tabs{margin:0 0 16px}
-  .ap-tabs-in{display:flex}
-  .ap-tab{flex:1 1 auto;padding:0 6px;height:40px;font-size:13px}
-  .ap-tab .cc-i{display:none}
   .ap-stat{padding:16px}
   .ap-stat .v{font-size:26px}
   .ap-stat .sp{display:none}
@@ -345,7 +350,7 @@ const CSS = `
   .ap-ask{padding:16px}
   .ap-pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .ap-ptile{padding:10px;gap:9px}
-  .ap-acc-ed{padding:14px 12px 2px}
+  .ap-acc-ed{padding:14px}
   .ap-save-in{padding:8px}
   .ap-save .btn{flex:1;height:44px}
   .ap-save .msg{display:none}
@@ -355,9 +360,6 @@ const CSS = `
   .ap-namef{padding:8px 16px 16px}
   .ap-ban{flex-wrap:wrap}
   .ap-ban .btn{width:100%;height:44px}
-}
-@container ap (max-width:380px){
-  .ap-tab{padding:0 4px;font-size:12px}
 }
 /* Phones: the Save bar comes up in place of the tab bar once something changed (.page-bar); a row's text gets
    the full width with its button under it; the guessed-app note keeps its icon beside the words. */
@@ -511,7 +513,7 @@ function mount(focus: boolean): void {
   P.root.innerHTML = `${crumb}<header class="ap-head" id="apHead"></header>
     <div class="ap-tabs"><div class="ap-tabs-in" role="tablist" aria-label="${attr(nameOf(k))}">${tabs}</div></div>
     <section class="ap-panel" id="apPanel" role="tabpanel" aria-labelledby="apTab-${P.tab}" tabindex="-1"></section>`;
-  P.root.classList.toggle('on-act', P.tab === 'activity');
+  P.root.classList.toggle('on-act', P.tab === 'activity' || P.tab === 'timeline');
   wireAgentLinks(P.root);
   wireTabs();
   paintHead();
@@ -556,7 +558,7 @@ function paintHead(): void {
   const off = s.st === 'off';
   const needsSetup = s.st === 'never' || !appFor(k).id;
   const focusedH1 = !!document.activeElement?.matches?.('#apHead h1');
-  head.innerHTML = `${agentCoin(name, 64, s.st === 'active' ? 'live' : '', k.id)}
+  head.innerHTML = `${avatarHTML(name, 64, s.st === 'active' ? 'live' : '', k.id)}
     <div class="ap-id"><h1 tabindex="-1">${esc(name)}</h1><div class="ap-meta">${appChip(k)}${statusLine(k)}</div></div>
     <div class="ap-acts">${
       needsSetup && P!.tab !== 'setup' ? `<button type="button" class="btn primary" data-h="setup" aria-label="${t('Set up')}">${ICO.plug}<span class="l">${t('Set up')}</span></button>` : ''
@@ -586,7 +588,7 @@ function moreMenu(anchor: HTMLElement, k: KeyRowFull): void {
       { sep: true, label: '' },
       { label: t('Delete'), desc: t('Remove the agent; its key stops working at once.'), icon: ICO_TRASH, danger: true, run: () => delKey(k, () => navAgents('')) },
     ],
-    { title: name, lead: avatarHTML(name, 30, '', k.id) },
+    { title: name, lead: avatarHTML(name, 32, '', k.id) },
   );
 }
 
@@ -598,6 +600,10 @@ function go(t: Tab): void {
 
 function wireTabs(): void {
   const list = P!.root.querySelector<HTMLElement>('[role=tablist]')!;
+  foldTabs(
+    list,
+    AGENT_TABS.map((x) => TAB_ICON[x]),
+  );
   const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role=tab]'));
   tabs.forEach((b, i) => {
     b.onclick = () => go(b.dataset.tab as Tab);
@@ -625,7 +631,7 @@ function showTab(t: Tab, fromRoute: boolean): void {
   }
   P.tab = t;
   P.perms = null;
-  P.root.classList.toggle('on-act', t === 'activity');
+  P.root.classList.toggle('on-act', t === 'activity' || t === 'timeline');
   const tabs = P.root.querySelectorAll<HTMLButtonElement>('[role=tab]');
   if (!tabs.length) return mount(false);
   tabs.forEach((b) => {
@@ -634,7 +640,6 @@ function showTab(t: Tab, fromRoute: boolean): void {
     b.tabIndex = on ? 0 : -1;
   });
   const sel = P.root.querySelector<HTMLElement>(`#apTab-${t}`);
-  sel?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   P.root.querySelector('#apPanel')?.setAttribute('aria-labelledby', `apTab-${t}`);
   // Keep the tabs in view: a tab switched from far down the page starts at its top.
   const tabsBox = P.root.querySelector<HTMLElement>('.ap-tabs');
@@ -652,10 +657,10 @@ function paintTab(): void {
   const panel = P?.root.querySelector<HTMLElement>('#apPanel');
   const k = key();
   if (!panel || !k) return;
-  if (P!.tab !== 'activity') leaveAgentActivity();
+  if (P!.tab !== 'activity' && P!.tab !== 'timeline') leaveAgentActivity();
   if (P!.tab === 'overview') paintOverview(panel, k);
   else if (P!.tab === 'setup') paintSetup(panel, k);
-  else if (P!.tab === 'activity') paintActivity(panel, k);
+  else if (P!.tab === 'activity' || P!.tab === 'timeline') paintActivity(panel, k);
   else if (P!.tab === 'access') void paintAccess(panel, k);
   else paintSettings(panel, k);
   wireAgentLinks(panel);
@@ -684,7 +689,7 @@ function isMine(it: ActivityItem): boolean {
 
 let livePaint = 0;
 function live(it: ActivityItem): void {
-  if (P?.tab === 'activity') agentActivityLive(it);
+  if (P?.tab === 'activity' || P?.tab === 'timeline') agentActivityLive(it);
   if (!P || !P.events || !isMine(it)) return;
   P.fresh.add(it.id);
   pushLive(P.events, it);
@@ -780,7 +785,7 @@ function paintOverview(panel: HTMLElement, k: KeyRowFull): void {
         )}">${t('Edit')} ${ICO.arrow}</a></div>
           <div class="ap-card-b ap-acc${p.tone ? ' ' + p.tone : ''}"><b>${esc(p.tools ? p.level + ' · ' + p.tools : p.level)}</b>${
             chips || signed ? `<div class="ap-chips">${chips}${signed ? `<span class="ap-chip">${t('Signed in')}</span>` : ''}</div>` : ''
-          }</div></section>
+          }${k.ask_first ? `<p class="ap-hint"><button type="button" class="ap-link" data-o="review">${t('Open Approvals')} ${ICO.arrow}</button></p>` : ''}</div></section>
         <details class="ap-card ap-tech"><summary>${ICO_CHEV}${t('Technical details')}<small>${t('Key ID, last IP')}</small></summary><div class="ap-card-b"><dl class="ap-kv">
           ${techRows(k)}
         </dl></div></details>
@@ -788,7 +793,7 @@ function paintOverview(panel: HTMLElement, k: KeyRowFull): void {
     </div>`;
   wireCopy(panel);
   panel.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => {
-    b.onclick = () => (b.dataset.o === 'toggle' ? void toggleKey(k) : go('setup'));
+    b.onclick = () => (b.dataset.o === 'toggle' ? void toggleKey(k) : b.dataset.o === 'review' ? openReview() : go('setup'));
   });
   const box = panel.querySelector<HTMLElement>('#apRecent')!;
   wireActRows(box, (id) => P?.events?.find((x) => x.id === id));
@@ -913,12 +918,7 @@ function paintPicker(panel: HTMLElement, k: KeyRowFull): void {
     };
   const q = panel.querySelector<HTMLInputElement>('#apPq')!;
   q.oninput = () => {
-    const s = q.value.trim().toLowerCase();
-    let n = 0;
-    panel.querySelectorAll<HTMLElement>('[data-pick]').forEach((t) => {
-      t.hidden = !!s && !t.dataset.q!.includes(s);
-      if (!t.hidden) n++;
-    });
+    const n = siftRows(panel.querySelectorAll<HTMLElement>('[data-pick]'), q.value, (t) => t.dataset.q!);
     panel.querySelector<HTMLElement>('#apPnone')!.hidden = n > 0;
   };
   q.onkeydown = (e) => {
@@ -942,6 +942,8 @@ function paintActivity(panel: HTMLElement, k: KeyRowFull): void {
       // The timeline's toolbar sticks right under the tabs (phones: the tabs scroll away on this tab).
       top: () => (tabs && getComputedStyle(tabs).position === 'sticky' ? tabs.offsetHeight : 0),
       setup: () => go('setup'),
+      part: P!.tab === 'timeline' ? 'timeline' : 'summary',
+      timeline: () => go('timeline'),
     },
   );
 }
@@ -952,7 +954,7 @@ async function paintAccess(panel: HTMLElement, k: KeyRowFull): Promise<void> {
   const tools = await loadCatalog();
   if (P !== page || page.tab !== 'access') return;
   const start = permsOf(k);
-  panel.innerHTML = `<div class="ap-card ap-acc-ed" id="apPerms">${permsHTML(start, tools, { levels: true })}</div>
+  panel.innerHTML = `<div class="ap-card ap-acc-ed" id="apPerms">${permsHTML(start, tools)}</div>
     <div class="ap-save" id="apSave"><div class="ap-save-in"><span class="msg" aria-live="polite">${t('No changes')}</span>
       <button type="button" class="btn ghost" data-cancel disabled>${t('Cancel')}</button>
       <button type="button" class="btn primary" data-save disabled>${t('Save access')}</button></div></div>`;
@@ -962,7 +964,7 @@ async function paintAccess(panel: HTMLElement, k: KeyRowFull): Promise<void> {
   const bar = panel.querySelector<HTMLElement>('#apSave')!;
   const save = bar.querySelector<HTMLButtonElement>('[data-save]')!;
   const cancel = bar.querySelector<HTMLButtonElement>('[data-cancel]')!;
-  const same = (): boolean => JSON.stringify(ed.read()) === JSON.stringify({ scopes: start.scopes, tools: Array.isArray(start.tools) ? [...start.tools].sort() : start.tools });
+  const same = (): boolean => JSON.stringify(ed.read()) === JSON.stringify({ ...start, tools: Array.isArray(start.tools) ? [...start.tools].sort() : start.tools });
   const sync = (): void => {
     const dirty = !same();
     bar.classList.toggle('dirty', dirty);
@@ -984,7 +986,7 @@ async function paintAccess(panel: HTMLElement, k: KeyRowFull): Promise<void> {
     const p = ed.read();
     save.disabled = true;
     try {
-      await updateKeyPermissions({ id: k.id, scopes: p.scopes, tools: p.tools });
+      await updateKeyPermissions({ id: k.id, ...permsUpdate(p) });
       toast(t('Access saved for {name}', { name: nameOf(k) }), 'ok');
       await loadAgents(true);
       if (P === page && page.tab === 'access') void paintAccess(panel, key() || k);
@@ -1000,8 +1002,9 @@ function previewHTML(name: string, color: string, sub: string): string {
 }
 
 function paintSettings(panel: HTMLElement, k: KeyRowFull): void {
+  // Two columns of about the same height: what the agent is and does, then its key and an end to it.
   panel.innerHTML = `<div class="ap-set">
-    <section class="ap-card"><div class="ap-card-h"><h2>${t('Name & colour')}</h2></div>
+    <div class="ap-col"><section class="ap-card ap-name"><div class="ap-card-h"><h2>${t('Name & colour')}</h2></div>
       <form class="ap-namef" id="apName"><div class="ap-prev" id="apPrev"></div>
         <div class="ui-fld"><label for="apN">${t('Name')}</label><input id="apN" class="ui-input" type="text" autocomplete="off" spellcheck="false" maxlength="64" value="${attr(
           k.name || '',
@@ -1009,10 +1012,16 @@ function paintSettings(panel: HTMLElement, k: KeyRowFull): void {
         <div class="ui-fld"><span class="ui-lbl">${t('Colour')}</span>${colorPickHTML('apColor', k.color || '', { auto: true })}
           <span class="ui-help">${t('On its avatar, its sparks in the brain and every activity row.')}</span></div>
         <div class="acts"><button type="submit" class="btn primary">${t('Save')}</button></div></form></section>
-    <div id="apLive" style="display:flex;flex-direction:column;gap:16px;min-width:0"></div>
-    <section class="ap-card ap-danger full"><div class="ap-card-h"><h2>${t('Danger zone')}</h2></div>
+    <section class="ap-card"><div class="ap-card-h"><h2>${t('Tools')}</h2></div>
+      <div class="ap-row"><span class="tx"><b>${t('Open tools when needed')}</b><small>${onDemandHelp()} <span id="apToolCost"></span></small></span>${switchHTML('apDemand', false, t('Open tools when needed'), ' disabled')}</div></section></div>
+    <div class="ap-col"><div id="apLive" class="ap-col"></div>
+    <section class="ap-card"><div class="ap-card-h"><h2>${t('Notes')}</h2></div>
+      <div class="ap-row"><span class="tx"><b>${t('Always give sources')}</b><small>${sourcesHelp()}</small></span>${switchHTML('apSources', false, t('Always give sources'), ' disabled')}</div></section>
+    <section class="ap-card ap-danger"><div class="ap-card-h"><h2>${t('Danger zone')}</h2></div>
       <div class="ap-row"><span class="tx"><b>${t('Delete this agent')}</b><small>${t('Its key stops working at once. Past activity stays; you can restore it until you reload the app.')}</small></span>
-        <button type="button" class="btn danger" data-s="delete">${ICO_TRASH}${t('Delete agent')}</button></div></section></div>`;
+        <button type="button" class="btn danger" data-s="delete">${ICO_TRASH}${t('Delete agent')}</button></div></section></div></div>`;
+  void wireSourceSwitch(panel.querySelector<HTMLButtonElement>('#apSources')!, k.id);
+  void wireToolList(panel.querySelector<HTMLButtonElement>('#apDemand')!, panel.querySelector<HTMLElement>('#apToolCost')!, k.id);
   const form = panel.querySelector<HTMLFormElement>('#apName')!;
   const input = form.querySelector<HTMLInputElement>('#apN')!;
   const prev = (): void => {
@@ -1064,19 +1073,12 @@ function paintSettingsLive(): void {
       }</small></span>${k.revealable ? `<button type="button" class="btn" data-s="reveal">${ICO_EYE}${t('Show key')}</button>` : ''}</div>
       <div class="ap-row"><span class="tx"><b>${t('Make a new key')}</b><small>${t('The current key stops working at once; the setup guide gets the new one.')}</small></span>
         <button type="button" class="btn" data-s="roll">${ICO.key}${t('Make a new key')}</button></div>
-      <details class="ap-tech" style="border-top:1px solid var(--line)"><summary>${ICO_CHEV}${t('Technical details')}<small>${t('Key ID, last IP')}</small></summary>
-        <div class="ap-card-b"><dl class="ap-kv">${techRows(k)}</dl></div></details></section>
-    <section class="ap-card"><div class="ap-card-h"><h2>${t('Notes')}</h2></div>
-      <div class="ap-row"><span class="tx"><b>${t('Always give sources')}</b><small>${sourcesHelp()}</small></span>${switchHTML('apSources', false, t('Always give sources'), ' disabled')}</div></section>
-    <section class="ap-card"><div class="ap-card-h"><h2>${t('Tools')}</h2></div>
-      <div class="ap-row"><span class="tx"><b>${t('Open tools when needed')}</b><small>${onDemandHelp()} <span id="apToolCost"></span></small></span>${switchHTML('apDemand', false, t('Open tools when needed'), ' disabled')}</div></section>
-    <section class="ap-card"><div class="ap-card-h"><h2>${t('Status')}</h2></div>
       <div class="ap-row"><span class="tx"><b>${off ? t('Turned off') : t('Turned on')}</b><small>${
         off ? t('Its key is refused. Turn it on to let it connect again with the same key.') : t('Turn it off to block it without deleting anything.')
-      }</small></span><button type="button" class="btn" data-s="toggle">${off ? ICO.check + t('Turn on') : ICO_POWER + t('Turn off')}</button></div></section>`;
+      }</small></span><button type="button" class="btn" data-s="toggle">${off ? ICO.check + t('Turn on') : ICO_POWER + t('Turn off')}</button></div>
+      <details class="ap-tech" style="border-top:1px solid var(--line)"><summary>${ICO_CHEV}${t('Technical details')}<small>${t('Key ID, last IP')}</small></summary>
+        <div class="ap-card-b"><dl class="ap-kv">${techRows(k)}</dl></div></details></section>`;
   wireCopy(box);
-  void wireSourceSwitch(box.querySelector<HTMLButtonElement>('#apSources')!, k.id);
-  void wireToolList(box.querySelector<HTMLButtonElement>('#apDemand')!, box.querySelector<HTMLElement>('#apToolCost')!, k.id);
   box.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.s;

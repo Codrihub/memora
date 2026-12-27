@@ -73,6 +73,28 @@ struct LogState {
     max_days: u64,
 }
 
+thread_local! {
+    static MUTED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// While this lives, nothing this thread publishes goes out: for a trial run on a copy of a
+/// few notes, which is not a change anyone should hear of.
+pub struct Muted(std::marker::PhantomData<*const ()>);
+
+impl Muted {
+    #[allow(clippy::new_without_default)] // a guard, not a value
+    pub fn new() -> Self {
+        MUTED.with(|m| m.set(m.get() + 1));
+        Self(std::marker::PhantomData)
+    }
+}
+
+impl Drop for Muted {
+    fn drop(&mut self) {
+        MUTED.with(|m| m.set(m.get() - 1));
+    }
+}
+
 /// Publish/subscribe hub backed by a broadcast channel and a replay ring.
 pub struct EventHub {
     tx: broadcast::Sender<Arc<str>>,
@@ -183,6 +205,9 @@ impl EventHub {
 
     /// Publish one event: stamp `_ts`, persist if the type is persisted, broadcast.
     pub fn try_publish(&self, mut event: Value) -> Result<(), PublishError> {
+        if MUTED.with(std::cell::Cell::get) > 0 {
+            return Ok(());
+        }
         let Some(obj) = event.as_object_mut() else {
             return Err(PublishError::NotObject);
         };

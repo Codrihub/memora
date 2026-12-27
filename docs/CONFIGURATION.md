@@ -52,6 +52,7 @@ most 2048 bytes).
 | `MEMORA_ASSETS` | the `crates/http/assets` folder of the build tree | Directory of the web UI assets. |
 | `MEMORA_INSTALL` | set by the npm launcher (`npm`) and the Docker image (`docker`) | How this copy was installed: `npm`, `docker`, `native`, `zip` or `source`. `memora-cli update`, `start`, `stop`, `restart` and `uninstall` use it to pick the right steps; when unset they work it out from the program's path. |
 | `MEMORA_SETUP_HINT` | `memora-cli setup (run on the server)` | Hint returned by `GET /api/auth/state` and shown on the login screen. |
+| `MEMORA_CA_FILE` | empty | A PEM file of certificates that Memora trusts besides the public ones, for every server it connects to (models, webhooks). Read again when it changes. In a container, mount the file. Certificates for single servers are managed in **Settings → Certificates**. |
 | `MEMORA_UPDATE_CHECK` | `true` | Release check: shortly after start and then every 6 hours the server asks GitHub (`api.github.com/repos/Codrihub/memora/releases/latest`) for the newest release and the web UI shows when an update is available (Settings › Version, a card on Overview, and once per version a small card at the top of the page that waits for a calm moment and steps aside by itself). The same check reads the repository's star count (`api.github.com/repos/Codrihub/memora`), shown in What's new. `false` (also `0`, `no`, `off`) turns both off; no network call is made. |
 
 The two secrets can never be stored in `server_config` (the schema rejects
@@ -113,7 +114,7 @@ Compose also passes these through from `.env` to the container:
 `MEMORA_BASE_URL`, `MEMORA_DOMAIN`, `MEMORA_TRUSTED_PROXIES`,
 `MEMORA_VAULT_AUTO`, `MEMORA_ADMIN_USER`, `MEMORA_ADMIN_PASSWORD`,
 `MEMORA_ADMIN_PASSWORD_FILE`, `MEMORA_API_KEY`, `MEMORA_API_KEY_FILE`,
-`MEMORA_SETUP_HINT`, `MEMORA_UPDATE_CHECK`, and `RUST_LOG`.
+`MEMORA_SETUP_HINT`, `MEMORA_CA_FILE`, `MEMORA_UPDATE_CHECK`, and `RUST_LOG`.
 
 Inside the container the image sets `MEMORA_VAULT=/data`,
 `MEMORA_STATE=/state`, `MEMORA_PORT=8400`, `MEMORA_BIND=0.0.0.0`,
@@ -127,7 +128,9 @@ and `RUST_LOG=info`.
 | `memora.db` (+ `-wal`, `-shm`) | The state database: owner, API keys (hashes), tool switches and per-key permissions, OAuth clients and grants, privacy rules, sessions (hashed ids), setup window and lock state, access rules, settings, `server_config`, activity log. Mode 0600, WAL mode, must be on a local filesystem. See [DATABASE.md](DATABASE.md). |
 | `key-seal.bin` | 32-byte master key (mode 0600) that encrypts the copies of dashboard-created API keys, so the owner can show a key again. Created on first use. Back it up together with `memora.db`. |
 | `assistant.sqlite3` (+ `-wal`, `-shm`) | Mnemo, the built-in agent: providers (API keys sealed with `key-seal.bin`), models, preferences, chats and messages. Mode 0600. Separate from `memora.db`, so the main schema is unchanged; delete it to forget every Mnemo chat and key. Back it up with `memora.db` if you want to keep chats. |
-| `backups/` | `memora-cli db backup` output (newest 10 kept by default). |
+| `backups/` | Backups made by hand in the web UI, and `memora-cli db backup` output (newest 10 of these kept by default). |
+| `before-restore/` | Notes and history that the last three restores replaced. |
+| `restore/` | Where a backup is opened before it is put in place (mode 0700, emptied afterwards). |
 | `exchange/` | Zips written by the `export_memory` MCP tool and read by `import_memory` (mode 0700, created on first use). Private to this instance; delete old zips when no longer needed. |
 | `legacy-json-<unix time>/` | JSON state files found at startup, moved here after their one-time import into `memora.db`. |
 | `internal.token` | Created by the Docker entrypoint. Not used by Memora. |

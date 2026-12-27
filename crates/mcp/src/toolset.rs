@@ -7,6 +7,7 @@
 //! tools itself never changes during a conversation, so a provider's prompt cache keeps
 //! working and a client that reads the list only once misses nothing.
 
+use memora_core::near::{rank, Ranked};
 use serde_json::{json, Value};
 
 pub const FIND: &str = "find_tools";
@@ -174,7 +175,7 @@ pub fn find(entries: &[Entry], what: &str) -> Result<Value, String> {
     } else if !named.is_empty() {
         named
     } else {
-        best(entries, &words)
+        best(entries, &what)
     };
     if hits.is_empty() {
         return Err(format!(
@@ -235,27 +236,18 @@ fn words(spec: &Value) -> Value {
     json!(text)
 }
 
-/// The tools whose name or description has the most of `words`, a word in the name counting
-/// more than one in the text.
-fn best<'a, 'b>(entries: &'b [Entry<'a>], words: &[&str]) -> Vec<&'b Entry<'a>> {
-    let mut scored: Vec<(usize, &Entry)> = entries
+/// The tools that `what` is about, ranked and forgiving as the search of notes and of the
+/// documentation: a word in the name counts more than one in the text.
+fn best<'a, 'b>(entries: &'b [Entry<'a>], what: &str) -> Vec<&'b Entry<'a>> {
+    let names: Vec<String> = entries.iter().map(|e| e.name.replace('_', " ")).collect();
+    let parts: Vec<[(f64, &str); 2]> = entries
         .iter()
-        .map(|e| {
-            let text = e.text.to_lowercase();
-            let score = words
-                .iter()
-                .filter(|w| w.chars().count() > 2)
-                .map(|w| {
-                    let stem = w.strip_suffix('s').unwrap_or(w);
-                    3 * usize::from(e.name.contains(stem)) + usize::from(text.contains(stem))
-                })
-                .sum();
-            (score, e)
-        })
-        .filter(|(score, _)| *score > 0)
+        .zip(&names)
+        .map(|(e, name)| [(3.0, name.as_str()), (1.0, &e.text)])
         .collect();
-    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    scored.into_iter().take(MATCHES).map(|(_, e)| e).collect()
+    let texts: Vec<Ranked> = parts.iter().map(|parts| Ranked { parts }).collect();
+    let found = rank(&texts, what).into_iter().take(MATCHES);
+    found.map(|(i, _)| &entries[i]).collect()
 }
 
 /// About how many tokens a tool costs in a request: its words, its schema (JSON packs about

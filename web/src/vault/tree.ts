@@ -79,7 +79,6 @@ function setSections(next: Partial<typeof secOpen>): void {
     /* private mode */
   }
   paintSections();
-  announceSections();
 }
 
 /** Fold or unfold the section bodies in place, so the change animates. */
@@ -96,18 +95,6 @@ function paintSections(): void {
     });
   }
 }
-
-/** Tell the sidebar's Library button whether anything is open. */
-function announceSections(): void {
-  window.dispatchEvent(new CustomEvent('memora:sections', { detail: { anyOpen: secOpen.pins || secOpen.folders } }));
-}
-
-// The Library button: close both sections, or open both when both are closed.
-window.addEventListener('memora:sections-toggle', () => {
-  const anyOpen = secOpen.pins || secOpen.folders;
-  setSections({ pins: !anyOpen, folders: !anyOpen });
-});
-window.addEventListener('memora:sections-ask', () => announceSections());
 
 /** The "more" button at the end of a tree row: opens the same menu as a right-click. */
 function moreBtn(name: string): string {

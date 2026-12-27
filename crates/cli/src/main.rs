@@ -51,9 +51,9 @@ Data & backups (state/memora.db):
   db backup [--to PATH] [--keep N]
                       safe copy while the server runs; default
                       state/backups/memora-<UTC time>.db, keeps the newest 10
-  db restore FILE [--force]
-                      verify a backup and put it in place (stop the server
-                      first); the replaced database is kept in state/backups
+  db restore FILE     put a backup back, all of it or some parts (stop the
+                      server first); what it replaces is kept. The running
+                      server does it too: /restore in the console
   db check            integrity, permissions, sizes, last backup; exit 1 on
                       problems (for timers and health checks)
   db vacuum           drop old log rows, compact the file, truncate the WAL
@@ -85,7 +85,8 @@ Updates:
 Help:
   docs [TOPIC|all]    read the docs in the terminal: getting-started,
                       connecting-agents, agent-instructions, keys-permissions,
-                      commands, backups-updates, manage, troubleshooting, more
+                      notes, mnemo, approvals, automation, access, commands,
+                      backups-updates, manage, troubleshooting, more
   help                show this help
 
 Options:

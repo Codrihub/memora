@@ -23,6 +23,7 @@ mod sources;
 mod trash;
 mod zip;
 pub use highlight::without_highlights;
+pub(crate) use history::author;
 use history::newest_first;
 #[cfg(test)]
 use history::{with_unversioned_excluded, UNVERSIONED_MARK};
@@ -2277,6 +2278,21 @@ fn relinked_target(
 // Path resolution (a resolved path may never escape the vault)
 // ---------------------------------------------------------------------------
 
+/// `tag` when a note has it, else the one it is a slip or another form of, as the search of
+/// notes takes a word nobody wrote.
+fn nearest_tag(all: impl Iterator<Item = String>, tag: String) -> String {
+    let mut known = crate::near::Known::new();
+    all.for_each(|t| *known.entry(t).or_default() += 1);
+    if known.contains_key(&tag) {
+        return tag;
+    }
+    let near = crate::near::nearest(&tag, &known).into_iter();
+    // Two tags at once are none.
+    near.into_iter()
+        .find(|t| known.contains_key(t))
+        .unwrap_or(tag)
+}
+
 impl MemoryStore {
     pub fn resolve(&self, rel_path: &str) -> MResult<PathBuf> {
         if rel_path.chars().any(|c| c.is_control()) {
@@ -2618,6 +2634,8 @@ impl MemoryStore {
         let mut out = Vec::new();
         let files = self.walk();
         let metas = self.scan(&files);
+        let all = metas.iter().flat_map(|m| &m.tags).map(|t| t.to_lowercase());
+        let tag = nearest_tag(all, tag);
         for ((rel, name, _), meta) in files.into_iter().zip(metas) {
             let tags = &meta.tags;
             if tags.iter().any(|t| t.to_lowercase() == tag) {
@@ -3209,6 +3227,11 @@ impl MemoryStore {
         }
         let files = self.walk();
         let metas = self.scan(&files);
+        let all = || metas.iter().flat_map(|m| &m.search_tags).cloned();
+        let tag_list: Vec<String> = tag_list
+            .into_iter()
+            .map(|t| nearest_tag(all(), t))
+            .collect();
         for ((rel, name, _), meta) in files.into_iter().zip(metas) {
             if !in_folder(&rel, folder.unwrap_or("")) {
                 continue;
@@ -3866,6 +3889,7 @@ impl MemoryStore {
         let before = self.paths_before_new(&format!("{path}/Index.md"));
         write_atomic(&index, format!("# {title}\n\n"))
             .map_err(|e| MemoryErr(format!("could not write {path}/Index.md: {e}")))?;
+        crate::did::did(crate::did::What::FolderCreated, &path, None);
         let _ = self.reindex();
         self.keep_links_after_create(before);
         self.git_commit(&format!("folder: {path}"));
@@ -3949,6 +3973,7 @@ impl MemoryStore {
         let links = self.rewrite_moved_links(&before, &moves);
         let _ = self.reindex();
         self.git_commit(&format!("{what} folder: {src} -> {dest}"));
+        crate::did::did(crate::did::What::FolderMoved, dest, Some(&src));
         Ok(json!({
             "ok": true, "from": src, "to": dest, "notes": notes,
             "created": created, "links_updated": links,
@@ -4315,6 +4340,7 @@ impl MemoryStore {
                 }
             ));
         }
+        crate::did::did(crate::did::What::FolderDeleted, &folder, None);
         fs::remove_dir_all(&fdir).ok();
         self.path_event(PathEvent::Deleted {
             path: folder.to_string(),
@@ -4374,6 +4400,7 @@ impl MemoryStore {
             ));
         }
         fs::remove_dir_all(fdir).ok();
+        crate::did::did(crate::did::What::FolderDeleted, folder, None);
         self.path_event(PathEvent::Deleted {
             path: folder.to_string(),
         });
@@ -5661,7 +5688,7 @@ impl MemoryStore {
                         .collect::<Vec<_>>()
                         .join(" ")
                         .to_lowercase();
-                    if !hay.contains(&ql) {
+                    if !ql.split_whitespace().all(|w| hay.contains(w)) {
                         continue;
                     }
                 }

@@ -3,6 +3,7 @@
 // in the Notes page; its ⋯ menu (or a right-click, or a long press on touch) renames, moves,
 // duplicates, restyles or trashes it.
 
+import { sift } from '../sift';
 import { apiGet } from '../api';
 import { on } from '../bus';
 import { attr, el, esc, useStyles } from '../dom';
@@ -238,8 +239,7 @@ const nextDue = (b: BoardInfo): string => (b.due || []).map(dayOf).filter((d): d
 /** The boards to show: the search, the folder and status filters, then the sort. */
 function arrange(list: BoardInfo[], q: string): BoardInfo[] {
   const f = view.folder;
-  const out = list.filter((b) => {
-    if (q && !(b.title + ' ' + b.path + ' ' + b.lanes.map((l) => l.title).join(' ')).toLowerCase().includes(q)) return false;
+  const out = sift(list, q, (b) => b.title + ' ' + b.path + ' ' + b.lanes.map((l) => l.title).join(' ')).filter((b) => {
     const dir = folderOf(b.path);
     if (f === '/' ? dir !== '' : f && dir !== f && !dir.startsWith(f + '/')) return false;
     if (view.status === 'overdue' && !dueCounts(b.due).late) return false;

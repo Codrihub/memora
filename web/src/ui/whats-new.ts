@@ -9,7 +9,7 @@ import { BRAND_FONT, BRAND_FONT_CSS } from '../brand-font';
 import { icon } from './icons';
 import { createSelect } from './select';
 
-type Kind = 'new' | 'better' | 'admin';
+type Kind = 'new' | 'better' | 'fixed' | 'admin';
 
 interface Item {
   icon: string;
@@ -28,25 +28,49 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
-    version: '3.4.5',
-    title: t('More room for your chats'),
-    lead: t('Mnemo and your agents carry far fewer tokens, you see where every token goes, and each model can have its own limits.'),
+    version: '3.5.0',
+    title: t('New year, new Memora'),
+    lead: t('Happy New Year! It starts with new things to try, old ones made better, and a pile of bugs that stay behind in the old year.'),
     groups: [
       {
         kind: 'new',
         items: [
-          { icon: 'search', title: t('Tools that open when needed'), text: t('Mnemo keeps its most used tools at hand and opens the rest when a job needs them, so each message costs much less. Agents can do the same: switch it on in the Settings tab of an agent.') },
-          { icon: 'activity', title: t('Where the tokens go'), text: t('Tap the ring in the message box to see what fills the chat, and what the chat has used so far. Settings, Mnemo shows the use per day and per model.') },
+          { icon: 'check', title: t('Agents ask you first'), text: t('An agent can wait for your yes before it changes a note. You see every line that would change, then approve or reject it.') },
+          { icon: 'mnemo', title: t('Mnemo on a schedule'), text: t('Give it a job once and it does it every day, week or month. Watch it work live, or read the results later.') },
+          { icon: 'archive', title: t('Backups that run by themselves'), text: t('Your notes, their history and the database in one checked file, in a folder you choose, such as one on another drive.') },
+          { icon: 'refresh', title: t('Restore from the browser'), text: t('Put a backup back, all of it or some parts, also one from another Memora. What it replaces is kept.') },
+          { icon: 'webhook', title: t('Tell your apps what happens'), text: t('Webhooks tell your phone, a chat or a program of yours about the events you pick, at once or as a summary.') },
+          { icon: 'activity', title: t('Where the tokens go'), text: t('Tap the ring in the message box. Every colour has a name, a number and a line on where it comes from.') },
+          { icon: 'code', title: t('The console does it too'), text: t('Run memora-cli on the server to find and write notes, approve changes, chat with Mnemo and manage your agents, as in the browser.') },
           { icon: 'sliders', title: t('Limits and abilities per model'), text: t('Set how much a model can hold, how long it may answer, and whether it reads pictures, uses tools, thinks or makes pictures.') },
+          { icon: 'shield', title: t('Certificates of your own'), text: t('Memora can connect to a server at home whose certificate you made yourself. You look at it, trust it once, and find all of them in Settings.') },
           { icon: 'image', title: t('Pictures without a second model'), text: t('A chat model that can make pictures now does so when you ask, even if you set no image model.') },
         ],
       },
       {
         kind: 'better',
         items: [
+          { icon: 'search', title: t('Search that gets what you mean'), text: t('A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.') },
+          { icon: 'sidebar', title: t('A new sidebar'), text: t('Five icons stay in place and the panel beside them follows where you are. Mnemo sits in the same frame, so nothing jumps.') },
+          { icon: 'send-now', title: t('Answer now'), text: t('Mnemo thinks for too long? Press Answer now above the message box and it replies at once with what it already knows.') },
+          { icon: 'bolt', title: t('Messages that cost less'), text: t('Mnemo keeps the tools it uses most at hand and opens the rest when a job needs them. Your agents can do the same.') },
+          { icon: 'check', title: t('Many notes in one go'), text: t('Select notes and folders from the ⋯ beside them, then move, pin, tag or delete them together, with Undo.') },
+          { icon: 'edit', title: t('Skills wherever you type /'), text: t('Type / anywhere in a message, or in the prompt of a schedule, and pick one of your skills.') },
+          { icon: 'review', title: t('Newer text is safe'), text: t('What an agent asks for is merged with what you wrote meanwhile, and Memora asks first when both changed the same place. Approve all and History save you time.') },
+          { icon: 'hand', title: t('A page for what piles up'), text: t('Needs you and changes made outside Memora each have a page with everything in one list, so your sidebar stays short.') },
+          { icon: 'folder', title: t('Notes open on Structure'), text: t('You see the whole hierarchy first. Folders stay open until you close them, and the arrow at the end of a row takes you there.') },
+          { icon: 'note', title: t('Search results with titles'), text: t('Agents see the title of a note beside its file name, so ten notes called Index no longer look the same.') },
+          { icon: 'tools', title: t('Tools that explain themselves'), text: t('The Tools page says which agents have each tool. One you switch off there no longer exists for any of them.') },
+        ],
+      },
+      {
+        kind: 'fixed',
+        items: [
+          { icon: 'chat', title: t('No more chats called New chat'), text: t('A chat has its name from your first message, also when you stop the reply halfway.') },
+          { icon: 'arrow-down', title: t('Replies that ran out of sight'), text: t('The chat follows a reply to its last line, through long tables and code, until you scroll up yourself.') },
+          { icon: 'sliders', title: t('Token counts that add up'), text: t('They follow what your provider really counts, and tell apart what it adds by itself.') },
           { icon: 'bolt', title: t('Chats that fit their model'), text: t('Mnemo learns how each model counts tokens, and a message that is too long is shortened and sent again instead of failing.') },
           { icon: 'expand', title: t('Full screen that stays'), text: t('3D, Graph and Canvas share one full screen, and Graph is no longer black in it.') },
-          { icon: 'folder', title: t('A calmer sidebar'), text: t('A double click no longer starts a rename. Rename from the right-click menu or with F2.') },
         ],
       },
     ],
@@ -719,7 +743,7 @@ const RELEASES: Release[] = [
   },
 ];
 
-const KIND_LABEL: Record<Kind, string> = { new: t('New'), better: t('Better'), admin: t('Good to know') };
+const KIND_LABEL: Record<Kind, string> = { new: t('New'), better: t('Better'), fixed: t('Fixed'), admin: t('Good to know') };
 const FLAG = '/api/ui/layout/whats-new';
 
 const CSS = `

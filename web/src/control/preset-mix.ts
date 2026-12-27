@@ -25,12 +25,6 @@ function known(defs: readonly ToolPreset[], chosen: Iterable<string>): string[] 
   return MIX_NAMES.filter((n) => want.has(n) && defs.some((d) => d.name === n));
 }
 
-/** Every offered list is chosen: the agent gets every tool. */
-export function isAllMix(defs: readonly ToolPreset[], chosen: Iterable<string>): boolean {
-  const names = known(defs, chosen);
-  return names.length === MIX_NAMES.length;
-}
-
 /** The permissions of the chosen lists together, or null when none is chosen. */
 export function mixPerms(defs: readonly ToolPreset[], chosen: Iterable<string>): MixPerms | null {
   const names = known(defs, chosen);

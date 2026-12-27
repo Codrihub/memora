@@ -4,9 +4,29 @@
 //! Ctrl-D. Ctrl-C quits from anywhere; a SIGINT guard restores the terminal
 //! (echo, cursor) that the prompts may have changed.
 
+mod access;
+pub(crate) mod agents;
+mod ai;
+pub(crate) mod approvals;
+mod behaviour;
+mod boards;
+mod certificates;
+mod chat;
 mod commands;
 pub(crate) mod docs;
+mod folders;
+mod history;
+mod hook_apps;
+mod jobs;
+mod link;
+mod links;
 mod mnemo;
+mod needs;
+mod notes;
+mod pick;
+mod privacy;
+mod server;
+mod tags;
 mod welcome;
 
 use crate::store::{self, Snapshot};
@@ -31,10 +51,53 @@ type Result<T> = anyhow::Result<T>;
 #[cfg(unix)]
 static SAVED_TERMIOS: OnceLock<libc::termios> = OnceLock::new();
 
-/// SIGINT handler: restore the terminal, show the cursor, exit 130.
+/// Where the SIGINT handler tells the thread that cleans up.
+#[cfg(unix)]
+static TELL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+/// 1 while a reply runs on screen, 2 once Ctrl+C asked it to stop, else 0.
+static REPLYING: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// A reply starts (or ended) on screen: Ctrl+C is for it.
+fn watch_reply(on: bool) {
+    REPLYING.store(u8::from(on), std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether Ctrl+C stopped the reply on screen.
+fn reply_stopped() -> bool {
+    REPLYING.load(std::sync::atomic::Ordering::SeqCst) == 2
+}
+
+/// Ctrl+\\ while a reply runs: it answers now. At other times the key does nothing.
+#[cfg(unix)]
+extern "C" fn on_sigquit(_: libc::c_int) {
+    use std::sync::atomic::Ordering::SeqCst;
+    if REPLYING.load(SeqCst) == 1 {
+        unsafe { libc::write(TELL.load(SeqCst), b"n".as_ptr().cast(), 1) };
+    }
+}
+
+/// SIGINT handler: wake the thread that ends the console; the second Ctrl+C ends it at once.
 /// Only async-signal-safe calls are used.
 #[cfg(unix)]
-extern "C" fn on_sigint(_: libc::c_int) {
+extern "C" fn on_sigint(sig: libc::c_int) {
+    use std::sync::atomic::Ordering::SeqCst;
+    // The first Ctrl+C while a reply runs only stops the reply.
+    if sig == libc::SIGINT && REPLYING.compare_exchange(1, 2, SeqCst, SeqCst).is_ok() {
+        unsafe { libc::write(TELL.load(SeqCst), b"s".as_ptr().cast(), 1) };
+        return;
+    }
+    let fd = TELL.swap(-1, SeqCst);
+    unsafe {
+        if fd < 0 || libc::write(fd, b"x".as_ptr().cast(), 1) != 1 {
+            leave();
+        }
+    }
+}
+
+/// Restore the terminal, show the cursor, exit 130.
+#[cfg(unix)]
+fn leave() -> ! {
     if let Some(t) = SAVED_TERMIOS.get() {
         unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, t) };
     }
@@ -66,13 +129,25 @@ fn install_sigint_guard() {
     static INPUT: AtomicIsize = AtomicIsize::new(0);
     static MODE: AtomicU32 = AtomicU32::new(0);
 
-    extern "system" fn on_ctrl(_: u32) -> i32 {
+    extern "system" fn on_ctrl(key: u32) -> i32 {
+        /// CTRL_BREAK_EVENT: answer now, as Ctrl+\ does elsewhere.
+        const BREAK: u32 = 1;
+        let (now, seq) = (&REPLYING, Ordering::SeqCst);
+        if key == BREAK && now.load(seq) == 1 {
+            link::answer_now();
+            return 1;
+        }
+        if now.compare_exchange(1, 2, seq, seq).is_ok() {
+            link::stop_reply();
+            return 1;
+        }
         let h = INPUT.load(Ordering::SeqCst);
         if h != 0 {
             // SAFETY: the handle was a valid console input handle at startup.
             unsafe { SetConsoleMode(h as *mut c_void, MODE.load(Ordering::SeqCst)) };
         }
         eprintln!("\x1b[?25h");
+        link::interrupted();
         std::process::exit(130);
     }
     // SAFETY: plain console calls on this process's standard input handle; the
@@ -95,8 +170,32 @@ fn install_sigint_guard() {
     if unsafe { libc::tcgetattr(libc::STDIN_FILENO, t.as_mut_ptr()) } == 0 {
         let _ = SAVED_TERMIOS.set(unsafe { t.assume_init() });
     }
+    let mut fds = [0; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } == 0 {
+        TELL.store(fds[1], std::sync::atomic::Ordering::SeqCst);
+        std::thread::spawn(move || {
+            let mut b = 0u8;
+            loop {
+                match (unsafe { libc::read(fds[0], (&raw mut b).cast(), 1) }, b) {
+                    // On a thread of its own, so the next Ctrl+C is heard at once.
+                    (1, b's') => drop(std::thread::spawn(link::stop_reply)),
+                    (1, b'n') => drop(std::thread::spawn(link::answer_now)),
+                    (1, _) => break,
+                    _ => {}
+                }
+            }
+            // The session on this machine ends with the console.
+            link::interrupted();
+            leave();
+        });
+    }
     let handler = on_sigint as extern "C" fn(libc::c_int);
-    unsafe { libc::signal(libc::SIGINT, handler as libc::sighandler_t) };
+    // A closed terminal (SSH gone) ends it the same way.
+    for sig in [libc::SIGINT, libc::SIGHUP, libc::SIGTERM] {
+        unsafe { libc::signal(sig, handler as libc::sighandler_t) };
+    }
+    let hurry = on_sigquit as extern "C" fn(libc::c_int);
+    unsafe { libc::signal(libc::SIGQUIT, hurry as libc::sighandler_t) };
 }
 
 const BANNER: &str = r"
@@ -167,9 +266,11 @@ pub fn run(ctx: &Ctx) -> Result<()> {
             );
             continue;
         }
-        let mut parts = cmd.split_whitespace();
-        let mut name = parts.next().unwrap_or("").to_string();
-        let arg = parts.next().map(str::to_string);
+        let (name, rest) = cmd.split_once(char::is_whitespace).unwrap_or((cmd, ""));
+        let mut name = name.to_string();
+        let arg = Some(rest.trim())
+            .filter(|r| !r.is_empty())
+            .map(str::to_string);
         // A lone "/" opens a picker, so nobody has to remember the names.
         if name == "/" {
             match pick_command(&theme)? {
@@ -182,6 +283,14 @@ pub fn run(ctx: &Ctx) -> Result<()> {
             "/welcome" => welcome::run(ctx).map(|_| intro(ctx)),
             "/setup" => setup(ctx, &theme),
             "/web" => open_web_window(ctx, &theme),
+            "/needs" => needs::run(ctx, &theme),
+            "/access" => access::run(ctx, &theme, arg.as_deref()),
+            "/settings" => server::settings(ctx, &theme),
+            "/storage" => server::storage(ctx, &theme),
+            "/news" => docs::news(&theme),
+            "/reset" if matches!(arg.as_deref(), Some("name" | "username")) => {
+                server::username(ctx, &theme)
+            }
             "/reset" => match ctx.owner() {
                 Ok(None) => {
                     println!(
@@ -219,7 +328,10 @@ pub fn run(ctx: &Ctx) -> Result<()> {
                 crate::update::run(Some(&theme), false, false);
                 Ok(())
             }
-            "/backup" => crate::db::console_backup(ctx),
+            "/backup" if arg.as_deref() == Some("auto") => jobs::auto_backup(ctx, &theme),
+            "/backup" if arg.as_deref() == Some("list") => server::backups(ctx, &theme),
+            "/backup" => jobs::backup_now(ctx, &theme),
+            "/restore" => jobs::restore(ctx, &theme),
             "/db" => crate::db::console(ctx, arg.as_deref()),
             "/clear" => {
                 let _ = console::Term::stdout().clear_screen();
@@ -233,8 +345,30 @@ pub fn run(ctx: &Ctx) -> Result<()> {
             "/tools" => crate::manage::tools(ctx, &theme),
             "/sessions" => crate::manage::sessions(ctx, &theme),
             "/logout" => crate::manage::logout(ctx, &theme, arg.as_deref()),
-            "/activity" => crate::manage::activity(ctx, arg.as_deref()),
+            "/activity" => match arg.as_deref().and_then(|a| a.strip_prefix("ai")) {
+                Some(rest) if rest.is_empty() || rest.starts_with(' ') => {
+                    ai::run(ctx, &theme, rest)
+                }
+                _ => crate::manage::activity(ctx, arg.as_deref()),
+            },
             "/mcp" => crate::manage::mcp_guide(ctx),
+            "/find" => notes::find(ctx, &theme, arg.as_deref()),
+            "/note" => notes::run(ctx, &theme, arg.as_deref()),
+            "/folders" => folders::run(ctx, &theme, arg.as_deref()),
+            "/tags" => tags::run(ctx, &theme, arg.as_deref()),
+            "/pins" => folders::pinned(ctx, &theme),
+            "/links" => links::run(ctx, &theme, arg.as_deref()),
+            "/boards" => boards::run(ctx, &theme, arg.as_deref()),
+            "/due" => boards::due(ctx, &theme),
+            "/history" => history::run(ctx, &theme, arg.as_deref()),
+            "/privacy" => privacy::run(ctx, &theme, arg.as_deref()),
+            "/image" => links::image(ctx, &theme, arg.as_deref()),
+            "/trash" => notes::trashed(ctx, &theme),
+            "/approvals" => approvals::run(ctx, &theme, arg.as_deref()),
+            "/schedules" => jobs::schedules(ctx, &theme),
+            "/webhooks" => jobs::webhooks(ctx, &theme),
+            "/certificates" => certificates::certificates(ctx, &theme),
+            "/outside" => jobs::outside(ctx, &theme),
             "/mnemo" | "/ask" => mnemo::run(ctx, &theme, arg.as_deref()),
             "/docs" => docs::run(ctx, &theme, arg.as_deref()),
             "/quit" | "/exit" | "/q" => return Ok(()),
@@ -275,7 +409,7 @@ fn intro(ctx: &Ctx) {
     }
     println!();
     println!("  Welcome. This console manages the memora server on this machine:");
-    println!("  the owner account, one-time codes for the browser and the vault folder.");
+    println!("  your account, agents and what they ask for, Mnemo, notes, backups and settings.");
     println!();
     let snap = match print_header(ctx, false) {
         Ok(s) => s,
@@ -306,6 +440,14 @@ fn intro(ctx: &Ctx) {
         )
     };
     println!("  {next}");
+    let waits = (!snap.arm.locked()).then(|| needs::waiting(ctx)).flatten();
+    if let Some(what) = waits {
+        println!(
+            "  {} {what}. Type {}.",
+            style("●").yellow(),
+            style("/needs").cyan().bold()
+        );
+    }
     println!();
 }
 
@@ -329,8 +471,7 @@ fn guide(ctx: &Ctx, theme: &ColorfulTheme) -> Result<()> {
     println!("{}", style("Guide").bold());
     println!();
     if snap.arm.locked() {
-        println!("  A setup or reset window expired before it was finished, so the");
-        println!("  instance is LOCKED: the API and agents are on hold until you recover.");
+        println!("  The instance is LOCKED: the API and agents are on hold until you recover.");
         println!();
         step(
             1,
@@ -360,8 +501,8 @@ fn guide(ctx: &Ctx, theme: &ColorfulTheme) -> Result<()> {
             2,
             format!("Browser: open {url} and enter the one-time code"),
         );
-        println!("      shown here, then choose a username and password. One try only:");
-        println!("      a wrong code voids the window. It stays open {DEFAULT_MINUTES} minutes");
+        println!("      shown here, then choose a username and password. After a few wrong codes");
+        println!("      you wait before the next try. It stays open {DEFAULT_MINUTES} minutes");
         println!("      (you can choose 1-{MAX_MINUTES}); the page shows the countdown.");
         step(
             3,
@@ -371,7 +512,7 @@ fn guide(ctx: &Ctx, theme: &ColorfulTheme) -> Result<()> {
         println!("      e.g. /data).");
         step(
             4,
-            "Connect agents with an API key from the app (Keys).".into(),
+            "Connect agents with an API key from /keys, or from Agents in the app.".into(),
         );
         println!();
         let go = Confirm::with_theme(theme)
@@ -505,15 +646,15 @@ fn print_header(ctx: &Ctx, explain: bool) -> Result<Snapshot> {
     why("A short opening (/web) in which the browser can create the owner or");
     why("reset the password with a one-time code. Closed the rest of the time.");
     println!("  locked    : {lock}");
-    why("\"yes\" when a window expired unfinished: the web app, the API and");
-    why("agents are on hold until you open a new window (/web) or /unlock.");
+    why("\"yes\": the web app, the API and agents are on hold until you open a");
+    why("new window (/web) or /unlock.");
     if let Some((at, ip, mode)) = &st.burn {
         let ago = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64 - at)
             .unwrap_or(0);
         println!(
-            "  {} a wrong {} code from {} voided the last window {} ago.",
+            "  {} too many wrong {} codes, the last from {}, closed the window {} ago.",
             style("warning:").red().bold(),
             if mode.as_deref() == Some("reset") {
                 "reset"
@@ -523,7 +664,7 @@ fn print_header(ctx: &Ctx, explain: bool) -> Result<Snapshot> {
             style(ip).bold(),
             fmt_secs(ago.max(0))
         );
-        why("One wrong code closes the window. Type /web for a new code.");
+        why("Type /web for a new code.");
     }
     println!();
     Ok(snap)
@@ -777,6 +918,10 @@ fn change_vault(ctx: &Ctx, theme: &ColorfulTheme) -> Result<bool> {
         println!("Vault unchanged.");
         return Ok(false);
     };
+    // A running server checks the folder itself and switches at once.
+    if ctx.server.is_some() && snap.owner.is_some() {
+        return server::switch_vault(ctx, theme, &dir);
+    }
     let saved = save_vault(ctx, &dir)?;
     ok(&format!(
         "Vault set to {} (state database).",

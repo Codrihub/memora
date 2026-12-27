@@ -19,16 +19,16 @@ const ABILITIES: { key: Ability; label: string; hint: string }[] = [
 ];
 
 const CSS = `
-.mc{display:flex;flex-direction:column;gap:18px}
-.mc-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.mc-two input{width:100%}
-.mc-a{display:flex;flex-direction:column}
-.mc-a>div{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
-.mc-a span.tx{flex:1;min-width:0}
-.mc-a b{display:block;font-size:13.5px;font-weight:560}
-.mc-a small,.mc-note{font-size:12.5px;line-height:1.45;color:var(--muted)}
-.mc-note{margin:0}
-@media (max-width:560px){.mc-two{grid-template-columns:1fr}.mc-a>div{flex-wrap:wrap}.mc-a span.tx{flex-basis:100%}}
+.mset{display:flex;flex-direction:column;gap:18px}
+.mset-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mset-two input{width:100%}
+.mset-a{display:flex;flex-direction:column}
+.mset-a>div{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.mset-a span.tx{flex:1;min-width:0}
+.mset-a b{display:block;font-size:13.5px;font-weight:560}
+.mset-a small,.mset-note{font-size:12.5px;line-height:1.45;color:var(--muted)}
+.mset-note{margin:0}
+@media (max-width:560px){.mset-two{grid-template-columns:1fr}.mset-a>div{flex-wrap:wrap}.mset-a span.tx{flex-basis:100%}}
 `;
 
 /** Tokens as typed: `128000`, `128k`, `1M` or `1.05m`. `null` for empty, `NaN` for nonsense. */
@@ -44,7 +44,7 @@ export function parseTokens(text: string): number | null {
 const said = (v: boolean | undefined): string => (v === undefined ? t('Automatic') : v ? t('Automatic: yes') : t('Automatic: no'));
 
 export function openModelSettings(s: A.MnemoState, m: A.Model): void {
-  useStyles('mc-css', CSS);
+  useStyles('mset-css', CSS);
   const own = m.own ?? {};
   const l = m.limits;
   const pick: Partial<Record<Ability, boolean | null>> = {};
@@ -59,12 +59,12 @@ export function openModelSettings(s: A.MnemoState, m: A.Model): void {
     const b = (val: string, label: string, on: boolean): string => `<button type="button" role="radio" data-v="${val}" aria-checked="${on}">${label}</button>`;
     return `<div data-a="${a.key}"><span class="tx"><b>${a.label}</b><small>${a.hint}</small></span><div class="mns-tseg" role="radiogroup" aria-label="${attr(a.label)}">${b('', said(auto), v === undefined)}${b('1', t('Yes'), v === true)}${b('0', t('No'), v === false)}</div></div>`;
   };
-  const body = el('form', 'mc');
+  const body = el('form', 'mset');
   body.setAttribute('novalidate', '');
-  body.innerHTML = `<div class="mc-two">${field('context', t('Context limit (tokens)'), l?.context, l?.context_from)}${field('output', t('Reply limit (tokens)'), l?.output, l?.output_from)}</div>
-    <p class="mc-note">${t('Leave a limit empty to follow the provider. 128k and 1M work too. A lower context limit keeps long chats cheaper: they are folded into a summary earlier.')}</p>
-    <div class="mc-a">${ABILITIES.map(seg).join('')}</div>
-    <p class="mc-note">${t('These settings are for this model at {provider}. They stay when you refresh the models, and the same model at another provider keeps its own.', { provider: esc(A.providerLabel(s, m.provider_id)) })}</p>`;
+  body.innerHTML = `<div class="mset-two">${field('context', t('Context limit (tokens)'), l?.context, l?.context_from)}${field('output', t('Reply limit (tokens)'), l?.output, l?.output_from)}</div>
+    <p class="mset-note">${t('Leave a limit empty to follow the provider. 128k and 1M work too. A lower context limit keeps long chats cheaper: they are folded into a summary earlier.')}</p>
+    <div class="mset-a">${ABILITIES.map(seg).join('')}</div>
+    <p class="mset-note">${t('These settings are for this model at {provider}. They stay when you refresh the models, and the same model at another provider keeps its own.', { provider: esc(A.providerLabel(s, m.provider_id)) })}</p>`;
   body.querySelectorAll<HTMLElement>('[data-a]').forEach((row) => {
     row.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => {
       b.onclick = () => {

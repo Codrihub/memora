@@ -1,5 +1,7 @@
 // Overview: greeting, KPIs, "Your AIs today", "Needs you", notes, agents, live activity, recent changes and technical details.
 
+import { setCount } from '../ui/counts';
+import { paintNeedsPage, renderNeedsShell, type NeedRow } from './needs';
 import { mountDueSection } from './due-section';
 import { openTimeline } from './logs';
 import { apiGet } from '../api';
@@ -26,15 +28,15 @@ import { openWelcome } from './welcome';
 import { rowsSkeleton } from '../ui/skeleton';
 import { firstSetupHTML, vaultEmpty, wireFirstSetup } from '../ui/first-setup';
 import { t, tn } from '../i18n';
-import { Modal } from '../modal';
+import { ts } from '../i18n/server';
+import { openAskFirst, openReview, waitingApprovals, wants } from '../control/review';
+import { toolRisk } from './tools';
 import { mountMindBackdrop } from './mind-bg';
 
 // One 12-column grid driven by container queries, so the layout follows the space the view really gets.
 const CSS = `
 .ov{container:ov/inline-size;--r14:14px;--tile:color-mix(in srgb,var(--fg) 5%,transparent);--tile-h:color-mix(in srgb,var(--fg) 8%,transparent)}
 @media (min-width:1101px){.ov{padding:8px 8px 0}}
-.ov .ag-av{border-radius:30%}
-.ov .ag-av.live::after{border-radius:34%}
 .ov-head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:0 0 24px}
 .ov-head .t{flex:1 1 320px;min-width:0}
 .ov-date{margin:0 0 6px;font-size:13px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -156,7 +158,7 @@ button.ov-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ov-li .ag-who{color:var(--fg);font-weight:600;flex:none}
 .ov-li .who{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;color:var(--text-2)}
 .ov-li .who>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.ov-li .who .ag-av{flex:none;border-radius:6px}
+.ov-li .who .ag-av{flex:none}
 .ov-li .s>span:first-child{flex:0 1 auto;min-width:0}
 .ov-li .sp{width:56px;flex:none}
 .ov-li.gone{color:var(--muted)}
@@ -263,10 +265,9 @@ button.ov-name:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ov-need .tx{margin:4px 0 0;font-size:13.5px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .ov-need .tx b{font-weight:600;color:var(--fg)}
 .ov-need .tx small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
-/* On the Overview a long text keeps to three lines; the dialog shows it whole. */
+/* On the Overview a long text keeps to three lines; the page shows it whole. */
 #ovNeeds .ov-need .tx{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ov-needs-more{align-self:stretch;justify-content:center;height:36px}
-.ov-needs-all{display:flex;flex-direction:column;gap:10px}
 .ov-need-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
 .ov-need-go{height:32px;gap:6px;border-radius:8px}
 .ov-need-go .cc-i{width:14px;height:14px}
@@ -533,6 +534,7 @@ function queue(): void {
   queued = true;
   setTimeout(() => {
     queued = false;
+    if (!document.getElementById('ovVault')) return paintNeeds();
     paintAgents();
     paintActivity();
     paintRecent();
@@ -565,13 +567,16 @@ async function pump(): Promise<void> {
 }
 
 async function loadOnce(): Promise<void> {
-  const [k, f, o, u, rules] = await Promise.all([
+  const [k, f, o, u, rules, backups] = await Promise.all([
     apiGet<KeysResult | KeyRow[]>('/api/keys').catch(() => null),
     loadFeed('1d', 500).catch(() => [] as ActivityItem[]),
     apiGet<{ connections?: { key_id: string }[] }>('/api/oauth/clients').catch(() => null),
     update ? Promise.resolve(update) : updateInfo(state.health.version || '').catch(() => null),
     loadSourceRules().catch(() => null),
+    apiGet<{ plan: { enabled: boolean; last: { at: number; ok: boolean; error: string } | null } | null }>('/api/backups/auto').catch(() => null),
   ]);
+  const last = backups?.plan?.enabled ? backups.plan.last : null;
+  backupFailed = last && !last.ok ? last : null;
   update = u;
   askSources = rules?.chosen === false;
   if (k) {
@@ -582,6 +587,7 @@ async function loadOnce(): Promise<void> {
   oauth = new Set((o?.connections || []).map((c) => c.key_id));
   feed = f;
   loaded = true;
+  if (!document.getElementById('ovVault')) return paintNeeds();
   document.querySelector('.ov.ov-loading')?.classList.remove('ov-loading');
   paintWelcome();
   paintVault();
@@ -1036,7 +1042,7 @@ function paintRecent(): void {
           lastDay = day;
           const it = writerOf(n.path);
           const kid = it ? kidOf(it) : null;
-          const by = it ? `<span class="sep">·</span><span class="who">${avatarHTML(it.actor, 18, '', kid)}<span>${esc(whoText(it, myName()))}</span></span>` : '';
+          const by = it ? `<span class="sep">·</span><span class="who">${avatarHTML(it.actor, 22, '', kid)}<span>${esc(whoText(it, myName()))}</span></span>` : '';
           return `${head}<button type="button" class="ov-li" data-path="${attr(n.path)}" title="${attr(n.path)}"><span class="ov-tile fc" style="--fc:${attr(
             colorOfFolder(n.folder || ''),
           )}">${ICO.note}</span><span class="t"><span class="n"><span>${esc(n.name || noteName(n.path))}</span></span><span class="s"><span>${esc(
@@ -1225,7 +1231,7 @@ interface Need {
   /** Dismissed under this key (a refusal comes back when a newer one happens). */
   id: string;
   /** What kind of thing needs you: sets the label. */
-  kind: 'refused' | 'waiting' | 'sources' | 'update';
+  kind: 'approval' | 'backup' | 'refused' | 'waiting' | 'sources' | 'update';
   html: string;
   action: string;
   run: () => void;
@@ -1255,6 +1261,19 @@ function dismiss(id: string): void {
 /** Dismissed in this visit even when storage is blocked. */
 const hiddenNow = new Set<string>();
 
+/** Bring one dismissed item back. */
+function undismiss(id: string): void {
+  const d = dismissed();
+  d.delete(id);
+  try {
+    localStorage.setItem(DISMISS_KEY, JSON.stringify([...d]));
+  } catch {
+    /* storage blocked: nothing was kept */
+  }
+  hiddenNow.delete(id);
+  paintNeeds();
+}
+
 /** Bring back every dismissed item that still applies. */
 function undismissAll(): void {
   try {
@@ -1269,10 +1288,39 @@ function undismissAll(): void {
 /** The owner has not chosen yet which agents must give sources. */
 let askSources = false;
 
-/** What needs you now, and how many of those were dismissed. */
-function needs(): { shown: Need[]; hidden: number } {
+/** The last automatic backup, when it failed. */
+let backupFailed: { at: number; error: string } | null = null;
+
+/** What needs you now, and what of it was dismissed. */
+function needs(): { shown: Need[]; hidden: Need[] } {
   const out: Need[] = [];
   const me = myName();
+  const asked = waitingApprovals();
+  if (asked.length) {
+    const p = asked[asked.length - 1];
+    const what = t('{agent} wants to {action}', { agent: `<b>${esc(p.agent_name)}</b>`, action: wants(p) });
+    out.push({
+      id: `approval:${asked[asked.length - 1].id}`,
+      kind: 'approval',
+      html:
+        asked.length === 1
+          ? `${what}.`
+          : `${tn(asked.length, '{n} change waits for your approval', '{n} changes wait for your approval')}.<small>${t('Latest: {what}.', { what: plainText(what) })}</small>`,
+      action: t('Review'),
+      run: () => openReview(),
+    });
+  }
+  if (backupFailed)
+    out.push({
+      id: `backup:${backupFailed.at}`,
+      kind: 'backup',
+      html: t('The last automatic backup failed: {why}', { why: esc(ts(backupFailed.error)) }),
+      action: t('See backups'),
+      run: () => {
+        requestSettingsSection('stBackups');
+        hooks.go('settings');
+      },
+    });
   // Refused today, one line per AI.
   const refused = new Map<string, ActivityItem[]>();
   for (const x of todays()) {
@@ -1285,6 +1333,9 @@ function needs(): { shown: Need[]; hidden: number } {
     const last = list[0];
     const who = esc(whoText(last, me));
     const kid = kidOf(last) ?? '';
+    const key = keys.find((x) => x.id === kid);
+    // It may only read and wanted to change something: that can wait for the owner instead.
+    const canAsk = !!key?.scopes?.includes('mcp') && !key.scopes.includes('write') && !key.ask_first && list.some((x) => toolRisk({ name: x.action }) !== 'read');
     out.push({
       id: `refused:${k}@${Math.round(last.ts)}`,
       kind: 'refused',
@@ -1292,8 +1343,8 @@ function needs(): { shown: Need[]; hidden: number } {
         list.length === 1
           ? `<b>${who}</b> ${predicate(last)}.`
           : `${t('{name} was refused {n} times today.', { name: `<b>${who}</b>`, n: list.length })}<small>${t('Latest: {what}.', { what: esc(plainText(predicate(last))) })}</small>`,
-      action: kid ? t('Change what it may do') : t('See what happened'),
-      run: () => (kid ? openAgentPage(kid, 'access') : hooks.go('logs')),
+      action: canAsk ? t('Let it ask first') : kid ? t('Change what it may do') : t('See what happened'),
+      run: () => (canAsk ? openAskFirst() : kid ? openAgentPage(kid, 'access') : hooks.go('logs')),
     });
   }
   // Set up but never connected.
@@ -1345,17 +1396,14 @@ function needs(): { shown: Need[]; hidden: number } {
       },
     });
   const gone = dismissed();
-  const shown = out.filter((n) => !gone.has(n.id) && !hiddenNow.has(n.id));
-  return { shown, hidden: out.length - shown.length };
+  const put = (n: Need): boolean => gone.has(n.id) || hiddenNow.has(n.id);
+  return { shown: out.filter((n) => !put(n)), hidden: out.filter(put) };
 }
 
-const NEED_LABEL: Record<Need['kind'], string> = { refused: t('Access refused today'), waiting: t('Not connected yet'), sources: t('Sources for notes'), update: t('Update available') };
+const NEED_LABEL: Record<Need['kind'], string> = { approval: t('Approvals'), backup: t('Automatic backups'), refused: t('Access refused today'), waiting: t('Not connected yet'), sources: t('Sources for notes'), update: t('Update available') };
 
-/** How many items the Overview shows; the rest wait behind Show all, so the card never outgrows its row. */
+/** How many items the Overview shows; Show all opens the page with every one (needs.ts), so the card never outgrows its row. */
 const NEEDS_MAX = 2;
-
-/** The list in the Show all dialog while it is open. */
-let needsAll: HTMLElement | null = null;
 
 function needsHTML(list: Need[]): string {
   return list
@@ -1369,10 +1417,7 @@ function needsHTML(list: Need[]): string {
 
 function wireNeeds(box: HTMLElement, list: Need[]): void {
   box.querySelectorAll<HTMLElement>('[data-need]').forEach((b) => {
-    b.onclick = () => {
-      if (box === needsAll) Modal.close(true);
-      list.find((x) => x.id === b.dataset.need)?.run();
-    };
+    b.onclick = () => list.find((x) => x.id === b.dataset.need)?.run();
   });
   box.querySelectorAll<HTMLButtonElement>('[data-dismiss]').forEach((b) => {
     b.onclick = () => {
@@ -1383,13 +1428,30 @@ function wireNeeds(box: HTMLElement, list: Need[]): void {
   });
 }
 
-/** Everything that needs you, in a dialog of its own (a sheet on phones) that scrolls. */
-function openNeeds(): void {
-  const body = document.createElement('div');
-  body.className = 'ov ov-needs-all';
-  Modal.open({ title: t('Needs you'), sub: t('Things only you can decide'), body });
-  needsAll = body;
+const rowOf = (x: Need): NeedRow => ({ id: x.id, label: NEED_LABEL[x.kind], html: x.html, text: plainText(x.html), action: x.action, run: x.run });
+
+/** The page behind Show all. */
+/** Counts what needs the owner without its page being open, for the menus. */
+export function countNeeds(): void {
+  if (!loaded) void load();
+}
+on('approvals', () => paintNeeds());
+
+export async function renderNeeds(): Promise<void> {
+  const host = document.getElementById('view-needs');
+  if (!host) return;
+  renderNeedsShell();
+  whileVisible(host, () => {
+    const offs = [
+      onLive((it) => {
+        pushLive(feed, it, 500);
+        queue();
+      }),
+    ];
+    return () => offs.forEach((f) => f());
+  });
   paintNeeds();
+  await load();
 }
 
 /** The Needs you items on screen, so the next paint knows which ones are new; null before the first paint. */
@@ -1420,10 +1482,13 @@ function slide(el: HTMLElement, open: boolean): Promise<void> {
 }
 
 function paintNeeds(): void {
+  const { shown: list, hidden: off } = loaded ? needs() : { shown: [], hidden: [] };
+  if (loaded) setCount('needs', list.length);
+  if (loaded) paintNeedsPage(list.map(rowOf), off.map(rowOf), dismiss, undismiss);
   const card = document.getElementById('ovNeedsCard');
   const box = document.getElementById('ovNeeds');
   if (!card || !box) return;
-  const { shown: list, hidden } = loaded ? needs() : { shown: [], hidden: 0 };
+  const hidden = off.length;
   // Shown when something needs attention, or when dismissed items can be brought back.
   card.hidden = !list.length && !hidden;
   const foot = document.getElementById('ovNeedsF');
@@ -1436,12 +1501,6 @@ function paintNeeds(): void {
   document.getElementById('ovTop')?.classList.toggle('two', !card.hidden);
   const n = document.getElementById('ovNeedsN');
   if (n) n.textContent = list.length > 1 ? String(list.length) : '';
-  // The dialog follows along: an item put off there leaves both.
-  if (needsAll && !needsAll.isConnected) needsAll = null;
-  if (needsAll) {
-    if (!list.length) Modal.close(true);
-    else if (setHTML(needsAll, needsHTML(list))) wireNeeds(needsAll, list);
-  }
   const top = list.slice(0, NEEDS_MAX);
   const html = list.length
     ? needsHTML(top) + (list.length > top.length ? `<button type="button" class="btn ghost ov-needs-more" data-all>${t('Show all ({n})', { n: list.length })}</button>` : '')
@@ -1455,7 +1514,7 @@ function paintNeeds(): void {
       if (!before.has(el.dataset.id || '')) slide(el, true);
     });
   wireNeeds(box, top);
-  box.querySelector<HTMLElement>('[data-all]')?.addEventListener('click', openNeeds);
+  box.querySelector<HTMLElement>('[data-all]')?.addEventListener('click', () => hooks.go('needs'));
 }
 
 function paintHealth(): void {

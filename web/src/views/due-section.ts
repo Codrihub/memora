@@ -13,7 +13,23 @@ const CSS = `
 .ov-due-wrap{margin-bottom:16px}
 .ov-due-wrap[hidden]{display:none}
 @media (min-width:1024px){.ov-due-wrap{margin-bottom:20px}}
-.du-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 18px;padding:0 14px 14px}
+.ov-due{container:due/inline-size}
+/* Only what has cards gets a column, so none stands empty; the rest is one quiet line below. */
+.du-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 18px;padding:0 14px 14px}
+.du-cols.n1 .du-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:2px 18px}
+@container due (min-width:560px){
+  .du-cols:is(.n2,.n3){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .du-cols.n3>.late{grid-row:span 2}
+}
+@container due (min-width:860px){
+  .du-cols.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .du-cols.n3>.late{grid-row:auto}
+}
+.du-rest{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0 14px;padding:12px 8px 16px;border-top:1px solid var(--line)}
+.du-rest .du-h{margin:0}
+.du-rest span{font-weight:400;color:var(--muted)}
+.du-rest .now i{background:color-mix(in srgb,var(--warn) 55%,var(--muted))}
+.du-rest .next i{background:var(--accent)}
 .du-col{min-width:0}
 .du-h{display:flex;align-items:center;gap:8px;margin:4px 8px 6px;font-size:12.5px;font-weight:650;color:var(--text-2)}
 .du-h em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
@@ -41,7 +57,6 @@ const CSS = `
 .du-col.now .du-d{background:color-mix(in srgb,var(--warn) 8%,transparent);color:color-mix(in srgb,var(--warn) 70%,var(--fg))}
 .du-more{display:block;margin:2px 0 0 46px;padding:6px 8px;border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;border-radius:8px}
 .du-more:hover{background:var(--hover)}
-.du-none{margin:2px 8px 8px;font-size:12.5px;color:var(--muted)}
 .du-row.gone{opacity:.45;pointer-events:none}
 @media (hover:none){.du-tick{width:44px;height:44px}}
 /* Phones: the date keeps its place at the end, so a title gets two lines before it is cut. */
@@ -50,6 +65,8 @@ const CSS = `
 `;
 
 const SHOWN = 5;
+/** With one list across the whole width: fills rows of two and of three. */
+const SHOWN_WIDE = 6;
 const open = new Set<string>();
 
 function dayLabel(date: string, today: string): string {
@@ -87,26 +104,28 @@ export function mountDueSection(host: HTMLElement): void {
     host.hidden = total === 0;
     if (!total) return;
     cards = [];
-    const col = (key: string, cls: string, label: string, list: DueCard[], none: string): string => {
+    const lists = [d.overdue, d.due_today, d.upcoming].filter((l) => l.length).length;
+    const few = lists === 1 ? SHOWN_WIDE : SHOWN;
+    const col = (key: string, cls: string, label: string, list: DueCard[]): string => {
+      if (!list.length) return '';
       const all = open.has(key);
-      const shown = all ? list : list.slice(0, SHOWN);
+      const shown = all ? list : list.slice(0, few);
       const rows = shown
         .map((c) => {
           cards.push(c);
           return rowHTML(c, cards.length - 1, d.today);
         })
         .join('');
-      return `<div class="du-col ${cls}"><div class="du-h"><i aria-hidden="true"></i>${esc(label)}<em>${list.length}</em></div>${
-        list.length ? `<ul class="du-list">${rows}</ul>` : `<p class="du-none">${esc(none)}</p>`
-      }${list.length > SHOWN ? `<button type="button" class="du-more" data-more="${key}" aria-expanded="${all}">${all ? esc(t('Show fewer')) : esc(t('+{n} more', { n: list.length - SHOWN }))}</button>` : ''}</div>`;
+      return `<div class="du-col ${cls}"><div class="du-h"><i aria-hidden="true"></i>${esc(label)}<em>${list.length}</em></div><ul class="du-list">${rows}</ul>${list.length > few ? `<button type="button" class="du-more" data-more="${key}" aria-expanded="${all}">${all ? esc(t('Show fewer')) : esc(t('+{n} more', { n: list.length - few }))}</button>` : ''}</div>`;
     };
+    const none = (cls: string, label: string, list: DueCard[], text: string): string =>
+      list.length ? '' : `<div class="du-h ${cls}"><i aria-hidden="true"></i>${esc(label)}<span>${esc(text)}</span></div>`;
+    const rest = none('now', t('Today'), d.due_today, t('Nothing due today')) + none('next', t('Next 7 days'), d.upcoming, t('Nothing due this week'));
     host.innerHTML = `<section class="ov-card ov-due" aria-labelledby="ovDueT"><div class="ov-card-h"><h2 id="ovDueT">${t('Due')}</h2>
         <span class="grow"></span><button type="button" class="icon-btn round" data-boards aria-label="${attr(t('Open Boards'))}" title="${attr(t('Open Boards'))}">${icon('kanban')}</button></div>
-      <div class="du-cols">
-        ${col('late', 'late', t('Overdue'), d.overdue, t('Nothing overdue'))}
-        ${col('now', 'now', t('Today'), d.due_today, t('Nothing due today'))}
-        ${col('next', 'next', t('Next 7 days'), d.upcoming, t('Nothing due this week'))}
-      </div></section>`;
+      <div class="du-cols n${lists}">
+        ${col('late', 'late', t('Overdue'), d.overdue)}${col('now', 'now', t('Today'), d.due_today)}${col('next', 'next', t('Next 7 days'), d.upcoming)}
+      </div>${rest ? `<div class="du-rest">${rest}</div>` : ''}</section>`;
   };
   host.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;

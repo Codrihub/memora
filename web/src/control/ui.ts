@@ -675,14 +675,14 @@ export function plural(n: number, word: string, many?: string): string {
   return `${n} ${n === 1 ? word : many || word + 's'}`;
 }
 
-type SystemPage = 'settings' | 'keys' | 'tools' | 'access' | 'logs';
+type SystemPage = 'settings' | 'keys' | 'tools' | 'access' | 'logs' | 'schedules' | 'approvals' | 'needs' | 'outside' | 'webhooks';
 
 const SYS_CSS = `
 .sys-head{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin:4px 0 24px;min-width:0}
 .sys-head .sys-t{flex:1 1 320px;min-width:0}
 .sys-head h1{margin:0;font-size:24px;font-weight:700;letter-spacing:-.4px;line-height:1.2}
 .sys-head p{margin:5px 0 0;color:var(--muted);font-size:13.5px;line-height:1.5;max-width:72ch}
-.sys-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}
+.sys-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:0 1 auto;min-width:0}
 .sys-acts .btn{height:38px;border-radius:8px}
 .sys-acts .cc-ibtn{width:38px;height:38px;border:1px solid var(--line-strong);border-radius:8px}
 @media (max-width:760px){

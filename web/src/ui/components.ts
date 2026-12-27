@@ -2,21 +2,28 @@ import { t } from '../i18n';
 import { attr, esc } from '../dom';
 import { Modal } from '../modal';
 import { icon } from './icons';
+import { MNEMO_BADGE_CSS } from './mnemo-badge';
+import { MASCOT_CSS } from '../assistant/mascot';
 
-export const COMPONENTS_CSS = `
+export const COMPONENTS_CSS = `${MASCOT_CSS}
 .user-avatar,.acct-avatar{display:grid;place-items:center;flex:none;border-radius:99px;background:var(--avatar-bg);color:var(--avatar-fg);font-weight:800}
 .user-avatar{width:32px;height:32px;font-size:13px}
 .user-avatar.sm{width:24px;height:24px;font-size:11px}
 .user-avatar.lg{width:40px;height:40px;font-size:16px;border-radius:13px}
 .acct-avatar{width:44px;height:44px;border-radius:14px;font-size:17px}
-.ag-av.ag-mn{color:#fff;background:linear-gradient(145deg,#5eead4 0%,#14b8a6 32%,#4f46e5 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
-.ag-av.ag-mn .i{width:58%;height:58%;stroke-width:2.2}
-.ag-av{display:inline-grid;place-items:center;flex:none;border-radius:50%;font-weight:750;letter-spacing:.02em;line-height:1;
-  color:var(--ag);background:color-mix(in srgb,var(--ag) 17%,var(--panel));
-  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ag) 55%,transparent)}
-.ag-av.live{position:relative}
-.ag-av.live::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ag);opacity:.0;
-  animation:agPulse 1.6s var(--ease) infinite}
+/* Whoever did something. One shape everywhere: an agent is a rounded square in its colour with its
+   app in the corner, a person a circle. No view gives it a shape or a border of its own. */
+.ag-av{position:relative;display:inline-grid;place-items:center;flex:none;border-radius:28%;font-weight:680;letter-spacing:.01em;line-height:1;
+  color:color-mix(in srgb,var(--ag) 88%,var(--fg));background:color-mix(in srgb,var(--ag) 15%,var(--surface-1));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ag) 32%,transparent)}
+:root[data-theme=light] .ag-av{color:color-mix(in srgb,var(--ag) 56%,#0b1220);background:color-mix(in srgb,var(--ag) 16%,#fff)}
+${MNEMO_BADGE_CSS}.ag-av.ag-me,:root[data-theme=light] .ag-av.ag-me{border-radius:50%;color:var(--fg);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.ag-app{position:absolute;display:grid;line-height:0;border-radius:32%;box-shadow:0 0 0 1.5px var(--surface-1)}
+.ag-app .cn-app{border:0;border-radius:32%;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.ag-app .cn-app svg{width:74%;height:74%}
+.ag-av.live::after{content:"";position:absolute;inset:-3px;border-radius:31%;border:2px solid var(--ag);opacity:0;animation:agPulse 1.6s var(--ease) infinite}
+.ag-av.ag-mn.live{--ag:#14b8a6}
+.ag-av.live>.ag-app{z-index:1}
 @keyframes agPulse{0%{opacity:.75;transform:scale(.86)}100%{opacity:0;transform:scale(1.18)}}
 
 @media (prefers-reduced-motion:reduce){.ag-av.live::after{animation:none}}
@@ -40,7 +47,6 @@ export const COMPONENTS_CSS = `
 /* Dark mode: solid buttons, no lit gradient or coloured halo (they read as a glow on dark). */
 :root:not([data-theme=light]) .btn.primary{background:var(--primary);border-color:transparent;box-shadow:0 1px 0 rgba(0,0,0,.45)}
 :root:not([data-theme=light]) .btn.primary:hover{background:var(--primary-hover);border-color:transparent}
-:root:not([data-theme=light]) .ag-av.ag-mn{background:var(--primary);color:var(--on-primary);box-shadow:none}
 .btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,transparent);background:var(--danger-soft)}
 .btn.danger:hover{background:color-mix(in srgb,var(--danger) 18%,transparent)}
 .btn.ghost,:root[data-theme=light] .btn.ghost{background:transparent;border-color:transparent;color:var(--text-2);box-shadow:none}
@@ -152,12 +158,12 @@ export const COMPONENTS_CSS = `
   .modal.side .modal-body{flex:1 1 auto}
 }
 .modal-grab{display:none}
-.modal-head{display:flex;align-items:center;gap:8px;min-height:56px;padding:10px 12px 10px 20px;border-bottom:1px solid var(--line)}
+.modal-head{display:flex;align-items:center;gap:8px;min-height:56px;padding:10px 12px;padding-inline-start:20px;border-bottom:1px solid var(--line)}
 .modal-title{font-size:16px;font-weight:650;margin:0;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal-sub{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.modal-x{margin-left:auto;width:32px;height:32px;border-radius:var(--r-sm);color:var(--muted);display:grid;place-items:center;flex:none}
+.modal-x{margin-inline-start:auto;width:32px;height:32px;border-radius:var(--r-sm);color:var(--muted);display:grid;place-items:center;flex:none}
 .modal-x:hover{background:var(--hover);color:var(--fg)}
-.modal-body{padding:20px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;font-size:14px;line-height:1.55}
+.modal-body{padding:20px;overflow:auto;overscroll-behavior:contain;font-size:14px;line-height:1.55}
 .modal-body > p:only-child{margin:0;color:var(--text-2)}
 .modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
 .modal-foot .grow{flex:1}
@@ -179,7 +185,7 @@ export const COMPONENTS_CSS = `
    sticky footer sits. --toast-y is the edge the stack hangs from (1 bottom, -1 top); toast.ts reads it. */
 .toasts{--toast-y:1;position:fixed;right:16px;bottom:16px;z-index:90;display:flex;flex-direction:column;align-items:stretch;gap:8px;
   width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - var(--topbar) - 32px);pointer-events:none}
-.toasts.expanded{overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;scrollbar-width:thin}
+.toasts.expanded{overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;}
 /* On map pages the stack keeps clear of the zoom column. */
 :root:is([data-page=brain],[data-page=graph],[data-page=canvas]) .toasts{right:64px}
 /* Above the floating Mnemo button, when that sits in the same corner. */

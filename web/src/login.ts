@@ -195,7 +195,7 @@ function jsonPost(path: string, body: unknown): Promise<Response> {
 
 /** App pages a sign-in may return to (never /api, /logout, files ...). */
 const RETURN_TO =
-  /^\/(?:$|node\/|(?:brain|nodes|graph|canvas|tags|activity|agents|tools|access|settings|overview|welcome|home|vault|logs|keys|docs)(?:\/|$))/;
+  /^\/(?:$|node\/|(?:brain|nodes|graph|canvas|boards|tags|pinned|trash|outside|mnemo|activity|agents|webhooks|tools|access|settings|overview|welcome|home|vault|logs|keys|docs)(?:\/|$))/;
 
 /** A same-origin app path for `n`, or null; a `//host` path would be read by `location` as another host. */
 function samePath(n: string | null | undefined): string | null {
@@ -218,7 +218,9 @@ function samePath(n: string | null | undefined): string | null {
 /** Where to go after signing in: `?r=` (or the older `?next=`), on this origin only. */
 function safeNext(): string | null {
   const q = new URLSearchParams(location.search);
-  return samePath(q.get('r') ?? q.get('next'));
+  const to = samePath(q.get('r') ?? q.get('next'));
+  // A part of a page (/docs/install#npm): the browser carries it over by itself, after ours.
+  return to && !to.includes('#') && /^#[\w%./=-]{1,200}$/.test(location.hash) ? to + location.hash : to;
 }
 
 /** The OAuth authorize query this page was opened with (`?oauth=1&...`) minus the marker, or null. */

@@ -25,6 +25,14 @@ tracing-subscriber.workspace = true
 ureq = { version = "2", default-features = false, features = ["tls"] }
 # Seals API key secrets so the owner can show them again (Agents page).
 chacha20poly1305 = "0.10"
+# Certificates the owner trusts besides the public ones, for one address each. The same
+# versions ureq uses.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "0.26"
+url = "2"
+# Webhook signatures and certificate fingerprints.
+sha2 = "0.10"
+hmac = "0.12"
 # gzip for the UI bundle (already in the tree via zip).
 flate2 = "1"
 # Streams the built-in agent's replies (server-sent events).

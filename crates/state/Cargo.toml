@@ -12,3 +12,13 @@ serde_json.workspace = true
 # sha256 of legacy session ids and imported files.
 sha2 = "0.10"
 thiserror.workspace = true
+# Schedules in the owner's time zone. The zones travel in the binary: a small container has
+# no zone files of its own.
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+# Backups: a zip, locked with a password when the owner wants it (same version as memora-core).
+zip = { version = "9", default-features = false, features = ["deflate", "aes-crypto"] }
+crc32fast = "1"
+walkdir.workspace = true
+# Seals stored secrets (see `secrets`).
+chacha20poly1305 = "0.10"
+libc = "0.2"

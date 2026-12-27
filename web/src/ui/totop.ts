@@ -16,6 +16,7 @@ const CSS = `
   opacity:0;visibility:hidden;transform:translateY(12px) scale(.92);pointer-events:none;
   transition:opacity .2s var(--ease),transform .24s var(--ease-out),bottom .24s var(--ease-out),visibility 0s linear .24s,background .15s,color .15s}
 :root[data-theme=light] .totop{--tt-bg:#fff;--tt-ring:rgba(15,23,42,.13);--tt-sh:0 8px 22px -10px rgba(15,23,42,.38)}
+#app:has(.view:not(.hidden) .page-bar) .totop{display:none}
 .totop.on{opacity:1;visibility:visible;transform:none;pointer-events:auto;
   transition:opacity .2s var(--ease),transform .24s var(--ease-out),visibility 0s,background .15s,color .15s}
 .totop svg{grid-area:1/1}
@@ -84,8 +85,10 @@ function covered(): boolean {
   return false;
 }
 
+/** A chat with Mnemo has none (`data-no-totop`): it opens at its end, so the button would always
+ *  be there. */
 function fallback(): HTMLElement | null {
-  return views?.querySelector<HTMLElement>(':scope > .view:not(.hidden)') || null;
+  return views?.querySelector<HTMLElement>(':scope > .view:not(.hidden, [data-no-totop])') || null;
 }
 
 function sync(): void {

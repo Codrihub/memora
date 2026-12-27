@@ -16,7 +16,7 @@ import { dirOf, folderColor, pickerFolders, ROOT_LABEL } from './store';
 import {
   deletedTs,
   itemTitle,
-  matchesTrash,
+  searchTrash,
   newFolderPath,
   originPlaces,
   placeOf,
@@ -210,7 +210,7 @@ const placeName = (p: string): string => (p ? p.split('/').join(' / ') : ROOT_LA
 function paint(h: HTMLElement, error: Error | null): void {
   const all = items || [];
   const n = all.length;
-  const shown = all.filter((it) => matchesTrash(it, query));
+  const shown = searchTrash(all, query);
   const hadSearch = document.activeElement?.classList.contains('tr-q');
   h.innerHTML = '';
   const page = el('div', 'tr');

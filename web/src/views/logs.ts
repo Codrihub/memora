@@ -5,10 +5,6 @@ import { $, esc, useStyles } from '../dom';
 import { debounce, fmtTs } from '../format';
 import { apiGet } from '../api';
 import { avatarHTML, setAgentColors } from '../control/agents';
-import { agentActivityLive, leaveAgentActivity, mountAgentActivity } from './activity-agent';
-import { useAgentPageStyles } from './agent-page';
-import { ICO_BACK } from './agents-data';
-import { icon } from '../ui/icons';
 import { openAgentPage, runUndo, useActivityStyles, wireActRows } from '../control/activity';
 import { actionLabel, groupBursts, isSystem } from '../control/sentence';
 import { fromAuth, fromLog, loadFeed, onLive, PausedQueue, pushLive, type ActivityItem, type Source } from '../control/feed';
@@ -65,14 +61,12 @@ import {
   wireTimeline,
 } from './activity-views';
 import { openFilters, refreshFilters } from './activity-filters';
-import { Journal } from './journal';
+import { Journal, settleCards } from './journal';
 import { t, tn } from '../i18n';
 
 const CSS = `
 .ax{container:ax/inline-size;--r14:14px;--tile:color-mix(in srgb,var(--fg) 5%,transparent)}
 @media (min-width:1101px){.ax{padding:8px 8px 0}}
-.ax .ag-av{border-radius:30%}
-.ax .ag-av.live::after{border-radius:34%}
 .ax .sys-head{align-items:flex-end;margin:0 0 24px}
 .ax .sys-head h1{font-size:26px;font-weight:650;letter-spacing:-.02em}
 .ax .sys-head p{margin-top:6px;font-size:14px}
@@ -265,8 +259,11 @@ export async function renderLogs(): Promise<void> {
   if (!h.classList) return;
   takeRouteAgent();
   const slug = slugFromUrl();
-  if (slug === 'mnemo') return showMnemo(h);
-  mnemoShown = false;
+  // Mnemo's activity has a page of its own.
+  if (slug === 'mnemo') {
+    replaceHistory();
+    return hooks.go('mnemolog');
+  }
   if (slug && (await redirect(slug))) return;
 
   let toTimeline = false;
@@ -298,37 +295,8 @@ export async function renderLogs(): Promise<void> {
   }
 }
 
-/** Whether the page shows Mnemo's own activity (/activity/mnemo). */
-let mnemoShown = false;
-
-/** What Mnemo did, as a page of Activity: it is built in, so it has no agent page to hold it. */
-function showMnemo(h: HTMLElement): void {
-  startLive(h);
-  // Drawn already (the page was only refreshed): it keeps itself up to date.
-  if (mnemoShown && h.querySelector('#axMnemo')) return;
-  mnemoShown = true;
-  useAgentPageStyles();
-  h.innerHTML = `<div id="axMnemo" class="cc ax">
-    <nav class="ap-crumb" aria-label="${t('Breadcrumb')}"><a class="ap-back" href="/activity" data-back>${ICO_BACK}${t('All activity')}</a></nav>
-    <header class="ap-head">${avatarHTML('Mnemo', 64, '', 'mnemo')}
-      <div class="ap-id"><h1 tabindex="-1">Mnemo</h1><div class="ap-meta">${t('Everything it did, and who it was for')}</div></div>
-      <div class="ap-acts"><button type="button" class="btn" data-ask>${icon('mnemo', 'cc-i')}<span class="l">${t('Ask Mnemo')}</span></button></div></header>
-    <div data-body></div>
-  </div>`;
-  h.scrollTop = 0;
-  h.querySelector<HTMLElement>('[data-ask]')!.onclick = () => hooks.askMnemo('global');
-  h.querySelector<HTMLElement>('[data-back]')!.onclick = (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    hooks.go('logs');
-  };
-  mountAgentActivity(h.querySelector<HTMLElement>('[data-body]')!, h, { id: 'mnemo', name: 'Mnemo', used: true }, { top: () => 0, setup: () => hooks.askMnemo('global') });
-}
-
 // Leaving Activity: the next visit starts on the summary.
 onNavigate((p) => {
-  if (mnemoShown) leaveAgentActivity();
-  mnemoShown = false;
   if (p !== 'logs') setLogsTimeline(false);
 });
 
@@ -435,6 +403,7 @@ function build(h: HTMLElement): void {
   </div>`;
   const root = $('#axRoot');
   journal = new Journal($('#axLanes'), $('#axJn'), () => paintSummary(true));
+  settleCards(root);
   timeSel = timeSelect(
     () => F,
     (v) => {
@@ -715,7 +684,6 @@ function flowing(): boolean {
 function startLive(h: HTMLElement): void {
   whileVisible(h, () =>
     onLive((it) => {
-      if (mnemoShown) return agentActivityLive(it);
       // An end only settles a row already on screen: apply it quietly.
       const cid = (it.raw as { call_id?: unknown }).call_id;
       const ends = (it.raw as { phase?: unknown }).phase === 'end' && items.some((x) => x.running && x.raw.call_id === cid);
@@ -969,7 +937,7 @@ function chipsOf(): string[] {
     F.cats.forEach((k) => c.push(chip('cats:' + k, CATS.find((x) => x.id === k)!.label, `<i class="sw" style="--c:${CAT_COLOR[k]}"></i>`)));
   }
   F.actions.forEach((a) => c.push(chip('actions:' + a, actionLabel(a), '', '')));
-  F.agents.forEach((a) => c.push(chip('agents:' + a, a, avatarHTML(a, 22))));
+  F.agents.forEach((a) => c.push(chip('agents:' + a, a, avatarHTML(a, 24))));
   F.srcs.forEach((s) => c.push(chip('srcs:' + s, SRCS.find((x) => x.id === s)!.label, '', t('From') + ' ')));
   if (F.system) c.push(chip('system:1', t('System lines shown'), '', ''));
   return c;

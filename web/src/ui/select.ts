@@ -1,3 +1,4 @@
+import { sift } from '../sift';
 import { t } from '../i18n';
 import { attr, esc, useStyles } from '../dom';
 import { fadeScroll } from './scroll-fade';
@@ -29,6 +30,8 @@ interface SelectConfig {
   render?: (o: SelectOption | undefined) => string;
   align?: 'start' | 'end';
   minWidth?: number;
+  /** How tall the open list may get on a wide screen (360 px without it). */
+  tall?: number;
   id?: string;
   disabled?: boolean;
   onChange?: (value: string, option: SelectOption) => void;
@@ -141,8 +144,11 @@ const MOBILE = '(max-width: 760px)';
 let seq = 0;
 let current: { close: (focus: boolean) => void } | null = null;
 
+/** For a button that looks like a select but opens something of its own. */
+export const useSelectStyles = (): void => useStyles('ui-select-css', CSS);
+
 export function createSelect(cfg: SelectConfig): Select {
-  useStyles('ui-select-css', CSS);
+  useSelectStyles();
   const uid = cfg.id || 'uisel' + (++seq).toString(36);
   let options = cfg.options.slice();
   let value = cfg.value ?? '';
@@ -209,8 +215,9 @@ export function createSelect(cfg: SelectConfig): Select {
     shown = [];
     let html = '';
     let group: string | undefined;
+    const fits = new Set(sift(options, q, (o) => o.label + ' ' + (o.hint || '') + ' ' + (o.group || '')));
     options.forEach((o, i) => {
-      if (q && !(o.label + ' ' + (o.hint || '') + ' ' + (o.group || '')).toLowerCase().includes(q)) return;
+      if (!fits.has(o)) return;
       if (o.group && o.group !== group) html += `<li class="ui-sel-g" role="presentation">${esc(o.group)}</li>`;
       group = o.group;
       shown.push(i);
@@ -236,11 +243,12 @@ export function createSelect(cfg: SelectConfig): Select {
     const vh = window.innerHeight;
     pop.style.minWidth = Math.max(r.width, cfg.minWidth || 0) + 'px';
     pop.style.maxHeight = '';
-    const natural = Math.min(pop.scrollHeight, 360);
+    const most = vw >= 1000 ? cfg.tall || 360 : 360;
+    const natural = Math.min(pop.scrollHeight, most);
     const below = vh - r.bottom - 10;
     const above = r.top - 10;
     const up = natural > below && above > below;
-    const room = Math.max(120, Math.min(360, up ? above : below));
+    const room = Math.max(120, Math.min(most, up ? above : below));
     pop.style.maxHeight = room + 'px';
     pop.classList.toggle('up', up);
     const h = Math.min(natural, room);

@@ -1,5 +1,6 @@
 // Query syntax: plain text, `#tag` (tag prefix) and `in:folder` (path substring); tokens combine.
 
+import { sift } from '../sift';
 import { t, tn } from '../i18n';
 import { attr, esc, useStyles } from '../dom';
 import { matchAt, score, similar } from './match';
@@ -236,7 +237,7 @@ const CSS = `
 .mf-try{all:unset;cursor:pointer;height:24px;padding:0 8px;border-radius:6px;font:600 12px var(--mono,monospace);color:var(--fg,#e6e9ef);
   background:var(--vc-tint,rgba(148,163,184,.08))}
 .mf-try:hover,.mf-try:focus-visible{border-color:var(--accent,#5eead4);color:var(--accent,#5eead4)}
-.mf-list{overflow:auto;padding:2px 6px 6px;scrollbar-width:thin;overscroll-behavior:contain}
+.mf-list{overflow:auto;padding:2px 6px 6px;overscroll-behavior:contain}
 .mf-sec{margin:14px 10px 4px;font-size:11.5px;font-weight:600;color:var(--muted,#8b98ad);display:flex;gap:6px}
 .mf-sec:first-child{margin-top:8px}
 .mf-sec span{margin-left:auto;font-weight:500;opacity:.8}
@@ -582,8 +583,7 @@ export class MapFind {
     const p = q.partial;
     if (p?.kind === 'tag' || (!p && q.text && !q.tags.length)) {
       const v = p?.kind === 'tag' ? p.value : q.text;
-      const tags = [...tagCount.entries()]
-        .filter(([t]) => t.toLowerCase().includes(v))
+      const tags = sift([...tagCount.entries()], v, ([t]) => t)
         .sort((a, b) => Number(b[0].toLowerCase().startsWith(v)) - Number(a[0].toLowerCase().startsWith(v)) || b[1] - a[1])
         .slice(0, p ? 6 : 3);
       if (tags.length) {
@@ -596,8 +596,11 @@ export class MapFind {
     }
     if (p?.kind === 'folder' || (!p && q.text && !q.folders.length)) {
       const v = p?.kind === 'folder' ? p.value : q.text;
-      const fs = [...folderCount.entries()]
-        .filter(([f]) => f !== 'Root' && f.toLowerCase().includes(v))
+      const fs = sift(
+        [...folderCount.entries()].filter(([f]) => f !== 'Root'),
+        v,
+        ([f]) => f,
+      )
         .sort((a, b) => b[1].n - a[1].n)
         .slice(0, p ? 6 : 3);
       if (fs.length) {

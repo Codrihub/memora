@@ -11,6 +11,7 @@
 //!
 //! Only a marker: nothing here moves, changes or hides a note.
 
+use crate::signal::{self, By};
 use memora_core::MemoryStore;
 use memora_state::known::{self, Known};
 use memora_state::Db;
@@ -21,7 +22,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// path -> (modified ms, size) of every note in the vault.
-type Stats = HashMap<String, (i64, i64)>;
+pub(crate) type Stats = HashMap<String, (i64, i64)>;
 /// path -> (modified ms, size, hash) of notes not yet known.
 type HashCache = Mutex<HashMap<String, (i64, i64, String)>>;
 /// (kind, folder, moved from) -> its notes (path, moved from).
@@ -127,6 +128,9 @@ fn ensure_base(db: &Db, store: &MemoryStore) -> Option<String> {
 pub struct Before {
     vault: String,
     stats: Stats,
+    /// The privacy rules then: a rule follows its note into the Trash or goes with it, so
+    /// afterwards nothing says the note was private. `None` when they could not be read.
+    rules: Option<Vec<memora_state::privacy::Rule>>,
 }
 
 /// Call before a write into Memora (see [`after`]).
@@ -136,12 +140,13 @@ pub fn before(db: &Db, store: &Mutex<MemoryStore>) -> Option<Before> {
     Some(Before {
         stats: stats(&s),
         vault,
+        rules: db.read(memora_state::privacy::list).ok(),
     })
 }
 
 /// Call after the write: notes the call created, changed or moved in are known now, notes
-/// it moved away or deleted are dropped.
-pub fn after(db: &Db, store: &Mutex<MemoryStore>, b: Before) {
+/// it moved away or deleted are dropped. `by` is who did it.
+pub fn after(db: &Db, store: &Mutex<MemoryStore>, b: Before, by: By) {
     let s = owner_copy(store);
     if vault_key(&s).as_deref() != Some(b.vault.as_str()) {
         return;
@@ -161,6 +166,13 @@ pub fn after(db: &Db, store: &Mutex<MemoryStore>, b: Before) {
     if put.is_empty() && gone.is_empty() {
         return;
     }
+    let new: Vec<&str> = put.iter().map(|(p, _)| p.as_str()).collect();
+    let rules = db.read(memora_state::privacy::list).ok();
+    let private = |p: &str| match (&b.rules, &rules) {
+        (Some(then), Some(now)) => then.iter().chain(now).any(|r| r.covers(p)),
+        _ => true,
+    };
+    signal::notes(&b.stats, &now, &new, &gone, by, private);
     let _ = db.write(|tx| {
         known::put(tx, &b.vault, put.iter().map(|(p, k)| (p.as_str(), k)))?;
         known::remove(tx, &b.vault, gone.iter().copied())?;
@@ -169,11 +181,11 @@ pub fn after(db: &Db, store: &Mutex<MemoryStore>, b: Before) {
 }
 
 /// Run `f` as one write into Memora: what it changes in the vault is known afterwards.
-pub fn tracked<T>(db: &Db, store: &Mutex<MemoryStore>, f: impl FnOnce() -> T) -> T {
+pub fn tracked<T>(db: &Db, store: &Mutex<MemoryStore>, by: By, f: impl FnOnce() -> T) -> T {
     let b = before(db, store);
     let out = f();
     if let Some(b) = b {
-        after(db, store, b);
+        after(db, store, b, by);
     }
     out
 }
@@ -184,6 +196,8 @@ pub struct Diff {
     pub added: Vec<String>,
     pub removed: Vec<String>,
     pub moved: Vec<(String, String)>,
+    /// The added notes as they are now (modified ms, size), to tell when one changes again.
+    pub stamps: HashMap<String, (i64, i64)>,
     /// Notes known before (their paths), for telling new folders.
     known: BTreeSet<String>,
     /// Notes in the vault now.
@@ -211,6 +225,18 @@ pub fn diff(db: &Db, store: &Mutex<MemoryStore>) -> Option<Diff> {
                 .flatten()
         })
         .collect();
+    let edited: Vec<String> = refresh
+        .iter()
+        .filter(|(p, k)| known[p].hash != k.hash)
+        .map(|(p, _)| p.clone())
+        .collect();
+    if !edited.is_empty() {
+        // Heard once: from here on they are known as they are now.
+        signal::send(signal::Signal::Notes(signal::Notes {
+            updated: edited,
+            ..Default::default()
+        }));
+    }
     if !refresh.is_empty() {
         let _ = db.write(|tx| known::put(tx, &vault, refresh.iter().map(|(p, k)| (p.as_str(), k))));
     }
@@ -269,6 +295,11 @@ pub fn diff(db: &Db, store: &Mutex<MemoryStore>) -> Option<Diff> {
         .into_iter()
         .filter(|p| !paired.contains(*p))
         .cloned()
+        .collect();
+    out.stamps = out
+        .added
+        .iter()
+        .filter_map(|p| Some((p.clone(), *now.get(p)?)))
         .collect();
     out.known = known.keys().cloned().collect();
     out.now = now.keys().cloned().collect();

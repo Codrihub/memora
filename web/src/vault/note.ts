@@ -1,8 +1,10 @@
 // Note pane: the reader and the markdown editor, with local drafts and agent-conflict detection.
 
+import { sift } from '../sift';
 import { apiGet } from '../api';
 import { on } from '../bus';
 import { attr, el, esc, useStyles } from '../dom';
+import { avatarHTML } from '../control/agents';
 import { fmtTs, hashColor, noteName, relTs, stemTitle, wikilinks } from '../format';
 import { hooks } from '../hooks';
 import { t, tn } from '../i18n';
@@ -11,6 +13,8 @@ import type { NoteDoc } from '../types';
 import { folderGlyph, I } from './icons';
 import { askMoveNotes, copyPath, copyWikilink, deleteNotesToTrash, duplicateBoard, pinToggle } from './menus';
 import { nav } from './nav';
+import { betweenHTML, wirePath } from './path-drop';
+import { stepsTo } from './path-steps';
 import { createNote, onRelocate, relocating, reload, renameNote, saveNote } from './ops';
 import { contentsBody, contentsOpen, markHead, markSection, openContentsPanel, sectionPage, sectionsOf, setContentsOpen, type ContentsData, type SectionId } from './contents';
 import { mountCover, type CoverSpot } from './cover';
@@ -18,13 +22,14 @@ import { coverIn, withCover } from './cover-model';
 import { closePanel } from './panel';
 import { applyReading, setContentsSide, openReadingPanel } from './reading';
 import { glide, swipe } from '../ui/glide';
-import { baseName, dirOf, folderColor, folderIcon, initials, isPinned, mutationInfo, ROOT_LABEL, touched } from './store';
+import { baseName, dirOf, folderColor, folderIcon, isPinned, mutationInfo, ROOT_LABEL, touched } from './store';
 import { inlineEdit, openMenu, undoToast } from './ui';
 import { nodeUrl, replaceHistory, setLeaveGuard, setMapFocus } from '../router';
 import { clearDraft, moveDraft, readDraft, saveDraft } from './drafts';
 import { skBlock } from '../ui/skeleton';
 import { IMAGE_ACCEPT, takePendingImage, uploadImage } from './images';
 import { toast } from '../toast';
+import { codeCopy } from '../ui/code-copy';
 import { Modal } from '../modal';
 import { LOCK_ICON, openPrivacy } from '../ui/privacy';
 import { BOARD_ICON, boardFor, IC, isBoardNote, mountBoard, unmountBoard, type KanbanHost } from '../views/kanban';
@@ -187,6 +192,12 @@ export function noteShown(): string | null {
   return ed.path;
 }
 
+/** Something else took the note's place ("not found"): opening that note again has to draw it. */
+export function noteGone(): void {
+  loadSeq++;
+  ed.path = null;
+}
+
 /** The display serif has Latin letters only: text in another script keeps the app's font, whole. */
 const fitsSerif = (text: string): boolean => !/(?!\p{Script=Latin})\p{L}|[\u1ea0-\u1ef1]/u.test(text);
 
@@ -250,7 +261,6 @@ function draw(): void {
   closeSuggest();
   const path = ed.path || d.path;
   const folder = dirOf(path);
-  const crumbs = folder ? folder.split('/').map((_, i, a) => a.slice(0, i + 1).join('/')) : [];
   const tags = d.tags && d.tags.length ? d.tags : [];
   const backlinks = d.backlinks || [];
   // A note never lists itself among its links.
@@ -272,14 +282,9 @@ function draw(): void {
   c.innerHTML = '';
   sweepEmbeds();
 
-  const crumbHTML = `<button class="vx-crumb" data-f="">${I.vault}<span>${esc(ROOT_LABEL)}</span></button>${crumbs
-    .map(
-      (p) =>
-        `<span class="vx-crumb-sep" aria-hidden="true">/</span><button class="vx-crumb" data-f="${attr(p)}"><span>${esc(baseName(p))}</span></button>`,
-    )
-    .join('')}<span class="vx-crumb-sep" aria-hidden="true">/</span><span class="vx-crumb cur" aria-current="page"><span>${esc(
-    noteTitle(path),
-  )}</span></span>`;
+  const crumbHTML = `<button class="vx-crumb" data-f="">${I.vault}<span>${esc(ROOT_LABEL)}</span></button>${betweenHTML(
+    stepsTo(folder),
+  )}<span class="vx-crumb-sep" aria-hidden="true">/</span><span class="vx-crumb cur" aria-current="page"><span>${esc(noteTitle(path))}</span></span>`;
 
   const bar = el('header', 'vx-rbar');
   bar.innerHTML = `<button class="vx-icon-btn vx-back" data-back aria-label="${attr(t('Back'))}" title="${attr(t('Back'))}">${I.back}</button>
@@ -322,12 +327,12 @@ function draw(): void {
   unfocus.onclick = () => setFocus(false);
   c.appendChild(unfocus);
   applyFocus();
-  // Phones: the breadcrumb gets its own scrollable row under the bar.
+  // Phones: the breadcrumb gets its own row under the bar, and a tap on it unfolds the whole path.
   const pcrumbs = el('nav', 'vx-pcrumbs');
   pcrumbs.setAttribute('aria-label', t('Breadcrumb'));
   pcrumbs.innerHTML = crumbHTML;
   c.appendChild(pcrumbs);
-  requestAnimationFrame(() => (pcrumbs.scrollLeft = pcrumbs.scrollWidth));
+  wirePath(pcrumbs, { folder, note: { path, board: isBoard }, go: (f) => nav.selectFolder(f) });
 
   const scroller = el('div', 'vx-note-scroll' + (isBoard ? '' : ' vx-desk'));
   applyReading(scroller, state.editing, path);
@@ -339,9 +344,7 @@ function draw(): void {
   const mins = t('{n} min read', { n: Math.max(1, Math.round(words / 220)) });
   const read = isBoard ? t('Board') : [t(words === 1 ? '{n} word' : '{n} words', { n: words.toLocaleString() }), words ? mins : ''].filter(Boolean).join(' · ');
   const agent = tc
-    ? `<span class="vx-touch" title="${attr(`${tc.actor} · ${tc.action.replace(/_/g, ' ')} · ${relTs(tc.at / 1000)}`)}"><span class="vx-agent sm" style="--ac:${hashColor(
-        tc.actor,
-      )}">${esc(initials(tc.actor))}</span>${esc(tc.actor)}</span>`
+    ? `<span class="vx-touch" title="${attr(`${tc.actor} · ${tc.action.replace(/_/g, ' ')} · ${relTs(tc.at / 1000)}`)}">${avatarHTML(tc.actor, 22)}${esc(tc.actor)}</span>`
     : '';
   const meta: string[] = [folderBtn, `<span>${t('Updated {when}', { when: updated })}</span>`, `<span>${read}</span>`];
   if (pinned) meta.push(`<span class="vx-meta-pin">${I.pin}${t('Pinned')}</span>`);
@@ -1034,6 +1037,7 @@ function wireProse(art: HTMLElement): void {
     if (box.checked) li.classList.add('done');
   });
   art.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((x) => (x.disabled = true));
+  codeCopy(art);
   titleHighlights(art, t('Highlights'));
   art.addEventListener('click', (e) => void followHighlight(e.target as HTMLElement, art));
   boardCardsIn(art, embedHost, !art.classList.contains('vh-old'), ed.path);
@@ -1868,10 +1872,12 @@ function suggest(ta: HTMLTextAreaElement): void {
   const q = m[1].toLowerCase();
   const from = dirOf(ed.path || '');
   // Every note, not every name: same-named notes in different folders both show.
-  const items: Sug[] = allNotes()
+  const items: Sug[] = sift(
     // Never offer the note itself.
-    .filter((n) => n.path !== ed.path)
-    .filter((n) => n.name.toLowerCase().includes(q) || n.path.toLowerCase().includes(q))
+    allNotes().filter((n) => n.path !== ed.path),
+    q,
+    (n) => n.name + ' ' + n.path,
+  )
     .sort(
       (a, b) =>
         (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1) ||

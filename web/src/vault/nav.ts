@@ -7,6 +7,8 @@ export const nav = {
   allNotes: (): void => {},
   /** Open a note in the reader. */
   openNote: (_path: string): void => {},
+  /** Start ticking notes and folders in the list, with this one ticked (the open folder: none yet). */
+  pick: (_kind: 'note' | 'folder', _path: string): void => {},
   /** Start a new note in a folder (inline title prompt). */
   newNote: (_folder: string): void => {},
   /** Start a new Kanban board in a folder (name and place prompt). `made` gets the new board instead

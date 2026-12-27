@@ -7,15 +7,14 @@ use crate::sys::{self, MetadataExt};
 use crate::{fmt_secs, mark, store, Ctx};
 use anyhow::{anyhow, bail, Context, Result};
 use memora_state::backup::{
-    copy_db, create_private, fsync_dir, integrity, raw_conn, unique, with_suffix,
-    write_new_private, BACKUP_DIR,
+    copy_db, create_private, fk_errors, fsync_dir, integrity, raw_conn, unique, verify_state,
+    with_suffix, write_new_private, BACKUP_DIR,
 };
 pub(crate) use memora_state::backup::{sidecar, utc_stamp, DEFAULT_KEEP, MNEMO_SUFFIX, SEAL_FILE};
-use memora_state::{Connection, Db, APPLICATION_ID, DB_FILE, SCHEMA_VERSION};
+use memora_state::restore::{self, Notes, Part, Refused, Want};
+use memora_state::{Db, APPLICATION_ID, DB_FILE, SCHEMA_VERSION};
 use serde_json::{json, Value};
-#[cfg(unix)]
-use std::io::Read;
-use std::io::Write;
+use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
 pub(crate) const DB_HELP: &str = "\
@@ -28,11 +27,22 @@ Usage: memora-cli db <COMMAND> [OPTIONS]
                  keeps the newest N there (default 10). The key seal
                  (key-seal.bin) is left out unless --with-key-seal: keep one
                  copy of it apart from the backups
-  restore FILE [--force]
-                 verify a backup and replace the database with it (and
-                 Mnemo's database and the key seal when their files sit
-                 beside it); the server must be stopped (--force skips that
-                 check); the files it replaces (databases and key seal)
+  restore FILE.zip [--parts LIST] [--notes add|replace|exact]
+                 [--keep-account] [--yes]
+                 put a backup back, from automatic backups or downloaded in
+                 the web UI: all of it, or only the parts in LIST
+                 (settings,mnemo,notes,history). --notes says what happens to
+                 the notes that are there: add what is missing (default),
+                 replace what changed too, or make them exactly as in the
+                 backup. --keep-account: go on signing in as now. A locked
+                 backup asks for its password (or takes it from
+                 MEMORA_BACKUP_PASSWORD). The server must be stopped. What it
+                 replaces is kept in state/backups/ and state/before-restore/
+  restore FILE.db [--force]
+                 verify a copy of the database and replace the database with
+                 it (and Mnemo's database and the key seal when their files
+                 sit beside it); the server must be stopped (--force skips
+                 that check); the files it replaces (databases and key seal)
                  are kept in state/backups/ first
   delete-backup NAME | --all
                  delete one backup in state/backups/ (by its file name, as
@@ -410,10 +420,8 @@ fn print_backup(v: &Value) {
 // restore
 // ---------------------------------------------------------------------------
 
-/// Verify `file` and put it in place of `memora.db`. Returns the exit code.
-fn restore(ctx: &Ctx, file: &Path, force: bool) -> Result<i32> {
-    // read as the caller: root may read backups the server user cannot
-    let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+/// Whether nothing has the database open, or `--force` was given; says what to do otherwise.
+fn stopped(ctx: &Ctx, force: bool) -> bool {
     let db = ctx.state.join(DB_FILE);
     let holders = db_holders(&db);
     if ctx.server.is_some() || !holders.is_empty() {
@@ -441,12 +449,22 @@ fn restore(ctx: &Ctx, file: &Path, force: bool) -> Result<i32> {
                 mark(false),
                 who.join(", ")
             );
-            return Ok(1);
+            return false;
         }
         eprintln!(
             "WARNING: --force: pid {} still has the database open; restart it right after.",
             who.join(", ")
         );
+    }
+    true
+}
+
+/// Verify `file` and put it in place of `memora.db`. Returns the exit code.
+fn restore(ctx: &Ctx, file: &Path, force: bool) -> Result<i32> {
+    // read as the caller: root may read backups the server user cannot
+    let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+    if !stopped(ctx, force) {
+        return Ok(1);
     }
     // Mnemo's database and the key seal, when a backup left them beside the file.
     let mnemo = std::fs::read(sidecar(file, MNEMO_SUFFIX)).ok();
@@ -513,6 +531,206 @@ fn restore(ctx: &Ctx, file: &Path, force: bool) -> Result<i32> {
         println!("  Start the server when ready.");
     }
     Ok(0)
+}
+
+/// What `db restore FILE.zip` was asked to do.
+#[derive(Default)]
+struct ZipWant {
+    /// Every part the backup has when empty.
+    parts: Vec<Part>,
+    how: Notes,
+    keep_account: bool,
+    yes: bool,
+}
+
+pub(crate) fn part_name(id: &str) -> &str {
+    match id {
+        "settings" => "Settings and agents",
+        "mnemo" => "Mnemo",
+        "notes" => "Notes and files",
+        "history" => "Earlier versions",
+        other => other,
+    }
+}
+
+/// What an opened backup is and holds, in lines.
+pub(crate) fn describe(look: &Value) {
+    let n = |k: &str| look[k].as_u64().unwrap_or(0);
+    let mut from = Vec::new();
+    if let Some(t) = look["made"].as_i64() {
+        from.push(format!("made {}", crate::manage::ago(t)));
+    }
+    if let Some(v) = look["version"].as_str() {
+        from.push(format!("by Memora {v}"));
+    }
+    if look["locked"] == true {
+        from.push("locked".into());
+    }
+    println!(
+        "  {} ({})",
+        look["name"].as_str().unwrap_or("?"),
+        from.join(", ")
+    );
+    for p in look["parts"].as_array().into_iter().flatten() {
+        let id = p["id"].as_str().unwrap_or("");
+        let what = match id {
+            "settings" => match look["account"].as_str() {
+                Some(a) => format!("account {a}, {} agents", n("agents")),
+                None => format!("{} agents", n("agents")),
+            },
+            "mnemo" => format!("{} chats, {} schedules", n("chats"), n("schedules")),
+            "notes" => format!("{} notes", n("notes")),
+            _ => String::new(),
+        };
+        println!("    {:<20} {what}", part_name(id));
+    }
+    let lost = n("keys").saturating_sub(n("keys_open"));
+    if lost > 0 {
+        println!(
+            "  {} {lost} stored keys (model providers, webhooks, agent keys to show again) cannot\n    \
+             be opened here: they were sealed on another server and this backup is not locked.\n    \
+             Everything else comes back; enter those keys again afterwards.",
+            mark(false)
+        );
+    }
+}
+
+/// How a restore went, in lines.
+pub(crate) fn tell(last: &Value) {
+    if last["ok"] != true {
+        println!(
+            "{} The restore did not finish: {}",
+            mark(false),
+            last["error"].as_str().unwrap_or("unknown error")
+        );
+    } else {
+        println!(
+            "{} Restored {}",
+            mark(true),
+            last["name"].as_str().unwrap_or("?")
+        );
+        let n = |k: &str| last["notes"][k].as_u64().unwrap_or(0);
+        if last["parts"]
+            .as_array()
+            .is_some_and(|p| p.contains(&json!("notes")))
+        {
+            println!(
+                "  Notes and files: {} added, {} replaced, {} moved away, {} as they were",
+                n("added"),
+                n("replaced"),
+                n("moved"),
+                n("same") + n("left")
+            );
+            if n("skipped") > 0 {
+                println!(
+                    "  {} not written: a link or a folder is in the way",
+                    n("skipped")
+                );
+            }
+        }
+    }
+    if let Some(a) = last["account"].as_str() {
+        println!("  Sign in as {a}, with the password from the time of the backup.");
+    }
+    let lost = last["keys_lost"].as_u64().unwrap_or(0);
+    if lost > 0 {
+        println!("  {lost} stored keys could not be opened; enter them again.");
+    }
+    if let Some(c) = last["copy"].as_str() {
+        println!("  The databases as they were: state/backups/{c}");
+    }
+    if let Some(k) = last["kept"].as_str() {
+        println!("  The files it replaced: {k}");
+    }
+}
+
+/// Open the zip `file`, show what it is and put the wanted parts back. Returns the exit code.
+fn restore_zip(ctx: &Ctx, file: &Path, want: ZipWant, force: bool) -> Result<i32> {
+    if !stopped(ctx, force) {
+        eprintln!(
+            "  Or let the running server do it: /restore in the console, or Settings, Backups."
+        );
+        return Ok(1);
+    }
+    let file = std::path::absolute(file)?;
+    let tty = std::io::stdin().is_terminal();
+    let mut password = std::env::var("MEMORA_BACKUP_PASSWORD").ok();
+    if restore::is_locked(&file) && password.is_none() {
+        if !tty {
+            bail!("this backup is locked: give its password in MEMORA_BACKUP_PASSWORD");
+        }
+        password = Some(
+            dialoguer::Password::new()
+                .with_prompt("Password of this backup")
+                .interact()?,
+        );
+    }
+    let (state, from) = (ctx.state.clone(), file.clone());
+    let look = as_owner(&ctx.state, move || {
+        std::fs::File::open(&from).with_context(|| {
+            format!(
+                "the user Memora runs as cannot read {}; copy it to where it can",
+                from.display()
+            )
+        })?;
+        let (id, _) = restore::begin(&state)?;
+        let name = from.file_name().unwrap_or_default().to_string_lossy();
+        match restore::look(&state, &id, &from, &name, password.as_deref()) {
+            Ok(l) => Ok(json!(l)),
+            Err(e) => {
+                restore::forget(&state, &id);
+                Err(match e {
+                    Refused::Other(e) => e,
+                    e => anyhow!("{e}"),
+                })
+            }
+        }
+    })?;
+    describe(&look);
+    let id = look["id"].as_str().unwrap_or("").to_string();
+    let parts: Vec<Part> = if want.parts.is_empty() {
+        let all = look["parts"].as_array().into_iter().flatten();
+        all.filter_map(|p| Part::parse(p["id"].as_str()?)).collect()
+    } else {
+        want.parts
+    };
+    let names: Vec<&str> = parts.iter().map(|p| part_name(p.id())).collect();
+    if tty && !want.yes {
+        let go = dialoguer::Confirm::new()
+            .with_prompt(format!("Restore: {}?", names.join(", ")))
+            .default(false)
+            .interact()?;
+        if !go {
+            let state = ctx.state.clone();
+            as_owner(&ctx.state, move || {
+                restore::forget(&state, &id);
+                Ok(Value::Null)
+            })?;
+            println!("Nothing changed.");
+            return Ok(1);
+        }
+    }
+    let state = ctx.state.clone();
+    let last = as_owner(&ctx.state, move || {
+        let vault = if state.join(DB_FILE).is_file() {
+            Db::open(&state)?.read(memora_state::settings::configured_vault)?
+        } else {
+            None
+        };
+        let want = Want {
+            parts,
+            how: want.how,
+            keep_account: want.keep_account,
+        };
+        if let Err(e) = restore::stage(&state, &id, &want, vault.as_deref().map(Path::new)) {
+            restore::forget(&state, &id);
+            return Err(e.context("nothing was changed"));
+        }
+        Ok(json!(restore::apply(&state)))
+    })?;
+    tell(&last);
+    println!("  Start the server when ready.");
+    Ok(i32::from(last["ok"] != true))
 }
 
 /// Put Mnemo's database and the key seal from a backup in place (runs as the owner,
@@ -637,36 +855,6 @@ fn restore_sidecars(
     Value::Object(out)
 }
 
-/// Verify a candidate database file: `Ok(user_version)` or a plain-language error.
-fn verify_candidate(path: &Path) -> Result<i64> {
-    let c = raw_conn(path)?;
-    c.pragma_update(None, "query_only", true)?;
-    let app: i64 = c
-        .query_row("PRAGMA application_id", [], |r| r.get(0))
-        .context("not an SQLite database (or badly damaged)")?;
-    if app != APPLICATION_ID {
-        bail!(
-            "not a Memora state database (application_id {app:#x}, expected {APPLICATION_ID:#x})"
-        );
-    }
-    let ver: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if ver > SCHEMA_VERSION {
-        bail!(
-            "schema version {ver} is newer than this memora-cli supports \
-             ({SCHEMA_VERSION}); use the matching release"
-        );
-    }
-    let ic = integrity(&c)?;
-    if ic != ["ok"] {
-        bail!("integrity_check failed: {}", ic.join("; "));
-    }
-    let fk = fk_errors(&c)?;
-    if fk > 0 {
-        bail!("foreign_key_check found {fk} broken reference(s)");
-    }
-    Ok(ver)
-}
-
 /// Write `bytes` next to the database, verify them, keep the old database in
 /// the backup folder and swap the new one in. Runs as the owner.
 fn restore_inner(state: &Path, src: &str, bytes: &[u8]) -> Result<Value> {
@@ -682,7 +870,7 @@ fn restore_inner(state: &Path, src: &str, bytes: &[u8]) -> Result<Value> {
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
-        verify_candidate(&tmp)
+        verify_state(&tmp)
     })();
     let version = match check {
         Ok(v) => v,
@@ -746,17 +934,6 @@ fn restore_inner(state: &Path, src: &str, bytes: &[u8]) -> Result<Value> {
 // ---------------------------------------------------------------------------
 // check
 // ---------------------------------------------------------------------------
-
-/// Number of `foreign_key_check` violations.
-fn fk_errors(c: &Connection) -> Result<usize> {
-    let mut st = c.prepare("PRAGMA foreign_key_check")?;
-    let mut rows = st.query([])?;
-    let mut n = 0;
-    while rows.next()?.is_some() {
-        n += 1;
-    }
-    Ok(n)
-}
 
 /// Print the health report. Runs as the owner; returns `{problems, warnings}`.
 pub(crate) fn check(ctx: &Ctx) -> Result<Value> {
@@ -1128,6 +1305,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
     let (mut to, mut keep, mut force, mut write) = (None, DEFAULT_KEEP, false, false);
     let mut with_seal = false;
     let mut all = false;
+    let mut zip = ZipWant::default();
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         let (flag, inline) = match a.split_once('=') {
@@ -1152,6 +1330,22 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
             ("backup", "--with-key-seal") if inline.is_none() => with_seal = true,
             ("delete-backup", "--all") if inline.is_none() => all = true,
             ("restore", "--force") if inline.is_none() => force = true,
+            ("restore", "--keep-account") if inline.is_none() => zip.keep_account = true,
+            ("restore", "--yes") if inline.is_none() => zip.yes = true,
+            ("restore", "--parts") => {
+                zip.parts = value()
+                    .split(',')
+                    .map(|p| {
+                        Part::parse(p.trim()).unwrap_or_else(|| {
+                            sub_usage("--parts takes settings, mnemo, notes and history")
+                        })
+                    })
+                    .collect()
+            }
+            ("restore", "--notes") => {
+                zip.how = Notes::parse(&value())
+                    .unwrap_or_else(|| sub_usage("--notes takes add, replace or exact"))
+            }
             ("shell", "--write") if inline.is_none() => write = true,
             (_, f) if f.starts_with('-') && f != "-" => {
                 sub_usage(&format!("`{sub}` does not take `{a}`"))
@@ -1181,7 +1375,17 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
             let Some(file) = pos.first() else {
                 sub_usage("restore needs the backup FILE")
             };
-            restore(ctx, Path::new(file), force)
+            let file = Path::new(file);
+            // A zip starts with "PK", a database with "SQLite".
+            let mut head = [0; 2];
+            let zipped = std::fs::File::open(file)
+                .and_then(|mut f| f.read_exact(&mut head))
+                .is_ok_and(|()| &head == b"PK");
+            if zipped {
+                restore_zip(ctx, file, zip, force)
+            } else {
+                restore(ctx, file, force)
+            }
         }
         "delete-backup" => {
             if all == !pos.is_empty() {
@@ -1207,7 +1411,7 @@ pub(crate) fn cli(ctx: &Ctx, args: &[String]) -> Result<i32> {
 /// `db delete-backup NAME|--all` and console `/db delete-backup`: the owner's password
 /// first, every time (as root too: a shell on the server is not the owner's consent),
 /// then the backup (or all of them) with the files beside it.
-fn delete_backups(ctx: &Ctx, name: Option<&str>) -> Result<i32> {
+pub(crate) fn delete_backups(ctx: &Ctx, name: Option<&str>) -> Result<i32> {
     let what = name.unwrap_or("every backup in state/backups/");
     let owner = store::read(ctx, |c| {
         Ok(memora_state::owner::get(c)?.map(|o| (o.username, o.password_hash)))
@@ -1327,13 +1531,13 @@ mod tests {
     }
 
     fn mnemo_db(state: &Path, x: i64) {
-        let c = Connection::open(state.join(memora_state::assistant::FILE)).unwrap();
+        let c = memora_state::Connection::open(state.join(memora_state::assistant::FILE)).unwrap();
         c.execute_batch(&format!("CREATE TABLE t (x); INSERT INTO t VALUES ({x});"))
             .unwrap();
     }
 
     fn mnemo_x(state: &Path) -> i64 {
-        let c = Connection::open(state.join(memora_state::assistant::FILE)).unwrap();
+        let c = memora_state::Connection::open(state.join(memora_state::assistant::FILE)).unwrap();
         c.query_row("SELECT x FROM t", [], |r| r.get(0)).unwrap()
     }
 

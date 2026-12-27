@@ -15,10 +15,17 @@ export type Page =
   | 'access'
   | 'settings'
   | 'docs'
+  | 'schedules'
+  | 'chats'
+  | 'mnemolog'
+  | 'approvals'
+  | 'webhooks'
   | 'assistant'
   | 'trash'
   | 'boards'
-  | 'pinned';
+  | 'pinned'
+  | 'needs'
+  | 'outside';
 
 interface GraphState {
   nodes: GraphNode[];

@@ -16,6 +16,7 @@ use axum::{
     Extension, Router,
 };
 use memora_mcp::outside;
+use memora_mcp::signal::By;
 use serde_json::{json, Value};
 
 use crate::api::{bad, csrf_fail, csrf_ok};
@@ -109,6 +110,8 @@ fn writes_vault(method: &Method, path: &str) -> bool {
         && path != "/mcp"
         && !path.starts_with("/mcp/")
         && !path.starts_with("/api/outside")
+        // Approving an approval tracks its own write, like the tool call it is.
+        && !path.starts_with("/api/approvals")
 }
 
 /// Track a web UI write: what it changes in the vault is Memora's own change. The handler
@@ -117,12 +120,21 @@ pub(crate) async fn mw_track(State(st): State<AppState>, req: Request, next: Nex
     if !writes_vault(req.method(), req.uri().path()) || st.vault_path().is_none() {
         return next.run(req).await;
     }
+    let by = match req.extensions().get::<ApiKeyCaller>() {
+        Some(k) => By::Agent {
+            id: k.id.clone(),
+            name: k.name.clone(),
+        },
+        None => {
+            By::You(crate::cache::session_of(&st, req.headers()).map_or(String::new(), |s| s.user))
+        }
+    };
     let (db, store) = (st.db.clone(), st.store.clone());
     let before = crate::vault_work(move || outside::before(&db, &store)).await;
     let resp = next.run(req).await;
     if let Some(b) = before {
         let (db, store) = (st.db.clone(), st.store.clone());
-        crate::vault_work(move || outside::after(&db, &store, b)).await;
+        crate::vault_work(move || outside::after(&db, &store, b, by)).await;
     }
     resp
 }

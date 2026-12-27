@@ -5,6 +5,7 @@ use memora_core::privacy::PathView;
 use memora_core::vault::Sources;
 use memora_core::MemoryStore;
 use memora_gateway::{KeyPermissions, ToolDenial};
+use memora_state::automation::Automation;
 use memora_state::Db;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,9 +14,12 @@ use std::sync::{Arc, Mutex, RwLock};
 
 pub mod activity;
 pub mod links;
+pub mod merge;
 pub mod outside;
 pub mod pins;
 pub mod privacy;
+pub mod review;
+pub mod signal;
 pub mod tools;
 pub mod toolset;
 
@@ -131,6 +135,32 @@ pub fn key_presets() -> Vec<KeyPreset> {
 // ---------------------------------------------------------------------------
 // Tool catalog
 // ---------------------------------------------------------------------------
+
+/// Memora's own documentation, searched: the server fills this in, as it has the pages.
+#[allow(clippy::type_complexity)]
+pub static DOCS: std::sync::OnceLock<Box<dyn Fn(&str, usize) -> Vec<Value> + Send + Sync>> =
+    std::sync::OnceLock::new();
+
+/// Tools that answer with lists of notes: there each carries its own title when the file name does
+/// not say it (`MemoryStore::name_titles`). `search_memory` does so itself.
+const NAMES_NOTES: [&str; 16] = [
+    "list_memory",
+    "query_memory",
+    "search_by_tag",
+    "find_similar",
+    "suggest_links",
+    "get_neighbors",
+    "get_subgraph",
+    "find_path",
+    "get_hubs",
+    "get_isolated",
+    "link_stats",
+    "stale_detection",
+    "follow_ups",
+    "get_assignments",
+    "list_pins",
+    "list_outside",
+];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ToolSpec {
@@ -334,7 +364,7 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "list_memory",
             category: "note",
-            description: "Every note grouped by its folder (the full path, e.g. 'Projects/Atlas'; 'Root' = top level), most recently modified first.",
+            description: "Every note grouped by its folder (the full path, e.g. 'Projects/Atlas'; 'Root' = top level), most recently modified first; `title` where a note's own title says more than its file name.",
             when: "To see the vault structure or browse without a keyword.",
             input_schema: obj(j!({}), &[]),
         },
@@ -421,10 +451,10 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "search_memory",
             category: "search",
-            description: "Search notes by words in the name, title, folder, tags, frontmatter or body (case-insensitive). Filters: `tag:x` / `#x` (the tag or tags starting with it) and `in:folder` (the folder path contains it; `in:\"two words\"`). Ranked name matches first (exact, starts with, contains), then folder, tags and frontmatter, then text. `matched` says why a note matched (name, path, tag or content); `score` = number of distinct query words found; `url` opens the note in the web app. A query of only symbols is matched literally. `snippet` is HTML-escaped text with the match in <b>...</b>.",
+            description: "Search notes: file names, titles, headings, board names, lanes and cards, folders, tags, frontmatter and text, best first. A plain question works; slips of spelling and other forms of a word are found too. Filters: `tag:x` / `#x` and `in:folder` (`in:\"two words\"`). `matched` says why (name, card, lane, heading, path, tag, content), `place` the card, lane or heading; `snippet` is HTML-escaped with the match in <b>...</b>; `url` opens the note. `docs: true` adds sections of Memora's own documentation.",
             when: "Main entry point for finding information.",
             input_schema: obj(
-                j!({"q": {"type":"string"}, "limit": {"type":"integer","default":12,"minimum":0}}),
+                j!({"q": {"type":"string"}, "limit": {"type":"integer","default":12,"minimum":0}, "docs": {"type":"boolean","description":"Also how Memora itself works"}}),
                 &["q"],
             ),
         },
@@ -465,7 +495,7 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "search_by_tag",
             category: "tag",
-            description: "Every note carrying a given tag.",
+            description: "Every note carrying a given tag; a slip or another form of the tag finds it too.",
             when: "To collect notes that share a theme.",
             input_schema: obj(
                 j!({"tag": {"type":"string"}, "limit": {"type":"integer","default":50,"minimum":0}}),
@@ -758,6 +788,18 @@ impl Caller {
         self.name.as_deref().unwrap_or(&self.id)
     }
 
+    /// The caller, for whoever is told what happened.
+    pub(crate) fn by(&self) -> signal::By {
+        if self.perms.is_some() {
+            signal::By::Agent {
+                id: self.id.clone(),
+                name: self.actor().to_string(),
+            }
+        } else {
+            signal::By::You(self.actor().to_string())
+        }
+    }
+
     /// `"agent"` for API keys, `"user"` for browser sessions and local use.
     pub fn actor_kind(&self) -> &'static str {
         if self.perms.is_some() {
@@ -941,10 +983,23 @@ pub fn path_hook(db: Db) -> memora_core::privacy::PathHook {
     })
 }
 
+fn open_automation<'a>(
+    cell: &'a std::sync::OnceLock<Automation>,
+    db: &Db,
+) -> memora_state::Result<&'a Automation> {
+    if let Some(a) = cell.get() {
+        return Ok(a);
+    }
+    let a = Automation::open(db.state_dir())?;
+    Ok(cell.get_or_init(|| a))
+}
+
 pub struct McpServer {
     store: Arc<Mutex<MemoryStore>>,
     aliases: Arc<Mutex<Vec<AliasRecord>>>,
     db: Db,
+    /// Approvals, webhooks and schedules, opened on first use.
+    automation: Arc<std::sync::OnceLock<Automation>>,
     /// Globally disabled tools (table `tool_disabled`), refreshed by [`McpServer::reload_tools`].
     disabled: RwLock<BTreeSet<String>>,
     /// Sessions told of a newer catalog: session id -> (epoch last sent, last use). Bounded
@@ -964,13 +1019,14 @@ impl McpServer {
             store,
             aliases: Arc::new(Mutex::new(Vec::new())),
             db,
+            automation: Arc::default(),
             disabled: RwLock::new(BTreeSet::new()),
             seen: Mutex::new(HashMap::new()),
         };
         srv.store
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .set_path_hook(Some(path_hook(srv.db.clone())));
+            .set_path_hook(Some(srv.follow_hook()));
         srv.reload_tools();
         srv
     }
@@ -978,6 +1034,30 @@ impl McpServer {
     /// The state database this server reads its tool switches from.
     pub fn db(&self) -> &Db {
         &self.db
+    }
+
+    /// Approvals, webhooks and schedules (see [`memora_state::automation`]).
+    pub fn automation(&self) -> memora_state::Result<&Automation> {
+        open_automation(&self.automation, &self.db)
+    }
+
+    /// [`path_hook`], and approvals that wait for a note or folder wait for it at its new place.
+    fn follow_hook(&self) -> memora_core::privacy::PathHook {
+        let rules = path_hook(self.db.clone());
+        let (cell, db) = (self.automation.clone(), self.db.clone());
+        Arc::new(move |ev| {
+            rules(ev);
+            let memora_core::privacy::PathEvent::Moved { from, to, .. } = ev else {
+                return;
+            };
+            // Out of the Trash a note comes back to the place the approval knows.
+            if [from, to].iter().any(|p| p.starts_with(".Trash")) {
+                return;
+            }
+            if let Err(e) = open_automation(&cell, &db).and_then(|a| a.follow(from, to)) {
+                tracing::warn!("approvals did not follow {from} -> {to}: {e}");
+            }
+        })
     }
 
     /// The paths `caller` may see: `None` (everything) for full-access callers and for
@@ -1063,7 +1143,12 @@ impl McpServer {
         } else {
             ""
         };
-        format!("{INSTRUCTIONS}{more}{on_demand}")
+        let ask_first = if self.asks_first(caller) {
+            review::INSTRUCTIONS
+        } else {
+            ""
+        };
+        format!("{INSTRUCTIONS}{more}{ask_first}{on_demand}")
     }
 
     /// Whether `caller` gets a short tool list and opens the rest when a job needs it. An
@@ -1127,13 +1212,19 @@ impl McpServer {
     /// Catalog entries the caller may use (plus admin tools for admins).
     pub fn visible_tools(&self, caller: &Caller) -> Vec<ToolSpec> {
         let disabled = self.disabled_tools();
+        let ask_first = self.asks_first(caller);
         let mut v: Vec<ToolSpec> = catalog()
             .into_iter()
             .filter(|t| {
                 memora_gateway::tool_access(caller.perms.as_ref(), &disabled, t.name).is_ok()
-                    && missing_scope(caller, t.name).is_none()
+                    && (missing_scope(caller, t.name).is_none()
+                        || ask_first && review::can_ask(t.name))
             })
+            .map(|t| if ask_first { review::with_why(t) } else { t })
             .collect();
+        if ask_first {
+            v.extend(review::catalog());
+        }
         if caller.is_admin() {
             v.extend(admin_catalog());
         }
@@ -1218,13 +1309,20 @@ impl McpServer {
         if !is_catalog_tool(name) {
             return None;
         }
+        let ask_first = self.asks_first(caller);
         if let Err(d) =
             memora_gateway::tool_access(caller.perms.as_ref(), &self.disabled_tools(), name)
         {
             return Some(d.message(name));
         }
-        missing_scope(caller, name)
-            .map(|scope| format!("API key lacks the '{scope}' scope for tool: {name}"))
+        let scope = missing_scope(caller, name)?;
+        match (ask_first, review::can_ask(name)) {
+            (true, true) => None,
+            (true, false) => Some(review::cannot(name)),
+            _ => Some(format!(
+                "API key lacks the '{scope}' scope for tool: {name}"
+            )),
+        }
     }
 
     fn call_admin(&self, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<Value> {
@@ -1498,8 +1596,24 @@ impl McpServer {
                         },
                     );
                 }
+                if review::is_own_tool(name) && self.asks_first(caller) {
+                    let res = self.review_tool(caller, name, &args);
+                    return ok(
+                        id,
+                        match res {
+                            Ok(v) => tool_answer(v.to_string(), false),
+                            Err(e) => tool_answer(format!("{name}: {e:#}"), true),
+                        },
+                    );
+                }
                 if let Some(msg) = self.refusal(caller, name) {
                     activity::refused(caller, name, &args, activity_label(name, &args), &msg);
+                    // Off for everyone: the caller hears what it would about a tool that was
+                    // never there. The owner still sees the real reason in Activity.
+                    if self.disabled_tools().contains(name) {
+                        let msg = format!("{name}: {}", unknown_tool(name));
+                        return ok(id, tool_answer(msg, true));
+                    }
                     return err(id, -32003, msg);
                 }
                 let admin = admin_catalog();
@@ -1517,10 +1631,15 @@ impl McpServer {
                 if let Some(s) = args.get_mut("sources") {
                     *s = Sources::as_list(s);
                 }
+                // Without the `write` scope a write only gets this far to wait for the owner.
+                let waits = missing_scope(caller, name).is_some();
+                let why = if waits {
+                    review::take_why(&mut args)
+                } else {
+                    String::new()
+                };
                 let checked = match &spec {
-                    None => Err(format!(
-                        "unknown tool: {name}. Call tools/list to see the tools you can use."
-                    )),
+                    None => Err(unknown_tool(name)),
                     Some((schema, _)) => check_args(name, schema, &args),
                 };
                 let is_admin = spec.as_ref().is_some_and(|(_, a)| *a);
@@ -1533,6 +1652,8 @@ impl McpServer {
                     activity::traced(caller, name, &args, activity_label(name, &args), || {
                         self.call_admin(caller, name, &args)
                     })
+                } else if waits {
+                    self.ask_owner(caller, name, &args, &why)
                 } else {
                     self.call_tool_by(name, &args, caller)
                 };
@@ -1630,7 +1751,7 @@ impl McpServer {
     fn call_tool_inner(&self, name: &str, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
         // What a write tool changes in the vault is Memora's own change, not one made outside.
         if !activity::is_read_only(name) {
-            return outside::tracked(&self.db, &self.store, || {
+            return outside::tracked(&self.db, &self.store, caller.by(), || {
                 self.call_tool_traced(name, args, caller)
             });
         }
@@ -1639,20 +1760,50 @@ impl McpServer {
 
     fn call_tool_traced(&self, name: &str, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
         activity::traced(caller, name, args, activity_label(name, args), || {
-            if name == "set_my_color" {
-                return self.set_my_color(caller, args);
+            let mut v = self.answer(name, args, caller)?;
+            if NAMES_NOTES.contains(&name) {
+                memora_core::privacy::lock_as(&self.store, self.view_for(caller))
+                    .name_titles(&mut v);
             }
-            if name == "set_my_name" {
-                return self.set_my_name(caller, args);
-            }
-            if matches!(name, "list_pins" | "pin" | "unpin") {
-                return self.call_pins(caller, name, args);
-            }
-            if matches!(name, "list_outside" | "mark_seen") {
-                return self.call_outside(caller, name, args);
-            }
-            self.exec_tool(name, args, caller)
+            Ok(v)
         })
+    }
+
+    fn answer(&self, name: &str, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
+        if name == "set_my_color" {
+            return self.set_my_color(caller, args);
+        }
+        if name == "set_my_name" {
+            return self.set_my_name(caller, args);
+        }
+        if matches!(name, "list_pins" | "pin" | "unpin") {
+            return self.call_pins(caller, name, args);
+        }
+        if matches!(name, "list_outside" | "mark_seen") {
+            return self.call_outside(caller, name, args);
+        }
+        if name == "search_memory" {
+            return self.search(args, caller);
+        }
+        self.exec_tool(name, args, caller)
+    }
+
+    /// `search_memory`: notes, and sections of the documentation with `docs`. On a snapshot, so
+    /// nobody waits for the lock meanwhile.
+    fn search(&self, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
+        // `q` per the schema; `query` is accepted too.
+        let text = |k: &str| args[k].as_str().map(str::trim).filter(|s| !s.is_empty());
+        let q = text("query").or_else(|| text("q")).unwrap_or("");
+        let limit = args["limit"].as_u64().map_or(12, |n| n as usize);
+        let store = memora_core::privacy::lock_as(&self.store, self.view_for(caller)).snapshot();
+        let mut out = serde_json::to_value(store.search(q, limit))?;
+        if args["docs"] == true {
+            let docs = DOCS.get().map(|f| f(q, limit.min(6)));
+            if let Some(a) = out.as_array_mut() {
+                a.extend(docs.unwrap_or_default());
+            }
+        }
+        Ok(out)
     }
 
     /// `list_outside`, `mark_seen`: changes made in the vault folder outside Memora, under
@@ -1799,6 +1950,18 @@ impl McpServer {
         }
         // Vault commits made by this call name the caller as their author.
         let _author = memora_core::vault::CommitAuthor::set(actor);
+        self.exec_on(&store, name, args, caller)
+    }
+
+    /// Run a tool on `store`, already locked and seen through the caller's view.
+    fn exec_on(
+        &self,
+        store: &MemoryStore,
+        name: &str,
+        args: &Value,
+        caller: &Caller,
+    ) -> anyhow::Result<Value> {
+        let actor = caller.actor();
         let s = |k: &str| {
             args.get(k)
                 .and_then(|v| v.as_str())
@@ -1824,8 +1987,8 @@ impl McpServer {
         Ok(match name {
             "patch_memory" => {
                 let v = store.patch_sourced(&s("path"), ops().as_slice(), &sources()?)?;
-                publish_node("node_updated", actor, &store, &s("path"));
-                source_note(v, &store, needs)
+                publish_node("node_updated", actor, store, &s("path"));
+                source_note(v, store, needs)
             }
             "get_stats" => serde_json::to_value(store.stats())?,
             "list_memory" => {
@@ -1864,15 +2027,15 @@ impl McpServer {
                     }
                 };
                 let path = store.create_sourced(&title, &folder, content, &sources()?)?;
-                publish_node("node_created", actor, &store, &path);
+                publish_node("node_created", actor, store, &path);
                 let v = with_title_notice(json!({"ok": true, "path": path}), &title, &path);
-                source_note(v, &store, needs)
+                source_note(v, store, needs)
             }
             "save_memory" => {
                 let path = memora_core::vault::norm_note_path(&s("path"));
                 store.save_sourced(&path, &s("content"), &sources()?)?;
-                publish_node("node_updated", actor, &store, &path);
-                source_note(json!({"ok": true, "path": path}), &store, needs)
+                publish_node("node_updated", actor, store, &path);
+                source_note(json!({"ok": true, "path": path}), store, needs)
             }
             "delete_memory" => {
                 let path = memora_core::vault::norm_note_path(&s("path"));
@@ -1924,19 +2087,7 @@ impl McpServer {
                 }));
                 json!({"ok": true, "path": to, "links_updated": links})
             }
-            "search_memory" => {
-                // `q` per the schema; `query` is accepted too.
-                let q = {
-                    let a = s("query");
-                    if a.is_empty() {
-                        s("q")
-                    } else {
-                        a
-                    }
-                };
-                let limit = i("limit", 12);
-                serde_json::to_value(store.search(&q, limit))?
-            }
+            "search_memory" => anyhow::bail!("search_memory is handled by the server"),
             "get_graph" => {
                 let g = store.graph();
                 let mt = store.mtimes();
@@ -2005,7 +2156,7 @@ impl McpServer {
                 store.release_lock_impl(&s("path"), &caller.id, actor, force)?
             }
             other => match crate::tools::call_extra(
-                &store,
+                store,
                 other,
                 args,
                 actor,
@@ -2176,6 +2327,10 @@ so keep your alias consistent to make your activity trace easy to read.
 `get_graph`, `get_neighbors`, `broken_links` for understanding how notes relate.
 `get_tags`, `search_by_tag` for navigating the taxonomy.
 "#;
+
+fn unknown_tool(name: &str) -> String {
+    format!("unknown tool: {name}. Call tools/list to see the tools you can use.")
+}
 
 /// Render the tool catalog as markdown for the `/tools` page; `disabled` tools are marked.
 pub fn catalog_markdown(disabled: &BTreeSet<String>) -> String {

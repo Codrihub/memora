@@ -10,6 +10,7 @@ import { state } from './state';
 import { trunc } from './format';
 import { groupAlive, notify, toast } from './toast';
 import { agentNotice, type ActCall } from './ui/notice-text';
+import { loadAgentApps } from './control/agent-apps';
 import { avatarHTML } from './control/agents';
 import { activityToastAllowed } from './storage';
 import { renderRtPop, resetRtPop, type PopAgent } from './ui/rt-pop';
@@ -21,8 +22,9 @@ import { noteCallEnd } from './control/feed';
 import { t, tn } from './i18n';
 
 const MUTATIONS = new Set(['node_created', 'node_updated', 'node_deleted', 'node_renamed']);
-/** Tools whose success toasts from the pins list instead of the activity event. */
-const PIN_TOOLS = new Set(['pin', 'unpin']);
+/** Tools with a notice of their own instead of the activity event's: pins toast once the list
+ *  reloads, approvals say how many wait. */
+const OWN_NOTICE = new Set(['pin', 'unpin', 'ask_approval']);
 /** An agent counts as active while a call is open or for this long after one. */
 const ACTIVE_MS = 5_000;
 const RECENT_MS = 30 * 60_000;
@@ -97,6 +99,7 @@ export async function loadKeys(): Promise<void> {
       .filter((k) => k.enabled !== false)
       .map((k) => ({ id: k.id, name: k.name || k.id, lastUsed: (k.last_used || 0) * 1000 }));
     setAgentColors(rows);
+    void loadAgentApps();
     RT.paint();
   } catch {
     /* keep the last list; idle falls back to recently seen agents */
@@ -327,6 +330,14 @@ export const RT = {
       void loadOutside();
       return;
     }
+    if (t === 'approvals') {
+      emit('approvals-live', Number(d.waiting) || 0);
+      return;
+    }
+    if (t === 'webhooks' || t === 'schedules' || t === 'auto_backup') {
+      emit('automation', t);
+      return;
+    }
     if (t === 'privacy_changed') {
       window.dispatchEvent(new Event('memora:privacy'));
       return;
@@ -409,19 +420,20 @@ export const RT = {
 
     if (phase === 'start') {
       if (state.page === 'logs') hooks.refreshLogs?.();
-      // Pin changes toast once the list reloads (vault/store).
       else if (
         state.page !== 'brain' &&
         !state.editing &&
         kind === 'agent' &&
-        !PIN_TOOLS.has(ev.action) &&
+        !OWN_NOTICE.has(ev.action) &&
+        // The owner just approved this one: no news to them, and it would cover the next one's buttons.
+        !String(d.for || '').endsWith('· approved') &&
         activityToastAllowed(keyOf(aid, actor))
       ) {
         const group = 'agent:' + slot;
         const calls = (groupAlive(group) && bursts.get(group)) || [];
         calls.push({ action: ev.action, label: ev.label });
         bursts.set(group, calls);
-        notify(agentNotice(actor, calls), 'info', 3600, undefined, { group, iconHtml: avatarHTML(actor, 22, '', aid || undefined) });
+        notify(agentNotice(actor, calls), 'info', 3600, undefined, { group, iconHtml: avatarHTML(actor, 24, '', aid || undefined) });
       }
     } else if (
       ev.ok === false &&
@@ -460,10 +472,11 @@ export const RT = {
   },
 
   openPop(): void {
-    const r = $('#rtPill').getBoundingClientRect();
+    // Clear of the top bar's line, and as far from the page's edge as from that line.
+    const bar = $('#topbar').getBoundingClientRect();
     const pop = $('#rtPop');
-    pop.style.top = Math.round(r.bottom + 8) + 'px';
-    pop.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+    pop.style.top = Math.round(bar.bottom + 8) + 'px';
+    pop.style.right = Math.round(window.innerWidth - bar.right + 8) + 'px';
     this.renderPop();
     pop.classList.remove('hidden');
     $('#rtPill').setAttribute('aria-expanded', 'true');

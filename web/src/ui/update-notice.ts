@@ -3,11 +3,13 @@
 // a dialog, typing, an open menu or the phone keyboard), stays about 12 s (paused while hovered or
 // touched), and goes with ×, Later or a swipe up. No backdrop, nothing blocked. The Overview card and
 // Settings › Version keep saying it; a server with the release check off (MEMORA_UPDATE_CHECK=false)
-// has no data, so nothing shows. Toasts stay at the bottom, so the two never look alike.
+// has no data, so nothing shows. A release can say what it brings in the reader's language (a comment in
+// its notes, crates/http/src/release.rs); without that the card says something general. Toasts stay at the bottom, so the two never look alike.
 
 import { attr, esc, useStyles } from '../dom';
 import { hooks } from '../hooks';
-import { t } from '../i18n';
+import { apiGet } from '../api';
+import { lang, t } from '../i18n';
 import { markSvg } from '../brand';
 import { markUpdateNoticeSeen, updateNoticeSeen } from '../storage';
 import { requestSettingsSection, type UpdateInfo } from '../version';
@@ -80,13 +82,20 @@ export function initUpdateNotice(pending: Promise<UpdateInfo> | null): void {
         window.setTimeout(attempt, RETRY);
         return;
       }
-      show(version);
+      void apiGet<Said>('/api/update/notice?lang=' + lang())
+        .catch(() => null)
+        .then((said) => show(version, said));
     };
     window.setTimeout(attempt, SHOW_AFTER);
   });
 }
 
-function show(version: string): void {
+interface Said {
+  title: string | null;
+  text: string | null;
+}
+
+function show(version: string, said: Said | null): void {
   useStyles('upd-css', CSS);
   // Shown is enough: this browser does not hear about this version again.
   markUpdateNoticeSeen(version);
@@ -97,7 +106,7 @@ function show(version: string): void {
   card.setAttribute('aria-labelledby', 'updT');
   card.style.setProperty('--upd-top', topOffset());
   card.innerHTML = `<div class="upd-row"><span class="upd-mark" aria-hidden="true">${markSvg('upd-logo')}</span>
-      <div class="upd-t"><b id="updT">${esc(t('Memora v{version} is available', { version }))}</b><p>${esc(t('A few improvements are ready. Update when it suits you.'))}</p></div>
+      <div class="upd-t"><b id="updT">${esc(said?.title || t('Memora v{version} is available', { version }))}</b><p>${esc(said?.text || t('A few improvements are ready. Update when it suits you.'))}</p></div>
       <button type="button" class="upd-x" data-x aria-label="${attr(t('Close'))}" title="${attr(t('Close'))}">${icon('close')}</button></div>
     <div class="upd-acts"><button type="button" class="btn sm ghost" data-later>${esc(t('Later'))}</button><button type="button" class="btn sm primary" data-see>${esc(
       t("See what's new"),

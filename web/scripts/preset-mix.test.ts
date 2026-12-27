@@ -1,7 +1,7 @@
 // Tests for combining ready-made tool lists.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dropMix, isAllMix, mixLabel, mixOf, mixPerms, samePerms, toggleMix, type ToolPreset } from '../src/control/preset-mix.ts';
+import { dropMix, mixLabel, mixOf, mixPerms, samePerms, toggleMix, type ToolPreset } from '../src/control/preset-mix.ts';
 
 // The shape of `GET /api/keys/presets`: Notes holds all of Reader and Boards, Boards adds card tools.
 const DEFS: ToolPreset[] = [
@@ -30,11 +30,8 @@ test('lists together give the union of tools and of scopes', () => {
 });
 
 test('all three is every tool, new ones included', () => {
-  assert.ok(isAllMix(DEFS, ['kanban', 'reader', 'notes']));
-  assert.ok(!isAllMix(DEFS, ['reader', 'notes']));
   assert.deepEqual(mixPerms(DEFS, ['reader', 'notes', 'kanban']), { scopes: ['mcp', 'read', 'write'], tools: '*' });
   // A list the server does not offer cannot be part of "all".
-  assert.ok(!isAllMix(DEFS.filter((d) => d.name !== 'kanban'), ['reader', 'notes', 'kanban']));
 });
 
 test('click toggles, right click only takes off', () => {

@@ -608,6 +608,10 @@ upgrade WebSockets on `/ws`. nginx and Caddy examples are in
 Back up **both** the state database and the vault. The database is small but
 critical.
 
+The easy way is **Settings, Backups**: one file with whatever you pick, on a schedule or right now,
+locked with a password if you like, and **Restore a backup** on the same page to put it back, here or
+on a new server. `/backup` and `/restore` in the console do the same. By hand:
+
 State, online (the server keeps running):
 
 ```sh
