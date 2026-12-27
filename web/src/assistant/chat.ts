@@ -23,6 +23,8 @@ import { followHighlight } from '../ui/highlight';
 import { renderReply, resolveNote } from './md';
 import { friendlyError, plainError } from './errors';
 import { eventTime, fmtSecs, runStart, turnTook } from './clock';
+import { memoryHTML, spentHTML, windowHTML } from './context';
+import { openModelSettings } from './model-settings';
 import { boardCardHTML, boardPaths, boardsHTML, markNoteBoards, wireBoards } from './boards';
 import { closePreview, mountArt } from './art';
 import { markSeen } from './unread';
@@ -108,6 +110,7 @@ const TOOL_WORDS: Record<string, [string, boolean]> = {
   pin: ['Pinned', true],
   unpin: ['Unpinned', true],
   mark_seen: ['Marked outside changes as seen', true],
+  find_tools: ['Looked up its tools', false],
   delegate: ['Asked a sub-agent', false],
   agents: ['Managed sub-agents', false],
   describe_image: ['Looked at an image', false],
@@ -1349,7 +1352,6 @@ export class ChatView {
     inp.click();
   }
 
-  /** Tapping the context ring: how full the model's memory is, and the model to use. */
   /** The chat's memory: how full it is for this model, and what happens when it fills. */
   private contextMenu(): void {
     document.querySelector('.mn-cx')?.remove();
@@ -1365,14 +1367,14 @@ export class ChatView {
     pop.setAttribute('aria-label', t('Chat memory'));
     const n = c?.compactions || 0;
     pop.innerHTML = `<div class="mn-cx-h"><b>${t('Chat memory')}</b><small>${esc(A.modelLabel(s, key))}</small></div>
-      <div class="mn-cx-bar" style="--p:${pct.toFixed(1)}%;--c:${win ? ((at / win) * 100).toFixed(1) : 75}%"><i></i><u title="${t('Compacts here')}"></u></div>
       <div class="mn-cx-n">${t('{used} of {win} tokens · {pct}%', { used: `<b>${A.fmtTokens(used)}</b>`, win: A.fmtTokens(win), pct: Math.round(pct) })}</div>
+      ${c ? memoryHTML(c) + windowHTML(c) + spentHTML(c) : ''}
       <p>${this.session ? t('This chat keeps everything from its first message to the last for this model. Near {n} tokens {mnemo} folds the older messages into a summary and carries on.', { n: A.fmtTokens(at), mnemo: A.MNEMO }) : t('A chat keeps everything from its first message to the last for this model. Near {n} tokens {mnemo} folds the older messages into a summary and carries on.', { n: A.fmtTokens(at), mnemo: A.MNEMO })}</p>
       ${n ? `<p class="mn-cx-k">${icon('refresh')}<span>${tn(n, 'Compacted once so far.', 'Compacted {n} times so far.')}</span></p>` : ''}
       <div class="mn-cx-a">${this.session && this.messages.length > 2 ? `<button type="button" class="btn sm" data-cx="compact">${t('Compact now')}</button>` : ''}<button type="button" class="btn ghost sm" data-cx="new">${icon('plus')}<span>${t('New chat')}</span></button></div>`;
     document.body.append(pop);
     const r = this.meter.getBoundingClientRect();
-    const w = Math.min(300, window.innerWidth - 24);
+    const w = Math.min(348, window.innerWidth - 24);
     pop.style.width = w + 'px';
     pop.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.right - w)) + 'px';
     pop.style.bottom = window.innerHeight - r.top + 8 + 'px';
@@ -1395,6 +1397,12 @@ export class ChatView {
     pop.onclick = async (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cx]');
       if (!b) return;
+      if (b.dataset.cx === 'limit') {
+        const m = s?.models.find((x) => A.modelKey(x) === key);
+        close();
+        if (s && m) openModelSettings(s, m);
+        return;
+      }
       if (b.dataset.cx === 'new') {
         close();
         this.blank();

@@ -46,7 +46,26 @@ Besides the chat model you can set, in **Settings → Mnemo → Models for each 
 - a model that **reads replies aloud** (Listen under a reply), with a voice;
 - a model that **listens** (the mic in the message box).
 
-The mic and Listen show only once their model is set.
+The mic and Listen show only once their model is set. Without a model that makes images,
+a chat model that can make them itself does it: OpenAI's chat models from GPT-5.4 on through
+their own image tool, and any model whose provider says, or you say, that it makes pictures.
+
+### Limits and abilities of a model
+
+The sliders beside a model in **Settings → Mnemo → Models** set its context limit, its reply
+limit, and whether it reads pictures, uses tools, thinks or makes pictures. Empty limits and
+**Automatic** follow the best source there is, in this order: what the provider reports, the
+same model at another provider, what its maker documents, your default for unknown models, and
+then a guess of 32k. The list says which one it was. When a provider refuses a request as too
+long, the limit it names is remembered too.
+
+A setting belongs to one model id at one provider. The same id at another provider keeps its
+own, because a router may offer it with a smaller window or without pictures. It stays when you
+refresh the models, also when the model leaves the list for a while, and goes with the provider
+when you delete that. A renamed model is a new model.
+
+A context limit below the real one keeps long chats cheaper: they are folded into a summary
+earlier.
 
 ## Chatting
 
@@ -154,6 +173,29 @@ delete any of them, add several at once (one per line), or turn learning off. **
 me from my notes** lets Mnemo read your vault in a new chat and keep what it learns. A new
 chat offers the same once, as **Tell Mnemo about you**, which you can skip. Nothing is
 learned in a fleeting chat.
+
+## Tokens
+
+The ring in the message box shows how full the model's memory is for this chat. Tap it for the
+parts (instructions, tools, your messages and attachments, answers, tool results, pictures),
+what is kept free for the reply, where the chat will be folded into a summary, and what the
+chat has sent, read from the provider's cache and written so far.
+
+Sizes are estimated before a request and corrected with what the provider counts, per model, so
+the figures are right from the second message on. **Settings → Mnemo → Token use** adds up every
+request by day, model and job (answers, sub-agents, summaries, titles, pictures), chats you
+deleted included.
+
+What keeps a chat small:
+
+- **Tools open when needed.** Mnemo sees its most used tools and opens the others by group
+  (boards, tags, history, sub-agents and so on) when a job needs them. The tools it is told
+  about never change during a chat, so the provider's prompt cache keeps working. Switch it off
+  under **What Mnemo can use** if a model has trouble with it.
+- **Summaries.** Near the limit, the older messages are folded into a summary by the chat's
+  model. In a very long reply the oldest tool results make room first.
+- **The provider's cache.** Claude requests ask for it; OpenAI and most others use it by
+  themselves.
 
 ## What Mnemo can use and see
 

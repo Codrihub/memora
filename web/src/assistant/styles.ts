@@ -697,14 +697,11 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-chat.cw-narrow .mn-rb.on i{width:10px}
 
 /* Chat memory popover (the ring in the composer). */
-.mn-cx{position:fixed;z-index:120;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:16px;background:var(--panel,var(--surface-1));-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--line-strong);
+.mn-cx{position:fixed;z-index:120;max-height:min(76vh,640px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:16px;background:var(--panel,var(--surface-1));-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--line-strong);
   box-shadow:0 24px 60px -20px rgba(15,23,42,.35),0 8px 20px -10px rgba(15,23,42,.18);font-size:13px;animation:mnIn .18s var(--ease-out,ease-out) both}
 .mn-cx-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .mn-cx-h b{font-size:14px;font-weight:650}
 .mn-cx-h small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mn-cx-bar{position:relative;height:8px;border-radius:99px;background:color-mix(in srgb,var(--fg) 8%,transparent);overflow:visible}
-.mn-cx-bar i{position:absolute;inset:0 auto 0 0;width:var(--p);border-radius:inherit;background:var(--accent);transition:width .3s}
-.mn-cx-bar u{position:absolute;top:-3px;bottom:-3px;left:var(--c);width:2px;border-radius:2px;background:var(--warn,#d97706)}
 .mn-cx-n{color:var(--text-2,var(--fg))}.mn-cx-n b{font-weight:650;color:var(--fg)}
 .mn-cx p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
 .mn-cx-k{display:flex;align-items:center;gap:6px}.mn-cx-k .i{width:14px;height:14px;flex:none}

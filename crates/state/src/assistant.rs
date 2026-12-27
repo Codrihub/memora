@@ -8,7 +8,7 @@
 //! `tool_call_id`. Each provider adapter turns that history into its own wire format.
 
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
@@ -67,6 +67,30 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS messages_by_session ON messages(session_id, id);
 ";
 
+/// What every model request cost, added up per day, chat, model and job. Kept apart from the
+/// messages, so a deleted chat still counts.
+const USAGE_DDL: &str = "
+CREATE TABLE usage (
+  day TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  job TEXT NOT NULL,
+  requests INTEGER NOT NULL DEFAULT 0,
+  input INTEGER NOT NULL DEFAULT 0,
+  cached INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  thinking INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, session_id, model, job)
+);
+INSERT INTO usage (day, session_id, model, job, requests, input, output)
+  SELECT date(created_at, 'unixepoch'), session_id, json_extract(meta, '$.model'), 'chat',
+    COUNT(*), SUM(json_extract(meta, '$.input_tokens')), SUM(COALESCE(json_extract(meta, '$.output_tokens'), 0))
+  FROM messages
+  WHERE role = 'assistant' AND json_valid(meta)
+    AND json_extract(meta, '$.input_tokens') > 0 AND json_extract(meta, '$.model') IS NOT NULL
+  GROUP BY 1, 2, 3;
+";
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Provider {
     pub id: String,
@@ -95,6 +119,8 @@ pub struct Model {
     pub hidden: bool,
     /// From the provider's model list (true) or added by hand (false).
     pub fetched: bool,
+    /// What the provider's list says it can do.
+    pub can: Abilities,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -182,6 +208,49 @@ pub struct ListedModel {
     pub label: String,
     pub context_window: Option<i64>,
     pub max_output: Option<i64>,
+    pub can: Abilities,
+}
+
+/// What a model can do: `None` where nobody said.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Abilities {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vision: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<bool>,
+    /// Makes pictures itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<bool>,
+}
+
+impl Abilities {
+    /// These, and `other` where these say nothing.
+    pub fn or(self, other: Self) -> Self {
+        Self {
+            vision: self.vision.or(other.vision),
+            tools: self.tools.or(other.tools),
+            thinking: self.thinking.or(other.thinking),
+            images: self.images.or(other.images),
+        }
+    }
+}
+
+/// One line of the usage ledger, or a sum of several.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Usage {
+    pub day: String,
+    pub model: String,
+    /// `chat`, `sub`, `summary`, `title`, `vision` or `other`.
+    pub job: String,
+    pub requests: i64,
+    /// Everything sent, the part read from the provider's cache included.
+    pub input: i64,
+    pub cached: i64,
+    /// Everything written, thinking included.
+    pub output: i64,
+    pub thinking: i64,
 }
 
 pub struct Store {
@@ -212,7 +281,7 @@ impl Store {
         )
         .map_err(db_err)?;
         conn.execute_batch(DDL).map_err(db_err)?;
-        Self::migrate_branches(&conn)?;
+        Self::migrate(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -223,8 +292,8 @@ impl Store {
     /// a later version stands beside; `messages.parked` = NULL on the chat's active path, else
     /// the first message of the version the row was put away with; `sessions.fork_from` = the
     /// version start that was put away by a pending fork (the next owner or reply message
-    /// becomes a sibling of it; see `fork_at` and `unfork`).
-    fn migrate_branches(conn: &Connection) -> Result<()> {
+    /// becomes a sibling of it; see `fork_at` and `unfork`). Older binaries ignore all of it.
+    fn migrate(conn: &Connection) -> Result<()> {
         let has = |table: &str, col: &str| -> Result<bool> {
             let mut st = conn
                 .prepare(&format!("PRAGMA table_info({table})"))
@@ -236,15 +305,21 @@ impl Store {
                 .map_err(db_err)?;
             Ok(names.iter().any(|n| n == col))
         };
-        for (table, col) in [
-            ("messages", "branch_root"),
-            ("messages", "parked"),
-            ("sessions", "fork_from"),
+        for (table, col, kind) in [
+            ("messages", "branch_root", "INTEGER"),
+            ("messages", "parked", "INTEGER"),
+            ("sessions", "fork_from", "INTEGER"),
+            // What a provider's list says a model can do, as JSON (see `ListedModel::can`).
+            ("models", "can", "TEXT"),
         ] {
             if !has(table, col)? {
-                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} INTEGER"))
+                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {kind}"))
                     .map_err(db_err)?;
             }
+        }
+        if !has("usage", "day")? {
+            conn.execute_batch(&format!("BEGIN; {USAGE_DDL} COMMIT;"))
+                .map_err(db_err)?;
         }
         Ok(())
     }
@@ -336,7 +411,7 @@ impl Store {
         let c = self.c();
         let mut st = c
             .prepare(
-                "SELECT provider_id,model_id,label,context_window,max_output,pinned,hidden,fetched FROM models
+                "SELECT provider_id,model_id,label,context_window,max_output,pinned,hidden,fetched,can FROM models
                  ORDER BY pinned DESC, provider_id, model_id",
             )
             .map_err(db_err)?;
@@ -351,6 +426,10 @@ impl Store {
                     pinned: r.get::<_, i64>(5)? != 0,
                     hidden: r.get::<_, i64>(6)? != 0,
                     fetched: r.get::<_, i64>(7)? != 0,
+                    can: r
+                        .get::<_, Option<String>>(8)?
+                        .and_then(|v| serde_json::from_str(&v).ok())
+                        .unwrap_or_default(),
                 })
             })
             .map_err(db_err)?;
@@ -385,10 +464,10 @@ impl Store {
         // What the provider reports wins: limits follow the provider, not a guess.
         for m in list {
             tx.execute(
-                "INSERT INTO models (provider_id,model_id,label,context_window,max_output,fetched) VALUES (?1,?2,?3,?4,?5,1)
+                "INSERT INTO models (provider_id,model_id,label,context_window,max_output,fetched,can) VALUES (?1,?2,?3,?4,?5,1,?6)
                  ON CONFLICT(provider_id,model_id) DO UPDATE SET label=CASE WHEN ?3='' THEN label ELSE ?3 END,
-                   context_window=COALESCE(?4,context_window), max_output=COALESCE(?5,max_output), fetched=1",
-                params![provider, m.id, m.label, m.context_window, m.max_output],
+                   context_window=COALESCE(?4,context_window), max_output=COALESCE(?5,max_output), fetched=1, can=?6",
+                params![provider, m.id, m.label, m.context_window, m.max_output, serde_json::to_string(&m.can).ok()],
             )
             .map_err(db_err)?;
         }
@@ -491,6 +570,60 @@ impl Store {
             .map_err(db_err)?;
         }
         Ok(())
+    }
+
+    // ---- usage ----
+
+    /// Add one request to the ledger.
+    pub fn add_usage(&self, session: &str, u: &Usage) -> Result<()> {
+        self.c()
+            .execute(
+                "INSERT INTO usage (day,session_id,model,job,requests,input,cached,output,thinking)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+                 ON CONFLICT(day,session_id,model,job) DO UPDATE SET
+                   requests=requests+?5, input=input+?6, cached=cached+?7, output=output+?8, thinking=thinking+?9",
+                params![u.day, session, u.model, u.job, u.requests, u.input, u.cached, u.output, u.thinking],
+            )
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    /// One chat's requests by model and job.
+    pub fn session_usage(&self, session: &str) -> Result<Vec<Usage>> {
+        self.usage(
+            "WHERE session_id=?1 GROUP BY model, job ORDER BY 5 DESC",
+            session,
+        )
+    }
+
+    /// Every chat's requests since `day` (`YYYY-MM-DD`), by day, model and job.
+    pub fn usage_since(&self, day: &str) -> Result<Vec<Usage>> {
+        self.usage("WHERE day>=?1 GROUP BY day, model, job ORDER BY day", day)
+    }
+
+    fn usage(&self, which: &str, arg: &str) -> Result<Vec<Usage>> {
+        let c = self.c();
+        let mut st = c
+            .prepare(&format!(
+                "SELECT day, model, job, SUM(requests), SUM(input), SUM(cached), SUM(output), SUM(thinking)
+                 FROM usage {which}"
+            ))
+            .map_err(db_err)?;
+        let rows = st
+            .query_map([arg], |r| {
+                Ok(Usage {
+                    day: r.get(0)?,
+                    model: r.get(1)?,
+                    job: r.get(2)?,
+                    requests: r.get(3)?,
+                    input: r.get(4)?,
+                    cached: r.get(5)?,
+                    output: r.get(6)?,
+                    thinking: r.get(7)?,
+                })
+            })
+            .map_err(db_err)?;
+        rows.collect::<std::result::Result<_, _>>().map_err(db_err)
     }
 
     // ---- sessions and messages ----
@@ -1006,6 +1139,44 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn the_ledger_starts_from_the_stored_replies_and_adds_up() {
+        let s = Store::open_memory().unwrap();
+        s.create_session("c", "Chat", "global", "", 1).unwrap();
+        for (tin, tout) in [(100, 10), (200, 20)] {
+            let reply = NewMessage {
+                role: "assistant".into(),
+                content: "a".into(),
+                meta: Some(json!({"model": "p/m", "input_tokens": tin, "output_tokens": tout})),
+                ..Default::default()
+            };
+            s.append("c", &reply, 86_400).unwrap();
+        }
+        // A store from before the ledger.
+        s.c().execute_batch("DROP TABLE usage").unwrap();
+        Store::migrate(&s.c()).unwrap();
+        let one = Usage {
+            day: "1970-01-02".into(),
+            model: "p/m".into(),
+            job: "chat".into(),
+            requests: 1,
+            input: 50,
+            cached: 40,
+            output: 5,
+            thinking: 2,
+        };
+        s.add_usage("c", &one).unwrap();
+        // Opening it again adds nothing twice.
+        Store::migrate(&s.c()).unwrap();
+        let all = s.session_usage("c").unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].requests, all[0].input, all[0].cached), (3, 350, 40));
+        assert_eq!((all[0].output, all[0].thinking), (35, 2));
+        s.delete_session("c").unwrap();
+        assert_eq!(s.usage_since("1970-01-01").unwrap()[0].input, 350);
+        assert!(s.usage_since("1970-01-03").unwrap().is_empty());
+    }
+
+    #[test]
     fn edits_and_regenerations_branch_and_switch_on_the_active_path() {
         let s = Store::open_memory().unwrap();
         s.create_session("c", "Chat", "global", "", 1).unwrap();
@@ -1151,7 +1322,7 @@ mod tests {
         let s = Store::init(conn).unwrap();
         assert_eq!(s.messages("o").unwrap().len(), 1);
         // Running the migration again is harmless.
-        Store::migrate_branches(&s.c()).unwrap();
+        Store::migrate(&s.c()).unwrap();
     }
 
     #[test]

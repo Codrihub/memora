@@ -11,12 +11,15 @@ pub(crate) mod agents;
 mod sessions;
 use sessions::*;
 pub mod docs;
+pub(crate) mod limits;
 pub mod live;
 pub mod mentions;
 pub mod owner;
 pub(crate) mod plan;
 pub mod providers;
 pub mod roles;
+pub(crate) mod tokens;
+pub(crate) mod toolbox;
 pub mod uploads;
 
 use axum::{
@@ -179,6 +182,7 @@ pub fn router() -> Router<AppState> {
             post(h_session_delete),
         )
         .route("/api/assistant/sessions/prune", post(h_prune))
+        .route("/api/assistant/usage", get(h_usage))
         .route("/api/assistant/skills", get(h_skills))
         .route(
             "/api/assistant/suggestions",
@@ -540,6 +544,7 @@ async fn h_provider_delete(
         return bad("id is required");
     };
     let _ = store.delete_provider(&id);
+    limits::forget_provider(store, &id);
     h_state(State(st), None).await
 }
 
@@ -618,9 +623,13 @@ fn state_json(store: &Store) -> Value {
         BLIND,
         plan::PLANS,
         agents::AGENTS,
+        limits::OWN,
+        limits::LEARNED,
+        tokens::RATIOS,
     ] {
         prefs.remove(k);
     }
+    let table = limits::Table::load(store);
     let seen_thinking = thinkers(store);
     let provs = store.providers().unwrap_or_default();
     // Each model says whether it can think (the chat then offers a thinking level).
@@ -630,14 +639,23 @@ fn state_json(store: &Store) -> Value {
         .into_iter()
         .map(|m| {
             let p = provs.iter().find(|p| p.id == m.provider_id);
-            let thinks = seen_thinking.contains(&format!("{}/{}", m.provider_id, m.model_id))
-                || providers::may_think(
-                    p.map_or("", |p| p.kind.as_str()),
-                    p.map_or("", |p| p.api_style.as_str()),
-                    &m.model_id,
-                );
+            let key = format!("{}/{}", m.provider_id, m.model_id);
+            let own = table.own(&key);
+            let thinks = own.thinking.unwrap_or_else(|| {
+                seen_thinking.contains(&key)
+                    || providers::may_think(
+                        p.map_or("", |p| p.kind.as_str()),
+                        p.map_or("", |p| p.api_style.as_str()),
+                        &m.model_id,
+                    )
+            });
             let mut v = serde_json::to_value(&m).unwrap_or(Value::Null);
             v["thinks"] = json!(thinks);
+            // The figures in use, where they come from, and what the owner set.
+            let l = table.of(&m.provider_id, &m.model_id);
+            v["context_window"] = json!(l.context_known().then_some(l.context));
+            v["limits"] = json!(l);
+            v["own"] = json!(own);
             // The levels it takes, where known; otherwise the chat offers every level.
             if let Some(l) = providers::think_levels(
                 p.map_or("", |p| p.kind.as_str()),
@@ -659,14 +677,6 @@ fn state_json(store: &Store) -> Value {
         "own_tools": OWN_TOOLS,
         "defaults": {"context_tokens": DEFAULT_CONTEXT, "max_output_tokens": DEFAULT_MAX_OUTPUT, "max_steps": DEFAULT_STEPS},
     })
-}
-
-fn opt_int(b: &Value, k: &str) -> Option<Option<i64>> {
-    match b.get(k) {
-        None => None,
-        Some(Value::Null) => Some(None),
-        Some(v) => Some(v.as_i64().filter(|n| *n > 0)),
-    }
 }
 
 async fn h_model_set(
@@ -695,15 +705,24 @@ async fn h_model_set(
         return bad("set up that provider first");
     }
     let label = s(&b, "label");
-    let res = store.set_model(
-        &p,
-        &m,
-        label.as_deref(),
-        opt_int(&b, "context_window"),
-        opt_int(&b, "max_output"),
-        b.get("pinned").and_then(Value::as_bool),
-        b.get("hidden").and_then(Value::as_bool),
-    );
+    // `context_window` and `max_output` are the older names of these two.
+    let mut own = b.clone();
+    for (old, new) in [("context_window", "context"), ("max_output", "output")] {
+        if let Some(v) = b.get(old) {
+            own[new] = v.clone();
+        }
+    }
+    let res = limits::set_own(store, &format!("{p}/{m}"), &own).and_then(|()| {
+        store.set_model(
+            &p,
+            &m,
+            label.as_deref(),
+            None,
+            None,
+            b.get("pinned").and_then(Value::as_bool),
+            b.get("hidden").and_then(Value::as_bool),
+        )
+    });
     match res {
         Ok(()) => Json(state_json(store)).into_response(),
         Err(e) => bad(&e),
@@ -775,7 +794,7 @@ async fn h_prefs(
                     || v.as_str()
                         .is_some_and(|x| ["ask", "auto", "read"].contains(&x))
             }
-            "launcher" | "intro_done" => v.is_null() || v.is_boolean(),
+            "launcher" | "intro_done" | toolbox::ON_DEMAND => v.is_null() || v.is_boolean(),
             UI_LANG => {
                 v.is_null()
                     || v.as_str()
@@ -820,6 +839,37 @@ async fn h_prefs(
         }
     }
     Json(state_json(store)).into_response()
+}
+
+/// `GET /api/assistant/usage?days=30` -> `{days, models, jobs, total, tools}`: what Mnemo's
+/// requests cost, deleted chats included, and about what its tools add to each request.
+async fn h_usage(
+    State(st): State<AppState>,
+    key: Option<Extension<ApiKeyCaller>>,
+    Query(q): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    if let Some(r) = browser_only(&key) {
+        return r;
+    }
+    let store = match store(&st) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let days = q
+        .get("days")
+        .and_then(|d| d.parse().ok())
+        .unwrap_or(30)
+        .clamp(1, 366);
+    let st2 = st.clone();
+    let v = crate::blocking(move || {
+        let mut v = tokens::report(store, days);
+        let all = chat_tools(&st2, store, false, None);
+        let cost = |tools: &[ToolDef]| tools.iter().map(toolbox::weight).sum::<i64>();
+        v["tools"] = json!({"all": cost(&all), "on_demand": cost(&toolbox::short(&all))});
+        v
+    })
+    .await;
+    Json(v).into_response()
 }
 
 // ---------------- sessions ----------------
@@ -1777,7 +1827,7 @@ fn first_words(store: &Store, id: &str) -> String {
 }
 
 /// A short title for a chat from its first exchange (the model writes it).
-fn chat_title(store: &Store, id: &str, model: &str, ep: &Endpoint) -> String {
+fn chat_title(store: &Store, id: &str, key: &str, model: &str, ep: &Endpoint) -> String {
     let msgs = store.messages(id).unwrap_or_default();
     let ask = msgs
         .iter()
@@ -1817,7 +1867,7 @@ fn chat_title(store: &Store, id: &str, model: &str, ep: &Endpoint) -> String {
         clip(&reply, 800)
     );
     for _ in 0..2 {
-        if let Some(t) = title_from(providers::run(
+        let turn = providers::run(
             ep,
             model,
             TITLE_SYSTEM,
@@ -1825,7 +1875,11 @@ fn chat_title(store: &Store, id: &str, model: &str, ep: &Endpoint) -> String {
             &[],
             &opts,
             &mut |_| true,
-        )) {
+        );
+        if let Ok(t) = &turn {
+            tokens::record(store, id, key, "title", t);
+        }
+        if let Some(t) = title_from(turn) {
             return t;
         }
     }
@@ -1921,76 +1975,30 @@ fn tool_defs(st: &AppState) -> Vec<ToolDef> {
     defs
 }
 
-/// What Mnemo can tell the owner about itself (its features change with Memora). Chats
-/// keep the prompt they began with; one from before this text gets it added once, at the
-/// end, so it stays the same for the rest of that chat.
-const FEATURES_MARK: &str = "[Mnemo features 14]";
-const FEATURES: &str = "[Mnemo features 14] What you can do in Memora (explain it when the owner asks):\n\
-- @mnemo in notes: a line `@mnemo: <request>` anywhere in a note (also in a list item or a quote) asks you. \
-A few seconds after the note is saved you run the request in that note's chat, titled \"@mnemo · <note>\" (one chat \
-per note: later requests in the same note join it); writing `@mnemo: <request>` into a note yourself (from a chat) asks \
-you there too; \
-when you are done the request is struck through (~~@mnemo: ...~~) and your reply is quoted right under it in the \
-note. The note editor suggests `@mnemo:` when the owner types @ or /mn. Other agents ask you the same way with \
-their mention_agent tool and agent \"mnemo\". So yes: mentioning you in a note works on its own.\n\
-- Replies keep running on the server when the owner leaves the chat or the page; the chat shows a spinner and \
-they can come back to it. Regenerate and Try again run a turn again.\n\
-- Each chat keeps the whole conversation for its model; only when it is full the older part is compacted into a \
-summary (the memory ring in the composer shows how full it is).\n\
-- While you answer, the owner can queue messages (they go out one by one as each reply ends, on every device), \
-send one now (your reply is cut where it is and you answer the new message), or stop you (what you wrote stays). \
-The chat follows live on every device the owner has it open on.\n\
-- The owner picks how hard you think (Auto, Off, Low, Medium, High) for models that can think, and can line up \
-fallback models in Settings, Mnemo: when the chat's model fails, the next one carries on.\n\
-- Chats are connected: list_chats shows the owner's other chats, search_chats finds words in any of them \
-(titles and messages) and read_chat reads one. When the owner points at another chat or something said before, \
-look it up instead of guessing, and say which chat it came from. Every chat can also be searched from the chat \
-list's search box, downloaded, or saved as a Markdown note from its menu.\n\
-- Skills: reusable instructions kept as notes in the folder \"Skills\" (one note per skill; the file name is \
-the skill's name, e.g. Skills/tidy-meeting.md, then a line `description: <what it is for>`, then the steps). The \
-owner runs one by typing /<name> in the chat (the composer lists them after a slash); its steps then come with \
-the message. When asked, make, change or remove skills with your note tools (create_memory, save_memory, \
-rename_memory, soft_delete moves one to the Trash); write steps that are clear and reusable.\n\
-- Models for each job (Settings, Mnemo): besides the chat model the owner can set a model that reads images \
-(describe_image, and it describes attached pictures for a chat model that cannot see), one that makes images \
-(generate_image), one that reads replies aloud (the Listen button) and one that listens (the mic in the composer). \
-Sub-agents need no setup: delegate hands a self-contained task to a sub-agent you name (Reader, Audit-1), \
-several at once (say one note or folder each), and you answer from what they report. They run on the owner's \
-default model, then the fallbacks, unless the owner names a model; the delegate tool lists them all. The owner \
-follows them and switches their model in Agents at the top right of the chat.\n\
-- Your notes about the owner: remember_owner, update_owner_memory and forget_owner_memory keep short notes on how \
-they like answers, who they are and what they like, learned quietly as you go; they come with their messages. The \
-owner sees, edits and deletes them in Settings, Mnemo, What Mnemo knows about you, and can turn learning off. \
-Nothing is learned in a fleeting chat.\n\
-- Fleeting chats: the owner can start a chat that is not kept; it disappears (with the images sent in it) when \
-they leave it, and it is left out of search and of list_chats. Changes you make to notes in it stay. Everything \
-else works as in any chat: every tool, sub-agents, skills and the models for each job; only your notes about \
-the owner are left out.\n\
-- Pictures: view_image lets you look at a picture in the vault (one a note shows: its path, or the path as written \
-plus the note). A picture on the web (an http address) cannot be opened, as you have no browser: say so, and ask the \
-owner to download it and send it in the chat or put it in the note.\n\
-- show_items puts notes, folders, images or the vault in your reply as cards that open on a tap.\n\
-- New changes from outside Memora: notes and folders that appear, are deleted, moved or renamed in the vault \
-folder by hand or by another app (a sync tool such as iCloud or Dropbox, a script, git) are listed in the sidebar \
-until marked as seen. list_outside shows them to you; when the owner asks you to sort them out, file, rename, tag or \
-link the new notes with your tools, then mark_seen what you handled (mark_seen only clears the list; it never \
-changes a note). What Memora itself writes, you included, is never listed.\n\
-- ask_owner asks the owner a question with options to tap (and Other); there are two permission modes, \
-Ask first (changes wait for an approving answer) and Auto (changes go ahead, long jobs keep going).\n\
-- current_time tells the date, time, weekday and the owner's time zone; search_docs and read_docs read \
-Memora's own documentation (link the page you used).\n\
-- Your tool calls show in Activity under your name, marked with who you worked for (chat, console or a note \
-mention); the Mnemo page has your own Activity view.\n\
-- The console has you too: /mnemo in the Memora terminal app, with the same chats, models and keys.\n\
-- Visuals: when a chart, graph, diagram, timeline or small mock-up explains better than text, you may add one \
-self-contained ```html block (inline CSS and JavaScript, or SVG; scripts from https CDNs are allowed). It cannot \
-fetch anything, so put the data in the page. Once your reply is done the web app shows it as a file card that \
-opens the page beside the chat (full screen on phones), with Preview, Code, Copy and Download. Use it only when it helps, \
-keep it light, and never in a reply written into a note. Each page is a file the owner keeps working on, like an \
-artifact: its <title> names it. When they ask to change, fix, tidy or restyle a page you made in this chat, start from \
-your latest version of it (in this chat, or list_artifacts and read_artifact for one from another chat) and write the whole page again with the same \
-<title>, keeping what they did not ask to change: the app shows it as the next version of the same file and opens \
-it. Give a page a new <title> only when they ask for a new, separate one.";
+/// What Mnemo must know about Memora beyond its tools (their descriptions say the rest, and
+/// read_docs has the whole story). Chats keep the prompt they began with; one from before
+/// this text gets it added at the end, the same way every time.
+const FEATURES_MARK: &str = "[Mnemo features ";
+const FEATURES: &str = "[Mnemo features 15] How you work in Memora (read_docs \"mnemo\" explains it all when the owner asks):\n\
+- Notes can ask you: a line `@mnemo: <request>` in a note runs in that note's own chat a few seconds after it is \
+saved, also when you write the line yourself. Your reply is quoted under it. Other agents ask with mention_agent.\n\
+- Replies go on when the owner leaves. They can queue messages, send one at once, or stop you.\n\
+- The owner sets your permission (Ask first: a change waits for an ask_owner option marked approve; Auto: it goes \
+ahead; Read only), how hard you think, fallback models, and the models that read or make images, speak and listen, \
+in Settings, Mnemo.\n\
+- Skills are notes in the folder \"Skills\": the file name is the skill's name, then a line `description: <what it is \
+for>`, then clear, reusable steps. The owner runs one with /<name>. Make and change them like any note.\n\
+- What you note about the owner comes with their messages; they see and edit it in Settings. In a fleeting chat \
+nothing is learned and the chat disappears, but changes to notes stay.\n\
+- You have no browser: a picture or page on the web cannot be opened. Ask the owner to attach it or put it in a note.\n\
+- list_outside shows notes changed in the vault folder by hand or by another app. When asked to sort them out, file, \
+rename, tag or link them, then mark_seen what you handled.\n\
+- Sub-agents (delegate) run on the owner's default model unless they name another.\n\
+- When a chart, diagram, timeline or small mock-up explains better than text, add one self-contained ```html block \
+(inline CSS and JavaScript, or SVG; https CDNs are allowed, but it cannot fetch data, so put the data in the page). \
+It opens beside the chat as a file named by its <title>. To change a page, write all of it again with the same \
+<title>, starting from its latest version (list_artifacts and read_artifact for one from another chat). Never put \
+one in a reply that goes into a note.";
 
 fn system_prompt(st: &AppState, scope: &str, extra: Option<&str>) -> String {
     let (stats, note) = {
@@ -2099,26 +2107,6 @@ fn civil_date(secs: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     format!("{:04}-{:02}-{:02}", if m <= 2 { y + 1 } else { y }, m, d)
-}
-
-fn approx_tokens(text: &str) -> i64 {
-    (text.chars().count() as i64 + 3) / 4
-}
-
-fn msg_tokens(m: &Msg) -> i64 {
-    match m {
-        Msg::User(x) => approx_tokens(x),
-        // A picture costs roughly this much on the common providers.
-        Msg::UserImages { text, images } => approx_tokens(text) + 1100 * images.len() as i64,
-        Msg::Assistant { text, calls, .. } => {
-            approx_tokens(text)
-                + calls
-                    .iter()
-                    .map(|c| approx_tokens(&c.arguments.to_string()) + 10)
-                    .sum::<i64>()
-        }
-        Msg::Tool { output, .. } => approx_tokens(output),
-    }
 }
 
 /// Most images sent with one request, from the newest messages back; older ones stay text.
@@ -2251,8 +2239,17 @@ fn blind_list(store: &Store) -> Vec<String> {
         .collect()
 }
 
+/// Whether a model gets pictures as text: the owner's word, else what its provider or a
+/// failure said.
 fn blind_in(store: &Store, key: &str) -> bool {
-    blind_list(store).iter().any(|k| k == key)
+    let table = limits::Table::load(store);
+    if let Some(sees) = table.own(key).vision {
+        return !sees;
+    }
+    let says = key
+        .split_once('/')
+        .and_then(|(p, m)| table.of(p, m).can.vision);
+    says == Some(false) || blind_list(store).iter().any(|k| k == key)
 }
 
 fn mark_blind_in(store: &Store, key: &str) {
@@ -2365,11 +2362,7 @@ fn refuses_images(e: &str) -> bool {
 
 /// Tokens the chat's history takes now (after its latest compaction), before any trimming.
 fn history_tokens(messages: &[memora_state::assistant::Message]) -> i64 {
-    history_within(messages, i64::MAX)
-        .0
-        .iter()
-        .map(msg_tokens)
-        .sum()
+    tokens::of(&history_within(messages, i64::MAX).0)
 }
 
 /// A summary Mnemo wrote of the older part of a chat; it stands in for every message before
@@ -2512,7 +2505,9 @@ the rest of the message after the skill name is what to apply it to.)\n<skill>\n
                                 id: c["id"].as_str().unwrap_or("").to_string(),
                                 name: c["name"].as_str().unwrap_or("").to_string(),
                                 arguments: c["arguments"].clone(),
+                                via: c["via"] == true,
                             })
+                            .map(toolbox::written)
                             .collect()
                     })
                     .unwrap_or_default(),
@@ -2561,7 +2556,7 @@ the rest of the message after the skill name is what to apply it to.)\n<skill>\n
             .expect("pushed")
             .push(opened_pictures(&mut seen_images));
     }
-    let size = |t: &Vec<Msg>| -> i64 { t.iter().map(msg_tokens).sum() };
+    let size = |t: &Vec<Msg>| tokens::of(t);
     let mut total: i64 = turns.iter().map(size).sum();
     let mut trimmed = false;
     while turns.len() > 1 && total > budget {
@@ -2570,6 +2565,8 @@ the rest of the message after the skill name is what to apply it to.)\n<skill>\n
         trimmed = true;
     }
     let mut out = paired(turns.into_iter().flatten().collect());
+    // The newest turn alone may be too long: a job of many steps keeps all their results.
+    tokens::empty_old_results(&mut out, budget);
     if trimmed {
         // Leaving out earlier turns changes what thinking blocks were bound to: send none.
         for m in &mut out {
@@ -3103,6 +3100,7 @@ might ask {NAME}, their notes agent, about these notes right now: finding, summa
             &mut |_| true,
         )
         .ok()?;
+        tokens::record(store, "", &format!("{provider}/{model}"), "other", &t);
         let items: Vec<String> = t
             .text
             .lines()
@@ -3913,14 +3911,30 @@ async fn h_rerun(
 }
 
 /// What one model gets in one chat: its limits, the chat's frozen prompt, the tools and the
-/// tokens left for history.
+/// tokens left for history. Sizes are estimates; `ratio` turns them into the model's own count.
 pub(crate) struct Setup {
-    ctx: i64,
+    limits: limits::Limits,
     max_out: u64,
     system: String,
+    /// The tools sent with each request.
     tools: Vec<ToolDef>,
-    fixed: i64,
+    /// Every tool the chat has, those behind `find_tools` included.
+    all_tools: Vec<ToolDef>,
+    fixed: tokens::Parts,
+    ratio: f64,
     budget: i64,
+}
+
+/// Every tool of a chat (or of a sub-agent) that the owner has not switched off.
+fn chat_tools(st: &AppState, store: &Store, fleeting: bool, chat: Option<&str>) -> Vec<ToolDef> {
+    let mut tools = tool_defs(st);
+    tools.extend(roles::defs(st, store, false, chat));
+    if owner::learning(store) && !fleeting {
+        tools.extend(owner::defs());
+    }
+    let off = tools_off(store, false);
+    tools.retain(|t| !off.contains(&t.name));
+    tools
 }
 
 fn setup(
@@ -3932,24 +3946,10 @@ fn setup(
     model: &str,
 ) -> Setup {
     let prefs = store.prefs().unwrap_or_default();
-    let m = store
-        .models()
-        .unwrap_or_default()
-        .into_iter()
-        .find(|x| x.provider_id == provider && x.model_id == model);
-    let ctx = m
-        .as_ref()
-        .and_then(|x| x.context_window)
-        .or_else(|| prefs.get("context_tokens").and_then(Value::as_i64))
-        .unwrap_or(DEFAULT_CONTEXT);
-    let max_out = m
-        .as_ref()
-        .and_then(|x| x.max_output)
-        .map(|n| n as u64)
-        .or_else(|| prefs.get("max_output_tokens").and_then(Value::as_u64))
-        .unwrap_or(DEFAULT_MAX_OUTPUT)
-        // A reply never gets more than a quarter of a small model's window.
-        .min((ctx as u64 / 4).max(1024));
+    let key = format!("{provider}/{model}");
+    let limits = limits::Table::load(store).of(provider, model);
+    // A reply never gets more than a quarter of a small model's window.
+    let max_out = limits.output.min((limits.context / 4).max(1024));
     // The prompt written when the chat began, so it never changes under the conversation
     // (a rebuilt prompt would void the model's earlier thinking); older chats rebuild it.
     let system = store
@@ -3976,38 +3976,55 @@ fn setup(
                 prefs.get("system_prompt").and_then(Value::as_str),
             )
         });
-    let mut tools = tool_defs(st);
-    tools.extend(roles::defs(st, store, false));
-    if owner::learning(store) && !fleeting_ids(store).contains(id) {
-        tools.extend(owner::defs());
-    }
-    let off = tools_off(store, false);
-    tools.retain(|t| !off.contains(&t.name));
-    let fixed = approx_tokens(&system)
-        + approx_tokens(
-            &serde_json::to_string(&tools.iter().map(|t| &t.parameters).collect::<Vec<_>>())
-                .unwrap_or_default(),
-        );
-    let budget = (ctx - max_out as i64 - fixed).max(1_000);
+    let (all_tools, system) = if limits.can.tools == Some(false) {
+        (Vec::new(), format!("{system}\n\n{NO_TOOLS}"))
+    } else {
+        (
+            chat_tools(st, store, fleeting_ids(store).contains(id), Some(&key)),
+            system,
+        )
+    };
+    let tools = if toolbox::on_demand(store) {
+        toolbox::short(&all_tools)
+    } else {
+        all_tools.clone()
+    };
+    let fixed = tokens::Parts::fixed(&system, &tools);
+    let ratio = tokens::ratio(store, &key);
+    let budget =
+        ((tokens::room(&limits, max_out) as f64 / ratio) as i64 - fixed.total()).max(1_000);
     Setup {
-        ctx,
-        max_out,
+        limits,
+        max_out: max_out as u64,
         system,
         tools,
+        all_tools,
         fixed,
+        ratio,
         budget,
     }
 }
 
+/// For a model that cannot call tools.
+const NO_TOOLS: &str = "This model cannot use tools, so none of the tools above are there: you cannot open, \
+search or change notes. Answer from what the owner writes and attaches, and say so when a request needs a tool.";
+
 /// How full the chat's memory is for this model.
-fn context_json(stp: &Setup, messages: &[memora_state::assistant::Message], model: &str) -> Value {
+fn context_json(store: &Store, id: &str, stp: &Setup, model: &str) -> Value {
+    let messages = store.messages(id).unwrap_or_default();
+    let history = history_within(&messages, i64::MAX).0;
+    let parts = stp.fixed.with(&history).at(stp.ratio);
+    let full = stp.fixed.total() + stp.budget * COMPACT_AT / 100;
     json!({
-        "used": stp.fixed + history_tokens(messages),
-        "window": stp.ctx,
+        "used": parts.total(),
+        "parts": parts,
+        "window": stp.limits.context,
+        "window_from": stp.limits.context_from,
         "reserved_output": stp.max_out,
-        "compact_at": stp.fixed + stp.budget * COMPACT_AT / 100,
+        "compact_at": tokens::real(full, stp.ratio),
         "compactions": messages.iter().filter(|m| is_compact(m)).count(),
         "model": model,
+        "spent": store.session_usage(id).unwrap_or_default(),
     })
 }
 
@@ -4068,7 +4085,7 @@ fn compact(
         active
             .iter()
             .filter(|m| m.id >= from)
-            .map(|m| approx_tokens(&m.content))
+            .map(|m| tokens::prose(&m.content))
             .sum()
     };
     let mut keep = users[users.len() - 2];
@@ -4140,6 +4157,7 @@ fn compact(
             providers::Stream::Think(_) => true,
         },
     )?;
+    tokens::record(store, id, &format!("{provider}/{model}"), "summary", &turn);
     let text = turn.text.trim().to_string();
     if text.is_empty() {
         return Err("the model wrote an empty summary".into());
@@ -4148,7 +4166,7 @@ fn compact(
     if !on("") {
         return Err("stopped".into());
     }
-    let tokens = approx_tokens(&text);
+    let size = tokens::prose(&text);
     store
         .append(
             id,
@@ -4161,7 +4179,7 @@ fn compact(
             memora_state::now(),
         )
         .map_err(|e| e.to_string())?;
-    Ok(Some((older.len(), tokens, text)))
+    Ok(Some((older.len(), size, text)))
 }
 
 /// The owner's answers: `(the latest message approves a change, they said yes to the latest
@@ -4301,7 +4319,7 @@ answer what should change; Mnemo asks the owner."
     } else if c.name == roles::DESCRIBE_IMAGE {
         roles::describe_image(st, store, &c.arguments)
     } else if c.name == roles::GENERATE_IMAGE {
-        roles::generate_image(st, store, who, &c.arguments)
+        roles::generate_image(st, store, id, who, &c.arguments)
     } else if allowed {
         st.mcp
             .call_tool_by(&c.name, &c.arguments, who)
@@ -4309,6 +4327,70 @@ answer what should change; Mnemo asks the owner."
     } else {
         Err(format!("{} is not one of {NAME}'s tools", c.name))
     }
+}
+
+/// Fold the older turns into a summary, shown in the chat as it is written. False when nobody
+/// is there to read it.
+fn fold(
+    store: &Store,
+    id: &str,
+    provider: &str,
+    model: &str,
+    ep: &Endpoint,
+    stp: &Setup,
+    tx: &tokio::sync::mpsc::UnboundedSender<String>,
+) -> bool {
+    if !send(tx, json!({"type": "compacting"})) {
+        return false;
+    }
+    // The summary streams into the divider as it is written.
+    let mut on_sum = |t: &str| send(tx, json!({"type": "compact_text", "delta": t}));
+    match compact(store, id, provider, model, ep, stp, &mut on_sum) {
+        Ok(Some((n, t, summary))) => {
+            send(
+                tx,
+                json!({"type": "compacted", "messages": n, "tokens": t, "summary": summary}),
+            );
+            live::notify(id, &json!({"type": "compacted"}));
+        }
+        Ok(None) => {}
+        Err(e) => {
+            send(
+                tx,
+                json!({"type": "notice", "text": format!("Could not compact the chat ({e}); older messages are left out instead.")}),
+            );
+        }
+    }
+    true
+}
+
+/// No thinking fields for a model the owner says does not think.
+fn quiet(opts: &mut Options, stp: &Setup) {
+    if stp.limits.can.thinking == Some(false) {
+        (opts.think, opts.effort) = (false, None);
+    }
+}
+
+/// Run a tool from a chat's or sub-agent's own list, `find_tools` included.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn exec_listed(
+    st: &AppState,
+    store: &Store,
+    id: &str,
+    who: &Caller,
+    approved: bool,
+    tools: &[ToolDef],
+    c: &ToolCall,
+    sub: Option<&str>,
+) -> Result<Value, String> {
+    if c.name == toolbox::FIND {
+        return toolbox::find(tools, &c.arguments);
+    }
+    if let Some(e) = toolbox::unreadable(c) {
+        return Err(e);
+    }
+    toolbox::check(tools, c)?;
+    exec_tool(st, store, id, who, approved, c, sub)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4343,6 +4425,7 @@ fn run_agent(
         ..Default::default()
     };
     opts.set_level(&ep, &model, &level);
+    quiet(&mut opts, &stp);
     // Models to carry on with when this one fails, in the owner's order.
     let mut fallbacks = fallback_chain(store, &provider, &model).into_iter();
     // The model that failed before a fallback took over (noted on the next stored reply).
@@ -4364,37 +4447,18 @@ fn run_agent(
     // Sub-agents spend tokens of their own: in Auto they just run; otherwise once the owner
     // said yes to them, unless the owner turned that question off.
     let subs_ok = auto || !roles::confirm_first(store) || subs_yes;
-    let budget = stp.budget;
     // Near full: fold the older turns into a summary before this turn (the whole chat stays
     // in memory, just shorter). If that fails, the oldest turns are left out instead.
-    let full = history_tokens(&store.messages(id).unwrap_or_default()) > budget * COMPACT_AT / 100;
-    if full {
-        if !send(tx, json!({"type": "compacting"})) {
-            return Outcome::Stopped;
-        }
-        // The summary streams into the divider as it is written.
-        let mut on_sum = |t: &str| send(tx, json!({"type": "compact_text", "delta": t}));
-        match compact(store, id, &provider, &model, &ep, &stp, &mut on_sum) {
-            Ok(Some((n, t, summary))) => {
-                send(
-                    tx,
-                    json!({"type": "compacted", "messages": n, "tokens": t, "summary": summary}),
-                );
-                live::notify(id, &json!({"type": "compacted"}));
-            }
-            Ok(None) => {}
-            Err(e) => {
-                send(
-                    tx,
-                    json!({"type": "notice", "text": format!("Could not compact the chat ({e}); older messages are left out instead.")}),
-                );
-            }
-        }
+    let full =
+        history_tokens(&store.messages(id).unwrap_or_default()) > stp.budget * COMPACT_AT / 100;
+    if full && !fold(store, id, &provider, &model, &ep, &stp, tx) {
+        return Outcome::Stopped;
     }
     let who = caller_for(on_behalf);
     let (mut tin, mut tout) = (0u64, 0u64);
     let mut key = format!("{provider}/{model}");
-    let start = json!({"type": "start", "model": key, "context": context_json(&stp, &store.messages(id).unwrap_or_default(), &key)});
+    let start =
+        json!({"type": "start", "model": key, "context": context_json(store, id, &stp, &key)});
     if !send(tx, start) {
         return Outcome::Stopped;
     }
@@ -4402,6 +4466,8 @@ fn run_agent(
     // once so every step sends the same words.
     let plan_note = plan::prompt_text(store, id);
     let mut step = 0;
+    // A request the model found too long is made smaller and sent once more.
+    let mut shortened = false;
     while step < steps {
         let stored = store.messages(id).unwrap_or_default();
         let (mut history, trimmed) = history_within(&stored, stp.budget);
@@ -4517,6 +4583,20 @@ fn run_agent(
             Ok(t) => t,
             // Stopped or cut for a newer message: whoever cut it kept what it wrote so far.
             Err(e) if e == "stopped" || tx.is_closed() => return Outcome::Stopped,
+            Err(e) if !shortened && !got.get() && limits::too_long(&e).is_some() => {
+                shortened = true;
+                let sent = tokens::real(stp.fixed.with(&history).total(), stp.ratio);
+                let named = limits::too_long(&e).flatten();
+                // Without a figure: somewhat under what was just refused.
+                let window = named.unwrap_or(sent * 8 / 10 + stp.max_out as i64);
+                limits::learn(store, &key, window);
+                stp = setup(st, store, id, scope, &provider, &model);
+                opts.max_output = Some(stp.max_out);
+                if !fold(store, id, &provider, &model, &ep, &stp, tx) {
+                    return Outcome::Stopped;
+                }
+                continue;
+            }
             Err(e) if fallbacks.len() > 0 => {
                 // Carry on with the next model the owner lined up; what the failed one
                 // started writing is dropped (the new one answers the step again).
@@ -4544,21 +4624,30 @@ fn run_agent(
                 stp = setup(st, store, id, scope, &provider, &model);
                 opts.max_output = Some(stp.max_out);
                 opts.set_level(&ep, &model, &level);
+                quiet(&mut opts, &stp);
                 continue;
             }
             Err(e) => return fail_turn(store, id, tx, &model, &e),
         };
         tin += turn.input_tokens.unwrap_or(0);
         tout += turn.output_tokens.unwrap_or(0);
+        tokens::record(store, id, &key, "chat", &turn);
+        tokens::learn(store, &key, stp.fixed.with(&history).total(), &turn);
+        stp.ratio = tokens::ratio(store, &key);
         // Delegating before the owner's OK: the step asks them first instead (stored as the
         // question it is, so it shows the same way after a reload).
         let mut turn = turn;
+        turn.calls = turn.calls.into_iter().map(toolbox::meant).collect();
         // (A switched-off delegate is refused below, without asking the owner first.)
         if !subs_ok
             && turn.calls.iter().any(|c| c.name == roles::DELEGATE)
             && !tools_off(store, false).contains(roles::DELEGATE)
         {
-            turn.calls = roles::confirm_calls(store, &turn.calls, stp.fixed);
+            turn.calls = roles::confirm_calls(
+                store,
+                &turn.calls,
+                tokens::real(stp.fixed.total(), stp.ratio),
+            );
         }
         // Sub-agents still at work in the background when Mnemo would end: the reply waits
         // for them (as a call to agents wait), then Mnemo answers from what they found.
@@ -4567,6 +4656,7 @@ fn run_agent(
                 id: format!("wait_{}", memora_state::now()),
                 name: agents::AGENTS_TOOL.into(),
                 arguments: json!({"action": "wait", "seconds": 900}),
+                via: false,
             });
             // The provider's own record of this turn has no such call.
             turn.raw = None;
@@ -4575,7 +4665,13 @@ fn run_agent(
             json!(turn
                 .calls
                 .iter()
-                .map(|c| json!({"id": c.id, "name": c.name, "arguments": c.arguments}))
+                .map(|c| {
+                    let mut v = json!({"id": c.id, "name": c.name, "arguments": c.arguments});
+                    if c.via {
+                        v["via"] = json!(true);
+                    }
+                    v
+                })
                 .collect::<Vec<_>>())
         });
         let mut meta = json!({"model": format!("{provider}/{model}"), "input_tokens": turn.input_tokens, "output_tokens": turn.output_tokens});
@@ -4625,6 +4721,7 @@ fn run_agent(
             &turn.calls,
             tx,
             roles::Main {
+                key: key.clone(),
                 model: model.clone(),
                 ep: ep.clone(),
                 system: stp.system.clone(),
@@ -4671,7 +4768,7 @@ fn run_agent(
                     send(tx, v);
                 })
             } else {
-                exec_tool(st, store, id, &who, approved, c, None)
+                exec_listed(st, store, id, &who, approved, &stp.all_tools, c, None)
             };
             let ms = started.elapsed().as_millis() as u64;
             let (ok, output, line) = match &res {
@@ -4755,14 +4852,14 @@ fn run_agent(
         .flatten()
         .is_some_and(|s| s.title == NEW_TITLE || s.title == first_words(store, id))
     {
-        let t = chat_title(store, id, &model, &ep);
+        let t = chat_title(store, id, &key, &model, &ep);
         if tx.is_closed() {
             return Outcome::Stopped;
         }
         let _ = store.update_session(id, Some(&t), None, None, None);
     }
     let title = store.session(id).ok().flatten().map(|s| s.title);
-    let context = context_json(&stp, &store.messages(id).unwrap_or_default(), &key);
+    let context = context_json(store, id, &stp, &key);
     send(
         tx,
         json!({"type": "done", "input_tokens": tin, "output_tokens": tout, "title": title, "context": context, "ms": took}),
@@ -4903,6 +5000,7 @@ mod tests {
             id: id.into(),
             name: "read_memory".into(),
             arguments: serde_json::json!({}),
+            via: false,
         };
         let tool = |id: &str| super::Msg::Tool {
             call_id: id.into(),

@@ -51,6 +51,11 @@ export function dayLabel(ts?: number | null): string {
   });
 }
 
+/** A calendar day (`2026-12-25`) as people write it. */
+export function shortDay(day: string): string {
+  return new Date(`${day}T00:00:00`).toLocaleDateString(loc(), { day: 'numeric', month: 'short' });
+}
+
 export function trunc(value: unknown, n: number): string {
   const s = String(value == null ? '' : value);
   return s.length > n ? s.slice(0, n - 1) + '...' : s;
