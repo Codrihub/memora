@@ -131,12 +131,12 @@ pub struct Paths(Vec<String>);
 
 impl Paths {
     pub fn push(&mut self, p: &str) {
-        let p = p.trim();
+        let p = memora_core::vault::norm_note_path(p);
         if p.is_empty() || p.len() > MAX_PATH_LEN || self.full() {
             return;
         }
-        if !self.0.iter().any(|x| x == p) {
-            self.0.push(p.to_string());
+        if !self.0.contains(&p) {
+            self.0.push(p);
         }
     }
 

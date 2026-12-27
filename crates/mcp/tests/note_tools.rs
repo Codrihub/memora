@@ -204,3 +204,41 @@ fn exchange_lives_in_the_state_dir() {
     assert_eq!(r["overwritten"], json!(["Notes/Ideas.md"]));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// An open browser compares the path of a change with the note it shows, so it has to be the
+/// note's own path, however the agent wrote it (#71).
+#[test]
+fn a_change_names_the_note_as_the_vault_does() {
+    let dir = scratch("event-path");
+    let srv = server(&dir);
+    let mut events = memora_core::events::hub().subscribe();
+    let mut heard = |what: &str| {
+        let mut seen = Vec::new();
+        while let Ok(ev) = events.try_recv() {
+            let v: Value = serde_json::from_str(&ev).unwrap();
+            // Other tests of this file publish too: this name is only used here.
+            let path = v["node"]["path"].as_str().unwrap_or("");
+            if v["type"] == what && path.ends_with("Event_path.md") {
+                seen.push(path.to_string());
+            }
+        }
+        seen
+    };
+    std::fs::write(dir.join("vault/Notes/Event_path.md"), "# E\n").unwrap();
+    for path in [
+        "Notes/Event_path.md",
+        "/Notes/Event_path.md",
+        "./Notes/Event_path.md",
+        "Notes//Event_path.md",
+    ] {
+        let ops = json!([{"op": "append", "text": "\nmore\n"}]);
+        call(&srv, "patch_memory", json!({"path": path, "ops": ops})).unwrap();
+        assert_eq!(heard("node_updated"), ["Notes/Event_path.md"], "{path}");
+        call(&srv, "add_tags", json!({"path": path, "tags": "one"})).unwrap();
+        assert_eq!(heard("node_updated"), ["Notes/Event_path.md"], "{path}");
+        call(&srv, "soft_delete", json!({"path": path})).unwrap();
+        assert_eq!(heard("node_deleted"), ["Notes/Event_path.md"], "{path}");
+        std::fs::write(dir.join("vault/Notes/Event_path.md"), "# E\n").unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

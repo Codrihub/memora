@@ -337,10 +337,13 @@ mod tests {
                 "./Notes//secret.md",
             ] {
                 let e = s.read_note_impl(p).unwrap_err().to_string();
+                let p = crate::vault::norm_note_path(p);
                 assert_eq!(e, format!("not found: {p}"), "{p}");
             }
-            let missing = s.read_note_impl("Nope/none.md").unwrap_err().to_string();
-            assert_eq!(missing, "not found: Nope/none.md");
+            for p in ["Nope/none.md", "./Nope//none.md"] {
+                let missing = s.read_note_impl(p).unwrap_err().to_string();
+                assert_eq!(missing, "not found: Nope/none.md");
+            }
             // Backlinks and wikilinks: hidden notes do not show up.
             let hub = s.read_note_impl("Public/hub.md").unwrap();
             assert!(!hub.to_string().contains("Private/plan.md"));

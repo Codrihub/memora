@@ -652,8 +652,10 @@ pub fn title_notice(title: &str, path: &str) -> Option<(String, String)> {
 pub fn norm_note_path(path: &str) -> String {
     path.trim()
         .replace('\\', "/")
-        .trim_start_matches('/')
-        .to_string()
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Whether a caller's path is absolute (`/etc`, `\\host`, `C:\x`, `C:/x`).
@@ -5415,6 +5417,8 @@ impl MemoryStore {
     /// Shape: id, path, folder, color, degree, links. `degree` counts unique
     /// outgoing links that are not self-links.
     pub fn node_payload(&self, rel_path: &str) -> Value {
+        // Browsers compare this path with the note they show.
+        let rel_path = &norm_note_path(rel_path);
         let name = std::path::Path::new(rel_path)
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())

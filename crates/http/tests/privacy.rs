@@ -295,7 +295,12 @@ async fn hidden_paths_never_reach_the_agents_they_are_hidden_from() {
     ] {
         let (s, body) = get(&mut e, c, &format!("/api/note?path={p}")).await;
         assert_eq!(s, missing.0, "{p}: {body}");
-        assert_eq!(body["error"], json!(format!("not found: {p}")), "{p}");
+        // Word for word what a folder that never was gets.
+        let other = p.replace("rivate", "o-such");
+        let (_, none) = get(&mut e, c, &format!("/api/note?path={other}")).await;
+        let none = none["error"].as_str().unwrap().replace("o-such", "rivate");
+        assert_eq!(body["error"], json!(none), "{p}");
+        assert!(none.starts_with("not found: "), "{none}");
     }
     for (path, _) in [
         ("/api/search?q=zebra", 0),
