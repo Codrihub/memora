@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.5.1] - Unreleased
+## [3.5.1] - 2026-12-28
 
 Small fixes for what turned up in the first days of 3.5.0. Thank you, @ast0ne1, for trying every part of it
 and writing down what was off!
