@@ -17,6 +17,7 @@ pub mod outside;
 pub mod pins;
 pub mod privacy;
 pub mod tools;
+pub mod toolset;
 
 pub const SERVER_NAME: &str = "memora";
 pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -33,11 +34,16 @@ const SOURCES_REQUIRED: &str =
     " The owner requires `sources` from you on every note you create or edit; without \
 any, the note is saved as not verified yet.";
 
+/// Added for an agent that gets its tools on demand.
+const TOOLS_ON_DEMAND: &str =
+    " You see the most used tools; find_tools lists the others by group and gives \
+their definitions, and use_tool runs them.";
+
 /// The `sources` argument of the tools that write notes.
 pub(crate) fn sources_schema() -> Value {
     json!({
         "type": "array", "items": {"type": "string"},
-        "description": "Where this comes from, one per item: every URL, file path or note path you used. With nothing to link (progress, a recap), a few words on how you know it or what happened when. Added to the sources the note already has and shown under it."
+        "description": "Where this comes from, one per item: a URL, a file or note path, or a few words on how you know it. Added to the note's sources."
     })
 }
 
@@ -871,6 +877,39 @@ pub fn is_catalog_tool(name: &str) -> bool {
     catalog().iter().any(|t| t.name == name)
 }
 
+/// A tool's description as agents read it.
+fn tool_text(t: &ToolSpec) -> String {
+    format!("{} When to use: {}", t.description, t.when)
+}
+
+fn entries<'a>(tools: impl IntoIterator<Item = &'a ToolSpec>) -> Vec<toolset::Entry<'a>> {
+    tools
+        .into_iter()
+        .map(|t| toolset::Entry {
+            name: t.name,
+            group: toolset::group_of(t.name, t.category),
+            text: tool_text(t),
+            schema: &t.input_schema,
+        })
+        .collect()
+}
+
+/// The tool a `tools/call` runs and its arguments: the one inside a `use_tool` call, so its
+/// permissions, checks and place in Activity are those of the tool itself.
+pub fn called(params: &Value) -> Result<(String, Value), String> {
+    let name = params["name"].as_str().unwrap_or("");
+    let args = params.get("arguments").cloned().unwrap_or(json!({}));
+    if name == toolset::USE {
+        toolset::unwrap(&args)
+    } else {
+        Ok((name.to_string(), args))
+    }
+}
+
+fn tool_answer(text: String, is_error: bool) -> Value {
+    json!({"content": [{"type": "text", "text": text}], "isError": is_error})
+}
+
 /// Mirror the MCP catalog into the state database (table `tool`). Run once at server
 /// start, before the caches load and before the legacy import.
 pub fn sync_catalog(db: &Db) -> memora_state::Result<memora_state::tools::CatalogSync> {
@@ -1019,7 +1058,70 @@ impl McpServer {
         } else {
             ""
         };
-        format!("{INSTRUCTIONS}{more}")
+        let on_demand = if self.on_demand(caller) {
+            TOOLS_ON_DEMAND
+        } else {
+            ""
+        };
+        format!("{INSTRUCTIONS}{more}{on_demand}")
+    }
+
+    /// Whether `caller` gets a short tool list and opens the rest when a job needs it. An
+    /// agent with few tools always sees them all.
+    pub fn on_demand(&self, caller: &Caller) -> bool {
+        caller.perms.is_some()
+            && self
+                .db
+                .read(|c| Ok(memora_state::settings::tool_lists(c)))
+                .is_ok_and(|l| l.on_demand(&caller.id))
+            && self.visible_tools(caller).len() > 2 * toolset::CORE.len()
+    }
+
+    /// What `tools/list` answers: every tool, or the core ones and the two that open the rest.
+    fn listed_tools(&self, caller: &Caller, on_demand: bool) -> Vec<Value> {
+        let tools = self.visible_tools(caller);
+        let one = |t: &ToolSpec| {
+            json!({
+                "name": t.name,
+                "description": tool_text(t),
+                "inputSchema": t.input_schema,
+                "_meta": {"category": t.category}
+            })
+        };
+        if !on_demand {
+            return tools.iter().map(one).collect();
+        }
+        let (core, rest): (Vec<_>, Vec<_>) =
+            tools.iter().partition(|t| toolset::CORE.contains(&t.name));
+        let mut out: Vec<Value> = core.into_iter().map(one).collect();
+        out.push(json!({
+            "name": toolset::FIND,
+            "description": toolset::find_text(&entries(rest)),
+            "inputSchema": toolset::find_schema(),
+        }));
+        out.push(json!({
+            "name": toolset::USE,
+            "description": toolset::use_text(),
+            "inputSchema": toolset::use_schema(false),
+        }));
+        out
+    }
+
+    /// About how many tokens `caller`'s tools cost per request: all of them, and on demand.
+    pub fn tool_tokens(&self, caller: &Caller) -> (i64, i64) {
+        let sum = |on_demand| {
+            self.listed_tools(caller, on_demand)
+                .iter()
+                .map(|t| {
+                    toolset::weight(
+                        t["name"].as_str().unwrap_or(""),
+                        t["description"].as_str().unwrap_or(""),
+                        &t["inputSchema"],
+                    )
+                })
+                .sum()
+        };
+        (sum(false), sum(true))
     }
 
     /// Catalog entries the caller may use (plus admin tools for admins).
@@ -1046,6 +1148,9 @@ impl McpServer {
         for t in self.visible_tools(caller) {
             h.write(b"\n");
             h.write(t.name.as_bytes());
+        }
+        if self.on_demand(caller) {
+            h.write(b"\non demand");
         }
         format!("{:016x}", h.0)
     }
@@ -1373,27 +1478,26 @@ impl McpServer {
             }
             "notifications/initialized" => ok(id, json!({})),
             "tools/list" => {
-                let tools: Vec<Value> = self
-                    .visible_tools(caller)
-                    .iter()
-                    .map(|t| {
-                        json!({
-                            "name": t.name,
-                            "description": format!("{} When to use: {}", t.description, t.when),
-                            "inputSchema": t.input_schema,
-                            "_meta": {"category": t.category}
-                        })
-                    })
-                    .collect();
+                let tools = self.listed_tools(caller, self.on_demand(caller));
                 ok(id, json!({"tools": tools}))
             }
             "tools/call" => {
-                let name = req
-                    .params
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                let args = req.params.get("arguments").cloned().unwrap_or(json!({}));
+                let (name, args) = match called(&req.params) {
+                    Ok(x) => x,
+                    Err(msg) => return ok(id, tool_answer(msg, true)),
+                };
+                let name = name.as_str();
+                if name == toolset::FIND {
+                    let tools = self.visible_tools(caller);
+                    let what = args["what"].as_str().unwrap_or("");
+                    return ok(
+                        id,
+                        match toolset::find(&entries(&tools), what) {
+                            Ok(v) => tool_answer(v.to_string(), false),
+                            Err(msg) => tool_answer(msg, true),
+                        },
+                    );
+                }
                 if let Some(msg) = self.refusal(caller, name) {
                     activity::refused(caller, name, &args, activity_label(name, &args), &msg);
                     return err(id, -32003, msg);
@@ -1433,10 +1537,7 @@ impl McpServer {
                     self.call_tool_by(name, &args, caller)
                 };
                 match result {
-                    Ok(v) => ok(
-                        id,
-                        json!({"content":[{"type":"text","text": v.to_string()}],"isError":false}),
-                    ),
+                    Ok(v) => ok(id, tool_answer(v.to_string(), false)),
                     Err(e) => {
                         // Every tool error names the tool, so batched results show which failed.
                         let raw = format!("{e:#}");
@@ -1450,10 +1551,7 @@ impl McpServer {
                             caller = caller.actor(),
                             "MCP tool call failed: {msg}"
                         );
-                        ok(
-                            id,
-                            json!({"content":[{"type":"text","text": msg}],"isError":true}),
-                        )
+                        ok(id, tool_answer(msg, true))
                     }
                 }
             }

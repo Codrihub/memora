@@ -257,6 +257,46 @@ pub fn set_source_rules(conn: &Connection, rules: &SourceRules) -> Result<()> {
     Ok(())
 }
 
+/// Which agents get their tools on demand: a short list with `find_tools` and `use_tool`
+/// instead of every definition (see `memora_mcp::toolset`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolLists {
+    /// For agents without a choice of their own.
+    #[serde(default)]
+    pub others: bool,
+    /// By key id.
+    #[serde(default)]
+    pub agents: BTreeMap<String, bool>,
+}
+
+impl ToolLists {
+    pub fn on_demand(&self, id: &str) -> bool {
+        self.agents.get(id).copied().unwrap_or(self.others)
+    }
+}
+
+/// Kept in `meta` (no schema change).
+const TOOL_LISTS: &str = "tool_lists";
+
+pub fn tool_lists(conn: &Connection) -> ToolLists {
+    conn.query_row("SELECT value FROM meta WHERE key = ?1", [TOOL_LISTS], |r| {
+        r.get::<_, String>(0)
+    })
+    .ok()
+    .and_then(|v| serde_json::from_str(&v).ok())
+    .unwrap_or_default()
+}
+
+pub fn set_tool_lists(conn: &Connection, lists: &ToolLists) -> Result<()> {
+    let value = serde_json::to_string(lists)
+        .map_err(|_| Error::invalid("tool list", "a choice for each agent"))?;
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![TOOL_LISTS, value],
+    )?;
+    Ok(())
+}
+
 /// Set the server's default interface language.
 pub fn set_ui_language(conn: &Connection, code: &str) -> Result<()> {
     if !language_ok(code) {
