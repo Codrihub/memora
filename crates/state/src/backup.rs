@@ -359,6 +359,25 @@ pub fn raw_conn(path: &Path) -> Result<Connection> {
     Ok(c)
 }
 
+/// The size of the data in a database, 0 without one. The file alone says too little while the
+/// newest pages are still in the log beside it (`-wal`), and the two together say too much:
+/// SQLite keeps that log at its largest size.
+pub fn db_bytes(path: &Path) -> u64 {
+    let Ok(file) = path.metadata() else {
+        return 0;
+    };
+    raw_conn(path)
+        .and_then(|c| {
+            Ok(c.query_row(
+                "SELECT (page_count - freelist_count) * page_size
+                 FROM pragma_page_count, pragma_freelist_count, pragma_page_size",
+                [],
+                |r| r.get::<_, i64>(0),
+            )?)
+        })
+        .map_or(file.len(), |n| n.max(0) as u64)
+}
+
 /// `integrity_check` rows (`["ok"]` when healthy).
 pub fn integrity(c: &Connection) -> Result<Vec<String>> {
     let mut st = c.prepare("PRAGMA integrity_check(20)")?;
@@ -509,6 +528,33 @@ pub fn utc_stamp(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A young database is one page in its file and the rest in the log beside it: the page
+    /// said 4 KB where the backup held 242 (#73).
+    #[test]
+    fn a_database_weighs_what_its_backup_does() {
+        let dir = std::env::temp_dir().join(format!("memora-weigh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (live, copy) = (dir.join("live.db"), dir.join("copy.db"));
+        assert_eq!(db_bytes(&live), 0);
+        assert!(!live.exists(), "asking for the size made a database");
+        let c = raw_conn(&live).unwrap();
+        c.execute_batch(
+            "PRAGMA journal_mode=WAL; CREATE TABLE t (x BLOB);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+             INSERT INTO t SELECT randomblob(1000) FROM n;",
+        )
+        .unwrap();
+        assert!(live.metadata().unwrap().len() < 10_000);
+        copy_db(&live, &copy).unwrap();
+        let (now, kept) = (db_bytes(&live), copy.metadata().unwrap().len());
+        assert!(
+            now.abs_diff(kept) <= 8192,
+            "{now} on the page, {kept} in the backup"
+        );
+        drop(c);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn only_backup_names_are_found() {

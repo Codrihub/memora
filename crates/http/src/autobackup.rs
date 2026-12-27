@@ -792,7 +792,7 @@ fn weigh(dir: &Path) -> (u64, u64) {
 fn parts_now(st: &AppState) -> Value {
     let state = st.db.state_dir();
     let file = |name: &str| {
-        let size = state.join(name).metadata().map_or(0, |m| m.len());
+        let size = backup::db_bytes(&state.join(name));
         (u64::from(size > 0), size)
     };
     let pictures = weigh(&state.join(restore::UPLOADS));

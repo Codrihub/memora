@@ -150,11 +150,8 @@ pub fn measure(st: &AppState) -> Value {
     let vfree = disk(&vault_dir).map(|x| x.0);
     let sfree = disk(&state_dir).map(|x| x.0);
     // Chats: the assistant database and the pictures staged for chats.
-    // Not SQLite's log beside it, which comes and goes: backups weigh them the same way.
-    let chat_bytes = state_dir
-        .join(memora_state::assistant::FILE)
-        .metadata()
-        .map_or(0, |m| m.len())
+    // Backups weigh them the same way.
+    let chat_bytes = memora_state::backup::db_bytes(&state_dir.join(memora_state::assistant::FILE))
         + dir_bytes(&state_dir.join(memora_state::restore::UPLOADS));
     let chats = crate::assistant::chat_count(st);
     let n = |k: &str| vault[k].as_u64().unwrap_or(0);
