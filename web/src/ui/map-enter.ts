@@ -43,6 +43,8 @@ export function initMapEnter(): void {
     const was = prev;
     prev = page;
     const id = HOST[page];
+    // Full screen belongs to the maps: any other page needs the sidebar and the top bar back.
+    if (!id && document.fullscreenElement?.id === 'views') void document.exitFullscreen().catch(() => undefined);
     if (!id || page === was) return;
     const host = document.getElementById(id);
     if (!host) return;

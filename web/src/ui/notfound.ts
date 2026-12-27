@@ -10,7 +10,7 @@ import type { RouteMissing } from '../router';
 import { state } from '../state';
 
 const CSS = `
-.nf{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);overflow:auto;animation:nf-in .25s ease}
+.nfp{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);overflow:auto;animation:nf-in .25s ease}
 @keyframes nf-in{from{opacity:0}}
 .nf-bar{display:flex;align-items:center;gap:10px;padding:20px 28px;flex:none}
 .nf-bar .nf-mk{width:30px;height:30px;flex:none}
@@ -30,10 +30,10 @@ const CSS = `
   background:rgba(255,255,255,.06);border:1px solid rgba(94,234,212,.22);color:#5eead4}
 .nf-ic .i{width:18px;height:18px;stroke-width:1.7}
 .nf-body{padding:26px 28px 28px}
-.nf .nf-code{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:500;color:var(--muted)}
-.nf .nf-code::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
-.nf h1{margin:8px 0 8px;font-size:26px;font-weight:650;letter-spacing:-.02em;outline:none}
-.nf p.nf-t{margin:0;max-width:44ch;font-size:14.5px;line-height:1.6;color:var(--muted)}
+.nfp .nf-code{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:500;color:var(--muted)}
+.nfp .nf-code::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.nfp h1{margin:8px 0 8px;font-size:26px;font-weight:650;letter-spacing:-.02em;outline:none}
+.nfp p.nf-t{margin:0;max-width:44ch;font-size:14.5px;line-height:1.6;color:var(--muted)}
 .nf-path{display:flex;align-items:center;gap:10px;margin-top:18px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--fg) 5%,transparent);min-width:0}
 .nf-path span{font-size:12px;color:var(--text-3);flex:none}
 .nf-path code{min-width:0;font:13px var(--mono,monospace);color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -45,13 +45,13 @@ const CSS = `
   .nf-art{height:168px}
   .nf-num{font-size:80px}
   .nf-body{padding:22px 20px 22px}
-  .nf h1{font-size:22px}
+  .nfp h1{font-size:22px}
   .nf-acts .btn{flex:1 1 140px;min-height:46px}
 }
-@media (prefers-reduced-motion:reduce){.nf{animation:none}}
-.nf.in-app{position:relative;inset:auto;z-index:auto;min-height:100%;background:none}
-.nf.in-app .nf-bar{display:none}
-.nf.in-app .nf-wrap{padding:6vh 16px 48px;place-items:start center}
+@media (prefers-reduced-motion:reduce){.nfp{animation:none}}
+.nfp.in-app{position:relative;inset:auto;z-index:auto;min-height:100%;background:none}
+.nfp.in-app .nf-bar{display:none}
+.nfp.in-app .nf-wrap{padding:6vh 16px 48px;place-items:start center}
 `;
 
 let open: HTMLElement | null = null;
@@ -76,7 +76,7 @@ export function showNotFound(miss: RouteMissing, home: () => void, back?: () => 
   // Inside the app's layout (sidebar and top bar stay) when the shell is there.
   const views = document.getElementById('views');
   const el = document.createElement('div');
-  el.className = 'nf' + (views ? ' in-app' : '');
+  el.className = 'nfp' + (views ? ' in-app' : '');
   el.setAttribute('role', views ? 'region' : 'main');
   el.setAttribute('aria-labelledby', 'nf-title');
   el.innerHTML = `<div class="nf-bar">${markSvg('nf-mk')}<b>Memora</b></div>

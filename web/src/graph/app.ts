@@ -354,7 +354,7 @@ export class GraphApp {
   private frameStep(now: number): void {
     this.raf = 0;
     if (!this.active) return;
-    if (!this.root.isConnected || this.root.offsetParent === null) {
+    if (!this.root.getClientRects().length) {
       // Hidden by the router without suspend(): sleep until shown again.
       return;
     }
@@ -907,7 +907,7 @@ export class GraphApp {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (!this.active || this.root.offsetParent === null) return;
+    if (!this.active || !this.root.getClientRects().length) return;
     const t = e.target as HTMLElement | null;
     const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;

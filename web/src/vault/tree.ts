@@ -706,13 +706,9 @@ export class TreeView {
         this.toggle(f.path);
         return;
       }
-      if (!isRoot) this.toggle(f.path);
+      // A double click counts once, so the folder does not open and close again.
+      if (!isRoot && e.detail < 2) this.toggle(f.path);
       nav.selectFolder(f.path);
-    };
-    row.ondblclick = (e) => {
-      if (isRoot || (e.target as HTMLElement).closest('.vx-twist,.vx-row-more')) return;
-      e.preventDefault();
-      this.renameFolderInline(row, f.path);
     };
     row.oncontextmenu = (e) => {
       e.preventDefault();
@@ -810,11 +806,6 @@ export class TreeView {
       }
       selection.clear();
       nav.openNote(n.path);
-    };
-    row.ondblclick = (e) => {
-      if ((e.target as HTMLElement).closest('.vx-row-more')) return;
-      e.preventDefault();
-      this.renameNoteInline(row, n.path);
     };
     row.oncontextmenu = (e) => {
       e.preventDefault();

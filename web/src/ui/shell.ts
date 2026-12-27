@@ -4,6 +4,7 @@ export const SHELL_CSS = `
 #sideScrim{display:none}
 #main{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
 #views{flex:1 1 auto;min-height:0;position:relative;outline:none}
+#views:fullscreen{background:var(--surface-0)}
 .view{position:absolute;inset:0;overflow:auto;padding:24px 24px 64px;scroll-padding-top:16px}
 .view:not(.hidden){animation:view-in var(--dur-3) var(--ease-out)}
 @keyframes view-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

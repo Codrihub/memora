@@ -1040,6 +1040,8 @@ export class ViewChrome {
       };
     });
     document.addEventListener('fullscreenchange', this.onFs);
+    // Built while a sister view is already in full screen.
+    if (document.fullscreenElement) this.paintFs();
 
     const step: Record<string, [number, number]> = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
     this.el.querySelectorAll<HTMLElement>('.vc-globe [data-g]').forEach((b) => {
@@ -1344,15 +1346,20 @@ export class ViewChrome {
     if (on) window.setTimeout(() => this.clean && u.focus({ preventScroll: true }), 220);
   }
 
+  /** 3D, Graph and Canvas go full screen as one: their shared frame fills the screen, so
+   *  switching between them keeps it. */
+  private get frame(): HTMLElement {
+    return this.o.root.closest<HTMLElement>('#views') ?? this.o.root;
+  }
+
   private toggleFullscreen(): void {
-    const host = this.o.root;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    else void host.requestFullscreen?.().catch(() => undefined);
+    else void this.frame.requestFullscreen?.().catch(() => undefined);
   }
 
   private paintFs(): void {
     const b = this.q('[data-z=full]');
-    const on = document.fullscreenElement === this.o.root;
+    const on = document.fullscreenElement === this.frame;
     b.innerHTML = on ? I.exitFull : I.full;
     b.title = on ? t('Exit full screen') : t('Full screen');
     b.setAttribute('aria-label', b.title);
