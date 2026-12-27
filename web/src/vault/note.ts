@@ -2045,6 +2045,28 @@ function wireBus(): void {
   });
 }
 
+/** The pane kept its note while another page was open, the tab slept or the connection was gone:
+ *  hear about changes again, and show what the note says now (an approval, an agent's edit). */
+export async function freshenNote(): Promise<void> {
+  const path = ed.path;
+  if (!path || path !== state.note || !host?.isConnected || state.editing || relocating()) return;
+  wireBus();
+  const board = boardFor(path);
+  if (board) {
+    await board.refresh();
+    return syncDoc();
+  }
+  const seq = loadSeq;
+  let now: FullNote;
+  try {
+    now = await apiGet<FullNote>('/api/note?path=' + encodeURIComponent(path));
+  } catch {
+    return; // offline, or it is gone: its own notice says so
+  }
+  if (seq !== loadSeq || ed.path !== path || state.note !== path || state.editing || (now.content || '') === ed.base) return;
+  await renderNote(host, path, mobileBack, true);
+}
+
 /** What the board needs from the note pane. */
 const kbHost: KanbanHost = {
   openNote: (p) => nav.openNote(p),

@@ -669,6 +669,33 @@ function wireDrawerGestures(): void {
   });
 }
 
+/** Small and close to square: up to three lines, and no wider than its longest one. */
+function fitTip(tip: HTMLElement): void {
+  /** The text as it is drawn: where its lines begin and end, and how many there are. */
+  const lines = (box: HTMLElement): { wide: number; rows: number } => {
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const all: DOMRect[] = [];
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      all.push(...Array.from(r.getClientRects()));
+    }
+    return {
+      wide: all.length ? Math.max(...all.map((r) => r.right)) - Math.min(...all.map((r) => r.left)) : 0,
+      rows: new Set(all.map((r) => Math.round(r.top))).size,
+    };
+  };
+  tip.style.width = '';
+  const hint = tip.querySelector<HTMLElement>('small');
+  for (const max of [220, 260, 300]) {
+    tip.style.maxWidth = max + 'px';
+    if (!hint || lines(hint).rows <= 3) break;
+  }
+  const css = getComputedStyle(tip);
+  const edge = [css.paddingLeft, css.paddingRight, css.borderLeftWidth, css.borderRightWidth].reduce((n, v) => n + parseFloat(v), 0);
+  tip.style.width = Math.ceil(lines(tip).wide + edge) + 1 + 'px';
+}
+
 /** Names an icon of the rail (one that shows its panel instead needs no name). */
 function showTip(target: HTMLElement): void {
   if (target.id === 'sideTheme') target.dataset.tip = lightNow() ? t('Use dark theme') : t('Use light theme');
@@ -679,13 +706,15 @@ function showTip(target: HTMLElement): void {
     esc(label) +
     (target.dataset.kbd ? `<kbd>${esc(target.dataset.kbd)}</kbd>` : '') +
     (target.dataset.hint ? `<small>${esc(target.dataset.hint)}</small>` : '');
+  fitTip(tip);
   const r = target.getBoundingClientRect();
   const rail = $('.side-rail').getBoundingClientRect();
   if (document.documentElement.dir === 'rtl') {
     tip.style.left = 'auto';
     tip.style.right = window.innerWidth - rail.left + 10 + 'px';
   } else tip.style.left = rail.right + 10 + 'px';
-  tip.style.top = r.top + (r.height - (tip.offsetHeight || 30)) / 2 + 'px';
+  const tall = tip.offsetHeight || 30;
+  tip.style.top = Math.max(8, Math.min(r.top + (r.height - tall) / 2, window.innerHeight - tall - 8)) + 'px';
   tip.classList.add('on');
 }
 

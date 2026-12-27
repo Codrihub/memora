@@ -2,6 +2,7 @@
 // Both layers stay mounted so going back to a folder keeps its scroll position.
 
 import { $, attr, el, useStyles } from '../dom';
+import { on } from '../bus';
 import { t } from '../i18n';
 import { hooks } from '../hooks';
 import { allNotes, noteTitle, state } from '../state';
@@ -10,7 +11,7 @@ import { renderMissing, type Missing } from './missing';
 import { bindNotesPlace, replaceHistory, setNotesMissing, syncUrl } from '../router';
 import { nodeUrl, type NotesView } from '../nodes-url';
 import { nav } from './nav';
-import { flushEditor, noteGone, noteShown, renderNote } from './note';
+import { flushEditor, freshenNote, noteGone, noteShown, renderNote } from './note';
 import { createFolder, createNote, onRefresh, relocating } from './ops';
 import {
   clearPicks,
@@ -202,8 +203,19 @@ export async function renderVault(): Promise<void> {
   refreshTrees();
   drawList();
   if (state.note !== noteShown() || !state.note) await drawNote(true);
+  else void freshenNote();
   setCrumb();
 }
+
+/** Changes are told over the live connection: what a sleeping tab or a lost connection missed is
+ *  read again. */
+function catchUp(): void {
+  if (state.page === 'vault' && document.visibilityState === 'visible') void freshenNote();
+}
+on('connection', (c) => {
+  if (c === 'on') catchUp();
+});
+document.addEventListener('visibilitychange', catchUp);
 
 function nodeExists(path: string): boolean {
   return allNotes().some((n) => n.path === path);

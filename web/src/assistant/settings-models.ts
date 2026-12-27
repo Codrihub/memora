@@ -488,13 +488,15 @@ export const MODELS_CSS = `${ROWS_CSS}
 .mp-prov{grid-template-columns:auto minmax(0,1fr) auto auto}
 .mp-prov .mns-logo{width:40px;height:40px;border-radius:12px;font-size:16px}
 .mp-prov .mns-test{grid-column:1/-1;margin:8px 0 2px}
-.mp-m,.ml-h{grid-template-columns:36px minmax(0,1fr) 168px 64px 76px}
+.mp-m,.ml-h{grid-template-columns:36px minmax(0,1fr) 200px 64px 76px}
 .mp-m{min-height:64px;padding-block:10px;padding-inline:10px 12px}
 .mp-m .ml-acts{gap:4px}
 .ml-c{min-width:0;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ml-c small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ml-c b{font-size:14px;font-weight:560;color:var(--fg)}
-.ml-c em{margin-inline-start:8px;font-style:normal;font-size:12.5px;color:var(--muted)}
+.ml-c em{display:block;margin-top:2px;font-style:normal;font-size:12.5px;line-height:1.35;white-space:normal;color:var(--muted)}
+/* With a second line under the number, the first lines of all columns still line up. */
+.mp-m:has(.ml-c em) :is(.ml-t,.ml-c){align-self:start;line-height:1.35}
 .ml-h{display:grid;gap:14px;padding:0 13px 8px 11px;font-size:12.5px;color:var(--muted)}
 /* Narrow: what a model holds goes on a line under its name; a provider's buttons under its own. */
 @container ml (max-width:680px){

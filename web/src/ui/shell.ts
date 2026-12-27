@@ -167,10 +167,10 @@ export const SHELL_CSS = `
 
 .nav-tip{position:fixed;z-index:120;left:0;top:0;pointer-events:none;padding:6px 10px;border-radius:var(--r-sm);font-size:12.5px;font-weight:600;
   background:var(--surface-1);color:var(--fg);border:1px solid var(--line-strong);box-shadow:none;
-  opacity:0;transform:translateX(-4px);transition:opacity var(--dur-1),transform var(--dur-2) var(--ease-out);white-space:nowrap}
+  opacity:0;transform:translateX(-4px);transition:opacity var(--dur-1),transform var(--dur-2) var(--ease-out);box-sizing:border-box;width:max-content;max-width:220px;line-height:1.35;text-wrap:balance}
 .nav-tip.on{opacity:1;transform:none}
 .nav-tip kbd{margin-left:8px;height:18px;min-width:18px;font-size:10px}
-.nav-tip small{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:var(--muted)}
+.nav-tip small{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;font-weight:500;color:var(--muted);text-wrap:balance}
 ${SIDEBAR_CSS}
 
 #topbar{display:flex;align-items:center;gap:8px;height:var(--topbar);padding:0 12px 0 24px;flex:none;position:relative;z-index:20;
