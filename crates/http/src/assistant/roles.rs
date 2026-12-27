@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 use super::providers::{self, Endpoint, Img, Msg, Options, ToolCall, ToolDef};
-use super::{browser_only, endpoint, fail, store, uploads, NAME};
+use super::{browser_only, endpoint, fail, store, tokens, toolbox, uploads, NAME};
 use crate::api::{bad, csrf_fail, csrf_ok};
 use crate::{ApiKeyCaller, AppState};
 
@@ -213,8 +213,22 @@ fn open_role(
     Ok((key, m, ep))
 }
 
+/// Who makes pictures: the model set for the job, else the chat's own model (`key`) when it
+/// can. The flag says the model paints as part of a conversation (see [`providers::draw`]).
+fn painter(store: &Store, key: Option<&str>) -> Option<(String, bool)> {
+    if let Some(k) = role(store, "image") {
+        return Some((k, false));
+    }
+    let key = key?;
+    let (p, m) = key.split_once('/')?;
+    let can = super::limits::Table::load(store).of(p, m).can.images;
+    let openai = store.provider(p).ok().flatten()?.kind == "openai";
+    (can == Some(true)).then(|| (key.to_string(), openai && providers::draws(m)))
+}
+
 /// The tools for the jobs that have a model (`sub`: for a sub-agent, which cannot delegate).
-pub(crate) fn defs(_st: &AppState, store: &Store, sub: bool) -> Vec<ToolDef> {
+/// `chat`: the chat's own model, which may make pictures itself.
+pub(crate) fn defs(_st: &AppState, store: &Store, sub: bool, chat: Option<&str>) -> Vec<ToolDef> {
     let mut out = Vec::new();
     if role(store, "vision").is_some() {
         out.push(ToolDef {
@@ -235,7 +249,7 @@ cannot see pictures yourself, or for a careful second look."
             }),
         });
     }
-    if role(store, "image").is_some() {
+    if painter(store, chat).is_some() {
         out.push(ToolDef {
             name: GENERATE_IMAGE.into(),
             description: "Make a new picture from a description with the image model. It shows in the chat; give \
@@ -464,6 +478,7 @@ say what you are unsure about.",
         &opts,
         &mut |_| true,
     )?;
+    tokens::record(store, "", &key, "vision", &turn);
     Ok(json!({"model": key, "path": staged["path"], "text": turn.text.trim()}))
 }
 
@@ -525,6 +540,7 @@ piece of text in it, word for word. Plain and precise.",
             );
             match r {
                 Ok(t) => {
+                    tokens::record(store, "", &key, "vision", &t);
                     seen += 1;
                     let d = t.text.trim().to_string();
                     if let Ok(mut c) = described().lock() {
@@ -561,16 +577,30 @@ fn described() -> &'static std::sync::Mutex<HashMap<String, String>> {
 pub(crate) fn generate_image(
     st: &AppState,
     store: &Store,
+    chat: &str,
     who: &memora_mcp::Caller,
     args: &Value,
 ) -> Result<Value, String> {
-    let (key, model, ep) = open_role(st, store, "image", "make images")?;
+    let own = store
+        .session(chat)
+        .ok()
+        .flatten()
+        .and_then(|s| super::resolve_model(store, None, Some(&s.model)).ok())
+        .map(|(p, m)| format!("{p}/{m}"));
+    let (key, in_chat) = painter(store, own.as_deref()).ok_or_else(|| {
+        format!("no model is set to make images (Settings, {NAME}, Models for each job)")
+    })?;
+    let (model, ep) = open(st, store, &key)?;
     let prompt = args["prompt"].as_str().unwrap_or("").trim();
     if prompt.is_empty() {
         return Err("prompt is required".into());
     }
     let size = args["size"].as_str().unwrap_or("1024x1024");
-    let bytes = providers::image(&ep, &model, prompt, size)?;
+    let bytes = if in_chat {
+        providers::draw(&ep, &model, prompt, size)?
+    } else {
+        providers::image(&ep, &model, prompt, size)?
+    };
     let Some((ext, _)) = uploads::sniff(&bytes) else {
         return Err(
             "the image model sent something that is not a PNG, JPEG, WebP or GIF picture".into(),
@@ -682,6 +712,7 @@ pub(crate) fn confirm_calls(store: &Store, calls: &[ToolCall], fixed: i64) -> Ve
             "allow_other": true,
             "subagents": true
         }),
+        via: false,
     };
     let mut out: Vec<ToolCall> = calls
         .iter()
@@ -696,6 +727,8 @@ pub(crate) fn confirm_calls(store: &Store, calls: &[ToolCall], fixed: i64) -> Ve
 /// background can carry it).
 #[derive(Clone)]
 pub(crate) struct Main {
+    /// `provider/model`.
+    pub key: String,
     pub model: String,
     pub ep: Endpoint,
     pub system: String,
@@ -734,7 +767,7 @@ pub(crate) fn rename_thread(chat: &str, from: &str, to: &str) {
     }
 }
 
-const ASK_MAIN: &str = "ask_mnemo";
+pub(crate) const ASK_MAIN: &str = "ask_mnemo";
 
 fn ask_main_def() -> ToolDef {
     ToolDef {
@@ -951,12 +984,8 @@ fn sub_loop(
     let mut key = format!("{p0}/{m0}");
     let (mut model, mut ep) = open(st, store, &key)?;
     let window_of = |k: &str| {
-        store
-            .models()
-            .unwrap_or_default()
-            .into_iter()
-            .find(|m| format!("{}/{}", m.provider_id, m.model_id) == k)
-            .and_then(|m| m.context_window)
+        let (p, m) = k.split_once('/').unwrap_or(("", k));
+        super::limits::Table::load(store).of(p, m).context
     };
     let mut window = window_of(&key);
     let current = std::cell::RefCell::new(key.clone());
@@ -978,10 +1007,15 @@ fn sub_loop(
                 && t.name != super::UPDATE_PLAN
         })
         .collect();
-    tools.extend(defs(st, store, true));
+    tools.extend(defs(st, store, true, None));
     let off = super::tools_off(store, true);
     tools.retain(|t| !off.contains(&t.name));
     tools.push(ask_main_def());
+    let sent = if toolbox::on_demand(store) {
+        toolbox::short(&tools)
+    } else {
+        tools.clone()
+    };
     let base = format!(
         "You are {agent_name}, a sub-agent of {NAME}, the assistant inside Memora, the owner's notes vault.\n\
 {NAME} gives you tasks. Do each with the tools, then answer {NAME} with what you found or did: complete and \
@@ -1083,7 +1117,7 @@ so.{}",
         emit(json!({"phase": "step", "step": step + 1}));
         let mut buf = String::new();
         let turn = loop {
-            let r = providers::run(&ep, &model, &system, &history, &tools, &opts, &mut |part| {
+            let r = providers::run(&ep, &model, &system, &history, &sent, &opts, &mut |part| {
                 if let providers::Stream::Text(t) = part {
                     buf.push_str(t);
                     if buf.len() >= 160 {
@@ -1123,6 +1157,7 @@ so.{}",
         if !buf.is_empty() {
             emit(json!({"phase": "text", "delta": buf}));
         }
+        tokens::record(store, id, &key, "sub", &turn);
         tin += turn.input_tokens.unwrap_or(0);
         tout += turn.output_tokens.unwrap_or(0);
         used = turn.input_tokens.unwrap_or(used) + turn.output_tokens.unwrap_or(0);
@@ -1131,11 +1166,12 @@ so.{}",
         );
         // Near its model's window, the sub-agent folds its own earlier work into a summary
         // (written by its own model) and carries on: the chat and Mnemo stay untouched.
-        let room = window.unwrap_or(32_000) as u64;
+        let room = window.max(0) as u64;
         if used > room * 70 / 100 && history.len() > 4 && !turn.calls.is_empty() {
             emit(json!({"phase": "compacting", "context": used, "window": window}));
             match fold_history(&ep, &model, task, &mut history) {
-                Ok(n) => {
+                Ok((n, spent)) => {
+                    tokens::record(store, id, &key, "summary", &spent);
                     log.push(json!({"kind": "compact", "messages": n}));
                     emit(json!({"phase": "compacted", "messages": n}));
                 }
@@ -1169,6 +1205,7 @@ so.{}",
             }));
         }
         for c in &turn.calls {
+            let c = &toolbox::meant(c.clone());
             if gone() {
                 return Err("stopped".into());
             }
@@ -1188,7 +1225,8 @@ so.{}",
                 a.map(|t| json!({"answer": t}))
             } else {
                 emit(json!({"phase": "tool", "name": c.name, "args": c.arguments}));
-                let r = super::exec_tool(st, store, id, &who, approved, c, Some(&agent_name));
+                let r =
+                    super::exec_listed(st, store, id, &who, approved, &tools, c, Some(&agent_name));
                 let line = match &r {
                     Ok(v) => super::summary(v),
                     Err(e) => e.clone(),
@@ -1224,14 +1262,14 @@ fn fold_history(
     model: &str,
     task: &str,
     history: &mut Vec<Msg>,
-) -> Result<usize, String> {
+) -> Result<(usize, providers::Turn), String> {
     // Keep the newest step whole: from the last assistant message on.
     let keep_from = history
         .iter()
         .rposition(|m| matches!(m, Msg::Assistant { .. }))
         .unwrap_or(history.len());
     if keep_from <= 1 {
-        return Ok(0);
+        return Ok(Default::default());
     }
     let mut t = String::new();
     for m in &history[1..keep_from] {
@@ -1282,7 +1320,7 @@ found (with vault paths and the key facts), what is left. Plain and complete, no
         turn.text.trim()
     )));
     history.extend(tail);
-    Ok(folded)
+    Ok((folded, turn))
 }
 
 /// A sub-agent's question, answered by the reply's own model with the chat as context.
@@ -1327,6 +1365,7 @@ assume. Do not use tools."
         &opts,
         &mut |_| true,
     )?;
+    tokens::record(store, id, &main.key, "sub", &turn);
     Ok(turn.text.trim().to_string())
 }
 
@@ -1472,6 +1511,7 @@ mod tests {
             label: label.into(),
             context_window: None,
             max_output: None,
+            can: Default::default(),
         };
         s.replace_fetched(
             "acme",

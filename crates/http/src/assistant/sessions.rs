@@ -485,11 +485,7 @@ pub(super) fn session_context(st: &AppState, store: &Store, id: &str) -> Option<
     )
     .ok()?;
     let stp = setup(st, store, id, &sess.scope, &p, &m);
-    Some(context_json(
-        &stp,
-        &store.messages(id).unwrap_or_default(),
-        &format!("{p}/{m}"),
-    ))
+    Some(context_json(store, id, &stp, &format!("{p}/{m}")))
 }
 
 /// `POST /api/assistant/sessions/{id}/compact`: fold the older turns into a summary now.
@@ -534,11 +530,7 @@ pub(super) async fn h_compact(
     let res = crate::blocking(move || {
         let stp = setup(&st2, store, &id2, &sess.scope, &provider, &model);
         let r = compact(store, &id2, &provider, &model, &ep, &stp, &mut |_| true);
-        let ctx = context_json(
-            &stp,
-            &store.messages(&id2).unwrap_or_default(),
-            &format!("{provider}/{model}"),
-        );
+        let ctx = context_json(store, &id2, &stp, &format!("{provider}/{model}"));
         r.map(|x| (x, ctx))
     })
     .await;

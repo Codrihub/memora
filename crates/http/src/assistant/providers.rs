@@ -3,7 +3,7 @@
 //! calling `on_text` for every piece of reply text, and returns the whole turn: its
 //! text, the tool calls it asked for and the tokens it used.
 
-use memora_state::assistant::ListedModel;
+use memora_state::assistant::{Abilities, ListedModel};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read};
 use std::time::Duration;
@@ -37,6 +37,8 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub arguments: Value,
+    /// Asked for through `use_tool`; the history shows it the way the model wrote it.
+    pub via: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -296,6 +298,23 @@ fn refuse_thinking(model: &str) {
     }
 }
 
+/// Servers speaking Anthropic's API that refused its cache field, by address.
+fn no_cache() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static SET: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    SET.get_or_init(Default::default)
+}
+
+fn takes_cache(ep: &Endpoint) -> bool {
+    !no_cache().lock().is_ok_and(|s| s.contains(&ep.base_url))
+}
+
+fn refuse_cache(ep: &Endpoint) {
+    if let Ok(mut s) = no_cache().lock() {
+        s.insert(ep.base_url.clone());
+    }
+}
+
 /// Models an OpenAI-style server only answers on the Responses API, by server and model.
 fn on_responses() -> &'static std::sync::Mutex<std::collections::HashSet<(String, String)>> {
     static SET: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<(String, String)>>> =
@@ -320,8 +339,12 @@ fn rejects_field(err: &str, field: &str) -> bool {
 pub struct Turn {
     pub text: String,
     pub calls: Vec<ToolCall>,
+    /// Everything sent, the part the provider read from its cache included.
     pub input_tokens: Option<u64>,
+    pub cached_tokens: Option<u64>,
+    /// Everything written, thinking included.
     pub output_tokens: Option<u64>,
+    pub thinking_tokens: Option<u64>,
     /// The thinking the provider showed (summaries), for the chat view.
     pub thinking: String,
     /// The provider's own content blocks (see `Msg::Assistant::raw`).
@@ -490,6 +513,36 @@ pub fn image(ep: &Endpoint, model: &str, prompt: &str, size: &str) -> Result<Vec
     Err("the image model sent no picture".into())
 }
 
+/// OpenAI's chat models from GPT-5.4 on make pictures with the Responses API's own tool.
+pub fn draws(model: &str) -> bool {
+    let m = model.to_ascii_lowercase();
+    gpt_version(&m).is_some_and(|v| v >= (5, 4)) && !m.contains("codex")
+}
+
+/// A picture made by an OpenAI chat model itself, through its image tool: its bytes.
+pub fn draw(ep: &Endpoint, model: &str, prompt: &str, size: &str) -> Result<Vec<u8>, String> {
+    let body = json!({
+        "model": model,
+        "input": prompt,
+        "tools": [{"type": "image_generation", "size": size}],
+        "tool_choice": {"type": "image_generation"},
+        "store": false,
+    });
+    let resp = authed(ep, agent().post(&url(ep, "responses")))
+        .set("Content-Type", "application/json")
+        .send_string(&body.to_string())
+        .map_err(call_error)?;
+    let v: Value = serde_json::from_slice(&read_body(resp, 64 * 1_048_576)?)
+        .map_err(|_| "the model did not answer with JSON".to_string())?;
+    v["output"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|o| o["type"] == "image_generation_call")
+        .find_map(|o| crate::oauth::base64_decode(o["result"].as_str()?))
+        .ok_or_else(|| "the model made no picture".to_string())
+}
+
 /// Text read aloud by an OpenAI-style speech model (`audio/speech`): `(bytes, media type)`.
 pub fn speech(
     ep: &Endpoint,
@@ -573,6 +626,33 @@ fn first_int(m: &Value, paths: &[&str]) -> Option<i64> {
     })
 }
 
+/// What a model list says a model can do. OpenRouter: `architecture` and
+/// `supported_parameters`; DeepSeek: `input_modalities`; Mistral and Anthropic: `capabilities`.
+fn abilities(m: &Value) -> Abilities {
+    let lists = |paths: &[&str], word: &str| {
+        paths
+            .iter()
+            .find_map(|p| m.pointer(p)?.as_array())
+            .map(|a| a.iter().any(|v| v.as_str() == Some(word)))
+    };
+    let says = |paths: &[&str]| paths.iter().find_map(|p| m.pointer(p)?.as_bool());
+    const IN: &[&str] = &["/architecture/input_modalities", "/input_modalities"];
+    const OUT: &[&str] = &["/architecture/output_modalities", "/output_modalities"];
+    Abilities {
+        vision: lists(IN, "image").or_else(|| {
+            says(&[
+                "/capabilities/vision",
+                "/capabilities/image_input/supported",
+            ])
+        }),
+        tools: lists(&["/supported_parameters"], "tools")
+            .or_else(|| says(&["/capabilities/function_calling"])),
+        thinking: lists(&["/supported_parameters"], "reasoning")
+            .or_else(|| says(&["/capabilities/thinking/supported"])),
+        images: lists(OUT, "image"),
+    }
+}
+
 /// One model from a provider's standard model list (`GET <base>/models`).
 fn listed(m: &Value) -> Option<ListedModel> {
     let id = m["id"]
@@ -606,6 +686,7 @@ fn listed(m: &Value) -> Option<ListedModel> {
                 "input_token_limit",
             ],
         ),
+        can: abilities(m),
         // Anthropic: max_tokens; Groq/OpenRouter: max_completion_tokens.
         max_output: first_int(
             m,
@@ -1032,6 +1113,11 @@ fn chat(
         if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
             turn.input_tokens = u["prompt_tokens"].as_u64();
             turn.output_tokens = u["completion_tokens"].as_u64();
+            turn.cached_tokens = u["prompt_tokens_details"]["cached_tokens"]
+                .as_u64()
+                // DeepSeek's name for it.
+                .or_else(|| u["prompt_cache_hit_tokens"].as_u64());
+            turn.thinking_tokens = u["completion_tokens_details"]["reasoning_tokens"].as_u64();
         }
         let delta = &v["choices"][0]["delta"];
         let r = delta_reasoning(delta);
@@ -1105,6 +1191,7 @@ fn chat(
             },
             name,
             arguments: args_value(&args),
+            via: false,
         })
         .collect();
     Ok(turn)
@@ -1290,12 +1377,15 @@ fn responses_once(
                     id: it["call_id"].as_str().unwrap_or("call").to_string(),
                     name: it["name"].as_str().unwrap_or("").to_string(),
                     arguments: args_value(it["arguments"].as_str().unwrap_or("")),
+                    via: false,
                 });
             }
             "response.completed" | "response.incomplete" => {
                 let u = &v["response"]["usage"];
                 turn.input_tokens = u["input_tokens"].as_u64();
                 turn.output_tokens = u["output_tokens"].as_u64();
+                turn.cached_tokens = u["input_tokens_details"]["cached_tokens"].as_u64();
+                turn.thinking_tokens = u["output_tokens_details"]["reasoning_tokens"].as_u64();
                 return false;
             }
             "response.failed" | "error" => {
@@ -1434,6 +1524,7 @@ fn anthropic(
                 refuse_thinking(model);
                 think = false;
             }
+            Err(e) if rejects_field(&e, "cache_control") => refuse_cache(ep),
             other => return other,
         }
     }
@@ -1459,6 +1550,11 @@ fn anthropic_once(
         "max_tokens": opts.max_output.unwrap_or(16_000),
         "stream": true,
     });
+    if ep.kind == "anthropic" && takes_cache(ep) {
+        // The tools, the instructions and the chat so far are read from Anthropic's cache at
+        // the next step or message, at a fraction of the price.
+        body["cache_control"] = json!({"type": "ephemeral"});
+    }
     if !tools.is_empty() {
         body["tools"] = json!(tools
             .iter()
@@ -1490,7 +1586,15 @@ fn anthropic_once(
         };
         let kind = v["type"].as_str().unwrap_or(event);
         match kind {
-            "message_start" => turn.input_tokens = v["message"]["usage"]["input_tokens"].as_u64(),
+            "message_start" => {
+                // Anthropic counts what it read from or wrote to its cache apart.
+                let u = &v["message"]["usage"];
+                turn.cached_tokens = u["cache_read_input_tokens"].as_u64();
+                turn.input_tokens = u["input_tokens"].as_u64().map(|n| {
+                    n + turn.cached_tokens.unwrap_or(0)
+                        + u["cache_creation_input_tokens"].as_u64().unwrap_or(0)
+                });
+            }
             "content_block_start" => {
                 let i = v["index"].as_u64().unwrap_or(0) as usize;
                 while blocks.len() <= i {
@@ -1575,6 +1679,7 @@ fn anthropic_once(
                 id: b["id"].as_str().unwrap_or("").to_string(),
                 name: b["name"].as_str().unwrap_or("").to_string(),
                 arguments: b["input"].clone(),
+                via: false,
             });
         }
     }
@@ -2014,6 +2119,7 @@ mod tests {
                     id: "c1".into(),
                     name: "search_memory".into(),
                     arguments: json!({"q": "plan"}),
+                    via: false,
                 }],
                 raw: None,
             },

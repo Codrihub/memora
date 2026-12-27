@@ -7,18 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.5]
+
+Mnemo and agents carry far fewer tokens, every token is accounted for, and each model has its
+own limits and abilities.
+
+### Added
+
+- **Tools on demand.** Mnemo and its sub-agents see their most used tools and open the others by
+  group with `find_tools` and `use_tool`. On a clean install the tools of a request go from
+  about 16,000 tokens to about 3,400. The list never changes during a chat, so a provider's
+  prompt cache keeps working. Off in Settings, Mnemo, What Mnemo can use.
+- **The same for agents over MCP**, per agent (off unless you switch it on), on the agent's page
+  or with `/api/keys/tool-list`. A tool run through `use_tool` obeys the same scopes, tool list,
+  switches and privacy rules, and shows in Activity under its own name.
+- **Chat memory shows its parts:** instructions, tools, your messages, answers, tool results and
+  pictures, with what the chat has sent, read from cache and written so far, sub-agents included.
+- **Token use** in Settings, Mnemo: per day, model and job, deleted chats included.
+- **Limits and abilities per model** (#69): context limit, reply limit, and whether it reads
+  pictures, uses tools, thinks or makes pictures. A setting belongs to the model at that
+  provider and stays through Refresh models.
+- A chat model that makes pictures itself is used for `generate_image` when no image model is
+  set: OpenAI's chat models through their image tool, others that report or are set to do it.
+
+### Changed
+
+- Chat memory counts everything that is sent, names and descriptions of tools included (#69),
+  and corrects itself with what the provider counts.
+- A model whose provider does not report its limits gets the ones its maker documents, or those of
+  the same model at another provider, before Memora falls back to 32k.
+- Claude requests use Anthropic's prompt cache, so the tools, the instructions and the chat so far
+  are not paid in full at every step.
+- Mnemo's own instructions are less than half as long.
+- A double click in the sidebar no longer starts a rename, which the folder opening or closing
+  used to interrupt. Rename from the right-click or "..." menu, or with F2.
+
 ### Fixed
 
+- A request that is too long for its model is shortened and sent again. The limit the provider
+  names is remembered for that model.
+- A long job no longer outgrows its model: the oldest tool results of the reply make room.
+- A sub-agent on a model without a reported limit no longer assumes 32k.
 - Full screen on the Brain page stays on while you switch between 3D, Graph and Canvas.
   Before, it closed, or left the page visible but impossible to click. Opening any other
   page leaves full screen.
 - Graph is no longer black in full screen, and its keyboard shortcuts work there (#68).
 - A note opened after a "not found" page no longer has its Sources and links cover the screen.
-
-### Changed
-
-- A double click in the sidebar no longer starts a rename, which the folder opening or
-  closing used to interrupt. Rename from the right-click or "..." menu, or with F2.
 
 ## [3.4.4] - 2026-12-24
 

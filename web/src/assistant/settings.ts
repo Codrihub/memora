@@ -15,9 +15,12 @@ import { ts } from '../i18n/server';
 import { createSelect, type Select, type SelectOption } from '../ui/select';
 import { useFormStyles } from '../ui/forms';
 import * as A from './api';
+import { sourceWords } from './context';
 import { sendToMnemo } from './launcher';
+import { openModelSettings } from './model-settings';
 import { markHTML, MNEMO_CSS } from './styles';
 import { textSizeHTML, wireTextSize } from './textsize';
+import { forgetUsage, usageCard, wireUsage } from './usage';
 
 const KINDS: A.ProviderKind[] = ['openai', 'anthropic', 'custom'];
 
@@ -31,7 +34,8 @@ const KIND_INFO: Record<A.ProviderKind, { blurb: string; key: string; base: stri
 const WRITE_TOOLS = new Set([
   'create_memory', 'save_memory', 'patch_memory', 'move_memory', 'rename_memory', 'add_tags', 'remove_tags', 'set_tags', 'rename_tag',
   'merge_tag', 'create_folder', 'rename_folder', 'move_folder', 'set_folder_meta', 'restore_memory', 'soft_delete', 'restore_trash',
-  'batch_create', 'duplicate_memory', 'merge_memory', 'template_create', 'pin', 'unpin',
+  'batch_create', 'duplicate_memory', 'merge_memory', 'template_create', 'pin', 'unpin', 'mark_seen',
+  'kanban_add_card', 'kanban_move_card', 'kanban_update_card', 'kanban_card', 'kanban_lane', 'kanban_board', 'kanban_embed',
 ]);
 
 let modelQuery = '';
@@ -64,6 +68,7 @@ export async function wireMnemo(host: HTMLElement): Promise<void> {
   mem = null;
   memErr = '';
   memEditing = '';
+  forgetUsage();
   try {
     const s = await A.loadState(true);
     if (!host.contains(box)) return;
@@ -94,7 +99,7 @@ function paint(box: HTMLElement, s: A.MnemoState): void {
   defaultSel?.close();
   jobSels.forEach((x) => x.close());
   jobSels = [];
-  box.innerHTML = `${introCard(s)}${providersCard(s)}${modelsCard(s)}${behaviourCard(s)}${fallbackCard(s)}${jobsCard(s)}${memoryCard(s)}${toolsCard(s)}`;
+  box.innerHTML = `${introCard(s)}${providersCard(s)}${modelsCard(s)}${behaviourCard(s)}${fallbackCard(s)}${jobsCard(s)}${memoryCard(s)}${toolsCard(s)}${usageCard()}`;
   if (focusedId) {
     const again = box.querySelector<HTMLInputElement>('#' + window.CSS.escape(focusedId));
     again?.focus();
@@ -110,12 +115,29 @@ function paint(box: HTMLElement, s: A.MnemoState): void {
   wireJobs(box, s);
   wireMem(box);
   wireTools(box);
+  wireUsage(box, (cost) => {
+    const at = box.querySelector<HTMLElement>('#mnsToolCost');
+    if (at) at.textContent = t('About {short} tokens per request instead of {all}.', { short: A.fmtTokens(cost.on_demand), all: A.fmtTokens(cost.all) });
+  });
 }
 
 /** The Tools card: pick Mnemo or sub-agents, tap tools on or off. */
 function wireTools(box: HTMLElement): void {
   const card = box.querySelector<HTMLElement>('#mnsTools');
   if (!card) return;
+  const demand = card.querySelector<HTMLButtonElement>('#mnsDemand');
+  if (demand)
+    demand.onclick = () => {
+      const on = demand.getAttribute('aria-checked') !== 'true';
+      demand.setAttribute('aria-checked', String(on));
+      A.savePrefs({ tools_on_demand: on }).then(
+        () => toast(t('Saved'), 'ok'),
+        (e) => {
+          demand.setAttribute('aria-checked', String(!on));
+          fail(e);
+        },
+      );
+    };
   card.querySelectorAll<HTMLElement>('[data-tfor]').forEach((b) => {
     b.onclick = () => {
       toolsFor = b.dataset.tfor as 'main' | 'sub';
@@ -478,7 +500,7 @@ function modelsCard(s: A.MnemoState): string {
       }</small></div>${list.map((m) => modelRow(m, def)).join('')}</div>`;
     })
     .join('');
-  return `<div class="st-card"><div class="st-ch mns-ch"><div><h3>${t('Models')}</h3><p>${t('Pin the ones you use (they come first in every chat), hide the rest, and pick the default with the check mark. Context length and reply limits come from the provider.')}</p></div>
+  return `<div class="st-card"><div class="st-ch mns-ch"><div><h3>${t('Models')}</h3><p>${t('Pin the ones you use (they come first in every chat), hide the rest, and pick the default with the check mark. The sliders set what a model can hold and do.')}</p></div>
       <button type="button" class="btn primary sm" id="mnsAddModel">${icon('plus')}<span>${t('Add model')}</span></button></div>
     <div class="mns-mbar">
       <label class="mns-mq">${icon('search')}<input type="search" id="mnsMq" placeholder="${t('Filter models')}" value="${attr(modelQuery)}" autocomplete="off"></label>
@@ -488,9 +510,12 @@ function modelsCard(s: A.MnemoState): string {
   </div>`;
 }
 
+/** A model's window with its source, and its reply limit; a guess says so (HTML). */
 function limits(m: A.Model): string {
-  const bits = [m.context_window ? t('{n} context', { n: A.fmtTokens(m.context_window) }) : '', m.max_output ? t('{n} reply', { n: A.fmtTokens(m.max_output) }) : ''].filter(Boolean);
-  return bits.length ? bits.join(' · ') : m.fetched ? t('limits not reported') : t('added by hand');
+  const l = m.limits;
+  if (!l) return m.fetched ? t('limits not reported') : t('added by hand');
+  const reply = l.output_from === 'guess' || l.output_from === 'default' ? '' : ` · ${t('{n} reply', { n: A.fmtTokens(l.output) })}`;
+  return `${t('{n} context', { n: A.fmtTokens(l.context) })}<span class="mns-src"> (${sourceWords(l.context_from)})</span>${reply}`;
 }
 
 function modelRow(m: A.Model, def: string): string {
@@ -498,9 +523,10 @@ function modelRow(m: A.Model, def: string): string {
   const isDef = key === def;
   return `<div class="mns-m${m.hidden ? ' hid' : ''}" data-p="${attr(m.provider_id)}" data-m="${attr(m.model_id)}">
     <button type="button" class="mns-star${m.pinned ? ' on' : ''}" data-pin aria-pressed="${m.pinned}" title="${m.pinned ? t('Unpin') : t('Pin')}" aria-label="${m.pinned ? t('Unpin {name}', { name: attr(m.model_id) }) : t('Pin {name}', { name: attr(m.model_id) })}">${icon('star')}</button>
-    <span class="mns-m-t"><b title="${attr(m.model_id)}">${esc(m.label || m.model_id)}</b><small>${m.label ? esc(m.model_id) + ' · ' : ''}${esc(limits(m))}${isDef ? ` · <em>${t('default')}</em>` : ''}</small></span>
+    <span class="mns-m-t"><b title="${attr(m.model_id)}">${esc(m.label || m.model_id)}</b><small>${m.label ? esc(m.model_id) + ' · ' : ''}${limits(m)}${isDef ? ` · <em>${t('default')}</em>` : ''}</small></span>
     <span class="mns-m-a">
       <button type="button" class="mn-ibtn${isDef ? ' on' : ''}" data-def title="${isDef ? t('The default model') : t('Make default')}" aria-pressed="${isDef}" aria-label="${t('Make {name} the default', { name: attr(m.model_id) })}">${icon('check')}</button>
+      <button type="button" class="mn-ibtn${Object.keys(m.own ?? {}).length ? ' on' : ''}" data-set title="${t('Limits and abilities')}" aria-label="${t('Limits and abilities of {name}', { name: attr(m.model_id) })}">${icon('sliders')}</button>
       <button type="button" class="mn-ibtn" data-hide title="${m.hidden ? t('Show in chats') : t('Hide from chats')}" aria-label="${m.hidden ? t('Show {name}', { name: attr(m.model_id) }) : t('Hide {name}', { name: attr(m.model_id) })}">${icon(m.hidden ? 'eye-off' : 'eye')}</button>
       <button type="button" class="mn-ibtn" data-del title="${t('Remove')}" aria-label="${t('Remove {name}', { name: attr(m.model_id) })}">${icon('trash')}</button>
     </span>
@@ -567,6 +593,7 @@ function toolsCard(s: A.MnemoState): string {
   const seg = (v: 'main' | 'sub', label: string): string =>
     `<button type="button" role="radio" data-tfor="${v}" aria-checked="${toolsFor === v}">${label}</button>`;
   return `<div class="st-card" id="mnsTools"><div class="st-ch"><h3>${t('What {mnemo} can use', { mnemo: A.MNEMO })}</h3><p>${t('Tools run under the name {mnemo} so every action shows in Activity. Tap a tool to switch it off or on, for {mnemo} itself or for its sub-agents. A tool switched off on the Tools page is off for both. Saved at once.', { mnemo: A.MNEMO })}</p></div>
+    <div class="st-row sw"><div class="st-l"><b>${t('Open tools when needed')}</b><small>${t('On: {mnemo} sees its most used tools and opens the others when a job needs them. Off: every tool is described in every request.', { mnemo: A.MNEMO })} <span id="mnsToolCost"></span></small></div><div class="st-c end">${switchHTML('mnsDemand', s.prefs.tools_on_demand !== false, t('Open tools when needed'))}</div></div>
     <div class="mns-tools"><div class="mns-tseg" role="radiogroup" aria-label="${t('Switch tools for')}">${seg('main', A.MNEMO)}${seg('sub', t('Sub-agents'))}</div>
     <div><b>${t('Reads ({n})', { n: read.length })}</b><div class="mns-chips">${chips(read)}</div></div>
     <div><b>${t('Changes ({n})', { n: write.length })}</b><div class="mns-chips w">${chips(write)}</div></div>
@@ -858,6 +885,7 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
     if (!m) return;
     const set = (b: Parameters<typeof A.setModel>[0]): void => void A.setModel(b).catch(fail);
     row.querySelector<HTMLElement>('[data-pin]')!.onclick = () => set({ provider, model, pinned: !m.pinned });
+    row.querySelector<HTMLElement>('[data-set]')!.onclick = () => openModelSettings(s, m);
     row.querySelector<HTMLElement>('[data-hide]')!.onclick = () => set({ provider, model, hidden: !m.hidden });
     row.querySelector<HTMLElement>('[data-del]')!.onclick = () => void A.deleteModel(provider, model).catch(fail);
     row.querySelector<HTMLElement>('[data-def]')!.onclick = () =>
@@ -1110,6 +1138,7 @@ const CSS = `
 .mns-tools{display:flex;flex-direction:column;gap:14px;padding:0 20px 18px}
 .mns-tools b{font-size:12.5px;font-weight:600;color:var(--text-2,var(--fg))}
 .mns-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.st-row+.mns-tools{padding-top:18px;border-top:1px solid var(--line)}
 .mns-tseg{display:inline-flex;align-self:flex-start;padding:3px;gap:2px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--fg) 3%,transparent)}
 .mns-tseg button{height:30px;padding:0 12px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
 .mns-tseg button[aria-checked=true]{background:var(--surface-0,var(--bg));color:var(--fg);box-shadow:0 1px 3px rgba(15,23,42,.12)}
@@ -1148,6 +1177,7 @@ const CSS = `
   .mns-chk{min-height:40px}
   /* Model rows: the name gets the full width; its limits and the actions share the line under it. */
   .mns-m{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 8px;align-items:center;padding:6px 8px 6px 6px}
+  .mns-src{display:none}
   .mns-m-t{display:contents}
   .mns-m-t b{grid-column:2 / -1;padding-top:6px}
   .mns-m-t small{grid-area:2 / 2}

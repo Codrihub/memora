@@ -28,6 +28,30 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.4.5',
+    title: t('More room for your chats'),
+    lead: t('Mnemo and your agents carry far fewer tokens, you see where every token goes, and each model can have its own limits.'),
+    groups: [
+      {
+        kind: 'new',
+        items: [
+          { icon: 'search', title: t('Tools that open when needed'), text: t('Mnemo keeps its most used tools at hand and opens the rest when a job needs them, so each message costs much less. Agents can do the same: switch it on in the Settings tab of an agent.') },
+          { icon: 'activity', title: t('Where the tokens go'), text: t('Tap the ring in the message box to see what fills the chat, and what the chat has used so far. Settings, Mnemo shows the use per day and per model.') },
+          { icon: 'sliders', title: t('Limits and abilities per model'), text: t('Set how much a model can hold, how long it may answer, and whether it reads pictures, uses tools, thinks or makes pictures.') },
+          { icon: 'image', title: t('Pictures without a second model'), text: t('A chat model that can make pictures now does so when you ask, even if you set no image model.') },
+        ],
+      },
+      {
+        kind: 'better',
+        items: [
+          { icon: 'bolt', title: t('Chats that fit their model'), text: t('Mnemo learns how each model counts tokens, and a message that is too long is shortened and sent again instead of failing.') },
+          { icon: 'expand', title: t('Full screen that stays'), text: t('3D, Graph and Canvas share one full screen, and Graph is no longer black in it.') },
+          { icon: 'folder', title: t('A calmer sidebar'), text: t('A double click no longer starts a rename. Rename from the right-click menu or with F2.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.4.4',
     title: t('Notes that show their sources'),
     lead: t('See where a note comes from, let your AIs highlight what matters and say why, and use the newest OpenAI models without a hitch.'),

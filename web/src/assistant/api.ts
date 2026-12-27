@@ -33,6 +33,9 @@ export interface Model {
   pinned: boolean;
   hidden: boolean;
   fetched: boolean;
+  /** The limits and abilities in use, and what the owner set of them. */
+  limits?: { context: number; context_from: LimitSource; output: number; output_from: LimitSource; can: Abilities };
+  own?: Abilities & { context?: number; output?: number };
   /** The model can think: the chat offers a thinking level. */
   thinks?: boolean;
   /** The thinking levels this model takes, where known; absent = every level. */
@@ -67,6 +70,8 @@ export interface Prefs {
   /** Tools switched off for Mnemo itself, and for its sub-agents. */
   tools_off_main?: string[] | null;
   tools_off_sub?: string[] | null;
+  /** Off: every tool is described in every request (on unless set). */
+  tools_on_demand?: boolean | null;
   /** The "tell Mnemo about you" card was answered or skipped. */
   intro_done?: boolean | null;
   /** Mnemo asks the owner before sub-agents run (they use tokens of their own). */
@@ -198,6 +203,41 @@ export interface ChatContext {
   compact_at: number;
   compactions: number;
   model: string;
+  /** The same tokens by what they are for. */
+  parts?: ContextParts;
+  /** Where the size of the window comes from. */
+  window_from?: LimitSource;
+  /** What the chat has cost so far, by model and job. */
+  spent?: (Spent & { model: string; job: string })[];
+}
+
+export interface ContextParts {
+  instructions: number;
+  tools: number;
+  messages: number;
+  pictures: number;
+  answers: number;
+  results: number;
+}
+
+/** Requests to a provider, added up. `input` includes `cached`, `output` includes `thinking`. */
+export interface Spent {
+  requests: number;
+  input: number;
+  cached: number;
+  output: number;
+  thinking: number;
+}
+
+/** Where a limit comes from: the owner, a refusal, the provider's list, the same model at another
+ *  provider, its maker's documentation, the owner's default, or a guess. */
+export type LimitSource = 'you' | 'refused' | 'provider' | 'twin' | 'known' | 'default' | 'guess';
+
+export interface Abilities {
+  vision?: boolean;
+  tools?: boolean;
+  thinking?: boolean;
+  images?: boolean;
 }
 
 /** Progress of a sub-agent while a `delegate` call runs (`id` is that call's id). */
@@ -385,8 +425,12 @@ export const setModel = (b: {
   provider: string;
   model: string;
   label?: string;
-  context_window?: number | null;
-  max_output?: number | null;
+  context?: number | null;
+  output?: number | null;
+  vision?: boolean | null;
+  tools?: boolean | null;
+  thinking?: boolean | null;
+  images?: boolean | null;
   pinned?: boolean;
   hidden?: boolean;
 }): Promise<MnemoState> => postState('/api/assistant/models', b);
@@ -745,7 +789,7 @@ export function fallbackModel(s: MnemoState): string {
 export function fmtTokens(n: number): string {
   if (n < 1000) return String(n);
   if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')}k`;
-  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  return `${Number((n / 1_000_000).toFixed(n < 10_000_000 ? 2 : 0))}M`;
 }
 
 export function scopeLabel(scope: string): string {
