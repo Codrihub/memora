@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Full screen on the Brain page stays on while you switch between 3D, Graph and Canvas.
+  Before, it closed, or left the page visible but impossible to click. Opening any other
+  page leaves full screen.
+- Graph is no longer black in full screen, and its keyboard shortcuts work there (#68).
+- A note opened after a "not found" page no longer has its Sources and links cover the screen.
+
+### Changed
+
+- A double click in the sidebar no longer starts a rename, which the folder opening or
+  closing used to interrupt. Rename from the right-click or "..." menu, or with F2.
+
 ## [3.4.4] - 2026-12-24
 
 Every note can say where it comes from, agents can highlight what matters and explain it,
