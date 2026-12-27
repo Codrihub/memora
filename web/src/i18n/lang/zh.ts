@@ -5833,5 +5833,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "显示 {words} 的结果",
   "Search that gets what you mean": "懂你意思的搜索",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "打错字、漏了重音符号，或用了单词的另一种形式，仍能找到笔记。卡片、列和标题也会一起找，文档也在同一个搜索里。",
+  "What people found in 3.5.0, put right.": "3.5.0 中发现的问题已修复。",
+  "The open note keeps up": "打开的笔记会及时更新",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "代理所做的更改，或你刚刚批准的更改，会立即显示在你正在阅读的笔记中。",
+  "Backups say their real size": "备份显示真实大小",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "最新的聊天也计算在内，因此备份页面上的数字与备份内容一致。",
 };
 export default lines;

@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "{words}에 대한 결과",
   "Search that gets what you mean": "뜻을 알아듣는 검색",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "오타가 있거나 악센트가 빠졌거나 단어의 다른 형태여도 노트를 찾습니다. 카드, 레인, 제목도 함께 찾고, 문서도 같은 검색에 있습니다.",
+  "What people found in 3.5.0, put right.": "3.5.0에서 발견된 문제를 고쳤어요.",
+  "The open note keeps up": "열어 둔 노트가 바로 바뀌어요",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "에이전트가 바꾼 내용이나 방금 승인한 변경이 읽고 있는 노트에 바로 나타나요.",
+  "Backups say their real size": "백업이 실제 크기를 보여 줘요",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "최신 대화도 함께 계산하므로 백업 페이지의 숫자가 백업에 든 내용과 맞아요.",
 };
 export default lines;

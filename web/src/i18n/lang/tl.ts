@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Ipinapakita ang mga resulta para sa {words}",
   "Search that gets what you mean": "Paghahanap na nakakaintindi ng ibig mong sabihin",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Kahit may mali sa type, kulang na tuldik o ibang anyo ng salita, makikita pa rin ang note. Kasama rin ang mga card, lane at heading, at nasa iisang paghahanap ang dokumentasyon.",
+  "What people found in 3.5.0, put right.": "Ang mga nakita sa 3.5.0, naayos na.",
+  "The open note keeps up": "Sumasabay ang nakabukas na note",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Ang pagbabago ng agent, o ang kaka-apruba mo lang, ay lalabas agad sa note na binabasa mo.",
+  "Backups say their real size": "Totoong laki na ang ipinapakita ng mga backup",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Kasama na sa bilang ang pinakabagong mga chat, kaya tugma ang numero sa pahina ng Backups sa laman ng backup.",
 };
 export default lines;

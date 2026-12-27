@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Đang hiện kết quả cho {words}",
   "Search that gets what you mean": "Tìm kiếm hiểu đúng ý bạn",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Gõ nhầm, thiếu dấu hay dùng dạng khác của một từ vẫn tìm ra ghi chú. Thẻ, cột và tiêu đề cũng được tính, và tài liệu hướng dẫn nằm trong cùng ô tìm kiếm.",
+  "What people found in 3.5.0, put right.": "Những gì được phát hiện ở 3.5.0 đã được sửa.",
+  "The open note keeps up": "Ghi chú đang mở luôn cập nhật",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Thay đổi của tác nhân, hoặc thay đổi bạn vừa duyệt, hiện ngay trong ghi chú bạn đang đọc.",
+  "Backups say their real size": "Bản sao lưu hiện đúng dung lượng",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Các cuộc trò chuyện mới nhất cũng được tính, nên con số ở trang Sao lưu khớp với những gì bản sao lưu chứa.",
 };
 export default lines;

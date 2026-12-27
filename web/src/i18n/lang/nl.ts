@@ -5833,5 +5833,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Resultaten voor {words}",
   "Search that gets what you mean": "Zoeken dat snapt wat je bedoelt",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Een tikfout, een ontbrekend accent of een andere vorm van een woord, en de notitie wordt toch gevonden. Kaarten, kolommen en koppen tellen ook mee, en de documentatie zit in dezelfde zoekfunctie.",
+  "What people found in 3.5.0, put right.": "Wat in 3.5.0 werd gevonden, is opgelost.",
+  "The open note keeps up": "De open notitie blijft bij",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Een wijziging van een agent, of een die je net hebt goedgekeurd, staat meteen in de notitie die je leest.",
+  "Backups say their real size": "Back-ups tonen hun echte grootte",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Ook de nieuwste chats tellen mee, dus het getal op de pagina Back-ups klopt met wat een back-up bevat.",
 };
 export default lines;

@@ -5833,5 +5833,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Menampilkan hasil untuk {words}",
   "Search that gets what you mean": "Pencarian yang paham maksud Anda",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Salah ketik, tanda aksen yang terlewat, atau bentuk lain dari sebuah kata tetap menemukan catatannya. Kartu, kolom, dan judul bagian ikut dicari, dan dokumentasi ada di pencarian yang sama.",
+  "What people found in 3.5.0, put right.": "Yang ditemukan di 3.5.0, sudah dibereskan.",
+  "The open note keeps up": "Catatan yang terbuka selalu ikut berubah",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Perubahan dari agen, atau yang baru saja Anda setujui, langsung terlihat di catatan yang sedang Anda baca.",
+  "Backups say their real size": "Backup menampilkan ukuran sebenarnya",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Obrolan terbaru ikut dihitung, jadi angka di halaman Backup sama dengan isi backup-nya.",
 };
 export default lines;

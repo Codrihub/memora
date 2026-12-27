@@ -28,6 +28,20 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.5.1',
+    title: t('Small fixes'),
+    lead: t('What people found in 3.5.0, put right.'),
+    groups: [
+      {
+        kind: 'fixed',
+        items: [
+          { icon: 'note', title: t('The open note keeps up'), text: t('A change by an agent, or one you just approved, shows at once in the note you are reading.') },
+          { icon: 'archive', title: t('Backups say their real size'), text: t('The newest chats count too, so the number on the Backups page matches what a backup holds.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.5.0',
     title: t('New year, new Memora'),
     lead: t('Happy New Year! It starts with new things to try, old ones made better, and a pile of bugs that stay behind in the old year.'),

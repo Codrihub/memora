@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Viser resultater for {words}",
   "Search that gets what you mean": "Søk som forstår hva du mener",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "En skrivefeil, en manglende aksent eller en annen form av et ord finner likevel notatet. Kort, kolonner og overskrifter teller også, og dokumentasjonen er i det samme søket.",
+  "What people found in 3.5.0, put right.": "Det som ble funnet i 3.5.0, er rettet.",
+  "The open note keeps up": "Det åpne notatet følger med",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "En endring fra en agent, eller en du nettopp godkjente, vises med en gang i notatet du leser.",
+  "Backups say their real size": "Sikkerhetskopier viser den virkelige størrelsen",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "De nyeste samtalene teller også, så tallet på siden for sikkerhetskopier stemmer med det en kopi inneholder.",
 };
 export default lines;

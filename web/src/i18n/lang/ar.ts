@@ -5833,5 +5833,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "عرض نتائج {words}",
   "Search that gets what you mean": "بحث يفهم ما تقصده",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "خطأ في الكتابة أو تشكيل ناقص أو صيغة أخرى للكلمة، وستجد الملاحظة رغم ذلك. البطاقات والأعمدة والعناوين مشمولة أيضًا، والوثائق في البحث نفسه.",
+  "What people found in 3.5.0, put right.": "ما وجده المستخدمون في 3.5.0، تم إصلاحه.",
+  "The open note keeps up": "الملاحظة المفتوحة تواكب التغييرات",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "أي تغيير يجريه وكيل، أو تغيير وافقتَ عليه للتو، يظهر فورًا في الملاحظة التي تقرؤها.",
+  "Backups say their real size": "النسخ الاحتياطية تعرض حجمها الحقيقي",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "تُحتسب أحدث المحادثات أيضًا، فيتطابق الرقم في صفحة النسخ الاحتياطية مع ما تحتويه النسخة.",
 };
 export default lines;

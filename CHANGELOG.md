@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.1] - Unreleased
+
+Small fixes for what turned up in the first days of 3.5.0. Thank you, @ast0ne1, for trying every part of it
+and writing down what was off!
+
+### Fixed
+
+- **An open note kept its old text** after an approval or an agent's change (#71), when the agent had written the
+  path with a `/` in front. A change now always goes by the path the note has in the vault. A tab that slept or
+  lost its connection reads its open note again when it is back.
+- **The Backups page said 4 KB for Mnemo** where the backup had 242 (#73): the newest data was still in the log
+  beside the database. Both databases now show the size of what is in them, on the Storage page too.
+- **The list of models**: where a context limit comes from has a line of its own and no longer runs into the
+  reply limit (#69).
+- **The names beside the sidebar's icons** wrap to a small box instead of one long line over the page.
+
+### Documentation
+
+- A backup folder outside the data folder under systemd, step by step (#73), in the deployment guide.
+
 ## [3.5.0] - 2026-12-27
 
 A new year, a new Memora. Agents can ask you before they change a note, Mnemo and backups run on a

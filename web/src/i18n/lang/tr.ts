@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "{words} için sonuçlar gösteriliyor",
   "Search that gets what you mean": "Ne demek istediğinizi anlayan arama",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Yazım hatası, eksik bir aksan ya da kelimenin başka bir biçimi olsa da not yine bulunur. Kartlar, şeritler ve başlıklar da sayılır, belgeler de aynı aramadadır.",
+  "What people found in 3.5.0, put right.": "3.5.0'da bulunanlar düzeltildi.",
+  "The open note keeps up": "Açık not güncel kalır",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Bir ajanın yaptığı ya da az önce onayladığın değişiklik, okuduğun notta hemen görünür.",
+  "Backups say their real size": "Yedekler gerçek boyutunu gösterir",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "En yeni sohbetler de sayılır; böylece Yedekler sayfasındaki sayı, yedeğin içindekiyle aynıdır.",
 };
 export default lines;

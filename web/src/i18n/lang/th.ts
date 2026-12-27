@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "กำลังแสดงผลลัพธ์ของ {words}",
   "Search that gets what you mean": "การค้นหาที่เข้าใจว่าคุณหมายถึงอะไร",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "พิมพ์ผิด ขาดเครื่องหมายกำกับเสียง หรือใช้คำในรูปอื่น ก็ยังหาโน้ตเจอ การ์ด เลน และหัวข้อก็นับด้วย และเอกสารประกอบอยู่ในการค้นหาเดียวกัน",
+  "What people found in 3.5.0, put right.": "สิ่งที่พบใน 3.5.0 แก้ไขเรียบร้อยแล้ว",
+  "The open note keeps up": "โน้ตที่เปิดอยู่อัปเดตทันที",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "การเปลี่ยนแปลงจากเอเจนต์ หรือสิ่งที่คุณเพิ่งอนุมัติ จะแสดงในโน้ตที่คุณกำลังอ่านทันที",
+  "Backups say their real size": "ข้อมูลสำรองแสดงขนาดจริง",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "นับแชตล่าสุดด้วย ตัวเลขในหน้าข้อมูลสำรองจึงตรงกับสิ่งที่อยู่ในไฟล์สำรอง",
 };
 export default lines;

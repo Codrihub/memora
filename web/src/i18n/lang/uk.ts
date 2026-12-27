@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Показано результати для {words}",
   "Search that gets what you mean": "Пошук, який розуміє, що ви мали на увазі",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Одрук, пропущений знак чи інша форма слова не завадять знайти нотатку. Картки, колонки й заголовки теж враховуються, а документація є в тому самому пошуку.",
+  "What people found in 3.5.0, put right.": "Усе, що знайшлося у 3.5.0, виправлено.",
+  "The open note keeps up": "Відкрита нотатка завжди свіжа",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Зміна агента або та, яку щойно схвалено, одразу з'являється в нотатці, яку ви читаєте.",
+  "Backups say their real size": "Резервні копії показують справжній розмір",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Враховуються й найновіші чати, тож число на сторінці резервних копій збігається з вмістом копії.",
 };
 export default lines;

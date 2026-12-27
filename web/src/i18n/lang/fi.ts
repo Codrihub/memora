@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Näytetään tulokset haulle {words}",
   "Search that gets what you mean": "Haku, joka ymmärtää mitä tarkoitat",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Kirjoitusvirhe, puuttuva tarke tai sanan toinen muoto löytää silti muistiinpanon. Myös kortit, sarakkeet ja otsikot lasketaan mukaan, ja ohjeet ovat samassa haussa.",
+  "What people found in 3.5.0, put right.": "Versiosta 3.5.0 löytyneet viat on korjattu.",
+  "The open note keeps up": "Avoin muistiinpano pysyy ajan tasalla",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Agentin tekemä tai juuri hyväksymäsi muutos näkyy heti muistiinpanossa, jota luet.",
+  "Backups say their real size": "Varmuuskopiot kertovat todellisen kokonsa",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Myös uusimmat keskustelut lasketaan, joten varmuuskopioiden sivun luku vastaa kopion sisältöä.",
 };
 export default lines;

@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "{words}-এর ফলাফল দেখানো হচ্ছে",
   "Search that gets what you mean": "আপনি যা বোঝাতে চান তা বোঝে এমন সার্চ",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "বানানে ভুল, বাদ পড়া উচ্চারণচিহ্ন বা শব্দের অন্য রূপ হলেও নোটটি পাওয়া যায়। কার্ড, লেন ও শিরোনামও ধরা হয়, আর ডকুমেন্টেশনও একই সার্চে আছে।",
+  "What people found in 3.5.0, put right.": "3.5.0-এ যা যা ধরা পড়েছিল, ঠিক করা হয়েছে।",
+  "The open note keeps up": "খোলা নোট সঙ্গে সঙ্গে বদলায়",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "কোনো এজেন্টের করা বা আপনার সদ্য অনুমোদিত পরিবর্তন, পড়তে থাকা নোটে তখনই দেখা যায়।",
+  "Backups say their real size": "ব্যাকআপ আসল আকার দেখায়",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "সবচেয়ে নতুন চ্যাটও গোনা হয়, তাই ব্যাকআপ পাতার সংখ্যা ব্যাকআপে যা থাকে তার সঙ্গে মেলে।",
 };
 export default lines;

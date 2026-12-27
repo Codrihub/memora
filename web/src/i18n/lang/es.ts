@@ -5833,5 +5833,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Mostrando resultados de {words}",
   "Search that gets what you mean": "Una búsqueda que entiende lo que quieres decir",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Con una errata, una tilde que falta u otra forma de la palabra, la nota aparece igual. También cuentan las tarjetas, las columnas y los encabezados, y la documentación está en la misma búsqueda.",
+  "What people found in 3.5.0, put right.": "Lo que se encontró en la 3.5.0, corregido.",
+  "The open note keeps up": "La nota abierta se mantiene al día",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Un cambio de un agente, o uno que acabas de aprobar, aparece al momento en la nota que estás leyendo.",
+  "Backups say their real size": "Las copias muestran su tamaño real",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "También cuentan los chats más recientes, así que el número de la página de copias coincide con lo que contiene una copia.",
 };
 export default lines;

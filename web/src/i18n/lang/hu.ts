@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Találatok erre: {words}",
   "Search that gets what you mean": "Keresés, amely érti, mire gondol",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Elgépelés, hiányzó ékezet vagy a szó más alakja esetén is megvan a jegyzet. A kártyák, oszlopok és címsorok is számítanak, és a dokumentáció is ugyanabban a keresésben van.",
+  "What people found in 3.5.0, put right.": "Amit a 3.5.0-ban találtak, kijavítottuk.",
+  "The open note keeps up": "A megnyitott jegyzet naprakész marad",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Egy ügynök módosítása, vagy amit épp most hagytál jóvá, azonnal megjelenik az olvasott jegyzetben.",
+  "Backups say their real size": "A mentések a valódi méretüket mutatják",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "A legújabb csevegések is számítanak, így a Biztonsági mentések oldal száma egyezik azzal, amit egy mentés tartalmaz.",
 };
 export default lines;

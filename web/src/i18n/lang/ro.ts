@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Rezultate pentru {words}",
   "Search that gets what you mean": "O căutare care înțelege ce vrei să spui",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "O greșeală de tastare, un semn diacritic lipsă sau altă formă a cuvântului, iar nota tot se găsește. Contează și cardurile, coloanele și titlurile, iar documentația este în aceeași căutare.",
+  "What people found in 3.5.0, put right.": "Ce s-a găsit în 3.5.0 este reparat.",
+  "The open note keeps up": "Nota deschisă rămâne la zi",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "O modificare făcută de un agent, sau una pe care tocmai ai aprobat-o, apare imediat în nota pe care o citești.",
+  "Backups say their real size": "Copiile de rezervă arată mărimea reală",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Se numără și cele mai noi conversații, așa că numărul din pagina copiilor de rezervă se potrivește cu ce conține o copie.",
 };
 export default lines;

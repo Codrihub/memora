@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "מוצגות תוצאות עבור {words}",
   "Search that gets what you mean": "חיפוש שמבין למה התכוונת",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "שגיאת הקלדה, סימן ניקוד חסר או צורה אחרת של המילה, והפתק עדיין נמצא. גם כרטיסים, עמודות וכותרות נחשבים, והתיעוד נמצא באותו חיפוש.",
+  "What people found in 3.5.0, put right.": "מה שנמצא ב-3.5.0 תוקן.",
+  "The open note keeps up": "הפתק הפתוח נשאר מעודכן",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "שינוי של סוכן, או שינוי שאישרת עכשיו, מופיע מיד בפתק שאתה קורא.",
+  "Backups say their real size": "הגיבויים מציגים את הגודל האמיתי",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "גם הצ'אטים החדשים ביותר נספרים, כך שהמספר בדף הגיבויים תואם למה שיש בגיבוי.",
 };
 export default lines;

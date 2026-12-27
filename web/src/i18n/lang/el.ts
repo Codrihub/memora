@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Αποτελέσματα για {words}",
   "Search that gets what you mean": "Αναζήτηση που καταλαβαίνει τι εννοείτε",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Ένα λάθος στην πληκτρολόγηση, ένας τόνος που λείπει ή άλλη μορφή της λέξης, και η σημείωση βρίσκεται και πάλι. Μετρούν και οι κάρτες, οι στήλες και οι επικεφαλίδες, και η τεκμηρίωση είναι στην ίδια αναζήτηση.",
+  "What people found in 3.5.0, put right.": "Όσα βρέθηκαν στην 3.5.0, διορθώθηκαν.",
+  "The open note keeps up": "Η ανοιχτή σημείωση μένει ενημερωμένη",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Μια αλλαγή από πράκτορα, ή μια που μόλις ενέκρινες, φαίνεται αμέσως στη σημείωση που διαβάζεις.",
+  "Backups say their real size": "Τα αντίγραφα δείχνουν το πραγματικό τους μέγεθος",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Μετράνε και οι πιο πρόσφατες συνομιλίες, οπότε ο αριθμός στη σελίδα των αντιγράφων ταιριάζει με ό,τι περιέχει ένα αντίγραφο.",
 };
 export default lines;

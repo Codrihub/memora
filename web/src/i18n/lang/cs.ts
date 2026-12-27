@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "Zobrazují se výsledky pro {words}",
   "Search that gets what you mean": "Hledání, které chápe, co myslíte",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "Překlep, chybějící háček nebo jiný tvar slova už nevadí, poznámka se najde. Počítají se i karty, sloupce a nadpisy a dokumentace je ve stejném hledání.",
+  "What people found in 3.5.0, put right.": "Co se našlo ve verzi 3.5.0, je opravené.",
+  "The open note keeps up": "Otevřená poznámka drží krok",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "Změna od agenta nebo ta, kterou jste právě schválili, se hned ukáže v poznámce, kterou čtete.",
+  "Backups say their real size": "Zálohy ukazují skutečnou velikost",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "Počítají se i nejnovější chaty, takže číslo na stránce Zálohy odpovídá tomu, co záloha obsahuje.",
 };
 export default lines;

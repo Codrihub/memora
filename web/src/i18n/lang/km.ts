@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "កំពុងបង្ហាញលទ្ធផលសម្រាប់ {words}",
   "Search that gets what you mean": "ការស្វែងរកដែលយល់ន័យរបស់អ្នក",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "វាយខុស ខ្វះសញ្ញាសំឡេង ឬប្រើទម្រង់ផ្សេងនៃពាក្យ ក៏នៅតែរកឃើញកំណត់ចំណាំ។ កាត ជួរឈរ និងចំណងជើងក៏ត្រូវបានរាប់បញ្ចូលដែរ ហើយឯកសារណែនាំក៏ស្ថិតក្នុងការស្វែងរកតែមួយ។",
+  "What people found in 3.5.0, put right.": "អ្វីដែលបានរកឃើញក្នុង 3.5.0 ត្រូវបានកែរួច។",
+  "The open note keeps up": "កំណត់ចំណាំដែលបើក តាមទាន់ការកែប្រែ",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "ការកែប្រែរបស់ភ្នាក់ងារ ឬអ្វីដែលអ្នកទើបតែយល់ព្រម បង្ហាញភ្លាមៗក្នុងកំណត់ចំណាំដែលអ្នកកំពុងអាន។",
+  "Backups say their real size": "ការបម្រុងទុកបង្ហាញទំហំពិត",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "ការជជែកថ្មីបំផុតក៏ត្រូវបានរាប់ដែរ ដូច្នេះលេខនៅលើទំព័របម្រុងទុកត្រូវនឹងអ្វីដែលមាននៅក្នុងនោះ។",
 };
 export default lines;

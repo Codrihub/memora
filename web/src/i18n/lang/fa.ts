@@ -5832,5 +5832,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "نمایش نتایج {words}",
   "Search that gets what you mean": "جستجویی که منظورتان را می‌فهمد",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "با اشتباه تایپی، اعراب جاافتاده یا شکل دیگری از کلمه هم یادداشت پیدا می‌شود. کارت‌ها، ستون‌ها و سرتیترها هم حساب می‌شوند و مستندات هم در همین جستجو است.",
+  "What people found in 3.5.0, put right.": "آنچه در 3.5.0 پیدا شد، درست شد.",
+  "The open note keeps up": "یادداشت باز همیشه به‌روز است",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "تغییر یک عامل، یا تغییری که همین حالا تأیید کرده‌اید، بلافاصله در یادداشتی که می‌خوانید دیده می‌شود.",
+  "Backups say their real size": "پشتیبان‌ها اندازهٔ واقعی را نشان می‌دهند",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "تازه‌ترین گفتگوها هم حساب می‌شوند، پس عدد صفحهٔ پشتیبان‌ها با محتوای یک پشتیبان یکی است.",
 };
 export default lines;

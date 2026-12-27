@@ -5833,5 +5833,10 @@ const lines: Record<string, string> = {
   "Showing results for {words}": "{words} の検索結果",
   "Search that gets what you mean": "言いたいことが伝わる検索",
   "A slip, a missing accent or another form of a word still finds the note. Cards, lanes and headings count too, and the documentation is in the same search.": "打ち間違い、アクセント記号の抜け、単語の別の形でもノートが見つかります。カード、レーン、見出しも対象になり、ドキュメントも同じ検索で探せます。",
+  "What people found in 3.5.0, put right.": "3.5.0 で見つかった問題を直しました。",
+  "The open note keeps up": "開いているノートがすぐ更新されます",
+  "A change by an agent, or one you just approved, shows at once in the note you are reading.": "エージェントの変更や、たった今承認した変更が、読んでいるノートにすぐ表示されます。",
+  "Backups say their real size": "バックアップの実際のサイズを表示",
+  "The newest chats count too, so the number on the Backups page matches what a backup holds.": "最新のチャットも数えるので、バックアップページの数字が中身と一致します。",
 };
 export default lines;
