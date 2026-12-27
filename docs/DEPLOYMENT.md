@@ -306,8 +306,8 @@ cannot unseal stored API keys. A daily systemd timer or cron job running
 Or let Memora do all of it: **Settings → Backups → Automatic backups** writes one zip with what you
 pick (settings and agents, Mnemo, the vault's files, its git history as a bundle) to a folder you
 choose, on a schedule, keeps them by number, by days or for good, and reads each one back before it
-counts. `RESTORE.txt` inside says how to bring it back. The folder must exist and be writable for Memora's user: under systemd add it to
-`ReadWritePaths`, in Docker mount it. Memora marks the folder with a small `.memora-backups` file and
+counts. `RESTORE.txt` inside says how to bring it back. The folder must exist and be writable for Memora's user: in Docker
+mount it, under systemd [open it for the service](#a-backup-folder-under-systemd). Memora marks the folder with a small `.memora-backups` file and
 writes nothing when that is missing, so an unplugged drive does not fill the disk below its mount
 point. With a password the zip is encrypted (AES-256, note names included) and holds `key-seal.bin`
 too, so a restore needs nothing else. Without one it is open to whoever reads the folder, and the key
@@ -331,6 +331,23 @@ docker compose stop gateway
 tar -czf memora-$(date +%F).tar.gz data state
 docker compose start gateway
 ```
+
+### A backup folder under systemd
+
+The service may only write inside its data folder (`ProtectSystem=strict`), whatever the rights of
+other folders say. Give it the backup folder in a drop-in, which stays when Memora is updated:
+
+```sh
+sudo mkdir -p /mnt/backup/memora
+sudo chown memora: /mnt/backup/memora     # the user the service runs as
+sudo systemctl edit memora
+#   [Service]
+#   ReadWritePaths=/mnt/backup/memora
+sudo systemctl restart memora
+```
+
+If the drive is not always connected, write `ReadWritePaths=-/mnt/backup/memora`: with the `-` the
+service also starts without the folder. A folder below `/home` needs `ProtectHome=read-only` (or `no`) in the drop-in too.
 
 ### Restore
 

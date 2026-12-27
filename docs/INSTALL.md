@@ -231,7 +231,9 @@ sudo systemctl restart memora
 
 Because of `ProtectSystem=strict` and `ProtectHome=yes`, the server can only
 write under `/var/lib/memora`. A vault anywhere else (including `/home`) needs
-the drop-in above (and `ProtectHome=read-only` or `no` for `/home`).
+the drop-in above (and `ProtectHome=read-only` or `no` for `/home`). So does a
+folder for [automatic backups](DEPLOYMENT.md#backups), such as one on a second
+drive.
 
 ### Settings
 
