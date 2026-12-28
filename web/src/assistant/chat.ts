@@ -588,18 +588,18 @@ export class ChatView {
       <nav class="mn-rail" aria-label="${t('Jump to a message')}" hidden></nav>
       <form class="mn-comp" autocomplete="off">
         <button type="button" class="mn-down" aria-label="${t('Scroll to the bottom')}" title="${t('Scroll to the bottom')}" tabindex="-1">${icon('arrow-down')}</button>
-        <div class="mn-tray mn-col"><div class="mn-col-in"><div class="mn-tray-box">
-          <div class="mn-col mn-tray-hc"><div class="mn-col-in"><div class="mn-tray-h">
-            <button type="button" class="mn-live" hidden aria-live="polite"><span class="mm-in">${faceHTML('think')}</span><span class="mn-live-t"></span><span class="mn-live-s"></span>${icon('chev-right')}</button>
-            <button type="button" class="mn-now" hidden title="${t('Stop thinking and answer with what it has')}">${icon('bolt')}<span>${t('Answer now')}</span></button>
-            <b class="mn-tray-t"></b>
-            <button type="button" class="mn-tc" data-part="plan" hidden>${icon('review')}<span></span><b></b></button>
-            <button type="button" class="mn-tc" data-part="queue" hidden>${icon('chat')}<span>${t('Queue')}</span><b></b></button>
-          </div></div></div>
-          <div class="mn-col mn-plan-c"><div class="mn-col-in"><div class="mn-part"><div class="mn-plan" role="list"></div><div class="mn-part-f" data-foot="plan"></div></div></div></div>
-          <div class="mn-col mn-queue-c"><div class="mn-col-in"><div class="mn-part mn-queue"></div></div></div>
-        </div></div></div>
         <div class="mn-comp-box">
+          <div class="mn-tray mn-col"><div class="mn-col-in"><div class="mn-tray-box">
+            <div class="mn-col mn-tray-hc"><div class="mn-col-in"><div class="mn-tray-h">
+              <button type="button" class="mn-live" hidden aria-live="polite"><span class="mm-in">${faceHTML('think')}</span><span class="mn-live-t"></span><span class="mn-live-s"></span>${icon('chev-right')}</button>
+              <button type="button" class="mn-now" hidden title="${t('Stop thinking and answer with what it has')}">${icon('bolt')}<span>${t('Answer now')}</span></button>
+              <b class="mn-tray-t"></b>
+              <button type="button" class="mn-tc" data-part="plan" hidden>${icon('review')}<span></span><b></b></button>
+              <button type="button" class="mn-tc" data-part="queue" hidden>${icon('chat')}<span>${t('Queue')}</span><b></b></button>
+            </div></div></div>
+            <div class="mn-col mn-plan-c"><div class="mn-col-in"><div class="mn-part"><div class="mn-plan" role="list"></div><div class="mn-part-f" data-foot="plan"></div></div></div></div>
+            <div class="mn-col mn-queue-c"><div class="mn-col-in"><div class="mn-part mn-queue"></div></div></div>
+          </div></div></div>
           <div class="mn-rp" hidden>${icon('enter')}<div><b></b><span></span></div><button type="button" class="mn-ibtn" data-rp-x aria-label="${t('Cancel')}" title="${t('Cancel')}">${icon('close')}</button></div>
           <div class="mn-att" aria-live="polite"><div class="mn-att-in"></div></div>
           <textarea rows="1" maxlength="40000" placeholder="${t('Ask {mnemo} about your notes…', { mnemo: A.MNEMO })}" aria-label="${t('Message to {mnemo}', { mnemo: A.MNEMO })}"></textarea>
@@ -608,6 +608,7 @@ export class ChatView {
             <button type="button" class="mn-mic" hidden aria-label="${t('Speak a message')}" title="${t('Speak a message')}">${icon('mic')}<i class="mn-mic-dot" aria-hidden="true"></i><span class="mn-mic-t"></span></button>
             <span class="mn-perm-slot" hidden></span>
             <span class="mn-grow"></span>
+            <button type="button" class="mn-ibtn mn-halt" hidden title="${t('Stop')}" aria-label="${t('Stop')}">${icon('stop')}</button>
             <button type="submit" class="mn-send" aria-label="${t('Send')}">${icon('send')}</button>
           </div>
         </div>
@@ -834,7 +835,7 @@ export class ChatView {
     // field keeps focus, so the box does not fold and open again.
     form.querySelector<HTMLElement>('.mn-comp-box')!.addEventListener('pointerdown', (e) => {
       const tg = e.target as Element;
-      if (tg === this.input || tg.closest('button, a, input, select, textarea, [role=button], .ui-sel, .mn-att-c')) return;
+      if (tg === this.input || tg.closest('button, a, input, select, textarea, [role=button], .ui-sel, .mn-att-c, .mn-tray')) return;
       e.preventDefault();
       if (document.activeElement !== this.input) this.input.focus({ preventScroll: true });
     });
@@ -914,6 +915,7 @@ export class ChatView {
       const tg = e.target as HTMLElement;
       if (tg.closest('[data-setup]')) openMnemoSettings();
       else if (tg.closest('.mn-meter')) this.contextMenu();
+      else if (tg.closest('.mn-halt')) this.stop();
       else if (tg.classList.contains('mn-comp-box')) this.focus();
     });
     this.log.addEventListener('click', (e) => this.onLogClick(e));
@@ -3835,6 +3837,8 @@ export class ChatView {
   private paintSend(): void {
     const stop = this.busy && !this.input.value.trim();
     const queue = this.busy && !stop;
+    this.el.querySelector<HTMLElement>('.mn-halt')!.hidden = !queue;
+    this.input.placeholder = this.busy ? t('Add to the queue…') : t('Ask {mnemo} about your notes…', { mnemo: A.MNEMO });
     this.sendBtn.innerHTML = icon(stop ? 'stop' : 'send');
     this.sendBtn.classList.toggle('queue', queue);
     this.sendBtn.classList.toggle('stopping', stop && this.stopping);

@@ -1871,7 +1871,8 @@ impl McpServer {
         let q = text("query").or_else(|| text("q")).unwrap_or("");
         let limit = args["limit"].as_u64().map_or(12, |n| n as usize);
         let store = memora_core::privacy::lock_as(&self.store, self.view_for(caller)).snapshot();
-        if let Some(p) = text("pattern") {
+        // As written: a space at its end may matter.
+        if let Some(p) = args["pattern"].as_str().filter(|p| !p.trim().is_empty()) {
             return store
                 .lines_like(p, text("folder").unwrap_or(""), limit)
                 .map_err(|e| anyhow::anyhow!(e));

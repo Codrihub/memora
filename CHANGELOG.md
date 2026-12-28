@@ -22,8 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sub-agents run on the chat's own model**, not on the default model and its fallbacks, and Mnemo starts them only for
   work that needs them: three at most, unless your message asks for more. One is done as soon as it answered, and idle
   only while the plan has steps left. Their instructions, activity and answer stay closed until you open them.
-- **One line above the message box** says what Mnemo is at, how far the plan is and how many messages wait. Plan and
-  Queue open on their own, a few rows or all, and stay as you left them.
+- **What Mnemo is at sits in the message box**, one line at its top: what it does, how far the plan is and how many
+  messages wait. Plan and Queue open there on their own, a few rows or all, and stay as you left them; queued messages
+  are dragged into order. While you type a message for the queue, Stop stays beside Send.
 - The line under a reply stays one line on every screen.
 - The tool that starts sub-agents no longer lists every model, so a provider with hundreds of them no longer makes every
   request larger.

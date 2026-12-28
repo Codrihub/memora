@@ -5912,5 +5912,6 @@ const lines: Record<string, string> = {
   "{model} did not answer ({reason}), so {agent} stopped. What it did so far is kept.": "{model} tidak menjawab ({reason}), jadi {agent} berhenti. Pekerjaan sejauh ini tetap disimpan.",
   "Drag to change the order": "Geser untuk mengubah urutan",
   "Place {n} of {total}. Move with the arrow keys": "Urutan {n} dari {total}. Pindahkan dengan tombol panah",
+  "Add to the queue…": "Tambahkan ke antrean…",
 };
 export default lines;

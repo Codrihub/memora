@@ -169,8 +169,9 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 @container (max-width:480px){.mn-foot{gap:6px}.mn-foot .mn-foot-a{gap:0}.mn-foot .mn-foot-a .mn-ibtn{width:32px}.mn-foot-c>span+span::before{margin:0 5px}.mn-foot-c .lo{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.mn-foot-c .sh{display:inline}}
 .mn-foot-c:is(:hover,[aria-expanded=true]){color:var(--fg)}
 .mn-foot-c:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px}
-.mn-foot-w{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;flex:1 1 0;min-width:0;height:100%;overflow:hidden}
-.mn-foot-w>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-foot-w{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;margin-inline-start:-8px;flex:1 1 0;min-width:0;height:100%;overflow:hidden}
+.mn-foot-w::before{content:'';width:0;height:100%}
+.mn-foot-w>*{flex:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mn-foot-m::before{content:'';display:inline-block;width:3px;height:3px;margin-inline-end:8px;border-radius:50%;background:currentColor;opacity:.6;vertical-align:middle}
 .mn-foot time{font-variant-numeric:tabular-nums;opacity:0;transition:opacity .15s}
 .mn-turn:hover .mn-foot time,.mn-foot:focus-within time{opacity:1}
@@ -271,7 +272,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-chat.compact.fleeting{background:var(--bg)}
 .mn-incog{display:grid;place-items:center;margin-bottom:12px;color:var(--fg)}
 .mn-incog .i{width:44px;height:44px;stroke-width:1.4}
-.mn-chat.fleeting :is(.mn-ub,.mn-tb,.mn-tray-box){background:var(--surface-0);border-color:var(--line)}
+.mn-chat.fleeting :is(.mn-ub,.mn-tb){background:var(--surface-0);border-color:var(--line)}
 .mn-chat.fleeting .mn-ub{background:var(--surface-3);color:var(--fg)}
 .mn-sugs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;margin-top:22px}
 .mn-chat.compact .mn-sugs{grid-template-columns:1fr;margin-top:16px}
@@ -314,21 +315,15 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 }
 .mn-intro-a{display:flex;flex-wrap:wrap;gap:6px}
 @media (max-width:640px){.mn-intro textarea{font-size:16px}}
-/* The tray: one drawer on top of the message box for everything about the reply at work:
-   the live line (what Mnemo does now), its plan, and the messages queued after it. Each part
-   unfolds and folds smoothly (grid rows 0fr <-> 1fr), and the chat above shrinks with it, so
-   nothing ever floats over the conversation. */
+/* The top of the message box while a reply runs, a plan is open or messages wait: what Mnemo is
+   at, its plan and the queue. Each part unfolds and folds smoothly (grid rows 0fr <-> 1fr), and
+   the chat above shrinks with it, so nothing ever floats over the conversation. */
 .mn-col{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
   transition:grid-template-rows .36s cubic-bezier(.22,.8,.24,1),opacity .24s ease,visibility 0s linear .36s}
 .mn-col.on{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .36s cubic-bezier(.22,.8,.24,1),opacity .28s ease .04s,visibility 0s}
 .mn-col-in{min-height:0;overflow:hidden}
-.mn-comp{isolation:isolate}
-.mn-tray{max-width:780px;margin:0 auto -1px;padding:0 18px;position:relative;z-index:-1}
-.mn-tray-box{border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;
-  background:color-mix(in srgb,var(--surface-1,var(--panel)) 97%,var(--fg));box-shadow:0 -10px 24px -18px rgba(15,23,42,.28);
-  transform:translateY(8px);transition:transform .36s cubic-bezier(.22,.8,.24,1)}
-.mn-tray.on .mn-tray-box{transform:none}
-/* Closed it is one line, right on the message box: what Mnemo is at, then a button per list
+.mn-tray-box{border-bottom:1px solid var(--line)}
+/* Closed it is one line: what Mnemo is at, then a button per list
    with its count. Each list opens short (three rows) or whole, on its own. */
 .mn-tray-h{display:flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px}
 .mn-tray-t{flex:1;min-width:0;font-size:12.5px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -351,10 +346,9 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-tf{height:28px;padding:0 8px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;font-weight:560;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
 .mn-tf:hover{background:var(--hover);color:var(--fg)}
 .mn-tf.acc{color:var(--accent)}
-@media (max-width:640px){.mn-tray{padding:0 10px}}
 .mn-chat.cw-narrow :is(.mn-tc span,.mn-now span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (pointer:coarse){.mn-tray-h{height:44px}.mn-tray-h :is(.mn-now,.mn-tc){height:32px}.mn-tf{height:36px}.mn-part-f{min-height:36px}}
-@media (prefers-reduced-motion:reduce){.mn-col,.mn-col.on,.mn-tray-box{transition:none}}
+@media (prefers-reduced-motion:reduce){.mn-col,.mn-col.on{transition:none}}
 /* The row under the header: the model on the left (a plain name with a chevron, its pin before
    it) and Fleeting on the right. */
 .mn-top{position:absolute;top:8px;inset-inline:16px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
@@ -510,7 +504,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-live.still{cursor:default;pointer-events:none}.mn-live.still>.i{display:none}
 .mn-turn.live:has(.mn-tb:empty){display:none}
 @media (prefers-reduced-motion:reduce){.mn-live-t{animation:none}.mn-live-t{color:var(--muted);background:none}}
-.mn-comp-box{max-width:var(--mn-col);margin:0 auto;border:1px solid var(--line-strong);border-radius:20px;background:var(--surface-0,var(--bg));
+.mn-comp-box{max-width:var(--mn-col);margin:0 auto;overflow:clip;border:1px solid var(--line-strong);border-radius:20px;background:var(--surface-0,var(--bg));
   box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px -12px rgba(15,23,42,.12);transition:border-color .15s,box-shadow .15s}
 .mn-comp-box:focus-within{border-color:var(--accent-line,var(--accent));box-shadow:0 0 0 3px var(--accent-soft),0 8px 24px -12px rgba(15,23,42,.14)}
 .mn-comp textarea{display:block;width:100%;min-height:46px;max-height:240px;resize:none;border:0;outline:0;background:none;box-shadow:none;
@@ -519,6 +513,8 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 /* Phones: 16px in every field of the chat, so iOS does not zoom in when one is tapped. */
 @media (max-width:760px){.mn-comp textarea,.mn-u-edit textarea,.mn-own-sugs textarea{font-size:16px}}
 .mn-comp-bar{display:flex;align-items:center;gap:6px;padding:6px 8px 8px 10px;min-width:0}
+.mn-comp-bar .mn-halt{width:34px;height:34px;border-radius:50%}
+.mn-comp-bar .mn-halt .i{width:21px;height:21px}
 .mn-grow{flex:1}
 .mn-chip{display:inline-flex;align-items:center;gap:6px;height:28px;min-width:0;max-width:220px;padding:0 10px;border:1px solid var(--line);border-radius:999px;
   background:none;color:var(--text-2,var(--fg));font:inherit;font-size:12.5px;cursor:pointer;transition:background .15s,border-color .15s}
@@ -1093,13 +1089,11 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
    change, so the log and the composer can never drift apart. */
   .mn-chat.w-wide:not(.compact):not(.cw-narrow){--mn-col:1100px}
   .mn-chat.w-wide:not(.compact):not(.cw-narrow) .mn-ub,.mn-chat.w-wide:not(.compact):not(.cw-narrow) .mn-u-att{max-width:70%}
-  .mn-chat.w-wide:not(.compact):not(.cw-narrow) .mn-tray{max-width:1100px}
   .mn-chat.w-full:not(.compact):not(.cw-narrow){--mn-col:none;--mn-gut:32px}
   .mn-chat.w-full.has-rail:not(.compact):not(.cw-narrow){--mn-gut:48px}
   .mn-chat.w-full:not(.compact):not(.cw-narrow) .mn-log>.mn-hello{max-width:620px}
   .mn-chat.w-full:not(.compact):not(.cw-narrow) .mn-ub,.mn-chat.w-full:not(.compact):not(.cw-narrow) .mn-u-att{max-width:70%}
   .mn-chat.w-full:not(.compact):not(.cw-narrow) .mn-md>:is(p,ul,ol,blockquote,h1,h2,h3,h4,h5,h6,dl){max-width:90ch}
-  .mn-chat.w-full:not(.compact):not(.cw-narrow) .mn-tray{max-width:none}
 
 
 /* Sub-agents: a reply keeps one line per group; their work shows in the Agents panel. */
