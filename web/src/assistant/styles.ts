@@ -330,15 +330,13 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-tray.on .mn-tray-box{transform:none}
 /* Closed it is one line, right on the message box: what Mnemo is at, then a button per list
    with its count. Each list opens short (three rows) or whole, on its own. */
-.mn-tray-h{display:flex;align-items:center;gap:4px;height:36px;padding:0 6px 0 12px}
+.mn-tray-h{display:flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px}
 .mn-tray-t{flex:1;min-width:0;font-size:12.5px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mn-live:not([hidden])~.mn-tray-t{display:none}
-.mn-tc{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 9px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
 .mn-tc[hidden]{display:none}
-.mn-tc .i{width:14px;height:14px}
-.mn-tc b{font-weight:620;font-variant-numeric:tabular-nums;color:var(--fg)}
-.mn-tc:hover,.mn-tc[aria-expanded=true]{color:var(--fg);background:var(--hover)}
-.mn-tc.warn,.mn-tc.warn b{color:var(--warn,#d97706)}
+.mn-tc b{font-weight:650;font-variant-numeric:tabular-nums}
+.mn-tc[aria-expanded=true]{background:var(--hover);border-color:color-mix(in srgb,var(--fg) 34%,transparent)}
+.mn-tc.warn,.mn-tc.warn>.i{color:var(--warn,#d97706)}
 .mn-tc:focus-visible,.mn-tf:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* No reply at work (it was stopped): the plan stays as it was, its step at work paused. */
 .mn-tray:not(.busy) .mn-ps.in_progress .mn-spin{animation:none;border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
@@ -355,8 +353,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-tf.acc{color:var(--accent)}
 @media (max-width:640px){.mn-tray{padding:0 10px}}
 .mn-chat.cw-narrow :is(.mn-tc span,.mn-now span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.mn-chat.cw-narrow .mn-tc{padding:0 7px}
-@media (pointer:coarse){.mn-tray-h{height:44px}.mn-tc,.mn-tf{height:36px}.mn-part-f{min-height:36px}}
+@media (pointer:coarse){.mn-tray-h{height:44px}.mn-tray-h :is(.mn-now,.mn-tc){height:32px}.mn-tf{height:36px}.mn-part-f{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.mn-col,.mn-col.on,.mn-tray-box{transition:none}}
 /* The row under the header: the model on the left (a plain name with a chevron, its pin before
    it) and Fleeting on the right. */
@@ -494,12 +491,12 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-live{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;height:28px;margin:0;padding:0 6px;margin-inline-start:-6px;border:0;background:none;
   font:inherit;font-size:calc(var(--mn-fs,14.5px) - 2.5px);color:var(--muted);text-align:start;cursor:pointer;border-radius:8px}
 .mn-live:hover{background:var(--hover)}
-.mn-now{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px 0 7px;border:1px solid var(--line-strong);border-radius:8px;background:none;color:var(--fg);
+:is(.mn-now,.mn-tc){flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px 0 7px;border:1px solid var(--line-strong);border-radius:8px;background:none;color:var(--fg);
   font:inherit;font-size:12px;font-weight:550;white-space:nowrap;cursor:pointer}
 .mn-now[hidden]{display:none}
-.mn-now:hover{background:var(--hover)}
+:is(.mn-now,.mn-tc):hover{background:var(--hover)}
 .mn-now:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.mn-now>.i{width:13px;height:13px;color:var(--accent)}
+:is(.mn-now,.mn-tc)>.i{width:13px;height:13px;color:var(--accent)}
 .mn-live[hidden]{display:none}
 .mn-tray-hc:not(.on) .mn-live[hidden]{display:flex}
 .mn-live>.mm-in{width:23px;height:23px;margin-inline-end:2px;color:var(--accent)}
@@ -958,20 +955,26 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-log::-webkit-scrollbar{display:none!important}
 /* The queue above the prompt, and messages that steered a running reply. */
 .mn-q-list{display:flex;flex-direction:column}
-.mn-q-i{display:flex;align-items:center;gap:10px;min-height:32px;border-radius:8px;cursor:grab}
+.mn-q-i{display:flex;align-items:center;gap:8px;min-height:32px;border-radius:8px}
+.mn-q-i.drag{background:var(--hover);box-shadow:0 0 0 1px var(--line-strong)}
+.mn-q-g{display:grid;place-items:center;flex:none;width:22px;height:28px;margin-inline-start:-6px;padding:0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:grab;touch-action:none}
+.mn-q-g:hover{color:var(--fg);background:var(--hover)}
+.mn-q-g:active{cursor:grabbing}
+.mn-q-g:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mn-q-g .i{width:15px;height:15px;fill:currentColor}
 .mn-q-n{flex:none;min-width:16px;text-align:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted)}
 .mn-q-t{flex:1;min-width:0;font-size:13px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mn-q-t small,.mn-q-by{color:var(--muted)}
 .mn-q-by{flex:none;font-size:12px}
 .mn-tray[data-queue=all] .mn-q-i{align-items:flex-start;padding:3px 0}
 .mn-tray[data-queue=all] .mn-q-n{padding-top:5px}
+.mn-tray[data-queue=all] .mn-q-t{align-self:center}
 .mn-tray[data-queue=all] .mn-q-t{padding:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .mn-q-a{display:inline-flex;flex:none}
 .mn-q-a .mn-ibtn{width:28px;height:28px}
 .mn-q-a .mn-ibtn .i{width:15px;height:15px}
 .mn-q-a .mn-ibtn:disabled{opacity:.3;cursor:default}
-.mn-tray:not([data-queue=all]) .mn-q-a .far{display:none}
-@media (pointer:coarse){.mn-q-i{min-height:40px}.mn-q-a .mn-ibtn{width:36px;height:36px}.mn-chat.cw-narrow .mn-tray[data-queue=all] .mn-q-a .far{display:none}}
+@media (pointer:coarse){.mn-q-i{min-height:40px}.mn-q-a .mn-ibtn{width:36px;height:36px}.mn-q-g{width:30px;height:40px}}
 .mn-q-e{display:flex;align-items:flex-end;gap:8px;margin:4px 0;padding:4px 4px 4px 10px;border:1px solid var(--accent-line,var(--line-strong));border-radius:10px;background:var(--surface-0,var(--bg))}
 .mn-q-e textarea{flex:1;min-width:0;padding:5px 0;border:0;outline:0;resize:none;background:none;color:var(--fg);font:inherit;font-size:13px;line-height:1.45}
 .mn-q-e>span{display:inline-flex;flex:none}

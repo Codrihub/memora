@@ -5910,5 +5910,7 @@ const lines: Record<string, string> = {
   "{agent} needs a model": "{agent} butuh model",
   "Go on with": "Lanjut dengan",
   "{model} did not answer ({reason}), so {agent} stopped. What it did so far is kept.": "{model} tidak menjawab ({reason}), jadi {agent} berhenti. Pekerjaan sejauh ini tetap disimpan.",
+  "Drag to change the order": "Geser untuk mengubah urutan",
+  "Place {n} of {total}. Move with the arrow keys": "Urutan {n} dari {total}. Pindahkan dengan tombol panah",
 };
 export default lines;

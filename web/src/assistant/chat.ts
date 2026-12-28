@@ -498,6 +498,7 @@ export class ChatView {
   private qHeld = false;
   /** The queued message being changed here, with its form (kept while the queue is drawn again). */
   private qEdit: { id: number; form: HTMLFormElement; keep: number } | null = null;
+  private qDrag = false;
   /** The message the next one answers. */
   private replyTo: A.ReplyTo | null = null;
   /** Following this chat for other devices' messages, replies and queue changes. */
@@ -882,27 +883,9 @@ export class ChatView {
         return void A.queueOp(sid, qid, 'send').then(done, fail);
       }
       if (act === 'edit') return this.editQueued(qid);
-      if (act === 'del' || act === 'up' || act === 'down') void A.queueOp(sid, qid, act).then(done, fail);
+      if (act === 'del') void A.queueOp(sid, qid, act).then(done, fail);
     });
-    // Drag a queued message onto another to reorder.
-    let dragQ = 0;
-    qbox.addEventListener('dragstart', (e) => {
-      dragQ = Number((e.target as HTMLElement).closest<HTMLElement>('[data-q]')?.dataset.q || 0);
-    });
-    qbox.addEventListener('dragover', (e) => {
-      if (dragQ) e.preventDefault();
-    });
-    qbox.addEventListener('drop', (e) => {
-      const to = Number((e.target as HTMLElement).closest<HTMLElement>('[data-q]')?.dataset.q || 0);
-      if (!dragQ || !to || to === dragQ || !this.session) return;
-      e.preventDefault();
-      const at = this.queue.findIndex((q) => q.id === to);
-      void A.queueOp(this.session.id, dragQ, 'move', Math.max(0, at)).then(
-        (q) => this.setQueue(q),
-        (err) => toast((err as Error).message, 'err'),
-      );
-      dragQ = 0;
-    });
+    this.wireOrder(qbox);
     this.attEl.addEventListener('click', (e) => {
       const arrow = (e.target as HTMLElement).closest<HTMLElement>('[data-car]');
       if (arrow) {
@@ -1178,9 +1161,67 @@ export class ChatView {
     this.paintSend();
   }
 
-  /** The queue in the tray: each message with Edit, Send now (cuts the reply running) and Remove;
-   *  in the whole list also its full text and Move up and down. */
+  /** Drag a queued message by its handle, with the mouse or a finger, or move it with the arrow keys. */
+  private wireOrder(box: HTMLElement): void {
+    const rows = (): HTMLElement[] => Array.from(box.querySelectorAll<HTMLElement>('.mn-q-i,.mn-q-e')).filter((x) => x.offsetParent);
+    const move = (id: number, to: number, focus: boolean): void => {
+      if (!this.session) return;
+      void A.queueOp(this.session.id, id, 'move', to).then(
+        (q) => {
+          this.setQueue(q);
+          if (focus) box.querySelector<HTMLElement>(`[data-q="${id}"] [data-grip]`)?.focus();
+        },
+        (err) => toast((err as Error).message, 'err'),
+      );
+    };
+    box.addEventListener('pointerdown', (e) => {
+      const grip = (e.target as HTMLElement).closest<HTMLElement>('[data-grip]');
+      const row = grip?.closest<HTMLElement>('.mn-q-i');
+      if (!grip || !row || e.button) return;
+      e.preventDefault();
+      const from = rows().indexOf(row);
+      this.qDrag = true;
+      row.classList.add('drag');
+      const on = (ev: PointerEvent): void => {
+        for (const x of rows()) {
+          if (x === row) continue;
+          const r = x.getBoundingClientRect();
+          if (ev.clientY < r.top || ev.clientY > r.bottom) continue;
+          // Past the middle of its neighbour the two change places.
+          if (ev.clientY < r.top + r.height / 2) x.before(row);
+          else x.after(row);
+        }
+      };
+      const end = (ev: Event): void => {
+        document.removeEventListener('pointermove', on);
+        document.removeEventListener('pointerup', end);
+        document.removeEventListener('pointercancel', end);
+        this.qDrag = false;
+        row.classList.remove('drag');
+        const to = rows().indexOf(row);
+        if (ev.type === 'pointerup' && to !== from) move(Number(row.dataset.q), to, false);
+        else this.paintQueue();
+      };
+      document.addEventListener('pointermove', on);
+      document.addEventListener('pointerup', end);
+      document.addEventListener('pointercancel', end);
+    });
+    box.addEventListener('keydown', (e) => {
+      const row = (e.target as HTMLElement).closest('[data-grip]') ? (e.target as HTMLElement).closest<HTMLElement>('.mn-q-i') : null;
+      const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      if (!row || !by) return;
+      e.preventDefault();
+      const id = Number(row.dataset.q);
+      const to = this.queue.findIndex((q) => q.id === id) + by;
+      if (to >= 0 && to < this.queue.length) move(id, to, true);
+    });
+  }
+
+  /** The queue in the tray: each message with its handle, Edit, Send now (cuts the reply running)
+   *  and Remove; in the whole list also its full text. */
   private paintQueue(): void {
+    // Under the owner's hand the rows stay put; they are drawn again once it lets go.
+    if (this.qDrag) return;
     const box = this.el.querySelector<HTMLElement>('.mn-queue')!;
     const n = this.queue.length;
     if (this.qEdit && !this.queue.some((q) => q.id === this.qEdit!.id)) this.dropEdit();
@@ -1192,14 +1233,15 @@ export class ChatView {
       }, 420);
       return;
     }
-    const b = (act: string, ic: string, label: string, off = false, cls = ''): string =>
-      `<button type="button" class="mn-ibtn${cls}" data-qa="${act}" title="${attr(label)}" aria-label="${attr(label)}"${off ? ' disabled' : ''}>${icon(ic)}</button>`;
+    const b = (act: string, ic: string, label: string): string => `<button type="button" class="mn-ibtn" data-qa="${act}" title="${attr(label)}" aria-label="${attr(label)}">${icon(ic)}</button>`;
     const typing = this.qEdit?.form.contains(document.activeElement);
     box.innerHTML = `<div class="mn-q-list">${this.queue
       .map((q, i) =>
         q.id === this.qEdit?.id
           ? '<div data-form></div>'
-          : `<div class="mn-q-i" data-q="${q.id}" draggable="true"><span class="mn-q-n">${i + 1}</span><span class="mn-q-t">${esc(q.text)}${q.attach.length ? ` <small>+${q.attach.length}</small>` : ''}</span>${q.editing ? `<span class="mn-q-by">${t('being edited')}</span>` : ''}<span class="mn-q-a">${b('up', 'chev-up', t('Move up'), i === 0, ' far')}${b('down', 'chev-down', t('Move down'), i === n - 1, ' far')}${b('edit', 'edit', t('Edit the message'))}${b(
+          : `<div class="mn-q-i" data-q="${q.id}">${
+              n > 1 ? `<button type="button" class="mn-q-g" data-grip title="${attr(t('Drag to change the order'))}" aria-label="${attr(t('Place {n} of {total}. Move with the arrow keys', { n: i + 1, total: n }))}">${icon('grip')}</button>` : ''
+            }<span class="mn-q-n">${i + 1}</span><span class="mn-q-t">${esc(q.text)}${q.attach.length ? ` <small>+${q.attach.length}</small>` : ''}</span>${q.editing ? `<span class="mn-q-by">${t('being edited')}</span>` : ''}<span class="mn-q-a">${b('edit', 'edit', t('Edit the message'))}${b(
               'send',
               'send-now',
               this.busy ? t('Send now: cuts the reply and answers this') : t('Send now'),
