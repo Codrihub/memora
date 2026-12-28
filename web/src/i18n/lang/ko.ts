@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "기본 순서로 돌아가기",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "이 폴더와 그 안의 폴더에 적용되며, 모든 기기와 내 AI에도 똑같이 보입니다.",
   "Kept for every folder without its own order, on every device and for your AIs.": "자체 순서가 없는 모든 폴더에 적용되며, 모든 기기와 내 AI에도 똑같이 보입니다.",
+  "This reply": "이 답변",
+  "What the chat held after this reply": "이 답변 뒤 채팅에 담긴 양",
+  "Sub-agents, on their own": "하위 에이전트, 별도",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "모델이 비어 있거나 깨진 답변을 보냈습니다. 다시 시도하거나 다른 모델을 선택하세요.",
+  "its answer was broken": "답변이 깨졌음",
+  "Small improvements": "작은 개선",
+  "A few things that make every day a little easier.": "매일을 조금 더 편하게 해 주는 몇 가지입니다.",
+  "Folders keep their order": "폴더 순서가 그대로 유지돼요",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "폴더를 원하는 대로 정렬하세요. 모든 기기와 내 AI에도 그대로 유지됩니다.",
+  "Ask what an AI did": "AI가 한 일을 물어보세요",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "내 AI가 마지막으로 무엇을 했는지, 어떤 노트를 만들었는지 Mnemo에게 물어보세요.",
+  "Replies that get finished": "끝까지 완성되는 답변",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "모델이 도중에 멈추면 Mnemo가 다시 물어봐서 답변 없이 끝나지 않습니다.",
 };
 export default lines;

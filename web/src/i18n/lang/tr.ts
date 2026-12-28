@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Olağan sıraya dön",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Bu klasör ve içindekiler için, her cihazda ve yapay zekâların için geçerlidir.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Kendi sırası olmayan her klasör için, her cihazda ve yapay zekâların için geçerlidir.",
+  "This reply": "Bu yanıt",
+  "What the chat held after this reply": "Bu yanıttan sonra sohbetin tuttuğu",
+  "Sub-agents, on their own": "Alt ajanlar, ayrıca",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Model boş ya da bozuk bir yanıt gönderdi. Yeniden deneyin veya başka bir model seçin.",
+  "its answer was broken": "yanıtı bozuktu",
+  "Small improvements": "Küçük iyileştirmeler",
+  "A few things that make every day a little easier.": "Her günü biraz daha kolaylaştıran birkaç şey.",
+  "Folders keep their order": "Klasörler sırasını korur",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Bir klasörü istediğin gibi sırala. Her cihazda ve yapay zekâların için öyle kalır.",
+  "Ask what an AI did": "Bir yapay zekânın ne yaptığını sor",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Mnemo'ya yapay zekâlarından birinin en son ne yaptığını veya hangi notları oluşturduğunu sor.",
+  "Replies that get finished": "Tamamlanan yanıtlar",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Bir model yarıda kaldığında Mnemo seni yanıtsız bırakmak yerine ona yeniden sorar.",
 };
 export default lines;

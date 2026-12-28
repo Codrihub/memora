@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "সাধারণ ক্রমে ফিরুন",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "এই ফোল্ডার ও এর ভেতরের ফোল্ডারগুলোর জন্য রাখা হয়, সব ডিভাইসে এবং আপনার AI-দের জন্যও।",
   "Kept for every folder without its own order, on every device and for your AIs.": "নিজস্ব ক্রম নেই এমন সব ফোল্ডারের জন্য রাখা হয়, সব ডিভাইসে এবং আপনার AI-দের জন্যও।",
+  "This reply": "এই উত্তর",
+  "What the chat held after this reply": "এই উত্তরের পর চ্যাটে যা ছিল",
+  "Sub-agents, on their own": "সাব-এজেন্ট, আলাদাভাবে",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "মডেলটি খালি বা ভাঙা উত্তর পাঠিয়েছে। আবার চেষ্টা করুন, বা অন্য মডেল বেছে নিন।",
+  "its answer was broken": "এর উত্তরটি ভাঙা ছিল",
+  "Small improvements": "ছোট উন্নতি",
+  "A few things that make every day a little easier.": "কয়েকটি বিষয়, যা প্রতিদিনের কাজ একটু সহজ করে।",
+  "Folders keep their order": "ফোল্ডার নিজের ক্রম ধরে রাখে",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "যেভাবে পছন্দ সেভাবে ফোল্ডার সাজান। সব ডিভাইসে এবং আপনার AI-দের জন্যও তেমনই থাকে।",
+  "Ask what an AI did": "কোনো AI কী করেছে জিজ্ঞাসা করুন",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "আপনার কোনো AI শেষ কী করেছে, বা কোন নোটগুলো তৈরি করেছে, Mnemo-কে জিজ্ঞাসা করুন।",
+  "Replies that get finished": "উত্তর যা শেষ হয়",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "কোনো মডেল মাঝপথে থেমে গেলে Mnemo আবার জিজ্ঞাসা করে, আপনাকে উত্তর ছাড়া রাখে না।",
 };
 export default lines;

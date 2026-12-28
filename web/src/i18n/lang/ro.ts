@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Înapoi la ordinea obișnuită",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Se păstrează pentru acest dosar și cele din el, pe toate dispozitivele și pentru AI-urile tale.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Se păstrează pentru fiecare dosar fără ordine proprie, pe toate dispozitivele și pentru AI-urile tale.",
+  "This reply": "Acest răspuns",
+  "What the chat held after this reply": "Ce conținea chatul după acest răspuns",
+  "Sub-agents, on their own": "Subagenți, separat",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Modelul a trimis un răspuns gol sau stricat. Încearcă din nou sau alege alt model.",
+  "its answer was broken": "răspunsul lui era stricat",
+  "Small improvements": "Mici îmbunătățiri",
+  "A few things that make every day a little easier.": "Câteva lucruri care fac fiecare zi puțin mai ușoară.",
+  "Folders keep their order": "Dosarele își păstrează ordinea",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Sortează un dosar cum vrei. Rămâne așa pe toate dispozitivele și pentru AI-urile tale.",
+  "Ask what an AI did": "Întreabă ce a făcut un AI",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Întreabă-l pe Mnemo ce a făcut ultima dată unul dintre AI-urile tale sau ce note a creat.",
+  "Replies that get finished": "Răspunsuri duse până la capăt",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Când un model se oprește la jumătate, Mnemo îl întreabă din nou în loc să te lase fără răspuns.",
 };
 export default lines;

@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Vissza a szokásos sorrendhez",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Erre a mappára és a benne lévőkre érvényes, minden eszközön és az AI-jaidnak is.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Minden saját sorrend nélküli mappára érvényes, minden eszközön és az AI-jaidnak is.",
+  "This reply": "Ez a válasz",
+  "What the chat held after this reply": "Amit a csevegés e válasz után tartalmazott",
+  "Sub-agents, on their own": "Alügynökök, külön",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "A modell üres vagy hibás választ küldött. Próbáld újra, vagy válassz másik modellt.",
+  "its answer was broken": "a válasza hibás volt",
+  "Small improvements": "Apró javítások",
+  "A few things that make every day a little easier.": "Néhány dolog, ami minden napot kicsit könnyebbé tesz.",
+  "Folders keep their order": "A mappák megtartják a sorrendjüket",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Rendezd a mappát, ahogy szeretnéd. Minden eszközön és az AI-jaidnak is így marad.",
+  "Ask what an AI did": "Kérdezd meg, mit csinált egy AI",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Kérdezd meg Mnemót, mit csinált legutóbb az egyik AI-od, vagy milyen jegyzeteket hozott létre.",
+  "Replies that get finished": "Válaszok, amelyek elkészülnek",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Ha egy modell félbehagyja, Mnemo újra megkérdezi, és nem hagy válasz nélkül.",
 };
 export default lines;

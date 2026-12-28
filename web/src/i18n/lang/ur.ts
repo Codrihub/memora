@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "عام ترتیب پر واپس",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "اس فولڈر اور اس کے اندر کے فولڈرز کے لیے، ہر ڈیوائس پر اور آپ کے AI کے لیے بھی رکھی جاتی ہے۔",
   "Kept for every folder without its own order, on every device and for your AIs.": "ہر اس فولڈر کے لیے جس کی اپنی ترتیب نہیں، ہر ڈیوائس پر اور آپ کے AI کے لیے بھی رکھی جاتی ہے۔",
+  "This reply": "یہ جواب",
+  "What the chat held after this reply": "اس جواب کے بعد چیٹ میں جو تھا",
+  "Sub-agents, on their own": "سب ایجنٹس، الگ سے",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "ماڈل نے خالی یا خراب جواب بھیجا۔ دوبارہ کوشش کریں، یا کوئی اور ماڈل چنیں۔",
+  "its answer was broken": "اس کا جواب خراب تھا",
+  "Small improvements": "چھوٹی بہتریاں",
+  "A few things that make every day a little easier.": "چند چیزیں جو ہر دن کو ذرا آسان بناتی ہیں۔",
+  "Folders keep their order": "فولڈر اپنی ترتیب برقرار رکھتے ہیں",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "فولڈر کو اپنی پسند سے ترتیب دیں۔ ہر ڈیوائس پر اور آپ کے AI کے لیے بھی ویسا ہی رہتا ہے۔",
+  "Ask what an AI did": "پوچھیں کہ کسی AI نے کیا کیا",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Mnemo سے پوچھیں کہ آپ کے کسی AI نے آخری بار کیا کیا، یا کون سے نوٹ بنائے۔",
+  "Replies that get finished": "جواب جو مکمل ہوتے ہیں",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "جب کوئی ماڈل بیچ میں رک جائے تو Mnemo اس سے دوبارہ پوچھتا ہے اور آپ کو بغیر جواب نہیں چھوڑتا۔",
 };
 export default lines;

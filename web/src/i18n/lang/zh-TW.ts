@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "恢復一般順序",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "套用於此資料夾及其中的資料夾，在所有裝置上，對你的 AI 也一樣。",
   "Kept for every folder without its own order, on every device and for your AIs.": "套用於所有沒有自訂順序的資料夾，在所有裝置上，對你的 AI 也一樣。",
+  "This reply": "這則回覆",
+  "What the chat held after this reply": "這則回覆後聊天所保留的內容",
+  "Sub-agents, on their own": "子代理，另計",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "模型傳來空白或損壞的回答。請再試一次，或選擇其他模型。",
+  "its answer was broken": "它的回答已損壞",
+  "Small improvements": "小幅改進",
+  "A few things that make every day a little easier.": "幾個讓每天更輕鬆一點的改進。",
+  "Folders keep their order": "資料夾保持順序",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "依你喜歡的方式排序資料夾。在所有裝置上，對你的 AI 也一樣保持不變。",
+  "Ask what an AI did": "詢問 AI 做了什麼",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "問 Mnemo 你的某個 AI 最後做了什麼，或建立了哪些筆記。",
+  "Replies that get finished": "有始有終的回覆",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "模型中途停下時，Mnemo 會再問一次，不會讓你得不到回答。",
 };
 export default lines;

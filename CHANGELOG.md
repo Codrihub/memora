@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.2] - 2026-12-29
+
+A small round: folders keep the order you give them, you can ask what an agent did, and Mnemo asks again when a
+model breaks off halfway. Thank you, @ast0ne1, for the ideas about sorting and the report on notes from outside!
+
 ### Added
 
 - **Sort any folder, for good.** Notes and folders go by last change, creation, title, file name, folder or size,
@@ -15,16 +20,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   folder too (`set_folder_meta`), and Activity shows who sorted what and how. No file is renamed.
 - **Lists in parts, for agents**: `list_memory` and `list_folders` take a sort, a folder, a start and a limit, and say
   how many there are, so "the ten newest notes" is one short call. Without arguments they answer as before.
+- **Ask about an agent.** "What did Codex do last?", "which notes did it make, oldest first?": Mnemo and connected agents
+  can ask the activity log about one agent, for what was made, changed, deleted or moved, in either order and in parts
+  (`get_logs`), and list the notes an agent made or changed last (`list_memory`). No new tools.
 - **Compact at**: the ring in the chat has a choice for when older messages are folded into a summary: Auto, or 75%, 50%
   or 25% of the model's memory. `/memory 50` does it in the console.
 - Long lists of notes come in pages that say which part is on screen.
 
 ### Changed
 
+- The line under a reply of Mnemo names its numbers: `Context 32k of 1M · Used 555k · 24 requests`, where `555k in`
+  read like the size of the chat. Press it for the details; the console shows the same.
+- **The short tool list says what each tool takes**, for Mnemo and for agents that use it: `get_history(path*, limit)`
+  where it only gave the name. AIs guess less and look up less. `get_todos` takes a folder too.
 - `digest` names the notes touched by their path, the latest first.
 
 ### Fixed
 
+- **A reply that ended in tags like `</｜DSML｜ invoke>`, or in nothing at all.** Some models, DeepSeek for one, at
+  times write a tool call as text. Mnemo no longer shows it and asks the model again, twice at most; after that a
+  fallback model takes over, or the chat says what happened. Sub-agents do the same.
+- **Searching a list for a name written as one** (`sonnet-claude`) finds that name, not everything with both words in it,
+  and what is called just that comes first. It counts for models, tools, tags and every other small list.
+- **Tools take numbers sent as text** (`"25"`), as some clients send them, instead of refusing the call. A `patch_memory`
+  whose text to replace is not in the note names that text, which matters when a patch has many.
 - **"Note not found" for a note added in the vault folder** (#80) until the page was loaded again. The page now reads
   the notes again as soon as a change from outside shows up, and once more before it says a note is missing.
 

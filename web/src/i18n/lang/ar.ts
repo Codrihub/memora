@@ -5861,5 +5861,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "العودة إلى الترتيب المعتاد",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "يُحفظ لهذا المجلد وما بداخله من مجلدات، على كل الأجهزة ولمساعديك من الذكاء الاصطناعي.",
   "Kept for every folder without its own order, on every device and for your AIs.": "يُحفظ لكل مجلد ليس له ترتيب خاص، على كل الأجهزة ولمساعديك من الذكاء الاصطناعي.",
+  "This reply": "هذا الرد",
+  "What the chat held after this reply": "ما احتفظت به المحادثة بعد هذا الرد",
+  "Sub-agents, on their own": "الوكلاء الفرعيون، على حدة",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "أرسل النموذج إجابة فارغة أو معطوبة. حاول مجددًا أو اختر نموذجًا آخر.",
+  "its answer was broken": "كانت إجابته معطوبة",
+  "Small improvements": "تحسينات صغيرة",
+  "A few things that make every day a little easier.": "أشياء قليلة تجعل كل يوم أسهل قليلًا.",
+  "Folders keep their order": "المجلدات تحتفظ بترتيبها",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "رتّب المجلد كما تحب، ويبقى كذلك على كل الأجهزة ولمساعديك من الذكاء الاصطناعي.",
+  "Ask what an AI did": "اسأل عمّا فعله ذكاء اصطناعي",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "اسأل Mnemo عن آخر ما فعله أحد مساعديك من الذكاء الاصطناعي، أو عن الملاحظات التي أنشأها.",
+  "Replies that get finished": "ردود تكتمل",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "عندما يتوقف نموذج في منتصف الرد، يسأله Mnemo مجددًا بدل أن يتركك بلا إجابة.",
 };
 export default lines;

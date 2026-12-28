@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Voltar à ordem habitual",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Fica guardado para esta pasta e as que estão nela, em todos os dispositivos e para as suas IA.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Fica guardado para todas as pastas sem ordem própria, em todos os dispositivos e para as suas IA.",
+  "This reply": "Esta resposta",
+  "What the chat held after this reply": "O que a conversa continha após esta resposta",
+  "Sub-agents, on their own": "Subagentes, à parte",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "O modelo enviou uma resposta vazia ou danificada. Tente novamente ou escolha outro modelo.",
+  "its answer was broken": "a resposta estava danificada",
+  "Small improvements": "Pequenas melhorias",
+  "A few things that make every day a little easier.": "Algumas coisas que tornam cada dia um pouco mais fácil.",
+  "Folders keep their order": "As pastas mantêm a ordem",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Ordene uma pasta como quiser. Fica assim em todos os dispositivos e para as suas IA.",
+  "Ask what an AI did": "Pergunte o que uma IA fez",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Pergunte ao Mnemo o que uma das suas IA fez por último ou que notas criou.",
+  "Replies that get finished": "Respostas que chegam ao fim",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Quando um modelo se interrompe, o Mnemo volta a perguntar-lhe em vez de o deixar sem resposta.",
 };
 export default lines;

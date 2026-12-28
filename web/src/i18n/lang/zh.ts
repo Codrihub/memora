@@ -5861,5 +5861,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "恢复通常顺序",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "适用于此文件夹及其中的文件夹，在所有设备上，对你的 AI 也一样。",
   "Kept for every folder without its own order, on every device and for your AIs.": "适用于所有没有自定顺序的文件夹，在所有设备上，对你的 AI 也一样。",
+  "This reply": "这条回复",
+  "What the chat held after this reply": "这条回复后聊天所保留的内容",
+  "Sub-agents, on their own": "子代理，另计",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "模型发来了空的或损坏的回答。请重试，或选择其他模型。",
+  "its answer was broken": "它的回答已损坏",
+  "Small improvements": "小幅改进",
+  "A few things that make every day a little easier.": "几个让每天更轻松一点的改进。",
+  "Folders keep their order": "文件夹保持顺序",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "按你喜欢的方式给文件夹排序。在所有设备上，对你的 AI 也一样保持不变。",
+  "Ask what an AI did": "询问 AI 做了什么",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "问 Mnemo 你的某个 AI 最后做了什么，或创建了哪些笔记。",
+  "Replies that get finished": "有始有终的回复",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "模型中途停下时，Mnemo 会再问一次，不会让你得不到回答。",
 };
 export default lines;

@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Takaisin tavalliseen järjestykseen",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Koskee tätä kansiota ja sen alikansioita, kaikilla laitteilla ja tekoälyillesi.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Koskee kaikkia kansioita, joilla ei ole omaa järjestystä, kaikilla laitteilla ja tekoälyillesi.",
+  "This reply": "Tämä vastaus",
+  "What the chat held after this reply": "Mitä keskustelu sisälsi tämän vastauksen jälkeen",
+  "Sub-agents, on their own": "Aliagentit, erikseen",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Malli lähetti tyhjän tai rikkinäisen vastauksen. Yritä uudelleen tai valitse toinen malli.",
+  "its answer was broken": "sen vastaus oli rikki",
+  "Small improvements": "Pieniä parannuksia",
+  "A few things that make every day a little easier.": "Muutama asia, joka tekee arjesta hieman helpompaa.",
+  "Folders keep their order": "Kansiot muistavat järjestyksensä",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Järjestä kansio haluamallasi tavalla. Se pysyy samana kaikilla laitteilla ja tekoälyillesi.",
+  "Ask what an AI did": "Kysy, mitä tekoäly teki",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Kysy Mnemolta, mitä jokin tekoälyistäsi teki viimeksi tai mitkä muistiinpanot se loi.",
+  "Replies that get finished": "Vastaukset, jotka valmistuvat",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Kun malli jää kesken, Mnemo kysyy siltä uudelleen eikä jätä sinua ilman vastausta.",
 };
 export default lines;

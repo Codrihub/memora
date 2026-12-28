@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "ត្រឡប់ទៅលំដាប់ធម្មតា",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "រក្សាទុកសម្រាប់ថតនេះ និងថតខាងក្នុង លើគ្រប់ឧបករណ៍ និងសម្រាប់ AI របស់អ្នក។",
   "Kept for every folder without its own order, on every device and for your AIs.": "រក្សាទុកសម្រាប់គ្រប់ថតដែលគ្មានលំដាប់ផ្ទាល់ខ្លួន លើគ្រប់ឧបករណ៍ និងសម្រាប់ AI របស់អ្នក។",
+  "This reply": "ចម្លើយនេះ",
+  "What the chat held after this reply": "អ្វីដែលការជជែកផ្ទុកបន្ទាប់ពីចម្លើយនេះ",
+  "Sub-agents, on their own": "ភ្នាក់ងាររង គិតដាច់ដោយឡែក",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "ម៉ូដែលបានផ្ញើចម្លើយទទេ ឬខូច។ សូមព្យាយាមម្ដងទៀត ឬជ្រើសម៉ូដែលផ្សេង។",
+  "its answer was broken": "ចម្លើយរបស់វាខូច",
+  "Small improvements": "ការកែលម្អតូចៗ",
+  "A few things that make every day a little easier.": "រឿងមួយចំនួនដែលធ្វើឱ្យរាល់ថ្ងៃងាយស្រួលបន្តិច។",
+  "Folders keep their order": "ថតរក្សាលំដាប់របស់វា",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "តម្រៀបថតតាមដែលអ្នកចង់បាន។ វានៅដដែលលើគ្រប់ឧបករណ៍ និងសម្រាប់ AI របស់អ្នក។",
+  "Ask what an AI did": "សួរថា AI បានធ្វើអ្វី",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "សួរ Mnemo ថា AI ណាមួយរបស់អ្នកបានធ្វើអ្វីចុងក្រោយ ឬបានបង្កើតកំណត់ចំណាំណាខ្លះ។",
+  "Replies that get finished": "ចម្លើយដែលបានបញ្ចប់",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "ពេលម៉ូដែលឈប់ពាក់កណ្ដាល Mnemo សួរវាម្ដងទៀត មិនទុកឱ្យអ្នកគ្មានចម្លើយឡើយ។",
 };
 export default lines;

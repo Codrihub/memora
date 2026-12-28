@@ -1013,7 +1013,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "memora-cli"
-version = "3.5.1"
+version = "3.5.2"
 dependencies = [
  "anyhow",
  "console",
@@ -1030,7 +1030,7 @@ dependencies = [
 
 [[package]]
 name = "memora-core"
-version = "3.5.1"
+version = "3.5.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "memora-gateway"
-version = "3.5.1"
+version = "3.5.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1059,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "memora-http"
-version = "3.5.1"
+version = "3.5.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "memora-mcp"
-version = "3.5.1"
+version = "3.5.2"
 dependencies = [
  "anyhow",
  "libc",
@@ -1107,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "memora-state"
-version = "3.5.1"
+version = "3.5.2"
 dependencies = [
  "anyhow",
  "chacha20poly1305",

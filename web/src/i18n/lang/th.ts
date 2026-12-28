@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "กลับไปลำดับปกติ",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "ใช้กับโฟลเดอร์นี้และโฟลเดอร์ข้างใน บนทุกอุปกรณ์และสำหรับ AI ของคุณ",
   "Kept for every folder without its own order, on every device and for your AIs.": "ใช้กับทุกโฟลเดอร์ที่ไม่มีลำดับของตัวเอง บนทุกอุปกรณ์และสำหรับ AI ของคุณ",
+  "This reply": "คำตอบนี้",
+  "What the chat held after this reply": "สิ่งที่แชทเก็บไว้หลังคำตอบนี้",
+  "Sub-agents, on their own": "เอเจนต์ย่อย แยกต่างหาก",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "โมเดลส่งคำตอบที่ว่างหรือเสียมา ลองอีกครั้งหรือเลือกโมเดลอื่น",
+  "its answer was broken": "คำตอบของมันเสีย",
+  "Small improvements": "การปรับปรุงเล็กๆ",
+  "A few things that make every day a little easier.": "บางสิ่งที่ทำให้ทุกวันง่ายขึ้นอีกนิด",
+  "Folders keep their order": "โฟลเดอร์จำลำดับของตัวเอง",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "เรียงโฟลเดอร์ตามที่คุณชอบ ลำดับจะคงเดิมบนทุกอุปกรณ์และสำหรับ AI ของคุณ",
+  "Ask what an AI did": "ถามว่า AI ทำอะไรไป",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "ถาม Mnemo ว่า AI ตัวหนึ่งของคุณทำอะไรล่าสุด หรือสร้างโน้ตใดบ้าง",
+  "Replies that get finished": "คำตอบที่จบสมบูรณ์",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "เมื่อโมเดลหยุดกลางคัน Mnemo จะถามอีกครั้ง ไม่ปล่อยให้คุณไม่ได้คำตอบ",
 };
 export default lines;

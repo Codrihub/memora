@@ -5861,5 +5861,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Kembali ke urutan biasa",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Berlaku untuk folder ini dan folder di dalamnya, di semua perangkat dan untuk AI kamu.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Berlaku untuk semua folder yang tidak punya urutan sendiri, di semua perangkat dan untuk AI kamu.",
+  "This reply": "Balasan ini",
+  "What the chat held after this reply": "Isi chat setelah balasan ini",
+  "Sub-agents, on their own": "Sub-agen, dihitung terpisah",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Model mengirim jawaban kosong atau rusak. Coba lagi, atau pilih model lain.",
+  "its answer was broken": "jawabannya rusak",
+  "Small improvements": "Peningkatan kecil",
+  "A few things that make every day a little easier.": "Beberapa hal yang bikin tiap hari sedikit lebih mudah.",
+  "Folders keep their order": "Urutan folder tidak berubah lagi",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Urutkan folder sesukamu. Urutannya tetap sama di semua perangkat dan untuk AI kamu.",
+  "Ask what an AI did": "Tanya apa yang dikerjakan AI",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Tanya Mnemo apa yang terakhir dikerjakan salah satu AI kamu, atau catatan mana yang dibuatnya.",
+  "Replies that get finished": "Balasan yang selesai",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Kalau model berhenti di tengah jalan, Mnemo bertanya lagi, jadi kamu tidak ditinggal tanpa jawaban.",
 };
 export default lines;

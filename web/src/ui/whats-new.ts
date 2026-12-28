@@ -28,6 +28,21 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.5.2',
+    title: t('Small improvements'),
+    lead: t('A few things that make every day a little easier.'),
+    groups: [
+      {
+        kind: 'better',
+        items: [
+          { icon: 'folder', title: t('Folders keep their order'), text: t('Sort a folder the way you like. It stays that way on every device and for your AIs.') },
+          { icon: 'activity', title: t('Ask what an AI did'), text: t('Ask Mnemo what one of your AIs did last, or which notes it made.') },
+          { icon: 'mnemo', title: t('Replies that get finished'), text: t('When a model breaks off, Mnemo asks it again instead of leaving you without an answer.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.5.1',
     title: t('Small fixes'),
     lead: t('What people found in 3.5.0, put right.'),

@@ -5861,5 +5861,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Terug naar de gewone volgorde",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Geldt voor deze map en de mappen erin, op elk apparaat en voor je AI's.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Geldt voor elke map zonder eigen volgorde, op elk apparaat en voor je AI's.",
+  "This reply": "Dit antwoord",
+  "What the chat held after this reply": "Wat de chat bevatte na dit antwoord",
+  "Sub-agents, on their own": "Subagents, apart",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Het model stuurde een leeg of kapot antwoord. Probeer het opnieuw of kies een ander model.",
+  "its answer was broken": "het antwoord was kapot",
+  "Small improvements": "Kleine verbeteringen",
+  "A few things that make every day a little easier.": "Een paar dingen die elke dag wat makkelijker maken.",
+  "Folders keep their order": "Mappen houden hun volgorde",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Sorteer een map zoals je wilt. Dat blijft zo op elk apparaat en voor je AI's.",
+  "Ask what an AI did": "Vraag wat een AI deed",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Vraag Mnemo wat een van je AI's het laatst deed, of welke notities die maakte.",
+  "Replies that get finished": "Antwoorden die afkomen",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Als een model halverwege stopt, vraagt Mnemo het opnieuw in plaats van je zonder antwoord te laten.",
 };
 export default lines;

@@ -297,7 +297,7 @@ eight core tools and two more:
 
 | Tool | Arguments | What it does |
 |---|---|---|
-| `find_tools` | `what` (string, required) | The full definition of tools by name (separated by commas), of a whole group, or the best matches for a few words. Its description lists every group with its tools. |
+| `find_tools` | `what` (string, required) | The full definition of tools by name (separated by commas), of a whole group, or the best matches for a few words. Its description lists every group with its tools and the arguments each takes. |
 | `use_tool` | `name` (string, required), `arguments` (object, or the same as JSON text) | Runs a tool. |
 
 The core tools are `search_memory`, `read_memory`, `list_memory`, `list_folders`,
@@ -379,7 +379,7 @@ carry no `url`; a `url` a tool already returns (an image's) is kept.
 
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
-| `list_memory` | R | `sort` (`updated`, `created`, `title`, `name` (the file name), `folder` or `size`), `order` (`asc` or `desc`; default newest or biggest first, names A to Z), `folder` (string; `Root` = the top level alone), `deep` (boolean, default true: sub folders too), `from` (integer, default 1), `limit` (integer, default 50, at most 500) | Notes in the order asked for, a part at a time: `{folder, deep, sort, order, total, from, to, notes: [{path, name, updated, created?, bytes?}], next?}`. `total` counts all of them and `next` is the `from` of the next part. With a `folder` and no `sort`, the order kept for that folder is used (see `set_folder_meta`), otherwise `updated`. When a note was made comes from `created` or `date` in its frontmatter, else its first version in the vault history, else the file. Without any argument: every note grouped by its folder, the full parent path (`Projects/Atlas`; `Root` for the top level): `{folder: [{path, name, folder, mtime}]}`, which is long in a big vault. |
+| `list_memory` | R | `sort` (`updated`, `created`, `title`, `name` (the file name), `folder` or `size`), `order` (`asc` or `desc`; default newest or biggest first, names A to Z), `folder` (string; `Root` = the top level alone), `deep` (boolean, default true: sub folders too), `created_by`, `updated_by` (strings: only the notes an agent made, or changed last), `from` (integer, default 1), `limit` (integer, default 50, at most 500) | Notes in the order asked for, a part at a time: `{folder, deep, sort, order, total, from, to, notes: [{path, name, updated, created?, bytes?}], next?}`. `total` counts all of them and `next` is the `from` of the next part. With a `folder` and no `sort`, the order kept for that folder is used (see `set_folder_meta`), otherwise `updated` (`created` with `created_by`). Who made or changed a note comes from the vault history, without one from the activity log; an agent's name is taken as people write it (`scout 2` for `Scout2`), and an unknown one is answered with the names there are. When a note was made comes from `created` or `date` in its frontmatter, else its first version in the vault history, else the file. Without any argument: every note grouped by its folder, the full parent path (`Projects/Atlas`; `Root` for the top level): `{folder: [{path, name, folder, mtime}]}`, which is long in a big vault. |
 | `read_memory` | R | `path` (string, required) | Markdown body, frontmatter, tags and backlinks of one note. A `\` in a path is read as `/`; replies echo the normalized path. |
 | `create_memory` | W | `title` (string, required), `folder` (string relative to the vault, default `Memory` when omitted or empty; `Root` for the top level), `content` (string; default is a stub with `created` frontmatter and a heading), `sources` (array of strings, see below) | Creates `<folder>/<title>.md` and returns `{ok, path}`. A trailing `.md` in the title is dropped; `/` and `\` in a title, an absolute folder and a folder that is a note are refused. Spaces are kept; `: * ? " < > | # ^ [ ]` and a leading dot are removed and names are cut at 80 characters; the reply then adds `renamed_from` and a `note`. A note whose name differs only in case from an existing one is refused. |
 | `save_memory` | W | `path` (string, required), `content` (string, required) | Replaces the whole note. |
@@ -518,9 +518,9 @@ otherwise they answer "version history is off".
 |---|---|---|---|
 | `get_events` | R | `since` (number, unix time), `folder`, `actor` (strings), `limit` (integer, default 50) | Recent note created, updated and deleted events. |
 | `presence` | R | `window` (integer seconds, default 300) | Agents active within the window. |
-| `get_logs` | R | `range` (string, default `1d`; also `7d`, `today`, `yesterday`), `actor` (string), `limit` (integer, default 100) | Activity log for a period. |
-| `search_logs` | R | `q` (string, required), `range` (string, default `7d`), `actor` (string), `limit` (integer, default 100) | Keyword search in the activity log. |
-| `digest` | R | `folder` (string), `since` (number), `limit` (integer, default 50) | Event counts per actor and per type, and the paths of the notes touched, the latest first. |
+| `get_logs` | R | `actor` (string: an agent), `what` (`all`, `changes`, `created`, `updated`, `deleted`, `moved`), `folder` (string, sub folders included), `range` (string: `today`, `yesterday`, `week`, `all`, `7d`…; default `all` for one agent, else `1d`), `order` (`desc`, the default, or `asc`), `from` (integer, default 1), `limit` (integer, default 100) | What agents did, a part at a time: `{range, order, total, from, to, count, events: [{time, actor, type, action?, path?, paths?, label?}], next?}`. `next` is the `from` of the next part. |
+| `search_logs` | R | `q` (string, required), `range` (string, default `7d`), `actor` (string), `order`, `from`, `limit` (as in `get_logs`) | Keyword search in the activity log. |
+| `digest` | R | `folder` (string), `since` (number), `actor` (string), `limit` (integer, default 50) | Event counts per actor and per type, and the paths of the notes touched, the latest first. |
 | `healthcheck` | R | none | Note count, broken links, orphans and git status. |
 | `stale_detection` | R | `days` (integer, default 30) | Notes untouched for more than N days. |
 
@@ -530,7 +530,7 @@ otherwise they answer "version history is off".
 |---|---|---|---|
 | `set_my_name` | W | `name` (string, required) | Sets the display alias shown in the activity feed and log. |
 | `set_my_color` | W | `color` (string, required; `#rrggbb`, or `""` to reset) | Sets the calling API key's display color. Fails for browser sessions. |
-| `list_actors` | R | none | `{me, aliases}`: the caller and every known alias. |
+| `list_actors` | R | none | `{me, aliases, actors: [{name, alias?, last, seconds_ago, did}]}`: the caller, every alias, and every agent seen here, the last active first. |
 
 ### Import and export (`interop`)
 
@@ -547,7 +547,7 @@ Tools never read or write anywhere else on the server's disk.
 
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
-| `get_todos` | R | `path` (string) | Open checklist items (`- [ ]`) in one note or the whole vault. |
+| `get_todos` | R | `path` (string) | Checklist items (`- [ ]`, `- [x]`) in one note, a folder or the whole vault. |
 | `follow_ups` | R | none | Notes whose status is still awaiting action. |
 | `validate_memory` | R | `path` (string, required) | Checks a note: frontmatter present and well formed, a valid `created` date, tags, and broken links (named in the issue and listed in `broken_links`). |
 | `list_pins` | R | none | The owner's pinned notes and folders in sidebar order: `{count, pins:[{kind, path, position, missing}]}`. `missing` is true when the path no longer exists (renamed or deleted outside Memora). |

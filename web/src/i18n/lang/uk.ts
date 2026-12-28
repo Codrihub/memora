@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Повернути звичний порядок",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Діє для цієї теки та тек у ній, на всіх пристроях і для ваших ШІ.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Діє для кожної теки без власного порядку, на всіх пристроях і для ваших ШІ.",
+  "This reply": "Ця відповідь",
+  "What the chat held after this reply": "Що містив чат після цієї відповіді",
+  "Sub-agents, on their own": "Субагенти, окремо",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Модель надіслала порожню або пошкоджену відповідь. Спробуйте ще раз або виберіть іншу модель.",
+  "its answer was broken": "її відповідь була пошкоджена",
+  "Small improvements": "Невеликі покращення",
+  "A few things that make every day a little easier.": "Кілька дрібниць, з якими кожен день трохи легший.",
+  "Folders keep their order": "Теки зберігають порядок",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Відсортуйте теку, як вам зручно. Порядок залишиться на всіх пристроях і для ваших ШІ.",
+  "Ask what an AI did": "Запитайте, що зробив ШІ",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Запитайте Mnemo, що останнім зробив один із ваших ШІ або які нотатки він створив.",
+  "Replies that get finished": "Відповіді доходять до кінця",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Коли модель обривається на півдорозі, Mnemo питає її знову, а не залишає вас без відповіді.",
 };
 export default lines;

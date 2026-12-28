@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Bumalik sa karaniwang ayos",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Para sa folder na ito at sa mga nasa loob nito, sa bawat device at para sa mga AI mo.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Para sa bawat folder na walang sariling ayos, sa bawat device at para sa mga AI mo.",
+  "This reply": "Ang sagot na ito",
+  "What the chat held after this reply": "Laman ng chat pagkatapos ng sagot na ito",
+  "Sub-agents, on their own": "Mga sub-agent, hiwalay",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Nagpadala ang modelo ng walang laman o sirang sagot. Subukan muli, o pumili ng ibang modelo.",
+  "its answer was broken": "sira ang sagot nito",
+  "Small improvements": "Maliliit na pagpapahusay",
+  "A few things that make every day a little easier.": "Ilang bagay na nagpapadali nang kaunti sa bawat araw.",
+  "Folders keep their order": "Napapanatili ng mga folder ang ayos",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Ayusin ang folder ayon sa gusto mo. Mananatili iyon sa bawat device at para sa mga AI mo.",
+  "Ask what an AI did": "Itanong kung ano ang ginawa ng AI",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Itanong kay Mnemo kung ano ang huling ginawa ng isa sa mga AI mo, o kung aling mga note ang ginawa nito.",
+  "Replies that get finished": "Mga sagot na natatapos",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Kapag naputol ang isang modelo, tinatanong ito muli ni Mnemo sa halip na iwan kang walang sagot.",
 };
 export default lines;

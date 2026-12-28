@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Về thứ tự thường",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Áp dụng cho thư mục này và các thư mục bên trong, trên mọi thiết bị và cho các AI của bạn.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Áp dụng cho mọi thư mục không có thứ tự riêng, trên mọi thiết bị và cho các AI của bạn.",
+  "This reply": "Câu trả lời này",
+  "What the chat held after this reply": "Những gì cuộc trò chuyện chứa sau câu trả lời này",
+  "Sub-agents, on their own": "Tác nhân phụ, tính riêng",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Mô hình đã gửi câu trả lời trống hoặc bị hỏng. Hãy thử lại hoặc chọn mô hình khác.",
+  "its answer was broken": "câu trả lời của nó bị hỏng",
+  "Small improvements": "Cải tiến nhỏ",
+  "A few things that make every day a little easier.": "Vài điều giúp mỗi ngày dễ dàng hơn một chút.",
+  "Folders keep their order": "Thư mục giữ nguyên thứ tự",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Sắp xếp thư mục theo ý bạn. Thứ tự giữ nguyên trên mọi thiết bị và cho các AI của bạn.",
+  "Ask what an AI did": "Hỏi xem một AI đã làm gì",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Hỏi Mnemo một AI của bạn vừa làm gì gần đây nhất, hoặc đã tạo những ghi chú nào.",
+  "Replies that get finished": "Câu trả lời trọn vẹn",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Khi một mô hình dừng giữa chừng, Mnemo hỏi lại thay vì để bạn không có câu trả lời.",
 };
 export default lines;

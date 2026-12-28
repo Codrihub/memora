@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Tilbake til vanlig rekkefølge",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Lagres for denne mappen og mappene i den, på alle enheter og for AI-ene dine.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Lagres for alle mapper uten egen rekkefølge, på alle enheter og for AI-ene dine.",
+  "This reply": "Dette svaret",
+  "What the chat held after this reply": "Hva chatten inneholdt etter dette svaret",
+  "Sub-agents, on their own": "Underagenter, for seg",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Modellen sendte et tomt eller ødelagt svar. Prøv igjen, eller velg en annen modell.",
+  "its answer was broken": "svaret var ødelagt",
+  "Small improvements": "Små forbedringer",
+  "A few things that make every day a little easier.": "Noen ting som gjør hver dag litt enklere.",
+  "Folders keep their order": "Mapper beholder rekkefølgen",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Sorter en mappe slik du vil. Den blir slik på alle enheter og for AI-ene dine.",
+  "Ask what an AI did": "Spør hva en KI gjorde",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Spør Mnemo hva en av AI-ene dine gjorde sist, eller hvilke notater den laget.",
+  "Replies that get finished": "Svar som blir ferdige",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Når en modell stopper halvveis, spør Mnemo den igjen i stedet for å la deg stå uten svar.",
 };
 export default lines;

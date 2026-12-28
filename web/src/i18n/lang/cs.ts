@@ -5860,5 +5860,18 @@ const lines: Record<string, string> = {
   "Back to the usual order": "Zpět na obvyklé pořadí",
   "Kept for this folder and the ones in it, on every device and for your AIs.": "Platí pro tuto složku a složky v ní, na všech zařízeních i pro vaše AI.",
   "Kept for every folder without its own order, on every device and for your AIs.": "Platí pro každou složku bez vlastního pořadí, na všech zařízeních i pro vaše AI.",
+  "This reply": "Tato odpověď",
+  "What the chat held after this reply": "Co chat obsahoval po této odpovědi",
+  "Sub-agents, on their own": "Podagenti, zvlášť",
+  "The model sent an empty or broken answer. Try again, or pick another model.": "Model poslal prázdnou nebo poškozenou odpověď. Zkuste to znovu nebo vyberte jiný model.",
+  "its answer was broken": "jeho odpověď byla poškozená",
+  "Small improvements": "Drobná vylepšení",
+  "A few things that make every day a little easier.": "Pár věcí, které každý den trochu usnadní.",
+  "Folders keep their order": "Složky si drží pořadí",
+  "Sort a folder the way you like. It stays that way on every device and for your AIs.": "Seřaďte složku, jak chcete. Zůstane tak na všech zařízeních i pro vaše AI.",
+  "Ask what an AI did": "Zeptejte se, co AI udělala",
+  "Ask Mnemo what one of your AIs did last, or which notes it made.": "Zeptejte se Mnema, co některá z vašich AI dělala naposledy nebo které poznámky vytvořila.",
+  "Replies that get finished": "Odpovědi, které se dokončí",
+  "When a model breaks off, Mnemo asks it again instead of leaving you without an answer.": "Když se model zastaví v půlce, Mnemo se ho zeptá znovu, místo aby vás nechal bez odpovědi.",
 };
 export default lines;
