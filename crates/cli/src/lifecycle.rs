@@ -111,7 +111,7 @@ fn probe(ctx: &Ctx) -> Probe {
         unit_installed: unit_text.is_some(),
         unit_state_matches: unit_state.is_some_and(|s| crate::same_path(Path::new(&s), &ctx.state)),
         state_is_default: ctx.source.starts_with("default"),
-        installer: crate::update::installer(),
+        installer: crate::install::installer(),
     }
 }
 

@@ -16,6 +16,7 @@ pub mod backup;
 pub mod cadence;
 pub mod config;
 pub mod control;
+pub mod install;
 pub mod keys;
 pub mod known;
 pub mod legacy;

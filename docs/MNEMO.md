@@ -74,9 +74,10 @@ earlier.
 - **Scope.** A chat is about your whole vault, or about one note or folder (Ask Mnemo on
   it). The **+** button attaches a picture from your device, notes, a folder or the whole
   vault.
-- **While it works.** A line on top of the message box says what Mnemo is doing and for
-  how long. **Plan** (3/12) and **Queue** (2) in it each open their own list, a few rows
-  first, then all of it, and close it again; Memora remembers how you left them. Send a new
+- **While it works.** A line at the top of the message box says what Mnemo is doing and for
+  how long. **Plan** (3/12), **Agents** (1/3) and **Queue** (2) in it each open their own
+  list, a few rows first, then all of it, and close it again; the thick handle in the middle
+  of the line opens or closes them all. Memora remembers how you left them. Send a new
   message to queue it, **Send now** to cut the reply and answer the new one, or **Stop**
   (the next queued message then goes out). A queued message can be edited in its row: it
   waits until you save, also when its turn comes. Thinking for too long?
@@ -85,8 +86,8 @@ earlier.
   you close the tab or the server restarts, and the chat follows live on every device.
 - **Reply to a message.** The arrow under a message, Mnemo's or your own, puts it above the
   message box: your next message answers that one. Select a few words first to answer only
-  those. Press the quote in your message to go back to where it was said. In the console:
-  `/reply`.
+  those. Mnemo does the same when your question is about something said earlier ("what did I
+  ask first?"). Press a quote to go to the message it is from. In the console: `/reply`.
 - **Long chats.** Only the latest questions go on the page at first; earlier ones come in
   as you scroll up (or with **Show earlier questions**), jump to them on the timeline, or
   open a search hit there.

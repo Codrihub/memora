@@ -19,6 +19,7 @@ import { actRowHTML, myName, openAgentPage, useActivityStyles, wireActRows } fro
 import { loadFeed, onLive, pushLive, settleRunning, type ActivityItem } from '../control/feed';
 import { groupBursts, isSystem, plainText, predicate, problemOf, whoOf, whoText } from '../control/sentence';
 import { folderCount } from '../core-data';
+import { openUpdateGuide } from '../ui/update-modal';
 import { requestSettingsSection, updateInfo, type UpdateInfo } from '../version';
 import { loadSourceRules, MNEMO_ID, openSourceRules } from '../control/source-rules';
 import { ago, copyText, ICO, sparkSVG, useControlStyles, whileVisible } from '../control/ui';
@@ -1408,11 +1409,8 @@ function needs(): { shown: Need[]; hidden: Need[] } {
       id: `update:${update.latest}`,
       kind: 'update',
       html: t('A new version of Memora is available: {version}.', { version: `<b>v${esc(update.latest)}</b>` }),
-      action: t('See what is new'),
-      run: () => {
-        requestSettingsSection('stVersion');
-        hooks.go('settings');
-      },
+      action: t('How to update'),
+      run: () => openUpdateGuide(update),
     });
   const gone = dismissed();
   const put = (n: Need): boolean => gone.has(n.id) || hiddenNow.has(n.id);

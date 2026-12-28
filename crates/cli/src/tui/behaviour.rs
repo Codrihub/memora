@@ -347,7 +347,13 @@ fn order(link: &Link, theme: &ColorfulTheme, key: &str, title: &str) -> Result<(
 }
 
 /// Tools of Mnemo's own that a sub-agent never has.
-const MAIN_ONLY: [&str; 4] = ["delegate", "ask_owner", "update_plan", "view_image"];
+const MAIN_ONLY: [&str; 5] = [
+    "delegate",
+    "ask_owner",
+    "update_plan",
+    "view_image",
+    "answer_message",
+];
 
 fn tools(link: &Link, theme: &ColorfulTheme) -> Result<()> {
     loop {

@@ -325,6 +325,14 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-col.on{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .36s cubic-bezier(.22,.8,.24,1),opacity .28s ease .04s,visibility 0s}
 .mn-col-in{min-height:0;overflow:hidden}
 .mn-tray-box{border-bottom:1px solid var(--line)}
+/* The handle: a thick stretch in the middle of the line over the message. A press opens or closes
+   all there is, the plan, the agents and the queue. */
+.mn-grab-w{position:relative;z-index:3;height:0}
+.mn-grab{position:absolute;inset-inline-start:50%;top:-7px;width:96px;height:20px;margin-inline-start:-48px;padding:0;border:0;background:none;cursor:pointer}
+.mn-grab[hidden]{display:none}
+.mn-grab::after{content:"";position:absolute;top:4px;inset-inline:26px;height:5px;border-radius:5px;background:color-mix(in srgb,var(--fg) 26%,var(--surface-0,var(--bg)));transition:inset-inline .16s var(--ease-out,ease-out),background .16s}
+.mn-grab:is(:hover,:focus-visible)::after{inset-inline:18px;background:var(--accent)}
+.mn-grab:focus-visible{outline:none}
 /* Closed it is one line: what Mnemo is at, then a button per list
    with its count. Each list opens short (three rows) or whole, on its own. */
 .mn-tray-h{display:flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 14px}
@@ -333,15 +341,25 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-tc[hidden]{display:none}
 .mn-tc b{font-weight:650;font-variant-numeric:tabular-nums}
 .mn-tc[aria-expanded=true]{background:var(--hover);border-color:color-mix(in srgb,var(--fg) 34%,transparent)}
+.mn-chat.cw-narrow .mn-tray-h{gap:4px}
+.mn-chat.cw-narrow .mn-tc{padding-inline:8px}
+.mn-chat.cw-narrow .mn-live>.i{display:none}
 .mn-tc.warn,.mn-tc.warn>.i{color:var(--warn,#d97706)}
 .mn-tc:focus-visible,.mn-tf:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* No reply at work (it was stopped): the plan stays as it was, its step at work paused. */
 .mn-tray:not(.busy) .mn-ps.in_progress .mn-spin{animation:none;border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 .mn-part{border-top:1px solid var(--line);padding:6px 6px 6px 12px}
-.mn-plan{display:flex;flex-direction:column}
-.mn-tray[data-plan=all] .mn-plan,.mn-tray[data-queue=all] .mn-q-list{max-height:min(27vh,260px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.mn-tray:not([data-plan=all]) .mn-ps.far{display:none}
-.mn-tray:not([data-plan=all]) .mn-ps-t>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.mn-plan,.mn-subs){display:flex;flex-direction:column}
+.mn-tray[data-plan=all] .mn-plan,.mn-tray[data-subs=all] .mn-subs,.mn-tray[data-queue=all] .mn-q-list{max-height:min(27vh,260px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.mn-tray:not([data-plan=all]) .mn-plan .far,.mn-tray:not([data-subs=all]) .mn-subs .far{display:none}
+.mn-tray:not([data-plan=all]) .mn-plan .mn-ps-t>span,.mn-subs .mn-ps-t>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-subs .mn-ps{padding:4px 6px;margin-inline-start:-6px;border-radius:8px;cursor:pointer}
+.mn-subs .mn-ps:hover{background:var(--hover)}
+.mn-subs .mn-ps:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mn-subs .mn-ps-t{flex:1;flex-direction:row;align-items:baseline;gap:10px}
+.mn-subs .mn-ps-t>span{flex:none;max-width:45%}
+.mn-subs .mn-ps-t>small{flex:1;min-width:0;font-weight:400}
+.mn-ps.failed .mn-ps-i .i{width:15px;height:15px;stroke-width:2;color:var(--danger)}
 .mn-tray:not([data-queue=all]) .mn-q-i:nth-child(n+4){display:none}
 .mn-part-f{display:flex;align-items:center;gap:2px;min-height:28px;margin-inline-start:-6px}
 .mn-part-f[hidden],.mn-part-f:not(:has(button)){display:none}
@@ -351,7 +369,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-chat.cw-narrow :is(.mn-tc span,.mn-now span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Its icon alone: a circle. */
 .mn-chat.cw-narrow .mn-tray-h .mn-now{position:relative;justify-content:center;width:26px;padding:0}
-@media (pointer:coarse){.mn-chat.cw-narrow .mn-tray-h .mn-now{width:32px}.mn-tray-h{height:44px}.mn-tray-h :is(.mn-now,.mn-tc){height:32px;padding:0 13px 0 11px}.mn-tf{height:36px}.mn-part-f{min-height:36px}}
+@media (pointer:coarse){.mn-chat.cw-narrow .mn-tray-h .mn-now{width:32px}.mn-tray-h{height:44px}.mn-tray-h :is(.mn-now,.mn-tc){height:32px}.mn-chat:not(.cw-narrow) .mn-tray-h :is(.mn-now,.mn-tc){padding:0 13px 0 11px}.mn-tf{height:36px}.mn-part-f{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.mn-col,.mn-col.on{transition:none}}
 /* The row under the header: the model on the left (a plain name with a chevron, its pin before
    it) and Fleeting on the right. */
@@ -988,6 +1006,8 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-rp b{font-weight:600;color:var(--fg)}
 .mn-rp span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mn-rp-b .i{transform:scaleX(-1)}
+.mn-point{display:flex;min-width:0}
+.mn-point .mn-ub-re{margin:0;max-width:100%}
 .mn-ub-re[data-goto]{cursor:pointer}
 .mn-ub-re[data-goto]:hover{color:var(--fg)}
 .mn-notice.cut{align-self:flex-start;padding:3px 10px 3px 8px;border:1px dashed var(--line-strong);border-radius:99px;font-size:12px}
@@ -1037,6 +1057,9 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 
 /* A search hit opened in the chat. */
 .mn-flash{animation:mnFlash 2.2s var(--ease-out,ease-out)}
+/* The message a quote leads to: its whole bubble lights up. */
+.mn-lit{animation:mnLit 2.4s var(--ease-out,ease-out)}
+@keyframes mnLit{0%,45%{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
 @keyframes mnFlash{0%,30%{box-shadow:0 0 0 3px var(--accent);border-radius:12px;background:var(--accent-soft)}100%{box-shadow:0 0 0 0 transparent}}
 
 /* Where older messages were compacted into a summary. */

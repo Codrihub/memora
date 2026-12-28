@@ -5,13 +5,13 @@
 use std::path::{Path, PathBuf};
 
 /// The environment variable that names the install method.
-pub(crate) const ENV: &str = "MEMORA_INSTALL";
+pub const ENV: &str = "MEMORA_INSTALL";
 /// The npm package.
-pub(crate) const NPM_PACKAGE: &str = "@codrihub/memora";
+pub const NPM_PACKAGE: &str = "@codrihub/memora";
 
 /// Where the program files came from.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Origin {
+pub enum Origin {
     /// The `@codrihub/memora` npm package.
     Npm,
     /// A Docker image.
@@ -25,9 +25,22 @@ pub(crate) enum Origin {
     Source,
 }
 
+impl Origin {
+    /// The word the web page knows it by.
+    pub fn word(self) -> &'static str {
+        match self {
+            Origin::Npm => "npm",
+            Origin::Docker => "docker",
+            Origin::Native => "native",
+            Origin::Folder => "folder",
+            Origin::Source => "source",
+        }
+    }
+}
+
 /// What the machine says; the input of [`origin`].
 #[derive(Debug, Default, Clone)]
-pub(crate) struct Facts {
+pub struct Facts {
     /// The value of `MEMORA_INSTALL`.
     pub declared: Option<String>,
     /// `/.dockerenv` exists.
@@ -41,7 +54,7 @@ pub(crate) struct Facts {
 }
 
 /// `MEMORA_INSTALL` as an [`Origin`]; unknown values are ignored.
-pub(crate) fn parse_declared(v: &str) -> Option<Origin> {
+pub fn parse_declared(v: &str) -> Option<Origin> {
     match v.trim().to_ascii_lowercase().as_str() {
         "npm" => Some(Origin::Npm),
         "docker" | "container" => Some(Origin::Docker),
@@ -53,7 +66,7 @@ pub(crate) fn parse_declared(v: &str) -> Option<Origin> {
 }
 
 /// The install method, from [`Facts`] (see the module docs for the order).
-pub(crate) fn origin(f: &Facts) -> Origin {
+pub fn origin(f: &Facts) -> Origin {
     if let Some(o) = f.declared.as_deref().and_then(parse_declared) {
         return o;
     }
@@ -78,12 +91,12 @@ fn norm(path: &Path) -> String {
 
 /// True for a binary inside the npm platform package
 /// (`node_modules/@codrihub/memora-<platform>/bin/memora-cli[.exe]`).
-pub(crate) fn npm_path(exe: &Path) -> bool {
+pub fn npm_path(exe: &Path) -> bool {
     norm(exe).contains("/node_modules/@codrihub/memora")
 }
 
 /// True when `text` is the `package.json` of a Memora npm package.
-pub(crate) fn npm_manifest(text: &str) -> bool {
+pub fn npm_manifest(text: &str) -> bool {
     text.lines().any(|l| {
         let l = l.trim();
         l.starts_with("\"name\"") && l.contains("\"@codrihub/memora")
@@ -92,7 +105,7 @@ pub(crate) fn npm_manifest(text: &str) -> bool {
 
 /// The cargo checkout a build output lives in: the folder above `target` in
 /// `<checkout>/target/[<triple>/]{release,debug}/<binary>`.
-pub(crate) fn source_checkout(exe: &Path) -> Option<PathBuf> {
+pub fn source_checkout(exe: &Path) -> Option<PathBuf> {
     let dir = exe.parent()?;
     let profile = dir.file_name()?.to_string_lossy().to_lowercase();
     if profile != "release" && profile != "debug" {
@@ -124,8 +137,20 @@ fn exe_paths() -> Vec<PathBuf> {
     v
 }
 
+/// The installer copies itself here so updates (and uninstall) can run it again.
+pub fn installer() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let prefix = exe.parent()?.parent()?;
+    [
+        prefix.join("share/memora/install.sh"),
+        PathBuf::from("/usr/local/share/memora/install.sh"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
+}
+
 /// Probe this machine for [`origin`].
-pub(crate) fn facts() -> Facts {
+pub fn facts() -> Facts {
     let exes = exe_paths();
     let npm = exes.iter().any(|e| {
         npm_path(e)
@@ -143,12 +168,12 @@ pub(crate) fn facts() -> Facts {
         in_docker: Path::new("/.dockerenv").exists(),
         npm,
         source,
-        installer: crate::update::installer(),
+        installer: installer(),
     }
 }
 
 /// The install method of this copy.
-pub(crate) fn detect() -> Origin {
+pub fn detect() -> Origin {
     origin(&facts())
 }
 
@@ -174,6 +199,7 @@ mod tests {
             ("source", Origin::Source),
         ] {
             assert_eq!(parse_declared(v), Some(want), "{v}");
+            assert_eq!(parse_declared(want.word()), Some(want));
         }
         // an unknown value falls through to the checks
         let f = Facts {

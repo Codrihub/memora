@@ -4,6 +4,7 @@
 // its mount fails.
 
 import { avatarHTML } from './control/agents';
+import { openUpdateGuide } from './ui/update-modal';
 import { requestSettingsSection } from './version';
 import { $, $$, el, esc, attr } from './dom';
 import { hooks } from './hooks';
@@ -878,6 +879,8 @@ export function initSidebar(deps: SidebarDeps): void {
   $('#brandHome').onclick = () => hooks.go('home');
   $('#brandVersion').onclick = () => {
     hidePeek();
+    // A newer version waits: straight to how to get it.
+    if (!document.getElementById('brandUpd')?.hidden) return openUpdateGuide();
     requestSettingsSection('stVersion');
     hooks.go('settings');
   };

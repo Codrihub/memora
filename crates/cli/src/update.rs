@@ -9,18 +9,6 @@ use dialoguer::Confirm;
 use std::path::PathBuf;
 use std::process::Command;
 
-/// The installer copies itself here so updates (and uninstall) can run it again.
-pub(crate) fn installer() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let prefix = exe.parent()?.parent()?;
-    [
-        prefix.join("share/memora/install.sh"),
-        PathBuf::from("/usr/local/share/memora/install.sh"),
-    ]
-    .into_iter()
-    .find(|p| p.is_file())
-}
-
 const NPM_UPDATE: &str = "npm install -g @codrihub/memora@latest";
 const INSTALL_SH: &str =
     "curl -fsSL https://raw.githubusercontent.com/Codrihub/memora/main/scripts/install.sh | sudo sh";
@@ -146,7 +134,7 @@ pub fn run(theme: Option<&ColorfulTheme>, yes: bool, check_only: bool) -> i32 {
         }
         return 0;
     }
-    let Some(script) = installer() else {
+    let Some(script) = crate::install::installer() else {
         println!("This copy is a native install, but install.sh's saved copy is missing.");
         println!("Run the installer again to update it (your data stays):");
         println!("  {}", style(INSTALL_SH).cyan());

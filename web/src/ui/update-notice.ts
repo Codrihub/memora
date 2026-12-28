@@ -7,12 +7,12 @@
 // its notes, crates/http/src/release.rs); without that the card says something general. Toasts stay at the bottom, so the two never look alike.
 
 import { attr, esc, useStyles } from '../dom';
-import { hooks } from '../hooks';
 import { apiGet } from '../api';
 import { lang, t } from '../i18n';
 import { markSvg } from '../brand';
 import { markUpdateNoticeSeen, updateNoticeSeen } from '../storage';
-import { requestSettingsSection, type UpdateInfo } from '../version';
+import type { UpdateInfo } from '../version';
+import { openUpdateGuide } from './update-modal';
 import { icon } from './icons';
 
 const CSS = `
@@ -109,7 +109,7 @@ function show(version: string, said: Said | null): void {
       <div class="upd-t"><b id="updT">${esc(said?.title || t('Memora v{version} is available', { version }))}</b><p>${esc(said?.text || t('A few improvements are ready. Update when it suits you.'))}</p></div>
       <button type="button" class="upd-x" data-x aria-label="${attr(t('Close'))}" title="${attr(t('Close'))}">${icon('close')}</button></div>
     <div class="upd-acts"><button type="button" class="btn sm ghost" data-later>${esc(t('Later'))}</button><button type="button" class="btn sm primary" data-see>${esc(
-      t("See what's new"),
+      t('How to update'),
     )}</button></div><div class="upd-grab" aria-hidden="true"></div>`;
   document.body.appendChild(card);
   requestAnimationFrame(() => requestAnimationFrame(() => card.classList.remove('out')));
@@ -140,8 +140,7 @@ function show(version: string, said: Said | null): void {
   card.querySelector<HTMLElement>('[data-later]')!.onclick = close;
   card.querySelector<HTMLElement>('[data-see]')!.onclick = () => {
     close();
-    requestSettingsSection('stVersion');
-    hooks.go('settings');
+    openUpdateGuide();
   };
   // A swipe up puts it away; a touch holds it while the finger is down.
   let y0 = 0;

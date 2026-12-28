@@ -1195,7 +1195,75 @@ block. Ask which note when it is not clear. To show it somewhere else in the not
 /// Mnemo's own tool to hand the owner things from the vault: cards in its reply that open
 /// a note, a folder, an image or the vault on a tap.
 const SHOW_ITEMS: &str = "show_items";
+/// Mnemo answers one earlier message of the chat: its words show above the answer.
+const ANSWER_MESSAGE: &str = "answer_message";
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "avif", "svg"];
+
+fn answer_message_def() -> ToolDef {
+    ToolDef {
+        name: ANSWER_MESSAGE.into(),
+        description: "Show which earlier message of this chat your answer is about: it is quoted above the answer, and \
+a press takes the owner there. Use it when they ask about something said before (\"what did I ask first?\") or you come \
+back to an older question; never for their latest message, which you answer anyway. Call it once, then answer."
+            .into(),
+        parameters: json!({
+            "type": "object",
+            "properties": {
+                "words": {"type": "string", "description": "A few words of that message, as written there"},
+                "from": {"type": "string", "enum": ["owner", "mnemo"], "description": "Whose message it is"},
+                "which": {"type": "string", "enum": ["first", "last"], "description": "Of those that fit, the first or the last (default)"}
+            },
+            "additionalProperties": false
+        }),
+    }
+}
+
+/// The message `answer_message` means: `{to, role, text, at, place}`. The owner's latest message
+/// is never it.
+fn answer_message(store: &Store, chat: &str, args: &Value) -> Result<Value, String> {
+    let flat = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    let words = flat(args["words"].as_str().unwrap_or(""));
+    let role = match args["from"].as_str() {
+        Some("owner") => Some("user"),
+        Some("mnemo") => Some("assistant"),
+        _ => None,
+    };
+    let said = said(store, chat);
+    let latest = said.iter().rposition(|m| m.role == "user");
+    let mut fits = said.iter().enumerate().filter(|(i, m)| {
+        Some(*i) != latest
+            && role.is_none_or(|r| m.role == r)
+            && (words.is_empty() || flat(&m.content).contains(&words))
+    });
+    let hit = if args["which"] == "first" {
+        fits.next()
+    } else {
+        fits.next_back()
+    };
+    let (i, m) = hit.ok_or(
+        "no earlier message of this chat fits; give a few words exactly as they are written there, or which: first",
+    )?;
+    Ok(json!({
+        "to": m.id, "role": m.role, "text": clip(m.content.trim(), 1_000),
+        "at": stamp(m.created_at), "place": format!("{} of {}", i + 1, said.len()),
+    }))
+}
+
+/// The messages of a chat as the owner sees them: what they and Mnemo said, in order.
+fn said(store: &Store, chat: &str) -> Vec<memora_state::assistant::Message> {
+    let mut all = store.messages(chat).unwrap_or_default();
+    all.retain(|m| {
+        matches!(m.role.as_str(), "user" | "assistant")
+            && !m.content.trim().is_empty()
+            && m.meta.as_ref().is_none_or(|v| v["compact"] != true)
+    });
+    all
+}
 
 fn show_items_def() -> ToolDef {
     ToolDef {
@@ -1348,6 +1416,7 @@ pub(crate) const OWN_TOOLS: &[&str] = &[
     "view_image",
     "place_image",
     "show_items",
+    ANSWER_MESSAGE,
     "ask_owner",
     "update_plan",
     "current_time",
@@ -2075,6 +2144,7 @@ fn tool_defs(st: &AppState) -> Vec<ToolDef> {
     defs.extend(chat_tool_defs());
     defs.push(view_image_def());
     defs.push(show_items_def());
+    defs.push(answer_message_def());
     defs.push(current_time_def());
     defs.push(plan::def());
     defs.push(ask_owner_def());
@@ -2132,6 +2202,14 @@ say what you will do and ask.\n\
 - Images the owner attaches arrive as uploads: put each beside the note it belongs to with place_image (ask \
 which note when it is not clear).
 - When the owner refers to an earlier conversation, look it up with search_chats and read_chat.\n\
+- You always answer the owner's latest message. When it is about something said earlier in this chat, answer_message \
+quotes that message above your answer.\n\
+- A message of the owner that begins with [This message is my reply to …] is about that earlier message: \"this\" and \
+\"that\" in it mean the quoted one, which you know without looking it up. When they ask which message they replied to, \
+say whose it was, when and what it was about.\n\
+- Everything you wrote in this chat is yours: say \"I\" and \"my message\", never \"it\", \"he\" or \"she\" about yourself.\n\
+- Stop when the question is answered. Do not tell the owner how to reply, and give no list of answers they could send, \
+unless they ask for that.\n\
 - When your answer is about particular notes, folders or images, hand them over with show_items so they appear \
 as cards the owner can open (still name them in your text).\n\
 - When you create or edit a note, give its `sources`: every URL, file or note path the information came from \
@@ -2580,9 +2658,17 @@ read_memory gives the current text):\n{ctx}\n\n{}",
                     .map(|v| &v["reply"])
                     .filter(|v| v.is_object())
                 {
+                    let place = match (r["place"].as_str(), r["at"].as_str()) {
+                        (Some(p), Some(at)) => format!(", message {p} of this chat, {at}"),
+                        _ => String::new(),
+                    };
                     text = format!(
-                        "(I answer this message of {}: \"{}\")\n\n{text}",
-                        if r["role"] == "user" { "mine" } else { "yours" },
+                        "[This message is my reply to {}{place}. It said: \"{}\"]\n\n{text}",
+                        if r["role"] == "user" {
+                            "an earlier message I wrote"
+                        } else {
+                            "an earlier message you wrote"
+                        },
                         r["text"].as_str().unwrap_or("")
                     );
                 }
@@ -4743,9 +4829,15 @@ fn reply_meta(store: &Store, chat: &str, b: &Value) -> Result<Option<Value>, Str
     };
     let m = find(to).ok_or("the message you answer is not in this chat any more")?;
     let part = b["quote"].as_str().map(str::trim).filter(|q| !q.is_empty());
-    Ok(Some(
-        json!({"to": to, "role": m.role, "text": clip(part.unwrap_or(m.content.trim()), MAX)}),
-    ))
+    let all = said(store, chat);
+    let place = all
+        .iter()
+        .position(|x| x.id == to)
+        .map(|i| format!("{} of {}", i + 1, all.len()));
+    Ok(Some(json!({
+        "to": to, "role": m.role, "text": clip(part.unwrap_or(m.content.trim()), MAX),
+        "at": stamp(m.created_at), "place": place,
+    })))
 }
 
 /// Whether running `tool` can change the vault.
@@ -4826,6 +4918,8 @@ answer what should change; Mnemo asks the owner."
         place_image(st, who, &c.arguments)
     } else if c.name == SHOW_ITEMS {
         show_items(st, &c.arguments)
+    } else if c.name == ANSWER_MESSAGE {
+        answer_message(store, id, &c.arguments)
     } else if c.name == UPDATE_PLAN {
         plan::run(store, id, &c.arguments)
     } else if c.name == CURRENT_TIME {
@@ -5596,6 +5690,11 @@ yourself, or tell the owner what is left and let them choose.",
                 }
             }
             // Cards to show right away (the chat draws them from this).
+            if c.name == ANSWER_MESSAGE {
+                if let Ok(v) = &res {
+                    end["output"] = v.clone();
+                }
+            }
             if c.name == SHOW_ITEMS {
                 if let Ok(v) = &res {
                     end["shown"] = v["shown"].clone();
@@ -5826,7 +5925,8 @@ mod tests {
         let (h, _) = super::history_within(&s.messages("r1").unwrap(), 10_000);
         let said = format!("{h:?}");
         assert!(
-            said.contains("message of yours") && said.contains("on Friday"),
+            said.contains("earlier message you wrote, message 1 of 1")
+                && said.contains("on Friday"),
             "{said}"
         );
         // Editing it keeps what it answers; a message that is gone is refused.
@@ -5834,6 +5934,18 @@ mod tests {
         assert_eq!(kept.unwrap()["to"], a);
         assert!(super::reply_meta(&s, "r1", &serde_json::json!({"reply_to": 999})).is_err());
         assert!(!super::wants_subs(&s, "r1"));
+        // Mnemo points at a message too: by its words, whose it is, or the first one. The owner's
+        // latest is not one of them.
+        let point = |v| super::answer_message(&s, "r1", &v);
+        let r = point(serde_json::json!({"words": "launch  is ON"})).unwrap();
+        assert_eq!((&r["to"], &r["place"]), (&a.into(), &"1 of 2".into()));
+        assert!(point(serde_json::json!({"from": "owner"})).is_err());
+        add("user", "Thanks", None);
+        assert_eq!(
+            point(serde_json::json!({"from": "owner", "which": "first"})).unwrap()["to"],
+            u
+        );
+        assert!(point(serde_json::json!({"words": "nowhere"})).is_err());
         add("user", "pakai sub-agent ya", None);
         assert!(super::wants_subs(&s, "r1"));
     }

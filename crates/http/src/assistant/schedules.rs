@@ -40,6 +40,7 @@ const TOKENS_OF_MODEL: i64 = 0;
 
 /// Tools a run never has: they need the owner, spend on other models, or outlast the run.
 const NOT_ALONE: &[&str] = &[
+    super::ANSWER_MESSAGE,
     ASK_OWNER,
     roles::DELEGATE,
     agents::AGENTS_TOOL,

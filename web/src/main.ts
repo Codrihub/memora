@@ -389,6 +389,7 @@ async function boot(): Promise<void> {
     const badge = document.getElementById('brandUpd');
     if (!badge || !u.available || !u.latest) return;
     badge.hidden = false;
+    badge.textContent = t('Update {version}', { version: 'v' + u.latest });
     badge.title = t('v{version} is available', { version: u.latest });
   });
 

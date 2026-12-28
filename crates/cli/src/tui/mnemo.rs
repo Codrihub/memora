@@ -1260,6 +1260,20 @@ pub(super) fn stream_reply(link: &Link, path: &str, body: Value) -> Result<bool>
             }
             // Notes, folders and images Mnemo hands over: a list under the reply, not a step.
             "tool_start" if ev["name"] == "show_items" => {}
+            // The message its answer is about, quoted above it.
+            "tool_start" if ev["name"] == "answer_message" => {}
+            "tool_end" if ev["name"] == "answer_message" => {
+                if ev["ok"] == true {
+                    if !at_line_start {
+                        let _ = writeln!(out);
+                    }
+                    let said = of(&ev["output"]["text"]);
+                    let words = said.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let line = console::truncate_str(&words, 80, "…").into_owned();
+                    let _ = writeln!(out, "  {} {}", style("┃").cyan(), style(line).dim());
+                    at_line_start = true;
+                }
+            }
             "tool_end" if ev["name"] == "show_items" => {
                 if !at_line_start {
                     let _ = writeln!(out);

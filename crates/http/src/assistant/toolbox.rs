@@ -15,6 +15,7 @@ pub(crate) const ON_DEMAND: &str = "tools_on_demand";
 /// Mnemo's own tools that stay in sight beside [`toolset::CORE`].
 const CORE: &[&str] = &[
     super::SHOW_ITEMS,
+    super::ANSWER_MESSAGE,
     super::ASK_OWNER,
     super::UPDATE_PLAN,
     super::CURRENT_TIME,

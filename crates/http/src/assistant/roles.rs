@@ -1034,6 +1034,7 @@ fn sub_loop(
             t.name != super::ASK_OWNER
                 && t.name != super::VIEW_IMAGE
                 && t.name != super::UPDATE_PLAN
+                && t.name != super::ANSWER_MESSAGE
         })
         .collect();
     tools.extend(defs(st, store, true, None));

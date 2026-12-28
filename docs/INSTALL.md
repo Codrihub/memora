@@ -431,7 +431,9 @@ it stays stopped. API keys cannot shut the server down.
 
 Check what you run first: `memora --version` and `memora-cli --version`.
 `memora-cli update` (or `/update` in the console) works out how this copy was
-installed and prints, or runs, the right steps. By install method:
+installed and prints, or runs, the right steps. The web page shows them too, ready to
+copy: press the update badge beside the version, or Settings, Version, How to update.
+By install method:
 
 | Install | Update with | Then |
 |---|---|---|

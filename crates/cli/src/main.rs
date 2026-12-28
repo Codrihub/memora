@@ -2,7 +2,7 @@
 //! database (as the state dir owner when run as root).
 
 mod db;
-mod install;
+pub(crate) use memora_state::install;
 mod lifecycle;
 mod manage;
 mod store;

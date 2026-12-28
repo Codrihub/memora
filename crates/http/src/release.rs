@@ -265,7 +265,7 @@ pub fn refresh_if_old() {
     }
 }
 
-/// `{current, latest, available, url, checked_at, state, repo, stars}` for the UI;
+/// `{current, latest, available, install, url, checked_at, state, repo, stars}` for the UI;
 /// `state` is `ok`, `none`, `error`, `disabled` or `pending`.
 pub fn status() -> Value {
     if !enabled() {
@@ -296,6 +296,7 @@ fn report(latest: Option<&str>, checked_at: Option<i64>, state: &str) -> Value {
         "current": CURRENT,
         "latest": latest,
         "available": available,
+        "install": memora_state::install::detect().word(),
         "url": url,
         "checked_at": checked_at,
         "state": state,

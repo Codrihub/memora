@@ -572,7 +572,7 @@ let toolsFor: 'main' | 'sub' = 'main';
 function toolsCard(s: A.MnemoState): string {
   const read = s.tools.filter((x) => !WRITE_TOOLS.has(x));
   const write = s.tools.filter((x) => WRITE_TOOLS.has(x));
-  const own = (s.own_tools || []).filter((x) => !(toolsFor === 'sub' && ['delegate', 'ask_owner', 'update_plan', 'view_image', 'schedule_log'].includes(x)));
+  const own = (s.own_tools || []).filter((x) => !(toolsFor === 'sub' && ['delegate', 'ask_owner', 'update_plan', 'view_image', 'schedule_log', 'answer_message'].includes(x)));
   const off = new Set((toolsFor === 'main' ? s.prefs.tools_off_main : s.prefs.tools_off_sub) || []);
   const chips = (list: string[]): string =>
     list.map((x) => `<button type="button" class="mns-tchip" data-tool="${attr(x)}" aria-pressed="${!off.has(x)}" title="${off.has(x) ? t('Off: tap to switch on') : t('On: tap to switch off')}">${esc(x)}</button>`).join('');

@@ -7,6 +7,7 @@ import { setAccountName } from '../account';
 import { $, esc, useStyles } from '../dom';
 import { hooks } from '../hooks';
 import { icon } from '../ui/icons';
+import { openUpdateGuide } from '../ui/update-modal';
 import { openWhatsNew } from '../ui/whats-new';
 import { Modal } from '../modal';
 import { RT } from '../realtime';
@@ -1128,13 +1129,9 @@ export async function renderSettings(): Promise<void> {
           })}
       ${row(
         t('How to update'),
-        t('Updates run on the server, not in this page. Installed directly: run {cli} and type {cmd}. With Docker: {docker}.', {
-          cli: '<code class="st-code">sudo memora-cli</code>',
-          cmd: '<code class="st-code">/update</code>',
-          docker: '<code class="st-code">docker compose pull</code> &amp;&amp; <code class="st-code">docker compose up -d</code>',
-        }),
-        '',
-        { cls: 'full' },
+        t('The commands for your install, ready to copy.'),
+        `<button class="btn" id="sUpdate" type="button">${t('Show the steps')}</button>`,
+        { ctl: 'end', cls: 'inl' },
       )}`,
         ),
     )}
@@ -1267,6 +1264,7 @@ export async function renderSettings(): Promise<void> {
     .catch(() => undefined);
 
   // Version
+  host.querySelector<HTMLElement>('#sUpdate')?.addEventListener('click', () => openUpdateGuide());
   host.querySelector<HTMLElement>('#sWhatsNew')?.addEventListener('click', () => openWhatsNew());
   host.querySelector<HTMLElement>('#sDocs')?.addEventListener('click', (e) => {
     e.preventDefault();

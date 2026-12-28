@@ -106,6 +106,7 @@ async fn disabled_check_reports_disabled_without_network() {
     assert_eq!(u["state"], "disabled");
     assert_eq!(u["current"], env!("CARGO_PKG_VERSION"));
     assert_eq!(u["available"], false);
+    assert!(u["install"].is_string());
     assert_eq!(u["latest"], Value::Null);
     assert_eq!(u["checked_at"], Value::Null);
     assert_eq!(release::attempts(), 0);

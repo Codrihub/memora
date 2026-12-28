@@ -90,10 +90,14 @@ export interface Health {
 }
 
 /** The server's cached release check (`/api/config` `update`). */
+/** How this copy was installed. */
+export type InstallKind = 'npm' | 'docker' | 'native' | 'source' | 'folder';
+
 export interface UpdateCheck {
   current?: string;
   latest?: string | null;
   available?: boolean;
+  install?: InstallKind;
   url?: string;
   checked_at?: number | null;
   /** `pending` until the first check has run. */

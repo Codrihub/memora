@@ -1,7 +1,7 @@
 // The running version and whether a newer release exists, from the server's cached release check.
 
 import { apiGet } from './api';
-import type { Config, UpdateCheck } from './types';
+import type { Config, InstallKind, UpdateCheck } from './types';
 
 export const RELEASES_URL = 'https://github.com/Codrihub/memora/releases';
 
@@ -11,6 +11,7 @@ export interface UpdateInfo {
   current: string;
   latest: string | null;
   available: boolean;
+  install: InstallKind | null;
   url: string;
   state: UpdateState;
 }
@@ -40,6 +41,7 @@ function fromCheck(current: string, u: UpdateCheck | undefined): UpdateInfo {
     current,
     latest: state === 'ok' ? latest : null,
     available,
+    install: u?.install || null,
     url: available && latest ? `${RELEASES_URL}/tag/v${latest}` : RELEASES_URL,
     state,
   };

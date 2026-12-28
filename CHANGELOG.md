@@ -11,10 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Five modes for what Mnemo may do without asking**: Read only, Ask first, Ask for big changes (small edits go ahead,
   deleting, moving and rewriting ask), Never ask (only sub-agents still do) and Full auto, which was called Auto.
-- **Reply to a message**, Mnemo's or your own, or to a few selected words of it.
+- **Reply to a message**, Mnemo's or your own, or to a few selected words of it. Mnemo quotes an earlier message too when
+  your question is about it, and a press on a quote goes there.
 - **Queued messages can be edited** where they are. One waits until you save, also when its turn comes.
 - **An order of models for sub-agents** (Settings, Mnemo, Jobs). When none answers, the sub-agent stops, spends nothing
   more and waits in Needs you for a model; picked one, it goes on from where it stopped.
+- **The update badge names the new version.** A press shows how to update the way your Memora was installed (npm, Docker,
+  the Linux installer or source), with the commands ready to copy.
 - `search_memory` takes a `pattern` for how notes are written, such as numbered lists, and counts them per folder.
 
 ### Changed
@@ -23,9 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   work that needs them: three at most, unless your message asks for more. One is done as soon as it answered, and idle
   only while the plan has steps left. Their instructions, activity and answer stay closed until you open them.
 - **What Mnemo is at sits in the message box**, one line at its top: what it does, how far the plan is and how many
-  messages wait. Plan and Queue open there on their own, a few rows or all, and stay as you left them; queued messages
-  are dragged into order. While you type a message for the queue, Stop stays beside Send.
+  messages wait. Plan, Agents and Queue open there on their own or all at once with the handle on the
+  line, a few rows or all, and stay as you left them; queued messages are dragged into order. While you type a message for the queue, Stop stays beside Send.
 - The line under a reply stays one line on every screen.
+- Mnemo knows which message you replied to, speaks of its own messages as its own, and no longer ends with a list of
+  answers you could send.
 - The tool that starts sub-agents no longer lists every model, so a provider with hundreds of them no longer makes every
   request larger.
 
