@@ -23,6 +23,8 @@ pub(super) enum Next {
     Stay,
     /// Send this, in place of an earlier message when there is one.
     Say(String, Option<i64>),
+    /// Send this as an answer to one message of the chat.
+    Answer(String, i64),
     Unknown,
 }
 
@@ -46,8 +48,8 @@ pub(super) fn command(
             switch(link, c, new);
             ok("A fleeting chat: it is in no list, Mnemo learns nothing about you from it, and it is gone when you leave it.");
         }
-        "/rename" | "/keep" | "/archive" | "/delete" | "/save" | "/edit" | "/version"
-        | "/queue" | "/plan" | "/stop" | "/now" => {
+        "/rename" | "/keep" | "/archive" | "/delete" | "/save" | "/edit" | "/reply"
+        | "/version" | "/queue" | "/plan" | "/stop" | "/now" => {
             let Some(id) = c.id.clone() else {
                 ok("This chat is still empty: send a message first.");
                 return Ok(Next::Stay);
@@ -157,6 +159,44 @@ fn of_chat(
                 return Ok(Next::Stay);
             }
             return Ok(Next::Say(new, m["id"].as_i64()));
+        }
+        "/reply" => {
+            let v = chat()?;
+            let said: Vec<Value> = rows(&v["messages"])
+                .into_iter()
+                .rev()
+                .filter(|m| {
+                    matches!(text(m, "role"), "user" | "assistant")
+                        && !text(m, "content").is_empty()
+                })
+                .take(EDIT)
+                .collect();
+            let items: Vec<String> = said
+                .iter()
+                .map(|m| {
+                    let who = if text(m, "role") == "user" {
+                        "you  "
+                    } else {
+                        "Mnemo"
+                    };
+                    let words = clean(text(m, "content"));
+                    format!("{who}  {}", console::truncate_str(&words, 64, "…"))
+                })
+                .chain(["Back".to_string()])
+                .collect();
+            let Some(m) = choose(theme, "Answer which message, newest first", &items)?
+                .and_then(|i| said.get(i))
+            else {
+                return Ok(Next::Stay);
+            };
+            let words = match arg {
+                "" => line(theme, "Your answer (empty = back)", "", true)?,
+                a => a.to_string(),
+            };
+            return Ok(match m["id"].as_i64() {
+                Some(to) if !words.is_empty() => Next::Answer(words, to),
+                _ => Next::Stay,
+            });
         }
         "/version" => {
             let v = chat()?;
@@ -539,15 +579,34 @@ fn queue(link: &Link, theme: &ColorfulTheme, id: &str, model: &str) -> Result<()
             return Ok(());
         };
         if let Some(m) = list.get(i) {
-            let op = match choose(theme, &items[i], &["Send it now", "Drop it", "Back"])? {
-                Some(0) => "send",
-                Some(1) => "del",
+            let to = format!("{at}/{}", m["id"]);
+            let acts = ["Send it now", "Change it", "Drop it", "Back"];
+            match choose(theme, &items[i], &acts)? {
+                Some(0) => drop(link.post(&to, json!({ "op": "send" }))?),
+                Some(1) => {
+                    // It waits meanwhile, also when its turn comes.
+                    link.post(&to, json!({ "op": "hold" }))?;
+                    let old = text(m, "text");
+                    let new = if old.contains('\n') {
+                        pick::edit(old)?.unwrap_or_default().trim().to_string()
+                    } else {
+                        line(theme, "New text (empty = as it was)", &clean(old), true)?
+                    };
+                    if new.is_empty() || new == old {
+                        link.post(&to, json!({ "op": "free" }))?;
+                        println!("Nothing changed.");
+                    } else {
+                        link.post(&to, json!({ "op": "edit", "text": new }))?;
+                        ok("Changed.");
+                    }
+                    continue;
+                }
+                Some(2) => {
+                    link.post(&to, json!({ "op": "del" }))?;
+                    ok("Dropped.");
+                    continue;
+                }
                 _ => continue,
-            };
-            link.post(&format!("{at}/{}", m["id"]), json!({ "op": op }))?;
-            if op == "del" {
-                ok("Dropped.");
-                continue;
             }
         } else if i == list.len() {
             if held {

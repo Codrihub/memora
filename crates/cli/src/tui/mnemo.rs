@@ -219,14 +219,10 @@ fn turn(
             ));
             return Ok(true);
         }
-        "/auto" | "/ask" | "/read" => {
+        "/read" | "/ask" | "/big" | "/free" | "/auto" => {
             link.post("/api/assistant/prefs", json!({ "permission": &text[1..] }))?;
             refresh(link, state);
-            ok(match text {
-                "/auto" => "Auto: Mnemo makes changes without asking and keeps going until done.",
-                "/read" => "Read only: Mnemo reads and answers, and never changes your notes.",
-                _ => "Ask first: Mnemo asks before it changes your notes.",
-            });
+            ok(&format!("{}.", super::behaviour::may(&text[1..])));
             return Ok(true);
         }
         "/pin" | "/default" | "/unpin" => {
@@ -475,7 +471,8 @@ fn turn(
         t if t.starts_with('/') => {
             match chat::command(link, theme, state, c, t)? {
                 chat::Next::Stay => {}
-                chat::Next::Say(text, edit) => say(link, theme, c, &text, edit)?,
+                chat::Next::Say(text, edit) => say(link, theme, c, &text, edit, None)?,
+                chat::Next::Answer(text, to) => say(link, theme, c, &text, None, Some(to))?,
                 chat::Next::Unknown => println!(
                     "{} No command or skill {}. {} lists them all.",
                     style("?").yellow().bold(),
@@ -487,7 +484,7 @@ fn turn(
         }
         _ => {}
     }
-    say(link, theme, c, text, None)?;
+    say(link, theme, c, text, None, None)?;
     Ok(true)
 }
 
@@ -498,6 +495,7 @@ fn say(
     c: &mut Chat,
     text: &str,
     edit: Option<i64>,
+    reply: Option<i64>,
 ) -> Result<()> {
     if c.id.is_none() {
         let r = link.post(
@@ -523,6 +521,9 @@ fn say(
     }
     if let Some(e) = edit {
         body["edit"] = json!(e);
+    }
+    if let Some(r) = reply {
+        body["reply_to"] = json!(r);
     }
     let path = format!("/api/assistant/sessions/{id}/chat");
     match stream_reply(link, &path, body.clone()) {
@@ -599,7 +600,14 @@ const CHAT_HELP: &[(&str, &[(&str, &str)])] = &[
                 "/retry",
                 "run your last message again; the old reply stays as a version",
             ),
-            ("/queue", "messages that wait for a reply to end"),
+            (
+                "/reply",
+                "answer one message of this chat, Mnemo's or your own",
+            ),
+            (
+                "/queue",
+                "messages that wait for a reply to end: change, send, drop",
+            ),
         ],
     ),
     (
@@ -614,9 +622,11 @@ const CHAT_HELP: &[(&str, &[(&str, &str)])] = &[
                 "/think",
                 "how hard it thinks: auto, off, low, medium, high…",
             ),
-            ("/ask", "it asks before it changes notes"),
-            ("/auto", "it changes notes without asking"),
             ("/read", "it only reads, and never changes notes"),
+            ("/ask", "it asks before every change"),
+            ("/big", "small edits go ahead, it asks before big changes"),
+            ("/free", "it never asks about notes; sub-agents still ask"),
+            ("/auto", "nothing asks, a few sub-agents included"),
             ("/plan", "its plan for this chat; /plan clear puts it away"),
             (
                 "/stop",
@@ -1372,9 +1382,16 @@ pub(super) fn stream_reply(link: &Link, path: &str, body: Value) -> Result<bool>
                         ev["answer"].as_str().unwrap_or("")
                     )),
                     "done" => Some(format!("{agent} is done ({} steps)", ev["steps"])),
+                    "error" if ev["needs"] == true => Some(format!(
+                        "{agent} stopped, its model did not answer: pick another in /needs"
+                    )),
                     "error" => Some(format!(
                         "{agent} failed: {}",
                         ev["message"].as_str().unwrap_or("")
+                    )),
+                    "fallback" => Some(format!(
+                        "{agent} goes on with {}",
+                        ev["to"].as_str().unwrap_or("the next model")
                     )),
                     _ => None,
                 };

@@ -18,10 +18,11 @@ const PREFS: &str = "/api/assistant/prefs";
 const ABOUT: &str = "/api/assistant/memory";
 
 /// Pages of `/mnemo setup`, in the order `open` takes them.
-pub(super) const PAGES: [&str; 5] = [
+pub(super) const PAGES: [&str; 6] = [
     "Behaviour: permission, instructions, sources, thinking",
     "Jobs: who reads and makes pictures, speaks, listens",
     "Fallback models: when a model does not answer",
+    "Sub-agents: which models they run on, and whether they ask",
     "Tools: what Mnemo and its sub-agents can use",
     "About you: what Mnemo knows",
 ];
@@ -31,7 +32,8 @@ pub(super) fn open(link: &Link, theme: &ColorfulTheme, page: usize) -> Result<()
         0 => behaviour(link, theme),
         1 => jobs(link, theme),
         2 => fallbacks(link, theme),
-        3 => tools(link, theme),
+        3 => subs(link, theme),
+        4 => tools(link, theme),
         _ => about(link, theme),
     }
 }
@@ -42,11 +44,25 @@ fn set(link: &Link, key: &str, v: Value) -> Result<()> {
     Ok(())
 }
 
-const MAY: [(&str, &str); 3] = [
-    ("ask", "Ask first: it asks before it changes notes"),
-    ("auto", "Auto: it changes notes without asking"),
+/// What Mnemo may do without asking, from the most careful to the freest.
+const MAY: [(&str, &str); 5] = [
     ("read", "Read only: it never changes notes"),
+    ("ask", "Ask first: it asks before every change"),
+    (
+        "big",
+        "Ask for big changes: only small edits go ahead by themselves",
+    ),
+    (
+        "free",
+        "Never ask: notes change freely, sub-agents still ask",
+    ),
+    ("auto", "Full auto: nothing asks, a few sub-agents included"),
 ];
+
+/// A mode in words.
+pub(super) fn may(mode: &str) -> &'static str {
+    MAY.iter().find(|m| m.0 == mode).map_or("", |m| m.1)
+}
 
 fn behaviour(link: &Link, theme: &ColorfulTheme) -> Result<()> {
     loop {
@@ -225,24 +241,66 @@ fn jobs(link: &Link, theme: &ColorfulTheme) -> Result<()> {
 }
 
 fn fallbacks(link: &Link, theme: &ColorfulTheme) -> Result<()> {
+    println!("  When a chat's model fails, Mnemo carries on with these, in this order.");
+    order(link, theme, "fallback_models", "Fallback models")
+}
+
+/// The chat's own model, in the order for sub-agents.
+const PARENT: &str = "parent";
+
+fn subs(link: &Link, theme: &ColorfulTheme) -> Result<()> {
+    loop {
+        let ask = link.get(STATE)?["prefs"]["confirm_subagents"] != false;
+        let items = [
+            "Which models they run on, in order".to_string(),
+            format!("Ask before they run  {}", if ask { "yes" } else { "no" }),
+            "Back".into(),
+        ];
+        match choose(theme, "Sub-agents", &items)? {
+            Some(0) => {
+                println!("  The next one takes over only when the one before does not answer. With none left,");
+                println!("  the sub-agent stops and waits in /needs until you pick a model.");
+                order(link, theme, "sub_order", "Models of sub-agents")?;
+            }
+            Some(1) => set(link, "confirm_subagents", json!(!ask))?,
+            _ => return Ok(()),
+        }
+    }
+}
+
+/// Change a list of models kept in the owner's order under the preference `key`.
+fn order(link: &Link, theme: &ColorfulTheme, key: &str, title: &str) -> Result<()> {
+    let sub = key == "sub_order";
     loop {
         let state = link.get(STATE)?;
-        let mut list: Vec<String> = rows(&state["prefs"]["fallback_models"])
+        let mut list: Vec<String> = rows(&state["prefs"][key])
             .iter()
             .filter_map(|m| m.as_str().map(str::to_string))
             .collect();
-        println!("  When a chat's model fails, Mnemo carries on with these, in this order.");
+        if sub && list.is_empty() {
+            list.push(PARENT.into());
+        }
         let mut items: Vec<String> = list
             .iter()
             .enumerate()
-            .map(|(i, m)| format!("{}  {}", i + 1, clean(m)))
+            .map(|(i, m)| match m.as_str() {
+                PARENT => format!("{}  the chat's own model", i + 1),
+                m => format!("{}  {}", i + 1, clean(m)),
+            })
             .collect();
         let n = list.len();
+        let own = sub && n < 5 && !list.iter().any(|m| m == PARENT);
         if n < 5 {
             items.push(format!("{} Add a model", style("+").green().bold()));
         }
+        if own {
+            items.push(format!(
+                "{} Add the chat's own model",
+                style("+").green().bold()
+            ));
+        }
         items.push("Back".into());
-        let Some(i) = choose(theme, "Fallback models", &items)? else {
+        let Some(i) = choose(theme, title, &items)? else {
             return Ok(());
         };
         if i < n {
@@ -253,7 +311,10 @@ fn fallbacks(link: &Link, theme: &ColorfulTheme) -> Result<()> {
             if i + 1 < n {
                 acts.push("Move down");
             }
-            acts.extend(["Remove", "Back"]);
+            if !sub || n > 1 {
+                acts.push("Remove");
+            }
+            acts.push("Back");
             match choose(theme, &items[i], &acts)?.map(|a| acts[a]) {
                 Some("Move up") => list.swap(i, i - 1),
                 Some("Move down") => list.swap(i, i + 1),
@@ -271,15 +332,17 @@ fn fallbacks(link: &Link, theme: &ColorfulTheme) -> Result<()> {
                 Some(m) => list.push(m),
                 None => continue,
             }
+        } else if own && i == n + 1 {
+            list.push(PARENT.into());
         } else {
             return Ok(());
         }
-        let v = if list.is_empty() {
+        let v = if list.is_empty() || (sub && list == [PARENT]) {
             Value::Null
         } else {
             json!(list)
         };
-        set(link, "fallback_models", v)?;
+        set(link, key, v)?;
     }
 }
 

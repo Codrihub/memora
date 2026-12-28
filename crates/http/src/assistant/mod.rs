@@ -827,7 +827,7 @@ async fn h_prefs(
             "permission" => {
                 v.is_null()
                     || v.as_str()
-                        .is_some_and(|x| ["ask", "auto", "read"].contains(&x))
+                        .is_some_and(|x| Mode::ALL.iter().any(|m| m.word() == x))
             }
             "launcher" | "intro_done" | toolbox::ON_DEMAND => v.is_null() || v.is_boolean(),
             UI_LANG => {
@@ -2088,13 +2088,13 @@ fn tool_defs(st: &AppState) -> Vec<ToolDef> {
 const FEATURES_MARK: &str = "[Mnemo features ";
 /// The line of [`FEATURES`] a scheduled run does not get: it has no sub-agents.
 const FEATURES_SUBS: &str =
-    "- Sub-agents (delegate) run on the owner's default model unless they name another.\n";
-const FEATURES: &str = "[Mnemo features 15] How you work in Memora (read_docs \"mnemo\" explains it all when the owner asks):\n\
+    "- Sub-agents (delegate) cost tokens of their own: do the work yourself unless the owner asks for them or a job \
+is far too large for this chat. They run on this chat's model.\n";
+const FEATURES: &str = "[Mnemo features 16] How you work in Memora (read_docs \"mnemo\" explains it all when the owner asks):\n\
 - Notes can ask you: a line `@mnemo: <request>` in a note runs in that note's own chat a few seconds after it is \
 saved, also when you write the line yourself. Your reply is quoted under it. Other agents ask with mention_agent.\n\
 - Replies go on when the owner leaves. They can queue messages, send one at once, or stop you.\n\
-- The owner sets your permission (Ask first: a change waits for an ask_owner option marked approve; Auto: it goes \
-ahead; Read only), how hard you think, fallback models, and the models that read or make images, speak and listen, \
+- The owner sets what you may do without asking, from Read only to Full auto (each message says the mode), how hard you think, fallback models, and the models that read or make images, speak and listen, \
 in Settings, Mnemo.\n\
 - Skills are notes in the folder \"Skills\": the file name is the skill's name, then a line `description: <what it is \
 for>`, then clear, reusable steps. The owner runs one with /<name>. Make and change them like any note.\n\
@@ -2103,7 +2103,8 @@ nothing is learned and the chat disappears, but changes to notes stay.\n\
 - You have no browser: a picture or page on the web cannot be opened. Ask the owner to attach it or put it in a note.\n\
 - list_outside shows notes changed in the vault folder by hand or by another app. When asked to sort them out, file, \
 rename, tag or link them, then mark_seen what you handled.\n\
-- Sub-agents (delegate) run on the owner's default model unless they name another.\n\
+- Sub-agents (delegate) cost tokens of their own: do the work yourself unless the owner asks for them or a job \
+is far too large for this chat. They run on this chat's model.\n\
 - When a chart, diagram, timeline or small mock-up explains better than text, add one self-contained ```html block \
 (inline CSS and JavaScript, or SVG; https CDNs are allowed, but it cannot fetch data, so put the data in the page). \
 It opens beside the chat as a file named by its <title>. To change a page, write all of it again with the same \
@@ -2573,12 +2574,26 @@ read_memory gives the current text):\n{ctx}\n\n{}",
                         sk["text"].as_str().unwrap_or("")
                     );
                 }
+                if let Some(r) = m
+                    .meta
+                    .as_ref()
+                    .map(|v| &v["reply"])
+                    .filter(|v| v.is_object())
+                {
+                    text = format!(
+                        "(I answer this message of {}: \"{}\")\n\n{text}",
+                        if r["role"] == "user" { "mine" } else { "yours" },
+                        r["text"].as_str().unwrap_or("")
+                    );
+                }
                 if let Some(notes) = m.meta.as_ref().and_then(|v| v["owner"].as_str()) {
                     let learn = m.meta.as_ref().is_none_or(|v| v["owner_learn"] != false);
                     text = format!("{}\n\n{text}", owner::intro(notes, learn));
                 }
                 match m.meta.as_ref().and_then(|v| v["mode"].as_str()) {
                     Some("auto") => text.push_str("\n\n(Mode: Auto. Go ahead with changes without asking, and keep going until the job is done; report what you changed.)"),
+                    Some("free") => text.push_str("\n\n(Mode: Never ask. Go ahead with changes to notes without asking, and report what you changed; only sub-agents need my OK, which I am asked for when you call delegate.)"),
+                    Some("big") => text.push_str("\n\n(Mode: Ask for big changes. Create notes and make small edits without asking. Before you delete, move, rename, merge or rewrite notes or folders, ask me with ask_owner and an option marked approve.)"),
                     Some("ask") => text.push_str("\n\n(Mode: Ask first. Read and look freely, but before changing notes ask me with ask_owner and an option marked approve.)"),
                     Some("read") => text.push_str("\n\n(Mode: Read only. Look things up and answer; do not change notes, any change is refused. Say what you would change instead.)"),
                     _ => {}
@@ -3356,12 +3371,15 @@ fn prepare_turn(
     }
     // The permission mode this message was sent in (Mnemo is told with it).
     let prefs = store.prefs().unwrap_or_default();
-    let mode = match prefs.get("permission").and_then(Value::as_str) {
-        Some("auto") => "auto",
-        Some("read") => "read",
-        _ => "ask",
-    };
-    meta.get_or_insert_with(|| json!({}))["mode"] = json!(mode);
+    meta.get_or_insert_with(|| json!({}))["mode"] = json!(Mode::of(&prefs).word());
+    // The owner answers one message of the chat, Mnemo's or their own: it goes along, quoted.
+    if let Some(r) = reply_meta(store, id, b).map_err(|e| badr(&e))? {
+        meta.get_or_insert_with(|| json!({}))["reply"] = r;
+    }
+    // They told a sub-agent to go on: that is the OK for its tokens.
+    if b["subs"] == true {
+        meta.get_or_insert_with(|| json!({}))["subs"] = json!(true);
+    }
     if via != "chat" {
         meta.get_or_insert_with(|| json!({}))["via"] = json!(via);
     }
@@ -3903,8 +3921,25 @@ async fn h_queue_add(
     Json(json!({"id": qid, "queue": live::queue_json(&id)})).into_response()
 }
 
-/// `POST /api/assistant/sessions/{id}/queue/{qid}` `{op: del|up|down|move|send, to?}`:
-/// change a queued message; `send` sends it now (cutting the reply running).
+/// Send a message in the owner's name to chat `id`: at once, or after the reply running.
+pub(crate) async fn say(
+    st: &AppState,
+    headers: &HeaderMap,
+    store: &'static Store,
+    id: &str,
+    text: &str,
+    body: Value,
+) {
+    live::enqueue(id, text, body, false);
+    if !live::running(id) {
+        let (st2, id2, who) = (st.clone(), id.to_string(), on_behalf(st, headers));
+        crate::blocking(move || kick(&st2, store, &id2, who, false, false)).await;
+    }
+}
+
+/// `POST /api/assistant/sessions/{id}/queue/{qid}` `{op: del|up|down|move|send|edit|hold|free,
+/// to?, text?}`: change a queued message; `send` sends it now (cutting the reply running), `edit`
+/// gives it another text, `hold` keeps it back meanwhile and `free` lets it go unchanged.
 async fn h_queue_op(
     State(st): State<AppState>,
     key: Option<Extension<ApiKeyCaller>>,
@@ -3940,12 +3975,39 @@ async fn h_queue_op(
             let Ok(n) = q.parse::<u64>() else {
                 return bad("unknown queued message");
             };
-            if !["del", "up", "down", "move", "send"].contains(&op.as_str()) {
-                return bad("op must be del, up, down, move or send");
+            if !["del", "up", "down", "move", "send", "edit", "hold", "free"].contains(&op.as_str())
+            {
+                return bad("op must be del, up, down, move, send, edit, hold or free");
             }
             let before = live::queue_uploads(Some(&id));
-            if !live::queue_op(&id, n, &op, to) {
+            let done = if op == "edit" {
+                let Some(text) = s(&b, "text").filter(|t| !t.is_empty()) else {
+                    return bad("text is required");
+                };
+                if text.chars().count() > 40_000 {
+                    return bad("the message is too long (40000 characters at most)");
+                }
+                live::queue_edit(&id, n, &text)
+            } else {
+                live::queue_op(&id, n, &op, to)
+            };
+            if !done {
                 return fail(StatusCode::NOT_FOUND, "that message is no longer queued");
+            }
+            // The reply before it may have ended while it was changed: then it goes now. A page
+            // that was closed meanwhile holds it up for a short while only.
+            if matches!(op.as_str(), "edit" | "free") && !live::running(&id) {
+                let (st2, id2, who) = (st.clone(), id.clone(), on_behalf(&st, &headers));
+                crate::blocking(move || kick(&st2, store, &id2, who, false, false)).await;
+            }
+            if op == "hold" {
+                let (st2, id2, who) = (st.clone(), id.clone(), on_behalf(&st, &headers));
+                tokio::spawn(async move {
+                    tokio::time::sleep(live::EDIT_WAIT + std::time::Duration::from_secs(1)).await;
+                    if live::queued(&id2) && !live::running(&id2) {
+                        crate::blocking(move || kick(&st2, store, &id2, who, false, false)).await;
+                    }
+                });
             }
             // A removed message takes its pictures with it.
             if op == "del" {
@@ -4557,6 +4619,7 @@ fn latest_answer(store: &Store, id: &str) -> (bool, bool, bool) {
     else {
         return (false, subs_yes, false);
     };
+    let subs_yes = subs_yes || meta["subs"] == true;
     let to = meta["answer"]["to"].as_str().unwrap_or("");
     let to_subs = !to.is_empty() && last_ask.as_ref().is_some_and(|(_, c)| c == to);
     // A yes to sub-agents never lets changes through.
@@ -4564,16 +4627,125 @@ fn latest_answer(store: &Store, id: &str) -> (bool, bool, bool) {
     (yes, subs_yes, meta["approved"] == true)
 }
 
+/// Whether the owner's latest message speaks of sub-agents, however they write it.
+fn wants_subs(store: &Store, id: &str) -> bool {
+    let msgs = store.messages(id).unwrap_or_default();
+    let last = msgs.iter().rev().find(|m| m.role == "user");
+    last.is_some_and(|m| {
+        let t: String = m.content.to_lowercase();
+        t.replace(['-', ' ', '_'], "").contains("subag") || t.contains("delegate")
+    })
+}
+
 /// What a reply may do with changes to notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Changes {
     /// Not before the owner's OK in this chat.
     Ask,
+    /// New notes and small edits go ahead; what is hard to follow afterwards waits for an OK.
+    Small,
     Go,
     /// A scheduled run that only reads.
     Never,
     /// Each one waits in the owner's queue (see `memora_mcp::review`).
     Queue,
+}
+
+/// What Mnemo may do without asking, from the most careful to the freest (the preference
+/// `permission`, picked beside the message box).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// Notes never change.
+    Read,
+    /// Every change asks.
+    Ask,
+    /// Small edits go ahead, big changes ask.
+    Big,
+    /// Notes change without asking; sub-agents still ask.
+    Free,
+    /// Nothing asks.
+    Auto,
+}
+
+impl Mode {
+    pub(crate) const ALL: [Mode; 5] = [Mode::Read, Mode::Ask, Mode::Big, Mode::Free, Mode::Auto];
+
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Mode::Read => "read",
+            Mode::Ask => "ask",
+            Mode::Big => "big",
+            Mode::Free => "free",
+            Mode::Auto => "auto",
+        }
+    }
+
+    fn of(prefs: &serde_json::Map<String, Value>) -> Mode {
+        let set = prefs.get("permission").and_then(Value::as_str);
+        Self::ALL
+            .into_iter()
+            .find(|m| Some(m.word()) == set)
+            .unwrap_or(Mode::Ask)
+    }
+
+    /// What a reply in this mode may change; `ok`: the owner approved it.
+    fn changes(self, ok: bool) -> Changes {
+        match self {
+            Mode::Read => Changes::Ask,
+            Mode::Free | Mode::Auto => Changes::Go,
+            _ if ok => Changes::Go,
+            Mode::Big => Changes::Small,
+            Mode::Ask => Changes::Ask,
+        }
+    }
+}
+
+/// Tools whose changes are big: a note or folder goes, moves, gets another name or all of its
+/// text replaced, or many notes change at once.
+const BIG_TOOLS: &[&str] = &[
+    "save_memory",
+    "soft_delete",
+    "move_memory",
+    "rename_memory",
+    "merge_memory",
+    "restore_memory",
+    "move_folder",
+    "rename_folder",
+    "rename_tag",
+    "merge_tag",
+    "batch_create",
+];
+
+fn is_big(c: &ToolCall) -> bool {
+    BIG_TOOLS.contains(&c.name.as_str())
+        || (c.name.starts_with("kanban_")
+            && ["op", "action"]
+                .iter()
+                .any(|k| matches!(c.arguments[*k].as_str(), Some("delete" | "remove"))))
+}
+
+/// The message a request answers (`reply_to`, its id, and `quote`, the part the owner picked), as
+/// kept with the new one: `{to, role, text}`. An edited message keeps what it answered.
+fn reply_meta(store: &Store, chat: &str, b: &Value) -> Result<Option<Value>, String> {
+    const MAX: usize = 1_000;
+    let find = |id: i64| {
+        let all = store.messages(chat).unwrap_or_default();
+        all.into_iter()
+            .find(|m| m.id == id && matches!(m.role.as_str(), "user" | "assistant"))
+    };
+    let Some(to) = b["reply_to"].as_i64() else {
+        return Ok(b["edit"]
+            .as_i64()
+            .and_then(find)
+            .and_then(|m| m.meta)
+            .map(|m| m["reply"].clone())
+            .filter(Value::is_object));
+    };
+    let m = find(to).ok_or("the message you answer is not in this chat any more")?;
+    let part = b["quote"].as_str().map(str::trim).filter(|q| !q.is_empty());
+    Ok(Some(
+        json!({"to": to, "role": m.role, "text": clip(part.unwrap_or(m.content.trim()), MAX)}),
+    ))
 }
 
 /// Whether running `tool` can change the vault.
@@ -4633,16 +4805,17 @@ pub(crate) fn exec_tool(
             .as_deref()
             == Some("read")
     {
-        return Err("Not done: Mnemo is in Read only mode, so notes are not changed. Say what you would change; the owner can switch to Ask first or Auto in the chat.".into());
+        return Err("Not done: Mnemo is in Read only mode, so notes are not changed. Say what you would change; the owner can switch to another mode in the chat.".into());
     }
-    if writes && changes != Changes::Go {
+    if writes && !(changes == Changes::Go || changes == Changes::Small && !is_big(c)) {
         return Err(match sub {
             None => format!(
-                "Not done: {NAME} is in Ask first mode, so changes wait for the owner's OK. Ask with ask_owner \
+                "Not done: in this chat's mode {} for the owner's OK. Ask with ask_owner \
 (say what you will change; give an option with approve: true such as \"Yes, go ahead\"), then make the change \
-after they approve."
+after they approve.",
+                if changes == Changes::Small { "big changes wait" } else { "changes wait" }
             ),
-            Some(_) => "Not done: the chat is in Ask first mode, so a sub-agent cannot change notes. Say in your \
+            Some(_) => "Not done: this change waits for the owner's OK, which a sub-agent cannot ask for. Say in your \
 answer what should change; Mnemo asks the owner."
                 .into(),
         });
@@ -4870,7 +5043,8 @@ fn run_agent(
     let mut fallbacks = fallback_chain(store, &provider, &model).into_iter();
     // The model that failed before a fallback took over (noted on the next stored reply).
     let mut fell_from: Option<String> = None;
-    let auto = prefs.get("permission").and_then(Value::as_str) == Some("auto");
+    let mode = Mode::of(&prefs);
+    let auto = matches!(mode, Mode::Auto | Mode::Free);
     let steps = prefs
         .get("max_steps")
         .and_then(Value::as_u64)
@@ -4882,16 +5056,20 @@ fn run_agent(
     // The owner's latest answer, and whether it answered the question about sub-agents (a
     // yes to that spends tokens; it never lets changes through, and the other way round).
     let (yes, subs_yes, said_ok) = latest_answer(store, id);
-    let read_only = prefs.get("permission").and_then(Value::as_str) == Some("read");
     let task = schedules::Task::of(store, id);
     let changes = match &task {
         Some(t) => t.changes,
-        None if !read_only && (auto || yes || said_ok) => Changes::Go,
-        None => Changes::Ask,
+        None => mode.changes(yes || said_ok),
     };
-    // Sub-agents spend tokens of their own: in Auto they just run; otherwise once the owner
-    // said yes to them, unless the owner turned that question off.
-    let subs_ok = auto || !roles::confirm_first(store) || subs_yes || task.is_some();
+    // Sub-agents spend tokens of their own: only Full auto starts them without asking, unless
+    // the owner turned that question off. Without their yes, and unless they spoke of
+    // sub-agents themselves, a reply starts a few at most.
+    let subs_ok = mode == Mode::Auto || !roles::confirm_first(store) || subs_yes || task.is_some();
+    let mut subs_left = if subs_yes || wants_subs(store, id) {
+        usize::MAX
+    } else {
+        roles::FREE_SUBS
+    };
     // Near full, or at the point the owner picked: fold the older turns into a summary before this turn (the whole chat stays
     // in memory, just shorter). If that fails, the oldest turns are left out instead.
     let so_far = store.messages(id).unwrap_or_default();
@@ -5199,6 +5377,8 @@ fn run_agent(
         {
             turn.calls = roles::confirm_calls(
                 store,
+                id,
+                &key,
                 &turn.calls,
                 tokens::real(stp.fixed.total(), stp.ratio) + stp.added,
             );
@@ -5277,14 +5457,25 @@ fn run_agent(
         let mut asked = false;
         // Sub-agents asked in this step work at the same time; their cards show at once.
         // (A scheduled run has none.)
-        let team: &[ToolCall] = if task.is_some() { &[] } else { &turn.calls };
+        let mut over = BTreeSet::new();
+        let mut team: Vec<ToolCall> = Vec::new();
+        for c in turn.calls.iter().filter(|c| c.name == roles::DELEGATE) {
+            if task.is_some() {
+                break;
+            } else if subs_left == 0 {
+                over.insert(c.id.clone());
+            } else {
+                subs_left -= 1;
+                team.push(c.clone());
+            }
+        }
         let mut delegated = roles::delegate_all(
             st,
             store,
             id,
             on_behalf,
             changes,
-            team,
+            &team,
             tx,
             roles::Main {
                 key: key.clone(),
@@ -5316,6 +5507,12 @@ fn run_agent(
                 && !listed()
             {
                 Err(format!("{} is not available in a scheduled run", c.name))
+            } else if over.contains(&c.id) {
+                Err(format!(
+                    "Not started: a reply starts {} sub-agents at most unless the owner asks for more. Do the rest \
+yourself, or tell the owner what is left and let them choose.",
+                    roles::FREE_SUBS
+                ))
             } else if c.name == ASK_OWNER
                 && (c.arguments["subagents"] == true
                     || !tools_off(store, false).contains(ASK_OWNER))
@@ -5569,6 +5766,76 @@ mod tests {
             );
         }
         assert!(super::FEATURES.starts_with(super::FEATURES_MARK));
+    }
+
+    #[test]
+    fn each_mode_lets_through_what_it_says() {
+        use super::{is_big, Changes, Mode};
+        let call = |name: &str, args: serde_json::Value| super::providers::ToolCall {
+            id: "1".into(),
+            name: name.into(),
+            arguments: args,
+            via: false,
+        };
+        let of = |w: &str| Mode::of(serde_json::json!({ "permission": w }).as_object().unwrap());
+        assert_eq!(of("big").changes(false), Changes::Small);
+        assert_eq!(of("big").changes(true), Changes::Go);
+        assert_eq!(of("free").changes(false), Changes::Go);
+        assert_eq!(of("ask").changes(false), Changes::Ask);
+        assert_eq!(of("read").changes(true), Changes::Ask);
+        assert_eq!(of("?"), Mode::Ask);
+        let none = serde_json::json!({});
+        assert!(is_big(&call("soft_delete", none.clone())));
+        assert!(!is_big(&call("patch_memory", none.clone())));
+        assert!(!is_big(&call("kanban_card", none)));
+        assert!(is_big(&call(
+            "kanban_card",
+            serde_json::json!({"action": "delete"})
+        )));
+        for t in super::BIG_TOOLS {
+            assert!(super::TOOLS.contains(t), "{t} is not a tool of Mnemo's");
+        }
+    }
+
+    #[test]
+    fn a_reply_carries_the_message_it_answers() {
+        use memora_state::assistant::{NewMessage, Store};
+        let s = Store::open_memory().unwrap();
+        s.create_session("r1", "t", "global", "", 1).unwrap();
+        let add = |role: &str, text: &str, meta| {
+            let m = NewMessage {
+                role: role.into(),
+                content: text.into(),
+                meta,
+                ..Default::default()
+            };
+            s.append("r1", &m, 2).unwrap()
+        };
+        let a = add("assistant", "The launch is on Friday.", None);
+        let r = super::reply_meta(&s, "r1", &serde_json::json!({ "reply_to": a }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(r["text"], "The launch is on Friday.");
+        let part = serde_json::json!({"reply_to": a, "quote": "on Friday"});
+        let r = super::reply_meta(&s, "r1", &part).unwrap().unwrap();
+        assert_eq!(
+            (&r["role"], &r["text"]),
+            (&"assistant".into(), &"on Friday".into())
+        );
+        let u = add("user", "Why then?", Some(serde_json::json!({ "reply": r })));
+        let (h, _) = super::history_within(&s.messages("r1").unwrap(), 10_000);
+        let said = format!("{h:?}");
+        assert!(
+            said.contains("message of yours") && said.contains("on Friday"),
+            "{said}"
+        );
+        // Editing it keeps what it answers; a message that is gone is refused.
+        let kept = super::reply_meta(&s, "r1", &serde_json::json!({ "edit": u })).unwrap();
+        assert_eq!(kept.unwrap()["to"], a);
+        assert!(super::reply_meta(&s, "r1", &serde_json::json!({"reply_to": 999})).is_err());
+        assert!(!super::wants_subs(&s, "r1"));
+        add("user", "pakai sub-agent ya", None);
+        assert!(super::wants_subs(&s, "r1"));
     }
 
     #[test]

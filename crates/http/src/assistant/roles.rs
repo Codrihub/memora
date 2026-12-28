@@ -25,6 +25,12 @@ use crate::{ApiKeyCaller, AppState};
 pub(crate) const ROLES: &str = "roles";
 pub(crate) const VOICE: &str = "voice";
 pub(crate) const SUBAGENTS: &str = "subagents";
+/// The models a sub-agent runs on, in the owner's order: `["parent", "provider/model", …]`, where
+/// `parent` is the model of the chat that started it. Unset: the chat's model alone.
+pub(crate) const SUB_ORDER: &str = "sub_order";
+const PARENT: &str = "parent";
+/// Sub-agents one reply may start by itself; more only when the owner asked for sub-agents.
+pub(crate) const FREE_SUBS: usize = 3;
 /// The owner's pick of model for a sub-agent in one chat (from its card): `{chat: {agent: key}}`.
 pub(crate) const SUB_MODELS: &str = "sub_models";
 
@@ -146,6 +152,8 @@ pub fn router() -> Router<AppState> {
             "/api/assistant/sessions/{id}/subagent-model",
             post(h_sub_model),
         )
+        .route("/api/assistant/sessions/{id}/subagent", post(h_sub_op))
+        .route("/api/assistant/stuck", axum::routing::get(h_stuck))
         .route("/api/assistant/speak", post(h_speak))
         .route(
             "/api/assistant/transcribe",
@@ -176,6 +184,12 @@ pub(crate) fn valid_pref(_store: &Store, k: &str, v: &Value) -> Option<bool> {
         }
         VOICE => v.is_null() || v.as_str().is_some_and(|x| VOICES.contains(&x)),
         CONFIRM => v.is_null() || v.is_boolean(),
+        SUB_ORDER => {
+            v.is_null()
+                || v.as_array().is_some_and(|a| {
+                    (1..=5).contains(&a.len()) && a.iter().all(|x| x == PARENT || is_key(x))
+                })
+        }
         // Named sub-agents set up in Settings are gone (2.2.1): only clearing the old value.
         SUBAGENTS => v.is_null(),
         _ => return None,
@@ -198,6 +212,44 @@ fn open(st: &AppState, store: &Store, key: &str) -> Result<(String, Endpoint), S
         .ok_or_else(|| format!("{key} is not a model"))?;
     let ep = endpoint(st, store, p)?;
     Ok((m.to_string(), ep))
+}
+
+/// The models a sub-agent of a chat on `parent` runs on, in the owner's order, each once.
+pub(crate) fn sub_order(store: &Store, parent: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let set = prefs(store)
+        .get(SUB_ORDER)
+        .and_then(Value::as_array)
+        .cloned();
+    for k in set.unwrap_or_else(|| vec![json!(PARENT)]) {
+        let k = match k.as_str() {
+            Some(PARENT) => parent,
+            Some(k) => k,
+            None => continue,
+        };
+        if !k.is_empty() && !out.iter().any(|x| x == k) {
+            out.push(k.to_string());
+        }
+    }
+    out
+}
+
+/// The models for one task: what the owner picked on its card or named in the chat, and no
+/// other (theirs to change when it fails), else the owner's order for sub-agents.
+fn sub_models_for(
+    store: &Store,
+    chat: &str,
+    agent: &str,
+    args: &Value,
+    parent: &str,
+) -> Result<Vec<String>, String> {
+    if let Some(k) = sub_model(store, chat, agent) {
+        return Ok(vec![k]);
+    }
+    Ok(match asked_model(store, args)? {
+        Some(k) => vec![k],
+        None => sub_order(store, parent),
+    })
 }
 
 fn open_role(
@@ -272,23 +324,23 @@ note to also put it in that note's folder and at the end of the note."
         out.push(ToolDef {
             name: DELEGATE.into(),
             description: format!(
-                "Hand one task to a sub-agent: another model run with the same vault tools that works on it alone \
-and answers you. Call it several times in one step to have several work at the same time (say one note or folder \
-each). Give everything it needs in task (paths, what to look for, the form of the answer); it cannot see this \
+                "Hand one task to a sub-agent: a second run of a model with the same vault tools, that works on it \
+alone and answers you. It costs a whole conversation of tokens, so do the work yourself: searching, counting, \
+listing, reading some notes or answering a question never needs one. Use it only when the owner asks for \
+sub-agents, or for a large job that splits into independent parts which would not fit in this chat. Not sure it \
+is worth it: tell the owner what you would hand over and let them choose. Start as few as do the job, never one \
+per folder; a reply may start {FREE_SUBS} by itself.\n\
+Give everything it needs in task (paths, what to look for, the form of the answer); it cannot see this \
 chat or ask the owner, but it may ask you a question, which you answer. Send a follow-up (follow_up: true) to \
-talk with the same sub-agent again: an idle one is reused this way. The owner may be asked to OK the extra \
-tokens first; when they say yes, call delegate again with the same tasks. Then answer the owner from what they \
-found.\n\
-By default you wait for its answer. With wait: false it works in the background while you go on (your own \
-steps, more sub-agents); steer it with the agents tool (message, edit, stop) and collect its answer with agents \
-action wait. The reply does not end before every sub-agent in the background has answered.\n\
-Name it with a short name of your choosing (Reader, Audit-1, Helper).\n\
-Which model it runs on: leave model out and it runs like a chat does: the owner's default model, then their \
-fallback models. Give model only when the owner asks for a specific one: the exact id from the list below, \
-or the name as the owner says it (for example a model id without its provider). Never swap in a different \
-model when the one asked for is not in the list; tell the owner instead.\n\
-{}",
-                models_text(store)
+go on with the same sub-agent. The owner may be asked to OK the extra tokens first; when they say yes, call \
+delegate again with the same tasks. Then answer the owner from what they found.\n\
+By default you wait for its answer. With wait: false it works in the background while you go on; steer it with \
+the agents tool (message, edit, stop) and collect its answer with agents action wait. The reply does not end \
+before every sub-agent in the background has answered.\n\
+Name it with a short name of your choosing (Reader, Audit-1).\n\
+It runs on this chat's own model, or the order the owner set for sub-agents: leave model out. Give model only \
+when the owner names one, as they say it. When its model fails it stops and the owner picks another in Needs \
+you: go on without its answer, say so, and never start it again on a different model yourself."
             ),
             parameters: json!({
                 "type": "object",
@@ -296,7 +348,7 @@ model when the one asked for is not in the list; tell the owner instead.\n\
                     "agent": {"type": "string", "description": "A sub-agent's name, or a short name for a general helper"},
                     "id": {"type": "string", "description": "To give an existing sub-agent (an idle one, say) a new task: its id from agents list; it keeps its name, instructions and model"},
                     "task": {"type": "string", "description": "The whole task, self-contained"},
-                    "model": {"type": "string", "description": "Only when the owner asked for a model: its id from the models available (provider/model), or the model name as the owner wrote it"},
+                    "model": {"type": "string", "description": "Only when the owner named a model: its name as they wrote it"},
                     "follow_up": {"type": "boolean", "description": "true: go on with this sub-agent's earlier conversation in this chat (a correction, a next step, an answer to what it said); default false starts fresh"},
                     "wait": {"type": "boolean", "description": "Default true: wait for its answer. false: it works in the background; collect its answer with agents action wait"}
                 },
@@ -342,44 +394,6 @@ fn usable_keys(store: &Store) -> Vec<String> {
 
 /// Models listed to Mnemo for its sub-agents (a router can carry hundreds).
 const MODELS_LISTED: usize = 400;
-
-/// What the delegate tool says about models: the owner's default and fallbacks (what a
-/// sub-agent runs on when no model is asked for), then every model it may be given.
-fn models_text(store: &Store) -> String {
-    let p = prefs(store);
-    let default = p
-        .get("default_model")
-        .and_then(Value::as_str)
-        .filter(|m| m.contains('/'))
-        .map(str::to_string);
-    let fallbacks: Vec<String> = p
-        .get(super::FALLBACKS)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str().map(str::to_string))
-        .collect();
-    let all = usable_keys(store);
-    let mut out = format!(
-        "The owner's default model: {}. Fallback models: {}.\n",
-        default.as_deref().unwrap_or("none set"),
-        if fallbacks.is_empty() {
-            "none".to_string()
-        } else {
-            fallbacks.join(", ")
-        }
-    );
-    if all.is_empty() {
-        out.push_str("Models available: only the chat's own model.");
-    } else {
-        out.push_str(&format!(
-            "Models available ({}, the full list): {}",
-            all.len(),
-            all.join(", ")
-        ));
-    }
-    out
-}
 
 /// A model the owner named, as `provider/model`: an exact id, or the name without its provider
 /// (the model id without its provider), or a model's label; any letter case. `None` when no usable
@@ -429,7 +443,7 @@ fn asked_model(store: &Store, args: &Value) -> Result<Option<String>, String> {
         .take(8)
         .collect();
     Err(if near.is_empty() {
-        format!("Not started: there is no model \"{name}\" here. Tell the owner, or leave model out to use their default model.")
+        format!("Not started: there is no model \"{name}\" here. Tell the owner, or leave model out to use this chat's model.")
     } else {
         format!(
             "Not started: \"{name}\" fits more than one model or none exactly. Close ones: {}. Ask the owner which, or give the exact id.",
@@ -664,18 +678,22 @@ fn tokens_label(n: i64) -> String {
 /// The delegate calls of a step turned into one question for the owner (as an ask_owner call
 /// with the first call's id): which sub-agents, on which models, and roughly what they cost.
 /// Other calls of the step stay as they are.
-pub(crate) fn confirm_calls(store: &Store, calls: &[ToolCall], fixed: i64) -> Vec<ToolCall> {
+pub(crate) fn confirm_calls(
+    store: &Store,
+    chat: &str,
+    parent: &str,
+    calls: &[ToolCall],
+    fixed: i64,
+) -> Vec<ToolCall> {
     let subs: Vec<&ToolCall> = calls.iter().filter(|c| c.name == DELEGATE).collect();
     let lines: Vec<String> = subs
         .iter()
         .map(|c| {
             let n = c.arguments["agent"].as_str().unwrap_or("?");
-            let model = match asked_model(store, &c.arguments) {
-                Err(_) => "a model that is not here".to_string(),
-                Ok(asked) => super::resolve_model(store, asked.as_deref(), None)
-                    .map(|(p, m)| format!("{p}/{m}"))
-                    .unwrap_or_else(|_| "no model".into()),
-            };
+            let model = sub_models_for(store, chat, n, &c.arguments, parent)
+                .ok()
+                .and_then(|l| l.into_iter().next())
+                .unwrap_or_else(|| "a model that is not here".into());
             let task: String = c.arguments["task"]
                 .as_str()
                 .unwrap_or("")
@@ -947,6 +965,12 @@ fn run_sub(
         st, store, id, on_behalf, changes, call, tx, main, &name, &live,
     );
     super::agents::finish(store, id, &name, &call.id, &r);
+    if let Some(v) = super::agents::get(store, id, &name) {
+        let state = super::agents::state_of(store, id, &name, &v);
+        let _ = tx.send(
+            json!({"type": "agents", "phase": "state", "agent": name, "state": state}).to_string(),
+        );
+    }
     r
 }
 
@@ -971,18 +995,23 @@ fn sub_loop(
     let gone = || tx.is_closed() || halted();
     let task = args["task"].as_str().unwrap_or("").trim();
     let agent_name: String = agent_name.to_string();
-    // Its model, the way a chat picks one: the owner's switch on the sub-agent's card, else
-    // the model asked for in the chat (by id or by name; one that is not here stops it), else
-    // the default model, then the fallbacks; when it fails, the next fallback carries on.
-    let switched = sub_model(store, id, &agent_name);
-    let asked = match switched {
-        Some(k) => Some(k),
-        None => asked_model(store, args)?,
+    // Its models: the owner's pick for it alone, else their order (the chat's own model first,
+    // unless they changed that). None of them answers: it stops, and the owner picks one.
+    let mut chain = sub_models_for(store, id, &agent_name, args, &main.key)?.into_iter();
+    let mut why = None;
+    let mut next = |chain: &mut std::vec::IntoIter<String>| {
+        chain.find_map(|k| match open(st, store, &k) {
+            Ok((m, e)) => Some((k, m, e)),
+            Err(e) => {
+                why = Some((k, e));
+                None
+            }
+        })
     };
-    let (p0, m0) = super::resolve_model(store, asked.as_deref(), None)?;
-    let mut chain = super::fallback_chain(store, &p0, &m0).into_iter();
-    let mut key = format!("{p0}/{m0}");
-    let (mut model, mut ep) = open(st, store, &key)?;
+    let Some((mut key, mut model, mut ep)) = next(&mut chain) else {
+        let (k, e) = why.unwrap_or_else(|| (main.key.clone(), "no model is set".into()));
+        return Err(give_up(store, id, &agent_name, &k, &e));
+    };
     let window_of = |k: &str| {
         let (p, m) = k.split_once('/').unwrap_or(("", k));
         super::limits::Table::load(store).of(p, m).context
@@ -1022,10 +1051,12 @@ fn sub_loop(
 concise, with the vault paths of the notes you used or changed. You cannot see {NAME}'s chat and cannot ask the \
 owner; ask {NAME} with {ASK_MAIN} when you really need a decision, otherwise choose the sensible reading and say \
 so.{}",
-        if changes == super::Changes::Go {
-            ""
-        } else {
-            " The chat is in Ask first mode: do not change notes, say what should change."
+        match changes {
+            super::Changes::Go => "",
+            super::Changes::Small => {
+                " Small edits are fine; do not delete, move, rename, merge or rewrite notes, say what should change."
+            }
+            _ => " Do not change notes, say what should change.",
         }
     );
     let opts = Options {
@@ -1106,16 +1137,13 @@ so.{}",
                 (key, model, ep) = (k, m2, e2);
                 *current.borrow_mut() = key.clone();
                 window = window_of(&key);
-                chain = super::fallback_chain(
-                    store,
-                    key.split_once('/').map(|x| x.0).unwrap_or(""),
-                    &model,
-                )
-                .into_iter();
+                chain = Vec::new().into_iter();
             }
         }
         emit(json!({"phase": "step", "step": step + 1}));
         let mut buf = String::new();
+        // A model that is briefly busy is asked once more before it counts as failed.
+        let mut again = true;
         let turn = loop {
             let r =
                 providers::run_step(&ep, &model, &system, &history, &sent, &opts, &mut |part| {
@@ -1151,15 +1179,20 @@ so.{}",
                     return Err(format!("{NAME} stopped it"));
                 }
                 Err(e) if e == "stopped" || gone() => return Err("stopped".into()),
+                Err(e) if again && buf.is_empty() && super::transient(&e) => {
+                    again = false;
+                    std::thread::sleep(std::time::Duration::from_secs(super::RETRY_WAITS[0]));
+                }
                 Err(e) => {
-                    // The next fallback model carries on, like in a chat.
-                    let next = chain.by_ref().find_map(|(p, m)| {
-                        let k = format!("{p}/{m}");
-                        open(st, store, &k).ok().map(|(m2, e2)| (k, m2, e2))
-                    });
+                    // The next model of the owner's order carries on; after the last one it stops
+                    // here with its work kept, and spends nothing until they pick a model.
+                    let next = chain
+                        .by_ref()
+                        .find_map(|k| open(st, store, &k).ok().map(|(m2, e2)| (k, m2, e2)));
                     let Some((k, m2, e2)) = next else {
-                        emit(json!({"phase": "error", "message": e}));
-                        return Err(e);
+                        save_thread(&history);
+                        emit(json!({"phase": "error", "message": e, "needs": true}));
+                        return Err(give_up(store, id, &agent_name, &key, &e));
                     };
                     emit(
                         json!({"phase": "fallback", "from": key, "to": k, "reason": super::why_failed(&e)}),
@@ -1269,6 +1302,92 @@ so.{}",
         }
     }
     Err("the sub-agent ran out of steps".into())
+}
+
+/// No model a sub-agent may run on answered: noted for Needs you. What Mnemo is told.
+fn give_up(store: &Store, id: &str, agent: &str, model: &str, e: &str) -> String {
+    super::agents::failed(store, id, agent, model, e);
+    format!(
+        "{model} did not answer ({}), so {agent} stopped. The owner picks a model for it in Needs you; do not start \
+it again yourself.",
+        super::why_failed(e)
+    )
+}
+
+/// `POST /api/assistant/sessions/{id}/subagent` `{agent, op: "run", model}`: a sub-agent whose
+/// model failed goes on with its task on the model the owner picked (as a message to Mnemo, so
+/// its answer is used); `{agent, op: "let_be"}` leaves it failed and takes it off Needs you.
+async fn h_sub_op(
+    State(st): State<AppState>,
+    key: Option<Extension<ApiKeyCaller>>,
+    headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(b): Json<Value>,
+) -> Response {
+    if let Some(r) = browser_only(&key) {
+        return r;
+    }
+    if !csrf_ok(&headers) {
+        return csrf_fail();
+    }
+    let store = match store(&st) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let agent = b["agent"].as_str().unwrap_or("").trim().to_string();
+    let Some(kept) = super::agents::get(store, &id, &agent).filter(|v| v["state"] == "failed")
+    else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "that sub-agent does not wait for a model any more",
+        );
+    };
+    let name = kept["name"].as_str().unwrap_or(&agent).to_string();
+    match b["op"].as_str() {
+        Some("let_be") => {
+            super::agents::let_be(store, &id, &agent);
+        }
+        Some("run") => {
+            let model = b["model"].as_str().unwrap_or("").trim().to_string();
+            if !is_key(&json!(model)) {
+                return bad("pick a model (provider/model)");
+            }
+            if let Err(e) = open(&st, store, &model) {
+                return bad(&e);
+            }
+            if let Err(e) = put_sub_model(store, &id, &agent, &model) {
+                return bad(&e);
+            }
+            super::agents::let_be(store, &id, &agent);
+            let text = format!("Let {name} go on with its task, on {model}.");
+            super::say(
+                &st,
+                &headers,
+                store,
+                &id,
+                &text,
+                json!({"text": text, "subs": true}),
+            )
+            .await;
+        }
+        _ => return bad("op must be run or let_be"),
+    }
+    super::live::notify(
+        &id,
+        &json!({"type": "agents", "phase": "state", "agent": name, "state": "done"}),
+    );
+    Json(json!({"ok": true, "stuck": super::agents::stuck(store)})).into_response()
+}
+
+/// `GET /api/assistant/stuck`: the sub-agents that wait for the owner to pick a model.
+async fn h_stuck(State(st): State<AppState>, key: Option<Extension<ApiKeyCaller>>) -> Response {
+    if let Some(r) = browser_only(&key) {
+        return r;
+    }
+    match store(&st) {
+        Ok(s) => Json(json!({"stuck": super::agents::stuck(s)})).into_response(),
+        Err(r) => r,
+    }
 }
 
 /// Fold a sub-agent's earlier work into a summary written by its own model: the task, the
@@ -1568,11 +1687,20 @@ mod tests {
         assert!(asked_model(&s, &json!({"model": "llama"}))
             .unwrap_err()
             .contains("no model"));
-        let t = models_text(&s);
-        assert!(
-            t.contains("default model: acme/smart") && t.contains("Fallback models: acme/quick"),
-            "{t}"
+        // Sub-agents: the chat's own model, unless the owner set an order; a model they picked for
+        // one sub-agent stands alone.
+        assert_eq!(sub_order(&s, "acme/smart"), ["acme/smart"]);
+        assert_eq!(
+            valid_pref(&s, SUB_ORDER, &json!(["parent", "x"])),
+            Some(false)
         );
-        assert!(t.contains("(4, the full list)"), "{t}");
+        let set = json!(["parent", "acme/quick", "acme/smart"]);
+        assert_eq!(valid_pref(&s, SUB_ORDER, &set), Some(true));
+        s.set_pref(SUB_ORDER, &set).unwrap();
+        assert_eq!(sub_order(&s, "acme/smart"), ["acme/smart", "acme/quick"]);
+        put_sub_model(&s, "c", "Reader", "acme/quick").unwrap();
+        let of = |a: &str| sub_models_for(&s, "c", a, &json!({}), "acme/smart").unwrap();
+        assert_eq!(of("reader"), ["acme/quick"]);
+        assert_eq!(of("other").len(), 2);
     }
 }

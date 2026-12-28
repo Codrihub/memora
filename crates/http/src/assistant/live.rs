@@ -55,6 +55,17 @@ pub struct Queued {
     /// The request it came with (attachments, time zone, model…), sent as `/chat` would.
     pub body: serde_json::Value,
     pub at: i64,
+    /// The owner is changing its text since then: it does not go out meanwhile.
+    pub editing: Option<std::time::Instant>,
+}
+
+/// How long a message waits for a page that began to change it and was not heard of again.
+pub const EDIT_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+impl Queued {
+    fn in_hand(&self) -> bool {
+        self.editing.is_some_and(|t| t.elapsed() < EDIT_WAIT)
+    }
 }
 
 #[derive(Default)]
@@ -89,6 +100,7 @@ pub fn queue_json(id: &str) -> serde_json::Value {
             "text": i.text,
             "attach": i.body.get("attach").cloned().unwrap_or(serde_json::json!([])),
             "at": i.at,
+            "editing": i.in_hand(),
         })).collect::<Vec<_>>(),
         "held": held && !items.is_empty(),
     })
@@ -129,6 +141,7 @@ pub fn enqueue(id: &str, text: &str, body: serde_json::Value, front: bool) -> u6
         text: text.to_string(),
         body,
         at: memora_state::now(),
+        editing: None,
     };
     let qid = item.id;
     {
@@ -145,7 +158,8 @@ pub fn enqueue(id: &str, text: &str, body: serde_json::Value, front: bool) -> u6
 }
 
 /// Change chat `id`'s queue: `del`, `up`, `down`, `move` (to place `to`) or `send` (goes
-/// next and cuts the reply running). `false` when that message is not queued.
+/// next and cuts the reply running); `hold` keeps it back while the owner changes its text and
+/// `free` lets it go again. `false` when that message is not queued.
 pub fn queue_op(id: &str, qid: u64, op: &str, to: usize) -> bool {
     {
         let mut q = lock(queues());
@@ -169,11 +183,32 @@ pub fn queue_op(id: &str, qid: u64, op: &str, to: usize) -> bool {
             "send" => {
                 let it = e.items.remove(i);
                 e.items.insert(0, it);
+                e.items[0].editing = None;
                 e.forced = true;
                 e.held = false;
             }
+            "hold" => e.items[i].editing = Some(std::time::Instant::now()),
+            "free" => e.items[i].editing = None,
             _ => {}
         }
+    }
+    queue_changed(id);
+    true
+}
+
+/// Give a queued message another text (its attachments stay). `false` when it is not queued.
+pub fn queue_edit(id: &str, qid: u64, text: &str) -> bool {
+    {
+        let mut q = lock(queues());
+        let Some(it) = q
+            .get_mut(id)
+            .and_then(|e| e.items.iter_mut().find(|x| x.id == qid))
+        else {
+            return false;
+        };
+        it.text = text.to_string();
+        it.body["text"] = serde_json::json!(text);
+        it.editing = None;
     }
     queue_changed(id);
     true
@@ -214,6 +249,8 @@ pub fn queue_next(id: &str, failed: bool, after_run: bool) -> Option<Queued> {
             if !e.items.is_empty() {
                 e.held = true;
             }
+            None
+        } else if !forced && e.items.first().is_some_and(Queued::in_hand) {
             None
         } else {
             e.held = false;
@@ -587,6 +624,16 @@ mod queue_tests {
         let a = enqueue("q1", "one", serde_json::json!({}), false);
         let b = enqueue("q1", "two", serde_json::json!({}), false);
         let c = enqueue("q1", "three", serde_json::json!({}), false);
+        // One that is being changed waits, then goes with its new text.
+        let d = enqueue("q0", "draft", serde_json::json!({"text": "draft"}), false);
+        assert!(queue_op("q0", d, "hold", 0));
+        assert!(queue_next("q0", false, true).is_none());
+        assert!(queue_edit("q0", d, "final") && !queue_edit("q0", d + 100, "x"));
+        let sent = queue_next("q0", false, true).unwrap();
+        assert_eq!(
+            (sent.text.as_str(), &sent.body["text"]),
+            ("final", &serde_json::json!("final"))
+        );
         assert!(queue_op("q1", c, "up", 0));
         assert_eq!(queue_json("q1")["items"][1]["text"], "three");
         // A failed reply pauses it…

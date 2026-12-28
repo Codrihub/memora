@@ -774,13 +774,17 @@ fn mnemo() -> Vec<Block> {
             use. The key is sealed on the server."),
         li("`/mnemo`: pick a chat or start one, and type. `/help` in a chat lists its commands."),
         h("What it may do"),
-        li("Ask first (`/ask`): it asks before it changes notes. This is how it starts."),
-        li("Auto (`/auto`): it changes notes without asking."),
         li("Read only (`/read`): it reads and answers, and never changes notes."),
+        li("Ask first (`/ask`): it asks before every change. This is how it starts."),
+        li("Ask for big changes (`/big`): new notes and small edits go ahead by themselves."),
+        li("Never ask (`/free`): notes change freely; sub-agents still ask."),
+        li("Full auto (`/auto`): nothing asks, up to three sub-agents included."),
         li("Everything it does shows in `/activity ai Mnemo`."),
         h("While it answers"),
         li("Ctrl+C stops the reply; what it wrote stays. Ctrl+C again ends the console."),
         li("`/think` sets how hard it thinks, `/plan` shows its plan for a long job."),
+        li("`/reply` answers one message of the chat, and `/queue` holds the messages that wait: \
+            change, send or drop them."),
         li("`/edit` changes one of your messages and `/retry` asks again. Nothing is lost: \
             `/version` goes through the versions."),
         h("Skills"),
@@ -792,6 +796,8 @@ fn mnemo() -> Vec<Block> {
             leave it."),
         h("When a model fails"),
         li("Set fallback models in `/mnemo setup`: Mnemo carries on with the next one."),
+        li("Sub-agents run on the chat's model, or the order you set under Sub-agents there. When \
+            none answers, `/needs` asks you for a model."),
     ]
 }
 

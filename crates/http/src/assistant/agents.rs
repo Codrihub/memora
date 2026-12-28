@@ -1,6 +1,7 @@
 //! The sub-agents of a chat, as Mnemo manages them: each has a name, its own instructions and
-//! model, and a state the owner sees in the Agents panel: running, idle (it answered and can
-//! take another task), done (its work is over), or removed from the list altogether.
+//! model, and a state the owner sees in the Agents panel: running, idle (it answered while the
+//! chat's plan still has open steps), done (its work is over), failed (no model it may run on
+//! answered; the owner picks one in Needs you), or removed from the list altogether.
 //!
 //! Mnemo starts one with `delegate` (waiting for its answer, or in the background) and runs
 //! the rest with the `agents` tool: create one ahead of its task, edit its instructions or
@@ -166,7 +167,75 @@ pub(crate) fn begin(chat: &str, agent: &str, call: &str, background: bool) -> Li
     l
 }
 
-/// The sub-agent finished (or stopped): its answer is kept for `wait`, then it is idle.
+/// What a sub-agent that is not at work counts as: idle only while the chat's plan has steps
+/// left that may need it (or while it waits for its first task in the reply running), else done.
+fn resting(store: &Store, chat: &str, v: &Value) -> &'static str {
+    match v["state"].as_str() {
+        Some("done") => "done",
+        Some("failed") => "failed",
+        _ if !super::plan::get(store, chat).is_empty() => "idle",
+        _ if v["task"].as_str().unwrap_or("").is_empty() && super::live::running(chat) => "idle",
+        _ => "done",
+    }
+}
+
+/// A sub-agent's state as the owner and Mnemo see it now.
+pub(crate) fn state_of(store: &Store, chat: &str, agent: &str, v: &Value) -> &'static str {
+    if is_running(chat, agent) {
+        "running"
+    } else {
+        resting(store, chat, v)
+    }
+}
+
+/// Every model this sub-agent may run on failed: it stops here, and Needs you asks the owner
+/// for a model (or lets it be).
+pub(crate) fn failed(store: &Store, chat: &str, agent: &str, model: &str, error: &str) {
+    update(store, chat, agent, |old| {
+        let mut v = old?;
+        v["state"] = json!("failed");
+        v["failed"] = json!({"model": model, "error": error, "at": memora_state::now()});
+        Some(v)
+    });
+}
+
+/// The sub-agents that wait for the owner to pick a model, in every chat, newest first:
+/// `[{chat, title, id, agent, task, model, error, reason, at}]`.
+pub(crate) fn stuck(store: &Store) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    for (chat, list) in all(store) {
+        let Some(s) = store.session(&chat).ok().flatten() else {
+            continue;
+        };
+        for (_, v) in list.as_object().into_iter().flatten() {
+            let f = &v["failed"];
+            if v["state"] != "failed" || !f.is_object() {
+                continue;
+            }
+            let error = f["error"].as_str().unwrap_or("");
+            out.push(json!({
+                "chat": chat, "title": s.title, "id": v["id"], "agent": v["name"],
+                "task": clip(v["task"].as_str().unwrap_or(""), 160), "model": f["model"],
+                "error": error, "reason": super::why_failed(error), "at": f["at"],
+            }));
+        }
+    }
+    out.sort_by_key(|v| -v["at"].as_i64().unwrap_or(0));
+    out
+}
+
+/// The owner lets a failed sub-agent be: it is over, and leaves Needs you.
+pub(crate) fn let_be(store: &Store, chat: &str, agent: &str) -> bool {
+    get(store, chat, agent).is_some_and(|v| v["state"] == "failed")
+        && update(store, chat, agent, |old| {
+            let mut v = old?;
+            v["state"] = json!("done");
+            Some(v)
+        })
+        .is_some()
+}
+
+/// The sub-agent finished (or stopped): its answer is kept for `wait`.
 pub(crate) fn finish(
     store: &Store,
     chat: &str,
@@ -206,7 +275,7 @@ pub(crate) fn finish(
     update(store, chat, agent, |old| {
         // Removed while it ran: it stays gone.
         let mut v = old?;
-        if v["state"] != "done" {
+        if v["state"] != "done" && v["state"] != "failed" {
             v["state"] = json!("idle");
         }
         v["answer"] = json!(answer);
@@ -303,24 +372,25 @@ pub(crate) fn def() -> ToolDef {
         name: AGENTS_TOOL.into(),
         description: format!(
             "Manage your sub-agents in this chat (start them with delegate). The owner sees each one in the \
-Agents panel as running, idle (answered, can take another task) or done.\n\
+Agents panel as running, idle (answered, and the plan has steps left), done or failed.\n\
 action:\n\
 - list: every sub-agent with its state, model, instructions, last task and answer.\n\
 - create: set up a named sub-agent before its first task (instructions, model); it waits idle.\n\
-- edit: change its instructions, model (provider/model, or \"default\") or name; a running one takes the \
+- edit: change its instructions, model (its name, or \"default\") or name; a running one takes the \
 change from its next step. Leave a field empty to keep it.\n\
 - message: tell a running sub-agent something (a correction, more detail); it reads it at its next step. For \
-an idle one, give it a new task with delegate (follow_up: true keeps its earlier conversation).\n\
+one that is not running, give it a new task with delegate (follow_up: true keeps its earlier conversation).\n\
 - wait: wait for sub-agents started with delegate wait: false and get their answers (agents: names, default \
 all; seconds, default 300).\n\
-- stop: stop running sub-agents at once; they become idle and can be reused.\n\
+- stop: stop running sub-agents at once.\n\
 - done: its work is over; it moves to Done and is not reused (a later delegate with the same name brings it \
 back).\n\
 - remove: take it off the list altogether (stopping it if it runs) and forget its conversation.\n\
 Every sub-agent has an id that never changes (a1, a2, …; list shows them): point at one with id, or at several \
 with agents (ids, or [\"all\"] for every one); a name works too. Rename freely with edit rename.\n\
-Keep the list tidy: when a sub-agent's work is finished and you will not need it again in this chat, mark it \
-done; remove ones that were a mistake. {NAME} alone manages them; sub-agents cannot."
+A sub-agent is done by itself once it answered and no step of the plan is left; remove ones that were a \
+mistake. A failed one had no model that answered: never start it on another model yourself, the owner picks one \
+in Needs you. {NAME} alone manages them; sub-agents cannot."
         ),
         parameters: json!({
             "type": "object",
@@ -330,7 +400,7 @@ done; remove ones that were a mistake. {NAME} alone manages them; sub-agents can
                 "agent": {"type": "string", "description": "create: its name. Otherwise its name when you do not give id"},
                 "agents": {"type": "array", "items": {"type": "string"}, "description": "stop/done/remove/wait: several ids (or names) at once ([\"all\"]: every one); wait defaults to every one in the background"},
                 "instructions": {"type": "string", "description": "create/edit: how it should work (its role, rules, the form of its answers)"},
-                "model": {"type": "string", "description": "create/edit: provider/model from the delegate list, or \"default\"; empty keeps it"},
+                "model": {"type": "string", "description": "create/edit, only when the owner named a model: its name, or \"default\"; empty keeps it"},
                 "rename": {"type": "string", "description": "edit: a new name"},
                 "text": {"type": "string", "description": "message: what to tell it"},
                 "seconds": {"type": "integer", "description": "wait: the longest to wait, default 300"}
@@ -518,11 +588,7 @@ pub(crate) fn run(
                 .filter(|(k, _)| !k.starts_with('~'))
                 .map(|(_, v)| {
                     let name = v["name"].as_str().unwrap_or("");
-                    let state = if is_running(chat, name) {
-                        "running"
-                    } else {
-                        v["state"].as_str().unwrap_or("idle")
-                    };
+                    let state = state_of(store, chat, name, v);
                     json!({
                         "id": v["id"],
                         "agent": name,
@@ -600,7 +666,7 @@ pub(crate) fn run(
             })
             .unwrap_or(Value::Null);
             emit(
-                json!({"phase": "meta", "id": v["id"], "agent": new_name, "from": name, "instructions": v["instructions"], "state": if is_running(chat, &new_name) { "running" } else { v["state"].as_str().unwrap_or("idle") }, "model": super::roles::sub_model(store, chat, &new_name)}),
+                json!({"phase": "meta", "id": v["id"], "agent": new_name, "from": name, "instructions": v["instructions"], "state": state_of(store, chat, &new_name, &v), "model": super::roles::sub_model(store, chat, &new_name)}),
             );
             Ok(json!({"ok": true, "id": v["id"], "agent": new_name, "created": !exists}))
         }
@@ -681,7 +747,7 @@ pub(crate) fn run(
                 }
             }
             let state = match action {
-                "stop" => "stopped (now idle)",
+                "stop" => "stopped",
                 "done" => "done",
                 _ => "removed",
             };
@@ -780,14 +846,7 @@ pub(crate) fn panel_json(store: &Store, chat: &str) -> Value {
             removed.push(json!(name));
             continue;
         }
-        let state = if is_running(chat, &name) {
-            "running".to_string()
-        } else {
-            match v["state"].as_str() {
-                Some("running") | None => "idle".to_string(),
-                Some(s) => s.to_string(),
-            }
-        };
+        let state = state_of(store, chat, &name, v);
         agents.push(json!({"id": v["id"], "agent": name, "state": state, "instructions": v["instructions"]}));
     }
     json!({"agents": agents, "removed": removed})
@@ -808,8 +867,34 @@ mod tests {
         let w = wait(&store, "c", &[], 1, &|| false);
         assert_eq!(w["results"][0]["answer"], "fine");
         assert!(pending("c").is_empty());
-        let p = panel_json(&store, "c");
-        assert_eq!(p["agents"][0]["state"], "idle");
+        // Over once it answered; idle only while the plan has steps left.
+        let state = || panel_json(&store, "c")["agents"][0]["state"].clone();
+        assert_eq!(state(), "done");
+        super::super::plan::run(&store, "c", &json!({"steps": [{"text": "one"}]})).unwrap();
+        assert_eq!(state(), "idle");
+        super::super::plan::clear(&store, "c");
+        assert_eq!(state(), "done");
+    }
+
+    #[test]
+    fn a_failed_one_waits_for_the_owner() {
+        let store = Store::open_memory().unwrap();
+        store
+            .create_session("f1", "Audit", "global", "", 1)
+            .unwrap();
+        started(&store, "f1", "Reader", "read it");
+        begin("f1", "Reader", "k1", false);
+        failed(&store, "f1", "Reader", "lab/big", "HTTP 503");
+        finish(&store, "f1", "Reader", "k1", &Err("no".into()));
+        let s = stuck(&store);
+        assert_eq!((s.len(), &s[0]["agent"]), (1, &json!("Reader")));
+        assert_eq!(panel_json(&store, "f1")["agents"][0]["state"], "failed");
+        assert!(let_be(&store, "f1", "reader"));
+        assert!(stuck(&store).is_empty() && !let_be(&store, "f1", "Reader"));
+        // Given its task again, it runs like any other.
+        failed(&store, "f1", "Reader", "lab/big", "HTTP 503");
+        started(&store, "f1", "Reader", "read it");
+        assert!(stuck(&store).is_empty());
     }
 
     #[test]

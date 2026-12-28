@@ -10,7 +10,7 @@ use crate::{manage, ok, store, Ctx};
 use anyhow::Result;
 use console::style;
 use dialoguer::theme::ColorfulTheme;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::time::Duration;
 
 /// Most the start screen waits for one answer.
@@ -20,6 +20,8 @@ const QUICK: Duration = Duration::from_millis(1500);
 #[derive(Clone, Debug, PartialEq)]
 enum Act {
     Changes,
+    /// A sub-agent no model answered for: chat id, its name, the model that failed.
+    Stuck(String, String, String),
     Backups,
     /// It may only read and wanted to change something: key id.
     AskFirst(String),
@@ -46,6 +48,7 @@ struct Need {
 /// The answers it is worked out from; one that could not be read is null.
 struct Facts {
     approvals: Value,
+    stuck: Vec<Value>,
     backup: Value,
     keys: Vec<Value>,
     refused: Vec<Value>,
@@ -61,6 +64,7 @@ fn facts(link: &Link) -> Facts {
     let get = |p: &str| link.get(p).unwrap_or(Value::Null);
     Facts {
         approvals: get("/api/approvals"),
+        stuck: rows(&get("/api/assistant/stuck")["stuck"]),
         backup: get("/api/backups/auto"),
         keys: rows(&get("/api/keys")["keys"]),
         refused: calls(link, "today", "")
@@ -112,6 +116,17 @@ fn needs(f: &Facts) -> Vec<Need> {
             "review",
             Act::Changes,
         ),
+    }
+    for s in &f.stuck {
+        let of = |k: &str| text(s, k).to_string();
+        add(
+            format!(
+                "{} stopped: its model did not answer",
+                clean(text(s, "agent"))
+            ),
+            "pick a model",
+            Act::Stuck(of("chat"), of("agent"), of("model")),
+        );
     }
     let last = &f.backup["plan"]["last"];
     if last["ok"] == false && f.backup["plan"]["enabled"] == true {
@@ -287,6 +302,9 @@ pub(super) fn run(ctx: &Ctx, theme: &ColorfulTheme) -> Result<()> {
 fn act(ctx: &Ctx, theme: &ColorfulTheme, a: &Act) -> Result<()> {
     match a {
         Act::Changes => super::approvals::run(ctx, theme, None),
+        Act::Stuck(chat, agent, model) => with_link(ctx, "Needs you", |link| {
+            unstick(link, theme, chat, agent, model)
+        }),
         Act::Backups => super::jobs::auto_backup(ctx, theme),
         Act::AskFirst(id) => ask_first(ctx, theme, id),
         Act::Permissions(id) => manage::open_key(ctx, theme, id),
@@ -304,6 +322,40 @@ fn act(ctx: &Ctx, theme: &ColorfulTheme, a: &Act) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// A sub-agent whose model failed goes on with another, or is left as it is.
+fn unstick(link: &Link, theme: &ColorfulTheme, chat: &str, agent: &str, model: &str) -> Result<()> {
+    println!(
+        "  {} did not answer, so {} stopped. What it did so far is kept.",
+        clean(model),
+        clean(agent)
+    );
+    let at = format!("/api/assistant/sessions/{chat}/subagent");
+    match choose(
+        theme,
+        "Action",
+        &["Go on with another model", "Leave it failed", "Back"],
+    )? {
+        Some(0) => {
+            let state = link.get("/api/assistant/state")?;
+            let Some(m) = super::mnemo::pick_model(theme, &state, "")? else {
+                return Ok(());
+            };
+            link.post(&at, json!({ "agent": agent, "op": "run", "model": m }))?;
+            ok(&format!(
+                "{} goes on with {}, in its chat.",
+                clean(agent),
+                clean(&m)
+            ));
+        }
+        Some(1) => {
+            link.post(&at, json!({ "agent": agent, "op": "let_be" }))?;
+            ok("Left as it is.");
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn ask_first(ctx: &Ctx, theme: &ColorfulTheme, id: &str) -> Result<()> {
@@ -340,11 +392,11 @@ fn ask_first(ctx: &Ctx, theme: &ColorfulTheme, id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn none() -> Facts {
         Facts {
             approvals: Value::Null,
+            stuck: Vec::new(),
             backup: Value::Null,
             keys: Vec::new(),
             refused: Vec::new(),
