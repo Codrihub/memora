@@ -2,6 +2,7 @@
 
 pub mod did;
 pub mod events;
+pub mod lines;
 pub mod listing;
 pub mod near;
 pub mod privacy;

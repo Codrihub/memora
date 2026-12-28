@@ -513,11 +513,11 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "search_memory",
             category: "search",
-            description: "Search notes: file names, titles, headings, board names, lanes and cards, folders, tags, frontmatter and text, best first. A plain question works; slips of spelling and other forms of a word are found too. Filters: `tag:x` / `#x` and `in:folder` (`in:\"two words\"`). `matched` says why (name, card, lane, heading, path, tag, content), `place` the card, lane or heading; `snippet` is HTML-escaped with the match in <b>...</b>; `url` opens the note. `docs: true` adds sections of Memora's own documentation.",
+            description: "Search notes: file names, titles, headings, board names, lanes and cards, folders, tags, frontmatter and text, best first. A plain question works; slips of spelling and other forms of a word are found too. Filters: `tag:x` / `#x` and `in:folder` (`in:\"two words\"`). `matched` says why (name, card, lane, heading, path, tag, content), `place` the card, lane or heading; `snippet` is HTML-escaped with the match in <b>...</b>; `url` opens the note. `docs: true` adds sections of Memora's own documentation. For how notes are written rather than what they say (numbered lists, lines that begin with a date), give `pattern` in place of `q`: every note is looked through at once, and the answer counts the matching notes per folder.",
             when: "Main entry point for finding information.",
             input_schema: obj(
-                j!({"q": {"type":"string"}, "limit": {"type":"integer","default":12,"minimum":0}, "docs": {"type":"boolean","description":"Also how Memora itself works"}}),
-                &["q"],
+                j!({"q": {"type":"string","description":"Words to find (or give pattern)"}, "limit": {"type":"integer","default":12,"minimum":0}, "docs": {"type":"boolean","description":"Also how Memora itself works"}, "pattern": {"type":"string","description":"A regular expression that a line must match, e.g. '^\\s*\\d+\\. ' for numbered lists"}, "folder": {"type":"string","description":"With pattern: only this folder and the ones in it"}}),
+                &[],
             ),
         },
         ToolSpec {
@@ -1871,6 +1871,14 @@ impl McpServer {
         let q = text("query").or_else(|| text("q")).unwrap_or("");
         let limit = args["limit"].as_u64().map_or(12, |n| n as usize);
         let store = memora_core::privacy::lock_as(&self.store, self.view_for(caller)).snapshot();
+        if let Some(p) = text("pattern") {
+            return store
+                .lines_like(p, text("folder").unwrap_or(""), limit)
+                .map_err(|e| anyhow::anyhow!(e));
+        }
+        if q.is_empty() {
+            anyhow::bail!("give q (words to find) or pattern (how a line looks)");
+        }
         let mut out = serde_json::to_value(store.search(q, limit))?;
         if args["docs"] == true {
             let docs = DOCS.get().map(|f| f(q, limit.min(6)));
