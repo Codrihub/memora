@@ -1,5 +1,6 @@
 // How every small list is searched (chats, tools, apps, tags, cards, folders, menus): all the words,
-// in any order and wherever they stand, accents or not. Only when nothing has them is a word taken
+// in any order and wherever they stand, accents or not. A name written as one (`sonnet-claude`) is
+// looked for as it is first. Only when nothing has them is a word taken
 // apart, as the server does for notes (crates/core/src/near.rs): a slip of the finger, two words
 // written as one, another form of the word. Pure: no DOM, no fetch.
 
@@ -76,9 +77,20 @@ export function sift<T>(list: readonly T[], query: string, text: (item: T) => st
   if (!q) return [...list];
   const texts = list.map((x) => plain(text(x)));
   const having = (words: string[]): T[] => list.filter((_, i) => words.every((w) => texts[i].includes(w)));
+  // One name, joined by its own signs: its words elsewhere are other names.
+  if (q.includes(' ') && !/\s/.test(query.trim())) {
+    const named = list.filter((_, i) => texts[i].includes(q));
+    if (named.length) return named;
+  }
   const exact = having(q.split(' '));
   return exact.length ? exact : having(mend(q, texts));
 }
+
+/** Whether `name`, or its last part after a `/`, is just what `query` says. */
+export const isNamed = (name: string, query: string): boolean => {
+  const q = plain(query);
+  return !!q && (plain(name) === q || plain(name.split('/').pop() || '') === q);
+};
 
 /** Show the rows that `query` means, hide the others; how many show. */
 export function siftRows(rows: Iterable<HTMLElement>, query: string, text: (row: HTMLElement) => string): number {

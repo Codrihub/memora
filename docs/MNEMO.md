@@ -221,6 +221,11 @@ parts (instructions, tools, your messages and attachments, answers, tool results
 what is kept free for the reply, where the chat will be folded into a summary, and what the
 chat has sent, read from the provider's cache and written so far.
 
+The line under a reply names both numbers: `Context 32k of 1M` is what the chat held after it,
+`Used 555k` what the reply took. The second is the larger one because every request sends the
+whole chat again, and a reply that opens notes and tools takes several: `24 requests`. Press the
+line for what was sent and written. The console ends a reply with the same numbers.
+
 Sizes are estimated before a request and corrected with what the provider counts, per model, so
 the figures are right from the second message on. **Settings → Mnemo → Token use** adds up every
 request by day, model and job (answers, sub-agents, summaries, titles, pictures), chats you

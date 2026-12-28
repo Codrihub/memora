@@ -341,12 +341,14 @@ export type ChatEvent =
   | { type: 'now' }
   /** The chat's memory after a step, while the reply goes on. */
   | { type: 'context'; context?: ChatContext }
+  /** The model's answer came out broken and is asked for again: this step's text is void. */
+  | { type: 'again' }
   | { type: 'tool_start'; id: string; name: string; args: unknown }
   | { type: 'tool_end'; id: string; name: string; ok: boolean; summary: string; ms: number; shown?: Shown[]; output?: unknown; plan?: PlanItem[] }
   | ({ type: 'sub' } & SubEvent)
   | ({ type: 'agents' } & AgentsEvent)
   | { type: 'error'; message: string }
-  | { type: 'done'; input_tokens: number; output_tokens: number; title: string | null; context?: ChatContext; ms?: number }
+  | { type: 'done'; input_tokens: number; output_tokens: number; /** How many requests the tokens are added up over. */ requests?: number; title: string | null; context?: ChatContext; ms?: number }
   /** First thing a viewer hears: how long the reply had been running (events then carry
    *  `run_ms`, their time since the reply began). */
   | { type: 'clock'; elapsed: number };

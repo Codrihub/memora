@@ -1,4 +1,4 @@
-import { sift } from '../sift';
+import { isNamed, sift } from '../sift';
 import { t } from '../i18n';
 import { attr, esc, useStyles } from '../dom';
 import { fadeScroll } from './scroll-fade';
@@ -216,7 +216,12 @@ export function createSelect(cfg: SelectConfig): Select {
     let html = '';
     let group: string | undefined;
     const fits = new Set(sift(options, q, (o) => o.label + ' ' + (o.hint || '') + ' ' + (o.group || '')));
-    options.forEach((o, i) => {
+    // In its group, the one that is called just that comes first.
+    const at = new Map<string | undefined, number>();
+    for (const o of options) if (!at.has(o.group)) at.set(o.group, at.size);
+    const order = options.map((o, i) => ({ o, i, named: isNamed(o.label, q) }));
+    if (q) order.sort((a, b) => at.get(a.o.group)! - at.get(b.o.group)! || Number(b.named) - Number(a.named) || a.i - b.i);
+    order.forEach(({ o, i }) => {
       if (!fits.has(o)) return;
       if (o.group && o.group !== group) html += `<li class="ui-sel-g" role="presentation">${esc(o.group)}</li>`;
       group = o.group;
@@ -231,7 +236,8 @@ export function createSelect(cfg: SelectConfig): Select {
     });
     list.innerHTML = html;
     (pop.querySelector('.ui-sel-empty') as HTMLElement).hidden = shown.length > 0;
-    const cur = shown.findIndex((i) => options[i].value === value);
+    const named = q ? shown.findIndex((i) => isNamed(options[i].label, q)) : -1;
+    const cur = named >= 0 ? named : shown.findIndex((i) => options[i].value === value);
     setActive(cur >= 0 ? cur : shown.findIndex((i) => !options[i].disabled));
   };
 

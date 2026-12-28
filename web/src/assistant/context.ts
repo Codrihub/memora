@@ -59,7 +59,8 @@ const CSS = `
 .cx-rows small{min-width:32px;text-align:end;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .cx-rows .sub{color:var(--muted);padding-inline-start:12px}
 .cx-rows .two{grid-column:1/3}
-.cx-sec .cx-rows b{grid-column:3/5}
+:is(.cx-sec .cx-rows,.cx-cost) b{grid-column:3/5}
+.cx-cost .sum{padding-top:10px;border-top:1px solid var(--line)}.cx-cost b.sum{margin-inline-start:-10px}
 .cx-sec{display:flex;flex-direction:column;gap:9px;padding-top:12px;border-top:1px solid var(--line)}
 .cx-sec h4{margin:0;font-size:12.5px;font-weight:650;display:flex;justify-content:space-between;gap:10px}
 .cx-sec h4 span{font-weight:450;color:var(--muted)}
@@ -166,6 +167,44 @@ export function spentHTML(c: A.ChatContext, title = t('This chat so far')): stri
     <div class="cx-rows">${row(t('Sent'), all.input)}${all.cached ? row(t('of it from the provider’s cache'), all.cached, true) : ''}${row(t('Written'), all.output)}${
       all.thinking ? row(t('of it thinking'), all.thinking, true) : ''
     }${others.map((o) => row(jobLabel(o.j), o.s.input + o.s.output, true)).join('')}</div><p>${t('Every request sends the whole memory again, so this adds up faster than the chat grows.')}</p></div>`;
+}
+
+/** What one reply took. `held` and `room` are the chat's memory after it (0: not known). */
+export interface ReplyCost {
+  model: string;
+  input: number;
+  output: number;
+  requests: number;
+  held: number;
+  room: number;
+}
+
+export const noCost = (): ReplyCost => ({ model: '', input: 0, output: 0, requests: 0, held: 0, room: 0 });
+
+const heldText = (c: ReplyCost): string => (c.room ? t('{used} of {win}', { used: A.fmtTokens(c.held), win: A.fmtTokens(c.room) }) : A.fmtTokens(c.held));
+
+/** "Context 32k of 1M · Used 555k · 24 requests": what the chat holds and what the reply took are
+ *  easily taken for one another, so each is named. */
+export function costLineHTML(c: ReplyCost): string {
+  const all = c.input + c.output;
+  return [c.held ? `${t('Context')} ${heldText(c)}` : '', all ? `${t('Used')} ${A.fmtTokens(all)}` : '', (all || c.held) && c.requests ? tn(c.requests, '{n} request', '{n} requests') : '']
+    .filter(Boolean)
+    .map((x) => `<span>${esc(x)}</span>`)
+    .join('<i></i>');
+}
+
+/** The same numbers in full; `subs` is what the reply's sub-agents took. */
+export function replyCostHTML(c: ReplyCost, subs: number): string {
+  useStyles('cx-css', CSS);
+  const row = (label: string, n: string, cls = '', from = ''): string => `<span class="two ${cls}">${esc(label)}${from ? `<em>${esc(from)}</em>` : ''}</span><b class="${cls === 'sum' ? cls : ''}">${esc(n)}</b>`;
+  const all = c.input + c.output;
+  return `<div class="mn-cx-h"><b>${t('This reply')}</b></div><div class="cx-rows cx-cost">${c.held ? row(t('Context'), heldText(c), '', t('What the chat held after this reply')) : ''}${
+    all
+      ? row(t('Used'), A.fmtTokens(all), c.held ? 'sum' : '', c.requests > 1 ? t('Every request sends the whole memory again, so this adds up faster than the chat grows.') : '') +
+        row(t('Sent'), A.fmtTokens(c.input), 'sub') +
+        row(t('Written'), A.fmtTokens(c.output), 'sub')
+      : ''
+  }${c.requests ? row(t('Requests'), String(c.requests), all ? 'sub' : '') : ''}${subs ? row(t('Sub-agents, on their own'), A.fmtTokens(subs)) : ''}</div>`;
 }
 
 /** The window and where its size comes from; a guess offers to set the real one. */

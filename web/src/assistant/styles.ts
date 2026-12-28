@@ -158,12 +158,23 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 25%,transparent);border-top-color:var(--accent);animation:mnSpin .7s linear infinite}
 @keyframes mnSpin{to{transform:rotate(360deg)}}
 
-.mn-foot{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:28px;font-size:11.5px;color:var(--text-3,var(--muted))}
+.mn-foot{display:grid;grid-template-columns:auto minmax(0,auto) 1fr;align-items:center;gap:2px 8px;min-width:0;max-width:100%;min-height:28px;font-size:11.5px;color:var(--text-3,var(--muted))}
 .mn-foot-a{display:inline-flex;gap:2px;margin-left:-6px}
-.mn-foot-m{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.mn-foot-m>span{white-space:nowrap}
+/* A long model name gives way; the numbers and the time stay in the bubble. */
+.mn-foot-m{grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* What the reply took: a line of its own where the chat is narrow, else beside the model. */
+.mn-foot-c{grid-column:1/-1;grid-row:2;justify-self:start;display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0;padding:2px 0;border:0;background:none;color:inherit;font:inherit;font-variant-numeric:tabular-nums;text-align:start;cursor:pointer}
+.mn-foot-c>span{white-space:nowrap}
+.mn-foot-c:is(:hover,[aria-expanded=true]){color:var(--fg)}
+.mn-foot-c:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+@media (pointer:coarse){.mn-foot-c{min-height:32px}}
+@container (min-width:620px){
+  .mn-foot{display:flex}
+  .mn-foot-c{flex:none}
+  .mn-foot-m+.mn-foot-c::before{content:'';width:3px;height:3px;margin-inline-end:2px;border-radius:50%;background:currentColor;opacity:.6}
+}
 /* When it was said: with the pointer on the reply; always there on touch, which has no pointer. */
-.mn-foot time{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transition:opacity .15s}
+.mn-foot time{grid-column:3;grid-row:1;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transition:opacity .15s}
 .mn-turn:hover .mn-foot time,.mn-foot:focus-within time{opacity:1}
 @media (hover:none){.mn-foot time{opacity:1}}
 .mn-foot i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.6;flex:none}
@@ -744,11 +755,6 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-cx-r .i{flex:none;width:18px;height:18px;stroke-width:1.7;color:var(--muted)}
 .mn-cx-r:hover .i{color:var(--fg)}
 @media (pointer:coarse){.mn-cx-r{min-height:50px;font-size:14.5px}}
-/* A long model name gives way; the numbers and the time stay in the bubble. */
-.mn-foot{min-width:0;max-width:100%}
-.mn-foot .mn-foot-m{min-width:0;max-width:100%;overflow:hidden}
-.mn-foot .mn-foot-m>span{flex:none;white-space:nowrap}
-.mn-foot .mn-foot-m>span:first-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .mn-cx-more{padding:0;border:0;background:none;color:var(--fg);font:inherit;font-weight:600;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px;cursor:pointer}
 .mn-cx-more:hover{text-decoration-color:currentColor}
 .mn-cx-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}

@@ -27,7 +27,7 @@ import { renderReply, resolveNote } from './md';
 import { SkillMenu, skillsList } from './skill-menu';
 import { friendlyError, plainError } from './errors';
 import { eventTime, fmtSecs, runStart, turnTook } from './clock';
-import { compactPick, fillHTML, partsBarHTML, partsHTML, roomOf, spentHTML, windowHTML } from './context';
+import { compactPick, costLineHTML, fillHTML, noCost, partsBarHTML, partsHTML, replyCostHTML, roomOf, spentHTML, windowHTML, type ReplyCost } from './context';
 import { openModelSettings } from './model-settings';
 import { boardCardHTML, boardPaths, boardsHTML, markNoteBoards, wireBoards } from './boards';
 import { closePreview, mountArt } from './art';
@@ -356,6 +356,10 @@ interface ActStats {
 /** What the server says of a change that went to the owner's queue. */
 const WAITS = 'waits for your approval';
 const ACTS = new WeakMap<HTMLElement, ActStats>();
+/** What each reply took, by the line under it. */
+const COSTS = new WeakMap<HTMLElement, ReplyCost>();
+/** Closes the small panel that is open. */
+let CLOSE_POP: (() => void) | null = null;
 
 /** What a reply asked for and the owner has not decided yet, with the way there. */
 function paintWaits(line: HTMLElement): void {
@@ -1521,12 +1525,65 @@ export class ChatView {
     return `${this.memoryFill()}${c ? partsHTML(c) + windowHTML(c) + spentHTML(c, t('Token use')) : ''}<p>${esc(words)}</p>`;
   }
 
-  /** The meter's panel: what fills the memory, what happens then, and the way to the details. */
-  private contextMenu(): void {
-    document.querySelector('.mn-cx')?.remove();
+  /** A small panel over `at`, `end` when it lines up with its right side; a press outside or
+   *  Escape closes it. */
+  private popup(at: HTMLElement, label: string, end: boolean, gone?: () => void): { pop: HTMLElement; place: () => void; close: () => void } {
+    CLOSE_POP?.();
     const pop = el('div', 'mn-cx');
     pop.setAttribute('role', 'dialog');
-    pop.setAttribute('aria-label', t('Chat memory'));
+    pop.setAttribute('aria-label', label);
+    const close = (): void => {
+      pop.remove();
+      if (CLOSE_POP === close) CLOSE_POP = null;
+      gone?.();
+      document.removeEventListener('pointerdown', out, true);
+      document.removeEventListener('keydown', key, true);
+    };
+    const out = (e: Event): void => {
+      const on = e.target as HTMLElement;
+      // The list of the compact point opens over the panel.
+      if (!pop.contains(on) && !at.contains(on) && !on.closest('.ui-sel-pop,.ui-sel-scrim')) close();
+    };
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    };
+    const place = (): void => {
+      document.body.append(pop);
+      const r = at.getBoundingClientRect();
+      const w = Math.min(348, window.innerWidth - 24);
+      pop.style.width = w + 'px';
+      pop.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, end ? r.right - w : r.left)) + 'px';
+      // Above what was pressed, or under it where the page leaves no room there.
+      if (r.top - 20 >= pop.offsetHeight || r.top > window.innerHeight - r.bottom) pop.style.bottom = window.innerHeight - r.top + 8 + 'px';
+      else pop.style.top = r.bottom + 8 + 'px';
+      document.addEventListener('pointerdown', out, true);
+      document.addEventListener('keydown', key, true);
+    };
+    CLOSE_POP = close;
+    return { pop, place, close };
+  }
+
+  /** What a reply took, next to what the chat held after it; pressed again it closes. */
+  private costMenu(at: HTMLElement): void {
+    const cost = COSTS.get(at.closest<HTMLElement>('.mn-foot')!);
+    if (!cost) return;
+    if (at.getAttribute('aria-expanded') === 'true') return CLOSE_POP?.();
+    const { pop, place } = this.popup(at, t('This reply'), false, () => at.removeAttribute('aria-expanded'));
+    const subs = Array.from(at.closest('.mn-turn')?.querySelectorAll<HTMLElement>('.mn-sub') || []).map(subSt);
+    pop.innerHTML = replyCostHTML(
+      cost,
+      subs.reduce((n, s) => n + s.tin + s.tout, 0),
+    );
+    at.setAttribute('aria-expanded', 'true');
+    place();
+  }
+
+  /** The meter's panel: what fills the memory, what happens then, and the way to the details. */
+  private contextMenu(): void {
+    const { pop, place, close } = this.popup(this.meter, t('Chat memory'), true, () => (this.cxPaint = null));
     const head = `<div class="mn-cx-h"><b>${t('Chat memory')}</b></div>`;
     let details = false;
     let drawn = '';
@@ -1542,31 +1599,7 @@ export class ChatView {
       else pop.append(pick);
     };
     this.cxPaint();
-    document.body.append(pop);
-    const r = this.meter.getBoundingClientRect();
-    const w = Math.min(348, window.innerWidth - 24);
-    pop.style.width = w + 'px';
-    pop.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.right - w)) + 'px';
-    pop.style.bottom = window.innerHeight - r.top + 8 + 'px';
-    const close = (): void => {
-      pop.remove();
-      this.cxPaint = null;
-      document.removeEventListener('pointerdown', out, true);
-      document.removeEventListener('keydown', esc2, true);
-    };
-    const out = (e: Event): void => {
-      const at = e.target as HTMLElement;
-      // The list of the compact point opens over the panel.
-      if (!pop.contains(at) && !this.meter.contains(at) && !at.closest('.ui-sel-pop,.ui-sel-scrim')) close();
-    };
-    const esc2 = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        close();
-      }
-    };
-    document.addEventListener('pointerdown', out, true);
-    document.addEventListener('keydown', esc2, true);
+    place();
     pop.onclick = (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cx]');
       if (!b) return;
@@ -2194,8 +2227,12 @@ export class ChatView {
 
   private contextWindow(): number {
     const s = A.mnemoState();
+    return s ? this.windowOf(this.model || A.fallbackModel(s)) : 0;
+  }
+
+  private windowOf(key: string): number {
+    const s = A.mnemoState();
     if (!s) return 0;
-    const key = this.model || A.fallbackModel(s);
     const m = s.models.find((x) => A.modelKey(x) === key);
     return m?.context_window || s.prefs.context_tokens || s.defaults.context_tokens;
   }
@@ -2708,7 +2745,7 @@ export class ChatView {
       return;
     }
     let turn: HTMLElement | null = null;
-    let tokens = { in: 0, out: 0, model: '' };
+    let cost = noCost();
     let lastUser = 0;
     let lastModel = '';
     /** The turn's answers' `took_ms`: how long its reply took, as it showed live. */
@@ -2717,8 +2754,8 @@ export class ChatView {
     let answered = 0;
     const finishTurn = (): void => {
       if (turn) this.finishAct(turn.querySelector<HTMLElement>('.mn-tb')!, turnTook(took) || undefined);
-      if (turn) this.footer(turn, tokens.model, tokens.in, tokens.out, answered);
-      tokens = { in: 0, out: 0, model: '' };
+      if (turn) this.footer(turn, cost, answered);
+      cost = noCost();
       took = [];
       answered = 0;
     };
@@ -2763,11 +2800,20 @@ export class ChatView {
           }
           lastModel = meta.model;
         }
-        if (typeof meta.model === 'string') tokens.model = meta.model;
+        if (typeof meta.model === 'string') cost.model = meta.model;
         if (meta.took_ms !== undefined) took.push(meta.took_ms);
         answered = m.created_at;
-        tokens.in += Number(meta.input_tokens || 0);
-        tokens.out += Number(meta.output_tokens || 0);
+        cost.input += Number(meta.input_tokens || 0);
+        cost.output += Number(meta.output_tokens || 0);
+        if (typeof meta.error !== 'string') cost.requests++;
+        // The chat after this answer: as noted with it, else its own request and what it wrote.
+        if (Array.isArray(meta.memory)) [cost.held, cost.room] = (meta.memory as unknown[]).map(Number) as [number, number];
+        else if (meta.input_tokens) {
+          cost.held = Number(meta.input_tokens) + Number(meta.output_tokens || 0);
+          cost.room = this.windowOf(cost.model);
+        }
+        // The reply's own total, where it was noted: it counts broken answers asked for again too.
+        if (Array.isArray(meta.took)) [cost.input, cost.output, cost.requests] = (meta.took as unknown[]).map(Number) as [number, number, number];
         if (typeof meta.error === 'string') body.append(this.errorCard(meta.error));
         if (typeof meta.thinking === 'string' && meta.thinking) {
           this.thought(body, meta.thinking);
@@ -3234,7 +3280,7 @@ export class ChatView {
     }
   }
 
-  private footer(turn: HTMLElement, model: string, tin: number, tout: number, at: number): void {
+  private footer(turn: HTMLElement, cost: ReplyCost, at: number): void {
     const body = turn.querySelector<HTMLElement>('.mn-tb')!;
     body.querySelector('.mn-foot')?.remove();
     body.querySelector(':scope > .mn-rel')?.remove();
@@ -3249,7 +3295,7 @@ export class ChatView {
       .map((x) => x.dataset.raw || '')
       .join('\n\n')
       .trim();
-    const bits = [model ? A.modelLabel(A.mnemoState(), model) : '', tin || tout ? t('{tin} in · {tout} out', { tin: A.fmtTokens(tin), tout: A.fmtTokens(tout) }) : ''].filter(Boolean);
+    const line = costLineHTML(cost);
     const f = el(
       'div',
       'mn-foot',
@@ -3261,9 +3307,10 @@ export class ChatView {
             )}</button>`
           : ''
       }<button type="button" class="mn-ibtn" data-regen title="${t('Regenerate this reply')}" aria-label="${t('Regenerate this reply')}">${icon('refresh')}</button></span>${
-        bits.length ? `<span class="mn-foot-m" title="${attr(t('Every request sends the whole memory again, so this adds up faster than the chat grows.'))}">${bits.map((b) => `<span>${esc(b)}</span>`).join('<i></i>')}</span>` : ''
-      }${at ? timeHTML(at) : ''}`,
+        cost.model ? `<span class="mn-foot-m">${esc(A.modelLabel(A.mnemoState(), cost.model))}</span>` : ''
+      }${line ? `<button type="button" class="mn-foot-c" data-cost title="${attr(t('Token details'))}" aria-haspopup="dialog">${line}</button>` : ''}${at ? timeHTML(at) : ''}`,
     );
+    COSTS.set(f, cost);
     if (raw) f.dataset.raw = raw;
     body.append(f);
   }
@@ -3481,6 +3528,11 @@ export class ChatView {
     }
     if (tg.closest('[data-seemem]')) {
       openMnemoSettings('memory');
+      return;
+    }
+    const cost = tg.closest<HTMLElement>('[data-cost]');
+    if (cost) {
+      this.costMenu(cost);
       return;
     }
     const copy = tg.closest<HTMLElement>('[data-copy]');
@@ -3981,6 +4033,14 @@ export class ChatView {
           case 'now':
             if (!hurried) hurry(true);
             break;
+          case 'again':
+            // What the broken answer wrote goes, its thinking too.
+            md?.remove();
+            closeText();
+            answering = false;
+            body.querySelector(':scope > .mn-act .mn-tools > .mn-thought:last-child')?.remove();
+            think(true, t('Waiting for the model to answer again'));
+            break;
           case 'thinking':
             think(true);
             this.thought(body, ev.delta);
@@ -4084,7 +4144,11 @@ export class ChatView {
             if (typeof ev.ms === 'number' && ev.ms > 0) doneMs = ev.ms;
             think(false);
             closeText();
-            this.footer(turn, model, ev.input_tokens, ev.output_tokens, Date.now() / 1000);
+            this.footer(
+              turn,
+              { model, input: ev.input_tokens, output: ev.output_tokens, requests: ev.requests ?? 0, held: ev.context?.used ?? 0, room: ev.context ? roomOf(ev.context) : 0 },
+              Date.now() / 1000,
+            );
             this.scrollEnd();
             this.setContext(ev.context);
             if (this.session) this.session = { ...this.session, title: ev.title || this.session.title, updated_at: Date.now() / 1000 };
