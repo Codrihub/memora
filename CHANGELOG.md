@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Five modes for what Mnemo may do without asking**: Read only, Ask first, Ask for big changes (small edits go ahead,
+  deleting, moving and rewriting ask), Never ask (only sub-agents still do) and Full auto, which was called Auto.
+- **Reply to a message**, Mnemo's or your own, or to a few selected words of it.
+- **Queued messages can be edited** where they are. One waits until you save, also when its turn comes.
+- **An order of models for sub-agents** (Settings, Mnemo, Jobs). When none answers, the sub-agent stops, spends nothing
+  more and waits in Needs you for a model; picked one, it goes on from where it stopped.
+- `search_memory` takes a `pattern` for how notes are written, such as numbered lists, and counts them per folder.
+
+### Changed
+
+- **Sub-agents run on the chat's own model**, not on the default model and its fallbacks, and Mnemo starts them only for
+  work that needs them: three at most, unless your message asks for more. One is done as soon as it answered, and idle
+  only while the plan has steps left. Their instructions, activity and answer stay closed until you open them.
+- **One line above the message box** says what Mnemo is at, how far the plan is and how many messages wait. Plan and
+  Queue open on their own, a few rows or all, and stay as you left them.
+- The line under a reply stays one line on every screen.
+- The tool that starts sub-agents no longer lists every model, so a provider with hundreds of them no longer makes every
+  request larger.
+
 ## [3.5.2] - 2026-12-29
 
 A small round: folders keep the order you give them, you can ask what an agent did, and Mnemo asks again when a

@@ -363,8 +363,8 @@ person edits.
 The tools follow everything other note tools follow: key scopes (`write` for
 every tool that changes something), per-key tool lists, server-wide switches,
 privacy rules (a hidden board answers "not found") and note locks. For Mnemo,
-Ask first asks before each change, Auto goes ahead, and Read only allows only
-the read tools. Every change is a normal save: one commit in the note's
+its mode decides which changes ask first, and Read only allows only the read
+tools. Every change is a normal save: one commit in the note's
 history and a live update on every open board. Several boards in one note:
 one board note per board, each embedded with `kanban_embed`.
 

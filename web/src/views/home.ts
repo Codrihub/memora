@@ -1,6 +1,8 @@
 // Overview: greeting, KPIs, "Your AIs today", "Needs you", notes, agents, live activity, recent changes and technical details.
 
 import { setCount } from '../ui/counts';
+import { listStuck, type Stuck } from '../assistant/api';
+import { settleStuck } from '../assistant/stuck';
 import { paintNeedsPage, renderNeedsShell, type NeedRow } from './needs';
 import { mountDueSection } from './due-section';
 import { openTimeline } from './logs';
@@ -567,14 +569,16 @@ async function pump(): Promise<void> {
 }
 
 async function loadOnce(): Promise<void> {
-  const [k, f, o, u, rules, backups] = await Promise.all([
+  const [k, f, o, u, rules, backups, st] = await Promise.all([
     apiGet<KeysResult | KeyRow[]>('/api/keys').catch(() => null),
     loadFeed('1d', 500).catch(() => [] as ActivityItem[]),
     apiGet<{ connections?: { key_id: string }[] }>('/api/oauth/clients').catch(() => null),
     update ? Promise.resolve(update) : updateInfo(state.health.version || '').catch(() => null),
     loadSourceRules().catch(() => null),
     apiGet<{ plan: { enabled: boolean; last: { at: number; ok: boolean; error: string } | null } | null }>('/api/backups/auto').catch(() => null),
+    listStuck().catch(() => null),
   ]);
+  stuck = st?.stuck || [];
   const last = backups?.plan?.enabled ? backups.plan.last : null;
   backupFailed = last && !last.ok ? last : null;
   update = u;
@@ -1231,7 +1235,7 @@ interface Need {
   /** Dismissed under this key (a refusal comes back when a newer one happens). */
   id: string;
   /** What kind of thing needs you: sets the label. */
-  kind: 'approval' | 'backup' | 'refused' | 'waiting' | 'sources' | 'update';
+  kind: 'approval' | 'agent' | 'backup' | 'refused' | 'waiting' | 'sources' | 'update';
   html: string;
   action: string;
   run: () => void;
@@ -1291,6 +1295,9 @@ let askSources = false;
 /** The last automatic backup, when it failed. */
 let backupFailed: { at: number; error: string } | null = null;
 
+/** Sub-agents that stopped because no model answered: each goes on once the owner picks one. */
+let stuck: Stuck[] = [];
+
 /** What needs you now, and what of it was dismissed. */
 function needs(): { shown: Need[]; hidden: Need[] } {
   const out: Need[] = [];
@@ -1310,6 +1317,18 @@ function needs(): { shown: Need[]; hidden: Need[] } {
       run: () => openReview(),
     });
   }
+  for (const s of stuck)
+    out.push({
+      id: `agent:${s.chat}:${s.agent}@${s.at}`,
+      kind: 'agent',
+      html: `${t('{agent} stopped: its model did not answer.', { agent: `<b>${esc(s.agent)}</b>` })}<small>${esc(s.title)}</small>`,
+      action: t('Pick a model'),
+      run: () =>
+        settleStuck(s, (left) => {
+          stuck = left;
+          paintNeeds();
+        }),
+    });
   if (backupFailed)
     out.push({
       id: `backup:${backupFailed.at}`,
@@ -1400,7 +1419,7 @@ function needs(): { shown: Need[]; hidden: Need[] } {
   return { shown: out.filter((n) => !put(n)), hidden: out.filter(put) };
 }
 
-const NEED_LABEL: Record<Need['kind'], string> = { approval: t('Approvals'), backup: t('Automatic backups'), refused: t('Access refused today'), waiting: t('Not connected yet'), sources: t('Sources for notes'), update: t('Update available') };
+const NEED_LABEL: Record<Need['kind'], string> = { approval: t('Approvals'), agent: t('Sub-agent without a model'), backup: t('Automatic backups'), refused: t('Access refused today'), waiting: t('Not connected yet'), sources: t('Sources for notes'), update: t('Update available') };
 
 /** How many items the Overview shows; Show all opens the page with every one (needs.ts), so the card never outgrows its row. */
 const NEEDS_MAX = 2;

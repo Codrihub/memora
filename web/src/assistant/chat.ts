@@ -27,6 +27,8 @@ import { renderReply, resolveNote } from './md';
 import { SkillMenu, skillsList } from './skill-menu';
 import { friendlyError, plainError } from './errors';
 import { eventTime, fmtSecs, runStart, turnTook } from './clock';
+import { PERM_MODES, permChip, permMode, permOptions } from './modes';
+import { settleStuck } from './stuck';
 import { compactPick, costLineHTML, fillHTML, noCost, partsBarHTML, partsHTML, replyCostHTML, roomOf, spentHTML, windowHTML, type ReplyCost } from './context';
 import { openModelSettings } from './model-settings';
 import { boardCardHTML, boardPaths, boardsHTML, markNoteBoards, wireBoards } from './boards';
@@ -430,14 +432,7 @@ const THINK_LEVELS: { v: A.ThinkLevel; label: string; hint: string }[] = [
 /** The levels a model gets when nothing is known about it. */
 const COMMON_LEVELS = THINK_LEVELS.slice(0, 5);
 
-/** Permission modes: what Mnemo may do without asking (one setting for every chat). */
-type PermMode = 'ask' | 'auto' | 'read';
-const PERM_MODES: { v: PermMode; label: string; hint: string; icon: string; toast: string }[] = [
-  { v: 'ask', label: t('Ask first'), hint: t('Asks before it changes notes or runs sub-agents'), icon: 'shield', toast: t('Ask first: {mnemo} asks before it changes notes or runs sub-agents', { mnemo: A.MNEMO }) },
-  { v: 'auto', label: t('Auto'), hint: t('Changes and sub-agents go ahead without asking'), icon: 'bolt', toast: t('Auto: {mnemo} makes changes and runs sub-agents without asking', { mnemo: A.MNEMO }) },
-  { v: 'read', label: t('Read only'), hint: t('Only reads and answers; never changes notes'), icon: 'eye', toast: t('Read only: {mnemo} reads and answers, and never changes your notes', { mnemo: A.MNEMO }) },
-];
-const permMode = (p: string | null | undefined): PermMode => (p === 'auto' || p === 'read' ? p : 'ask');
+const REPLY_BTN = `<button type="button" class="mn-ibtn mn-rp-b" data-reply title="${t('Reply to this message')}" aria-label="${t('Reply to this message')}">${icon('enter')}</button>`;
 
 /** What the mascot says on the welcome screen: hello first, then the rest in another order each time. */
 function smallTalk(): string[] {
@@ -458,6 +453,25 @@ function smallTalk(): string[] {
   }
   return [hello, ...rest];
 }
+
+/** The lists of the tray above the message box, each closed, short or whole. */
+type TrayPart = 'plan' | 'queue';
+type TraySize = 'off' | 'few' | 'all';
+const TRAY_KEY = 'memora.mnemo.tray';
+/** Rows of a short list. */
+const TRAY_FEW = 3;
+const TRAY: Record<TrayPart, TraySize> = (() => {
+  const all: TraySize[] = ['off', 'few', 'all'];
+  const std: TraySize = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches ? 'off' : 'few';
+  let kept: Partial<Record<TrayPart, TraySize>> = {};
+  try {
+    kept = JSON.parse(localStorage.getItem(TRAY_KEY) || '{}') || {};
+  } catch {
+    /* storage blocked or damaged: the usual sizes */
+  }
+  const of = (v: TraySize | undefined): TraySize => (v && all.includes(v) ? v : std);
+  return { plan: of(kept.plan), queue: of(kept.queue) };
+})();
 
 export class ChatView {
   readonly el: HTMLElement;
@@ -482,8 +496,10 @@ export class ChatView {
   private queue: A.Queued[] = [];
   /** The queue is paused after a failed reply (Try again comes first). */
   private qHeld = false;
-  /** The whole queue is shown (otherwise three rows, the rest by scrolling). */
-  private qAll = false;
+  /** The queued message being changed here, with its form (kept while the queue is drawn again). */
+  private qEdit: { id: number; form: HTMLFormElement; keep: number } | null = null;
+  /** The message the next one answers. */
+  private replyTo: A.ReplyTo | null = null;
   /** Following this chat for other devices' messages, replies and queue changes. */
   private watchCtrl: AbortController | null = null;
   private watchSid = '';
@@ -575,14 +591,15 @@ export class ChatView {
           <div class="mn-col mn-tray-hc"><div class="mn-col-in"><div class="mn-tray-h">
             <button type="button" class="mn-live" hidden aria-live="polite"><span class="mm-in">${faceHTML('think')}</span><span class="mn-live-t"></span><span class="mn-live-s"></span>${icon('chev-right')}</button>
             <button type="button" class="mn-now" hidden title="${t('Stop thinking and answer with what it has')}">${icon('bolt')}<span>${t('Answer now')}</span></button>
-            <b class="mn-plan-ttl"></b>
-            <button type="button" class="mn-plan-h" aria-expanded="true"><span class="mn-plan-n"></span><i class="mn-plan-bar" aria-hidden="true"><i></i></i>${icon('chev-down', 'i mn-plan-chev')}</button>
-            <button type="button" class="mn-plan-x" aria-label="${t('Clear the plan')}" title="${t('Clear the plan')}">${icon('close')}</button>
+            <b class="mn-tray-t"></b>
+            <button type="button" class="mn-tc" data-part="plan" hidden>${icon('review')}<span></span><b></b></button>
+            <button type="button" class="mn-tc" data-part="queue" hidden>${icon('chat')}<span>${t('Queue')}</span><b></b></button>
           </div></div></div>
-          <div class="mn-col mn-plan-c"><div class="mn-col-in"><div class="mn-plan" role="list" aria-label="${t('Plan')}"></div></div></div>
-          <div class="mn-col mn-queue-c"><div class="mn-col-in"><div class="mn-queue"></div></div></div>
+          <div class="mn-col mn-plan-c"><div class="mn-col-in"><div class="mn-part"><div class="mn-plan" role="list"></div><div class="mn-part-f" data-foot="plan"></div></div></div></div>
+          <div class="mn-col mn-queue-c"><div class="mn-col-in"><div class="mn-part mn-queue"></div></div></div>
         </div></div></div>
         <div class="mn-comp-box">
+          <div class="mn-rp" hidden>${icon('enter')}<div><b></b><span></span></div><button type="button" class="mn-ibtn" data-rp-x aria-label="${t('Cancel')}" title="${t('Cancel')}">${icon('close')}</button></div>
           <div class="mn-att" aria-live="polite"><div class="mn-att-in"></div></div>
           <textarea rows="1" maxlength="40000" placeholder="${t('Ask {mnemo} about your notes…', { mnemo: A.MNEMO })}" aria-label="${t('Message to {mnemo}', { mnemo: A.MNEMO })}"></textarea>
           <div class="mn-comp-bar">
@@ -630,19 +647,23 @@ export class ChatView {
     this.liveEl = this.el.querySelector('.mn-live')!;
     this.planEl = this.el.querySelector('.mn-plan')!;
     this.trayEl = this.el.querySelector('.mn-tray')!;
-    this.el.querySelector<HTMLButtonElement>('.mn-plan-h')!.onclick = () => {
-      this.planFolded = !this.planFolded;
-      this.trayEl.classList.toggle('folded', this.planFolded);
-      this.el.querySelector('.mn-plan-h')!.setAttribute('aria-expanded', String(!this.planFolded));
-    };
-    // The owner puts a plan away that is no longer wanted (only while no reply runs).
-    this.el.querySelector<HTMLButtonElement>('.mn-plan-x')!.onclick = () => {
-      const sid = this.session?.id;
-      if (!sid || this.busy) return;
-      this.sessionPlan = [];
-      this.showPlan(null);
-      void A.clearPlan(sid).catch((e: Error) => toast(e.message, 'err'));
-    };
+    // Plan and Queue in the bar open and close their own list; closed, the bar is one line.
+    this.trayEl.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-part],[data-size],[data-plan-x]');
+      if (!b) return;
+      if (b.dataset.part) this.sizeTray(b.dataset.part as TrayPart, TRAY[b.dataset.part as TrayPart] === 'off' ? 'few' : 'off');
+      else if (b.dataset.size) {
+        const p = b.dataset.size as TrayPart;
+        this.sizeTray(p, TRAY[p] === 'all' ? 'few' : 'all');
+      } else {
+        // The owner puts a plan away that is no longer wanted (only while no reply runs).
+        const sid = this.session?.id;
+        if (!sid || this.busy) return;
+        this.sessionPlan = [];
+        this.showPlan(null);
+        void A.clearPlan(sid).catch((e: Error) => toast(e.message, 'err'));
+      }
+    });
     // Coming back to the window or tab puts the cursor in the message box, ready to type
     // (desktop only; a click elsewhere on the page still folds the box away).
     const comeBack = (): void => {
@@ -843,6 +864,7 @@ export class ChatView {
       }
     });
     this.plusEl.onclick = () => this.pickAttach();
+    this.el.querySelector<HTMLElement>('[data-rp-x]')!.onclick = () => this.setReply(null);
     const qbox = this.el.querySelector<HTMLElement>('.mn-queue')!;
     qbox.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-qa]');
@@ -851,11 +873,6 @@ export class ChatView {
       const act = b.dataset.qa!;
       const done = (q: A.QueueState): void => this.setQueue(q);
       const fail = (err: unknown): void => toast((err as Error).message, 'err');
-      if (act === 'all') {
-        this.qAll = !this.qAll;
-        this.paintQueue();
-        return;
-      }
       if (act === 'clear') return void A.queueClear(sid).then(done, fail);
       if (act === 'resume') return void A.queueResume(sid).then(done, fail);
       const row = b.closest<HTMLElement>('[data-q]');
@@ -864,9 +881,9 @@ export class ChatView {
       if (act === 'send') {
         return void A.queueOp(sid, qid, 'send').then(done, fail);
       }
+      if (act === 'edit') return this.editQueued(qid);
       if (act === 'del' || act === 'up' || act === 'down') void A.queueOp(sid, qid, act).then(done, fail);
     });
-    qbox.addEventListener('scroll', () => this.fadeQueue(), { capture: true, passive: true });
     // Drag a queued message onto another to reorder.
     let dragQ = 0;
     qbox.addEventListener('dragstart', (e) => {
@@ -1110,9 +1127,11 @@ export class ChatView {
   private enqueue(): void {
     const text = this.input.value.trim();
     if (!text || !this.session) return;
-    const body = A.chatBody(text, this.model || undefined, this.attach);
+    const re = this.replyTo;
+    const body = A.chatBody(text, this.model || undefined, this.attach, undefined, re);
     const att = this.attach.slice();
     this.input.value = '';
+    this.setReply(null);
     this.attach = [];
     this.paintAtt();
     this.grow();
@@ -1122,6 +1141,7 @@ export class ChatView {
       (e) => {
         toast((e as Error).message, 'err');
         this.input.value = text;
+        this.setReply(re);
         this.attach = att;
         this.paintAtt();
         this.grow();
@@ -1134,7 +1154,8 @@ export class ChatView {
   private async steerNow(raw: string): Promise<void> {
     const text = raw.trim();
     if (!text || !this.session) return;
-    const body = A.chatBody(text, this.model || undefined, this.attach);
+    const body = A.chatBody(text, this.model || undefined, this.attach, undefined, this.replyTo);
+    this.setReply(null);
     this.input.value = '';
     this.attach = [];
     this.paintAtt();
@@ -1157,48 +1178,123 @@ export class ChatView {
     this.paintSend();
   }
 
-  /** The queue above the prompt: three rows (scroll for more, or Show all), each with Send
-   *  now (cuts the reply running), move up and down, and remove. */
+  /** The queue in the tray: each message with Edit, Send now (cuts the reply running) and Remove;
+   *  in the whole list also its full text and Move up and down. */
   private paintQueue(): void {
     const box = this.el.querySelector<HTMLElement>('.mn-queue')!;
+    const n = this.queue.length;
+    if (this.qEdit && !this.queue.some((q) => q.id === this.qEdit!.id)) this.dropEdit();
     this.paintTray();
-    if (!this.queue.length) {
-      this.qAll = false;
+    if (!n) {
       // Kept while the section folds away, then emptied (unless something was queued since).
       window.setTimeout(() => {
         if (!this.queue.length) box.innerHTML = '';
       }, 420);
       return;
     }
-    const n = this.queue.length;
-    const head = this.qHeld
-      ? `<span class="mn-queue-ht warn">${icon('alert')}${t('Paused after an error · {n} waiting', { n })}</span>`
-      : `<span class="mn-queue-ht">${icon('chat')}${t('{n} queued', { n })} · ${this.busy ? t('goes out when {mnemo} finishes', { mnemo: A.MNEMO }) : t('sending…')}</span>`;
-    const tools = [
-      this.qHeld ? `<button type="button" class="mn-qh-b acc" data-qa="resume" title="${t('Send the queue now')}">${icon('send')}<span>${t('Resume')}</span></button>` : '',
-      n > 3 ? `<button type="button" class="mn-qh-b" data-qa="all" aria-expanded="${this.qAll}">${this.qAll ? t('Show less') : t('Show all ({n})', { n })}</button>` : '',
-      `<button type="button" class="mn-qh-b" data-qa="clear" title="${t('Remove every queued message')}">${icon('trash')}<span>${t('Clear')}</span></button>`,
-    ].join('');
-    const sendTitle = this.busy ? t('Send now: cuts the reply and answers this') : t('Send now');
-    box.innerHTML = `<div class="mn-queue-h">${head}<span class="mn-grow"></span>${tools}</div><div class="mn-q-list${this.qAll ? ' all' : ''}">${this.queue
-      .map(
-        (q, i) => `<div class="mn-q-i" data-q="${q.id}" draggable="true"><span class="mn-q-n">${i + 1}</span><span class="mn-q-t" title="${attr(q.text)}">${esc(q.text)}${
-          q.attach.length ? ` <small>+${q.attach.length}</small>` : ''
-        }</span><span class="mn-q-a"><button type="button" class="mn-ibtn" data-qa="send" title="${sendTitle}" aria-label="${t('Send now')}">${icon('send-now')}</button><button type="button" class="mn-ibtn" data-qa="up" title="${t('Move up')}" aria-label="${t('Move up')}"${i === 0 ? ' disabled' : ''}>${icon('arrow')}</button><button type="button" class="mn-ibtn" data-qa="down" title="${t('Move down')}" aria-label="${t('Move down')}"${
-          i === n - 1 ? ' disabled' : ''
-        }>${icon('arrow')}</button><button type="button" class="mn-ibtn" data-qa="del" title="${t('Remove')}" aria-label="${t('Remove')}">${icon('close')}</button></span></div>`,
+    const b = (act: string, ic: string, label: string, off = false, cls = ''): string =>
+      `<button type="button" class="mn-ibtn${cls}" data-qa="${act}" title="${attr(label)}" aria-label="${attr(label)}"${off ? ' disabled' : ''}>${icon(ic)}</button>`;
+    const typing = this.qEdit?.form.contains(document.activeElement);
+    box.innerHTML = `<div class="mn-q-list">${this.queue
+      .map((q, i) =>
+        q.id === this.qEdit?.id
+          ? '<div data-form></div>'
+          : `<div class="mn-q-i" data-q="${q.id}" draggable="true"><span class="mn-q-n">${i + 1}</span><span class="mn-q-t">${esc(q.text)}${q.attach.length ? ` <small>+${q.attach.length}</small>` : ''}</span>${q.editing ? `<span class="mn-q-by">${t('being edited')}</span>` : ''}<span class="mn-q-a">${b('up', 'chev-up', t('Move up'), i === 0, ' far')}${b('down', 'chev-down', t('Move down'), i === n - 1, ' far')}${b('edit', 'edit', t('Edit the message'))}${b(
+              'send',
+              'send-now',
+              this.busy ? t('Send now: cuts the reply and answers this') : t('Send now'),
+            )}${b('del', 'close', t('Remove'))}</span></div>`,
       )
-      .join('')}</div>`;
-    requestAnimationFrame(() => this.fadeQueue());
+      .join('')}</div><div class="mn-part-f">${this.sizeBtn('queue', n)}<span class="mn-grow"></span>${
+      this.qHeld ? `<button type="button" class="mn-tf acc" data-qa="resume">${t('Resume')}</button>` : ''
+    }<button type="button" class="mn-tf" data-qa="clear" title="${t('Remove every queued message')}">${t('Clear')}</button></div>`;
+    if (this.qEdit) {
+      box.querySelector('[data-form]')?.replaceWith(this.qEdit.form);
+      if (typing) this.qEdit.form.querySelector('textarea')!.focus();
+    }
   }
 
-  /** Fade the queue's top or bottom edge while more rows are that way. */
-  private fadeQueue(): void {
-    const l = this.el.querySelector<HTMLElement>('.mn-q-list');
-    if (!l) return;
-    const max = l.scrollHeight - l.clientHeight;
-    l.classList.toggle('ft', l.scrollTop > 2);
-    l.classList.toggle('fb', max - l.scrollTop > 2);
+  /** Change a queued message in its row. It waits meanwhile, also when its turn comes. */
+  private editQueued(id: number): void {
+    const q = this.queue.find((x) => x.id === id);
+    const sid = this.session?.id;
+    if (!q || !sid) return;
+    this.dropEdit(true);
+    const fail = (e: unknown): void => toast((e as Error).message, 'err');
+    const form = el('form', 'mn-q-e') as HTMLFormElement;
+    form.innerHTML = `<textarea rows="1" maxlength="40000" aria-label="${attr(t('Edit the message'))}"></textarea><span><button type="button" class="mn-tf" data-no>${t('Cancel')}</button><button type="submit" class="mn-tf acc">${t(
+      'Save',
+    )}</button></span>`;
+    const ta = form.querySelector('textarea')!;
+    ta.value = q.text;
+    const fit = (): void => {
+      ta.style.height = 'auto';
+      ta.style.height = Math.min(ta.scrollHeight, 180) + 'px';
+    };
+    ta.oninput = fit;
+    ta.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') this.dropEdit(true);
+      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    };
+    form.querySelector<HTMLElement>('[data-no]')!.onclick = () => this.dropEdit(true);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const text = ta.value.trim();
+      if (!text) return ta.focus();
+      if (text === q.text) return this.dropEdit(true);
+      window.clearInterval(this.qEdit?.keep);
+      this.qEdit = null;
+      void A.queueEdit(sid, id, text).then((r) => this.setQueue(r), fail);
+    };
+    const hold = (): void => void A.queueOp(sid, id, 'hold').catch(() => undefined);
+    hold();
+    this.qEdit = { id, form, keep: window.setInterval(hold, 45_000) };
+    this.paintQueue();
+    fit();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  /** Leave the queued message as it was (`free`: and let it go out again). */
+  private dropEdit(free = false): void {
+    const e = this.qEdit;
+    if (!e) return;
+    window.clearInterval(e.keep);
+    this.qEdit = null;
+    if (free && this.session) void A.queueOp(this.session.id, e.id, 'free').then((r) => this.setQueue(r)).catch(() => undefined);
+    if (free) this.paintQueue();
+  }
+
+  /** Answer one message of the chat: its words (or what is selected in it) wait above the message
+   *  box and go with the next message. */
+  private setReply(r: A.ReplyTo | null): void {
+    this.replyTo = r;
+    const box = this.el.querySelector<HTMLElement>('.mn-rp')!;
+    box.hidden = !r;
+    box.querySelector('b')!.textContent = r ? (r.role === 'user' ? t('Replying to yourself') : t('Replying to {mnemo}', { mnemo: A.MNEMO })) : '';
+    box.querySelector('span')!.textContent = r?.text || '';
+    if (r) this.input.focus({ preventScroll: true });
+    this.paintOpen();
+  }
+
+  private async pickReply(from: HTMLElement): Promise<void> {
+    const box = from.closest<HTMLElement>('.mn-u,.mn-turn');
+    const sid = this.session?.id;
+    if (!box || !sid) return;
+    const mine = box.classList.contains('mn-u');
+    const picked = window.getSelection();
+    const part = picked && !picked.isCollapsed && box.contains(picked.anchorNode) && box.contains(picked.focusNode) ? picked.toString().trim() : '';
+    const said = mine ? box.querySelector('.mn-ub-t')?.textContent || '' : box.querySelector<HTMLElement>('.mn-foot')?.dataset.raw || '';
+    let to = Number(mine ? box.dataset.mid : [...box.querySelectorAll<HTMLElement>('.mn-md[data-mid]')].pop()?.dataset.mid) || 0;
+    // A reply just written has not learnt its id: it is the last one in the chat.
+    if (!to) to = [...this.messages].reverse().find((m) => m.role === (mine ? 'user' : 'assistant') && m.content)?.id || 0;
+    if (!to) return toast(t('Try again once the reply is done'), 'warn');
+    this.setReply({ to, role: mine ? 'user' : 'assistant', text: (part || said).slice(0, 1000) });
   }
 
   // ---- following the chat on every device ----
@@ -1249,7 +1345,7 @@ export class ChatView {
         if (this.log.querySelector(`.mn-u[data-mid="${ev.message.id}"]`)) break;
         if (!this.messages.some((m) => m.id === ev.message.id)) this.messages.push(ev.message);
         this.log.querySelector('.mn-hello')?.remove();
-        const ub = this.userBubble(ev.message.content, ev.message.created_at, (ev.message.meta?.attach as A.Attach[] | undefined) || [], askQuestionOf(this.messages, ev.message));
+        const ub = this.userBubble(ev.message.content, ev.message.created_at, (ev.message.meta?.attach as A.Attach[] | undefined) || [], (ev.message.meta?.reply as A.ReplyTo | undefined) || askQuestionOf(this.messages, ev.message));
         ub.dataset.mid = String(ev.message.id);
         this.log.append(ub);
         this.log.querySelectorAll<HTMLElement>('.mn-ask:not(.done)').forEach(skipAsk);
@@ -1426,7 +1522,7 @@ export class ChatView {
   /** A capsule at rest; focused (or holding text, attachments or a running reply) it opens up
    *  with +, the model and the context meter while the placeholder still shows. */
   private paintOpen(): void {
-    const open = this.focused || this.busy || !!this.input.value.trim() || this.attach.length > 0 || !!this.rec || this.mic.classList.contains('wait');
+    const open = this.focused || this.busy || !!this.input.value.trim() || !!this.replyTo || this.attach.length > 0 || !!this.rec || this.mic.classList.contains('wait');
     this.el.querySelector('.mn-comp-box')!.classList.toggle('open', open);
   }
 
@@ -1698,8 +1794,7 @@ export class ChatView {
     }
   }
 
-  /** The permission picker: Ask first (changes and sub-agents wait for an OK), Auto, or
-   *  Read only (Mnemo reads and answers, never changes notes). One setting for every chat. */
+  /** The permission picker, from Read only to Full auto. One setting for every chat. */
   private paintPerm(): void {
     const slot = this.el.querySelector<HTMLElement>('.mn-perm-slot');
     const s = A.mnemoState();
@@ -1709,25 +1804,23 @@ export class ChatView {
       this.permSel?.close();
       return;
     }
-    const mode = permMode(s.prefs.permission);
-    const opts: SelectOption[] = PERM_MODES.map((m) => ({ value: m.v, label: m.label, hint: m.hint, lead: `<span class="mn-perm-ld">${icon(m.icon)}</span>` }));
+    const mode = permMode(s.prefs.permission).v;
+    const opts = permOptions();
     if (!this.permSel) {
       this.permSel = createSelect({
         options: opts,
         value: mode,
         label: t('Permission'),
         className: 'mn-model mn-perm',
+        popClass: 'mn-perm-pop',
         align: 'start',
-        minWidth: 260,
-        render: (o) => {
-          const m = PERM_MODES.find((x) => x.v === o?.value) || PERM_MODES[0];
-          return `${icon(m.icon)}<span class="mn-model-v">${esc(m.label)}</span>`;
-        },
+        minWidth: 320,
+        render: (o) => permChip(o?.value),
         onChange: (v) => {
-          const m = PERM_MODES.find((x) => x.v === v) || PERM_MODES[0];
+          const m = permMode(v);
           this.paintPermLook(m.v);
           void A.savePrefs({ permission: m.v }).then(
-            () => toast(m.toast, 'ok'),
+            () => toast(`${m.label}: ${m.hint}`, 'ok'),
             (e) => {
               toast((e as Error).message, 'err');
               this.paintPerm();
@@ -1741,13 +1834,13 @@ export class ChatView {
     this.paintPermLook(mode);
   }
 
-  /** The chip's colour and words say the mode: Auto warm, Read only neutral, Ask first accent. */
-  private paintPermLook(mode: PermMode): void {
+  /** The chip's colour and words say the mode: warm where notes change without asking, neutral
+   *  for Read only, accent where Mnemo asks. */
+  private paintPermLook(mode: A.PermMode): void {
     const b = this.permSel?.el;
     if (!b) return;
-    const m = PERM_MODES.find((x) => x.v === mode) || PERM_MODES[0];
-    b.classList.remove('p-ask', 'p-auto', 'p-read');
-    b.classList.add('p-' + m.v);
+    const m = permMode(mode);
+    for (const x of PERM_MODES) b.classList.toggle('p-' + x.v, x === m);
     b.title = `${m.label}: ${m.hint}`;
   }
 
@@ -2130,6 +2223,7 @@ export class ChatView {
     this.detach();
     this.unwatch();
     this.setQueue(undefined);
+    this.setReply(null);
     this.session = null;
     this.messages = [];
     this.model = '';
@@ -2149,6 +2243,7 @@ export class ChatView {
       this.leaveFleeting();
       this.unwatch();
       this.setQueue(undefined);
+      this.setReply(null);
     }
     this.detach();
     this.dropHeld();
@@ -2535,9 +2630,8 @@ export class ChatView {
     this.wireIntro();
   }
 
-  /** Draw the checklist (null folds it away): its title, progress and fold button sit in the
-   *  tray's top row (beside the live line), then each step not started, in progress or done.
-   *  Folded, only the step at work shows. */
+  /** Draw the plan, or a reply's sub-agents (null folds it away). In short it shows the step at
+   *  work with those around it, `far` ones only in the whole list. */
   private showPlan(steps: PlanStep[] | null, own = true): void {
     const gen = ++this.planGen;
     if (!steps?.length) {
@@ -2552,36 +2646,75 @@ export class ChatView {
       return;
     }
     this.planOwn = own;
-    this.trayEl.classList.toggle('own', own);
     const was = new Map(Array.from(this.planEl.querySelectorAll<HTMLElement>('.mn-ps')).map((r) => [r.dataset.t || '', r.dataset.s || '']));
     const done = steps.filter((s) => s.status === 'done').length;
+    const at = steps.findIndex((s) => s.status !== 'done');
+    const first = Math.max(0, Math.min((at < 0 ? steps.length : at) - 1, steps.length - TRAY_FEW));
     this.planEl.innerHTML = steps
-      .map((s) => {
+      .map((s, i) => {
         const st = s.status === 'done' || s.status === 'in_progress' ? s.status : 'pending';
         const ic = st === 'done' ? icon('check') : st === 'in_progress' ? '<i class="mn-spin"></i>' : '<i class="mn-ps-o"></i>';
         const fresh = was.has(s.text) && was.get(s.text) !== st ? ' now' : '';
-        return `<div class="mn-ps ${st}${fresh}" role="listitem" data-t="${attr(s.text)}" data-s="${st}"><span class="mn-ps-i" aria-hidden="true">${ic}</span><span class="mn-ps-t">${esc(s.text)}${
+        const far = i < first || i >= first + TRAY_FEW ? ' far' : '';
+        return `<div class="mn-ps ${st}${fresh}${far}" role="listitem" data-t="${attr(s.text)}" data-s="${st}"><span class="mn-ps-i" aria-hidden="true">${ic}</span><span class="mn-ps-t"><span>${esc(s.text)}</span>${
           s.sub ? `<small>${esc(s.sub)}</small>` : ''
         }</span><span class="sr-only">${st === 'done' ? t('done') : st === 'in_progress' ? t('in progress') : t('not started')}</span></div>`;
       })
       .join('');
-    this.el.querySelector('.mn-plan-ttl')!.textContent = own ? t('Plan') : t('Sub-agents');
-    this.el.querySelector('.mn-plan-n')!.textContent = t('{done} of {total}', { done, total: steps.length });
-    this.el.querySelector<HTMLElement>('.mn-plan-bar > i')!.style.width = `${Math.round((done / steps.length) * 100)}%`;
-    this.trayEl.classList.toggle('folded', this.planFolded);
+    const name = own ? t('Plan') : t('Sub-agents');
+    this.planEl.setAttribute('aria-label', name);
+    const chip = this.trayEl.querySelector<HTMLElement>('[data-part=plan]')!;
+    chip.querySelector('span')!.textContent = name;
+    chip.querySelector('b')!.textContent = `${done}/${steps.length}`;
+    chip.setAttribute('aria-label', `${name}: ${t('{done} of {total}', { done, total: steps.length })}`);
+    this.trayEl.dataset.step = steps[at]?.text || '';
+    this.trayEl.dataset.steps = String(steps.length);
     this.trayEl.classList.add('has-plan');
     this.paintTray();
+  }
+
+  private sizeBtn(part: TrayPart, n: number): string {
+    if (n <= TRAY_FEW && TRAY[part] !== 'all') return '';
+    return `<button type="button" class="mn-tf" data-size="${part}">${TRAY[part] === 'all' ? t('Show less') : t('Show all ({n})', { n })}</button>`;
+  }
+
+  /** Close a list of the tray, show some of it, or all; the owner's choice stays for later chats. */
+  private sizeTray(part: TrayPart, size: TraySize): void {
+    TRAY[part] = size;
+    try {
+      localStorage.setItem(TRAY_KEY, JSON.stringify(TRAY));
+    } catch {
+      /* storage blocked: for this visit only */
+    }
+    if (part === 'queue') this.paintQueue();
+    else this.paintTray();
   }
 
   /** Open or fold each part of the tray (and the tray itself) for what there is now. */
   private paintTray(): void {
     const live = !this.liveEl.hidden;
     const plan = this.trayEl.classList.contains('has-plan');
-    const queued = this.queue.length > 0;
-    this.el.querySelector('.mn-tray-hc')!.classList.toggle('on', live || plan);
-    this.el.querySelector('.mn-plan-c')!.classList.toggle('on', plan);
-    this.el.querySelector('.mn-queue-c')!.classList.toggle('on', queued);
-    this.trayEl.classList.toggle('on', live || plan || queued);
+    const n = this.queue.length;
+    const on = (sel: string, yes: boolean): void => void this.trayEl.querySelector(sel)!.classList.toggle('on', yes);
+    on('.mn-tray-hc', live || plan || n > 0);
+    on('.mn-plan-c', plan && TRAY.plan !== 'off');
+    on('.mn-queue-c', n > 0 && TRAY.queue !== 'off');
+    this.trayEl.classList.toggle('on', live || plan || n > 0);
+    this.trayEl.dataset.plan = TRAY.plan;
+    this.trayEl.dataset.queue = TRAY.queue;
+    for (const part of ['plan', 'queue'] as TrayPart[]) {
+      const chip = this.trayEl.querySelector<HTMLElement>(`[data-part=${part}]`)!;
+      chip.hidden = part === 'plan' ? !plan : !n;
+      chip.setAttribute('aria-expanded', String(TRAY[part] !== 'off'));
+      chip.classList.toggle('warn', part === 'queue' && this.qHeld);
+    }
+    this.trayEl.querySelector('[data-part=queue] b')!.textContent = String(n);
+    // With no reply at work the line says what is next, or why the queue waits.
+    this.trayEl.querySelector('.mn-tray-t')!.textContent = live ? '' : this.qHeld ? t('Paused after an error') : plan ? this.trayEl.dataset.step || '' : !n ? '' : this.queue[0].editing || this.qEdit?.id === this.queue[0].id ? t('Waits until the edit is saved') : t('sending…');
+    const foot = this.trayEl.querySelector<HTMLElement>('[data-foot=plan]')!;
+    foot.innerHTML =
+      this.sizeBtn('plan', Number(this.trayEl.dataset.steps || 0)) + (this.planOwn && !this.busy ? `<span class="mn-grow"></span><button type="button" class="mn-tf" data-plan-x>${t('Clear the plan')}</button>` : '');
+    foot.hidden = !foot.childElementCount;
   }
 
   /** Answers of sub-agents in the background, collected by an agents wait: into their cards. */
@@ -2598,11 +2731,11 @@ export class ChatView {
   private setPlan(steps: PlanStep[]): void {
     this.sessionPlan = steps;
     if (steps.length) this.showPlan(steps);
-    else if (this.planOwn || !this.busy) this.showPlan(null);
+    else {
+      this.agents.settle();
+      if (this.planOwn || !this.busy) this.showPlan(null);
+    }
   }
-
-  /** The checklist shows only its header and the step at work. */
-  private planFolded = false;
 
   /** The one-time "tell Mnemo about you" card: each line kept as a note about the owner, or
    *  Mnemo learns from the notes, or it is skipped; any answer puts it away for good. */
@@ -2767,7 +2900,7 @@ export class ChatView {
       if (m.role === 'user') {
         finishTurn();
         turn = null;
-        const ub = this.userBubble(m.content, m.created_at, (m.meta?.attach as A.Attach[] | undefined) || [], askQuestionOf(this.messages, m), m.branch);
+        const ub = this.userBubble(m.content, m.created_at, (m.meta?.attach as A.Attach[] | undefined) || [], (m.meta?.reply as A.ReplyTo | undefined) || askQuestionOf(this.messages, m), m.branch);
         ub.dataset.mid = String(m.id);
         if (m.branch) ub.classList.add('has-br');
         lastUser = m.id;
@@ -2836,6 +2969,10 @@ export class ChatView {
         }
       } else if (m.role === 'tool' && m.tool_name === DELEGATE) {
         const sc = this.agents.byId(m.tool_call_id || '');
+        if (sc && neverRan(m.content)) {
+          subDrop(sc);
+          continue;
+        }
         // One in the background answered later (in an agents wait).
         if (sc && !(parseOut(m.content) as A.SubResult | null)?.background) subFinal(sc, m.content, m.meta?.ok !== false);
       } else if (m.role === 'tool' && m.tool_name === AGENTS) {
@@ -3033,7 +3170,7 @@ export class ChatView {
     return d;
   }
 
-  private userBubble(text: string, ts?: number, att: A.Attach[] = [], reply = '', branch?: A.Message['branch']): HTMLElement {
+  private userBubble(text: string, ts?: number, att: A.Attach[] = [], reply: string | A.ReplyTo = '', branch?: A.Message['branch']): HTMLElement {
     const b = el('div', 'mn-u' + (reply ? ' is-reply' : ''));
     // What came with the message, in the order it was attached: pictures as tiles (tap for
     // the full view), notes and folders as chips; one row that slides left and right.
@@ -3054,12 +3191,13 @@ export class ChatView {
       : '';
     // Under the bubble, along its right edge: when it was sent, then copy and try again.
     // An answer to a question card carries a compact quote of the question it answers.
-    const re = reply
-      ? `<span class="mn-ub-re" title="${attr(t('Reply to: {question}', { question: reply }))}">${icon('enter')}<span>${esc(reply)}</span></span>`
-      : '';
+    // So does an answer to any other message, pressed to go there.
+    const said = typeof reply === 'string' ? reply : reply.text;
+    const to = typeof reply === 'string' ? '' : ` data-goto="${reply.to}" role="button" tabindex="0"`;
+    const re = said ? `<span class="mn-ub-re"${to} title="${attr(t('Reply to: {question}', { question: said.slice(0, 200) }))}">${icon('enter')}<span>${esc(said)}</span></span>` : '';
     b.innerHTML = `${chips}<div class="mn-ub">${re}<span class="mn-ub-t">${esc(text)}</span></div><div class="mn-u-act">${
       ts ? timeHTML(ts) : ''
-    }${branchHTML(branch)}<span class="mn-u-btns"><button type="button" class="mn-ibtn" data-copy-u title="${t('Copy the message')}" aria-label="${t('Copy the message')}">${icon(
+    }${branchHTML(branch)}<span class="mn-u-btns">${REPLY_BTN}<button type="button" class="mn-ibtn" data-copy-u title="${t('Copy the message')}" aria-label="${t('Copy the message')}">${icon(
       'copy',
     )}</button><button type="button" class="mn-ibtn" data-edit-u title="${t('Edit the message')}" aria-label="${t('Edit the message')}">${icon('edit')}</button><button type="button" class="mn-ibtn" data-retry title="${t('Try again: send this message again')}" aria-label="${t('Try again')}">${icon('refresh')}</button></span></div>`;
     return b;
@@ -3299,18 +3437,19 @@ export class ChatView {
     const f = el(
       'div',
       'mn-foot',
-      // Actions first (where the eye ends after reading), then what answered and its cost.
+      // Always one line: the actions, what it cost, then what answered and when if there is room
+      // (the panel behind the figures says it all).
       `<span class="mn-foot-a">${
         raw
-          ? `<button type="button" class="mn-ibtn" data-copy title="${t('Copy the reply')}" aria-label="${t('Copy the reply')}">${icon('copy')}</button><button type="button" class="mn-ibtn mn-listen" data-listen title="${t('Listen')}" aria-label="${t('Listen to the reply')}">${icon(
+          ? `${REPLY_BTN}<button type="button" class="mn-ibtn" data-copy title="${t('Copy the reply')}" aria-label="${t('Copy the reply')}">${icon('copy')}</button><button type="button" class="mn-ibtn mn-listen" data-listen title="${t('Listen')}" aria-label="${t('Listen to the reply')}">${icon(
               'volume',
             )}</button>`
           : ''
       }<button type="button" class="mn-ibtn" data-regen title="${t('Regenerate this reply')}" aria-label="${t('Regenerate this reply')}">${icon('refresh')}</button></span>${
-        cost.model ? `<span class="mn-foot-m">${esc(A.modelLabel(A.mnemoState(), cost.model))}</span>` : ''
-      }${line ? `<button type="button" class="mn-foot-c" data-cost title="${attr(t('Token details'))}" aria-haspopup="dialog">${line}</button>` : ''}${at ? timeHTML(at) : ''}`,
+        line ? `<button type="button" class="mn-foot-c" data-cost title="${attr(t('Token details'))}" aria-haspopup="dialog">${line}</button>` : ''
+      }<span class="mn-foot-w">${cost.model ? `<span class="mn-foot-m">${esc(A.modelLabel(A.mnemoState(), cost.model))}</span>` : ''}${at ? timeHTML(at) : ''}</span>`,
     );
-    COSTS.set(f, cost);
+    COSTS.set(f, { ...cost, at });
     if (raw) f.dataset.raw = raw;
     body.append(f);
   }
@@ -3364,6 +3503,18 @@ export class ChatView {
     if (subModel) {
       const card = subModel.closest<HTMLElement>('.mn-sub');
       if (card) void this.pickSubModel(card, subModel);
+      return;
+    }
+    if (tg.closest('[data-subpick]')) {
+      const agent = subSt(tg.closest<HTMLElement>('.mn-sub')!).agent.toLowerCase();
+      const sid = this.session?.id;
+      void A.listStuck().then(
+        (r) => {
+          const s = r.stuck.find((x) => x.chat === sid && x.agent.toLowerCase() === agent);
+          if (s) settleStuck(s, () => undefined);
+        },
+        (err) => toast((err as Error).message, 'err'),
+      );
       return;
     }
     const task = tg.closest<HTMLElement>('[data-subtask]');
@@ -3494,6 +3645,22 @@ export class ChatView {
       // A turn that has not learnt its id yet: it belongs to the last message.
       if (!uid) uid = [...this.messages].reverse().find((m) => m.role === 'user')?.id || 0;
       void this.rerun(uid);
+      return;
+    }
+    const reply = tg.closest<HTMLElement>('[data-reply]');
+    if (reply) {
+      void this.pickReply(reply);
+      return;
+    }
+    const goto = tg.closest<HTMLElement>('[data-goto]');
+    if (goto) {
+      const at = this.log.querySelector<HTMLElement>(`[data-mid="${goto.dataset.goto}"]`);
+      if (!at) return void toast(t('That message is no longer on screen'), 'info');
+      this.follows = false;
+      at.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      at.classList.remove('mn-flash');
+      void at.offsetWidth;
+      at.classList.add('mn-flash');
       return;
     }
     const copyU = tg.closest<HTMLElement>('[data-copy-u]');
@@ -3669,13 +3836,15 @@ export class ChatView {
       return;
     }
     const att = this.attach.slice();
+    const re = answer ? null : this.replyTo;
+    this.setReply(null);
     this.attach = [];
     this.paintAtt();
     this.input.value = '';
     this.grow();
     this.log.querySelector('.mn-hello')?.remove();
     const asked = answer ? this.log.querySelector<HTMLElement>(`.mn-ask[data-ask="${CSS.escape(answer.to)}"] .mn-ask-q`)?.textContent || askQuestion(this.messages, answer.to) : '';
-    this.log.append(this.userBubble(text, Date.now() / 1000, att, asked));
+    this.log.append(this.userBubble(text, Date.now() / 1000, att, re || asked));
     this.scrollEnd(true);
     this.paintRail();
     requestAnimationFrame(() => this.log.querySelectorAll<HTMLElement>('.mn-u:last-of-type .mn-car, .mn-car:not([data-wired])').forEach(syncCarousel));
@@ -3685,12 +3854,12 @@ export class ChatView {
     const ub = this.log.querySelector<HTMLElement>('.mn-u:last-of-type');
     await this.stream(async (signal, on) => {
       try {
-        await A.streamChat(sid0, text, this.model || undefined, att, signal, on, answer);
+        await A.streamChat(sid0, text, this.model || undefined, att, signal, on, answer, re);
       } catch (e) {
         // A reply started meanwhile (from the queue or another device): this one waits its turn.
         if (/still answering/i.test((e as Error).message)) {
           ub?.remove();
-          const r = await A.queueAdd(sid0, A.chatBody(text, this.model || undefined, att, answer));
+          const r = await A.queueAdd(sid0, A.chatBody(text, this.model || undefined, att, answer, re));
           this.setQueue(r.queue);
           const q = new Error('queued');
           q.name = 'Queued';
@@ -4112,6 +4281,12 @@ export class ChatView {
             }
             if (ev.name === DELEGATE) {
               const sc = this.agents.byId(ev.id);
+              if (sc && !ev.ok && neverRan(ev.summary)) {
+                subDrop(sc);
+                subs.delete(ev.id);
+                think(true);
+                break;
+              }
               const bg = !!(parseOut(ev.output) as A.SubResult | null)?.background;
               if (sc && !bg) subFinal(sc, ev.output ?? { error: ev.ok ? '' : ev.summary }, ev.ok);
               if (!bg) subs.set(ev.id, true);
@@ -4593,11 +4768,12 @@ const fmtT = (n: number): string => A.fmtTokens(Math.max(0, Math.round(n)));
 const subBusy = (c: HTMLElement): boolean => c.dataset.state === 'run' || c.dataset.state === 'ask';
 const seqOf = (c: Element): number => Number((c as HTMLElement).dataset.seq || 0);
 
-type AgentSec = 'run' | 'idle' | 'done';
+type AgentSec = 'need' | 'run' | 'idle' | 'done';
 
 /** The Agents panel: every sub-agent of the chat on screen, by what it is doing now. Running
- *  ones show their live work; idle ones answered and can take a follow-up; done ones (older
- *  runs, failed or stopped) fold away under a count. */
+ *  ones say what they are at; idle ones answered while the plan has steps left; done ones fold
+ *  away under a count. One no model answered for comes first: the owner picks its next model.
+ *  Inside a card everything is closed until the owner opens it. */
 class AgentsPanel {
   readonly el: HTMLElement;
   private seq = 0;
@@ -4610,8 +4786,9 @@ class AgentsPanel {
   constructor(private changed: () => void) {
     this.el = el('div', 'mn-agents');
     this.el.innerHTML = `<p class="mn-ag-none">${t('No sub-agents in this chat yet. When {mnemo} hands a task to one, it shows here.', { mnemo: A.MNEMO })}</p>
+      <section class="mn-ag-sec" data-sec="need" hidden><h4>${t('Needs you')}<span></span></h4><div class="mn-ag-l"></div></section>
       <section class="mn-ag-sec" data-sec="run" hidden><h4>${t('Running')}<span></span></h4><div class="mn-ag-l"></div></section>
-      <section class="mn-ag-sec" data-sec="idle" hidden><h4>${t('Idle')}<span></span><small>${t('Can take a follow-up')}</small></h4><div class="mn-ag-l"></div></section>
+      <section class="mn-ag-sec" data-sec="idle" hidden><h4>${t('Idle')}<span></span><small>${t('The plan has steps left')}</small></h4><div class="mn-ag-l"></div></section>
       <details class="mn-ag-sec mn-ag-done" data-sec="done" hidden><summary><h4>${t('Done')}<span></span></h4>${icon('chev', 'i mn-ag-chev')}</summary><div class="mn-ag-l"></div></details>`;
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-suball]');
@@ -4665,7 +4842,7 @@ class AgentsPanel {
     if (!info) return;
     for (const a of info.agents || []) {
       const k = a.agent.toLowerCase();
-      if (a.state === 'done') this.marks.set(k, 'done');
+      this.marks.set(k, a.state);
       if (typeof a.instructions === 'string') this.rules.set(k, a.instructions);
       if (a.id) this.ids.set(k, a.id);
     }
@@ -4674,6 +4851,12 @@ class AgentsPanel {
       this.paintRules(c);
       this.place(c);
     });
+  }
+
+  /** The plan is over: whoever waited for its next step is done. */
+  settle(): void {
+    for (const [k, v] of this.marks) if (v === 'idle') this.marks.set(k, 'done');
+    this.cards().forEach((c) => this.place(c));
   }
 
   /** Mnemo changed a sub-agent: its state (done, removed), its instructions or its name. */
@@ -4692,7 +4875,7 @@ class AgentsPanel {
     if (typeof ev.instructions === 'string') this.rules.set(k, ev.instructions);
     if (ev.id) this.ids.set(k, ev.id);
     if (ev.phase === 'state' && ev.state) this.marks.set(k, ev.state);
-    if (ev.phase === 'meta' && ev.state && ev.state !== 'done') this.marks.delete(k);
+    if (ev.phase === 'meta' && ev.state) this.marks.set(k, ev.state);
     this.cards().forEach((c) => {
       if (subSt(c).agent.toLowerCase() !== k) return;
       if (ev.phase === 'message' && ev.text && ev.call === c.dataset.id) subNote(c, 'chat', t('{mnemo}: {text}', { mnemo: A.MNEMO, text: ev.text }));
@@ -4711,52 +4894,29 @@ class AgentsPanel {
     box.querySelector('p')!.textContent = r;
   }
 
-  /** Put a card in the section its state says. A finished agent is idle while it is the
-   *  latest run of that name (a follow-up goes on with it); older runs are done. */
+  /** Put a card in the section its state says. Only the latest run of a name can wait (for the
+   *  owner, or for the plan's next step); older ones are done. */
   place(c: HTMLElement): void {
-    const agent = subSt(c).agent;
+    const agent = subSt(c).agent.toLowerCase();
     const n = seqOf(c);
-    const mark = this.marks.get(agent.toLowerCase());
+    const mark = this.marks.get(agent);
     // Removed from the list: its cards go.
     if (mark === 'removed' && !subBusy(c)) {
       c.remove();
       this.paint();
       return;
     }
-    if (mark === 'done' && !subBusy(c)) {
-      this.put(c, 'done');
-      this.paint();
-      return;
-    }
-    const same = (sec: AgentSec): HTMLElement[] =>
-      Array.from(this.list(sec).children).filter((x): x is HTMLElement => x !== c && x instanceof HTMLElement && subSt(x).agent === agent);
-    let sec: AgentSec = 'done';
-    if (subBusy(c)) {
-      sec = 'run';
-      for (const o of same('idle')) if (seqOf(o) < n) this.put(o, 'done');
-    } else if (c.dataset.state === 'done') {
-      const idle = same('idle');
-      if (!idle.some((o) => seqOf(o) > n) && !same('run').some((o) => seqOf(o) > n)) {
-        sec = 'idle';
-        idle.forEach((o) => this.put(o, 'done'));
-      }
-    }
+    const others = this.cards().filter((x) => x !== c && subSt(x).agent.toLowerCase() === agent);
+    const latest = !others.some((x) => seqOf(x) > n);
+    const sec: AgentSec = subBusy(c) ? 'run' : latest && mark === 'failed' ? 'need' : latest && mark === 'idle' && c.dataset.state === 'done' ? 'idle' : 'done';
+    c.querySelector<HTMLElement>('.mn-sub-need')!.hidden = sec !== 'need';
+    if (latest) for (const o of others) if (!subBusy(o)) this.put(o, 'done');
     this.put(c, sec);
     this.paint();
   }
 
   private put(c: HTMLElement, sec: AgentSec): void {
-    // Live work stays open only while the agent runs; after that it folds to one line.
-    const act = c.querySelector<HTMLDetailsElement>('.mn-sub-act');
-    if (act) {
-      const want = sec === 'run' && c.dataset.folded !== '1';
-      if (act.open !== want) {
-        act.dataset.auto = '1';
-        act.open = want;
-      }
-      const k = c.querySelectorAll('.mn-sub-log > .mn-tool').length;
-      act.querySelector('em')!.textContent = k ? tn(k, '{n} tool', '{n} tools') : '';
-    }
+    subTools(c);
     const l = this.list(sec);
     if (c.parentElement === l) return;
     const n = seqOf(c);
@@ -4765,9 +4925,9 @@ class AgentsPanel {
     l.insertBefore(c, before || null);
   }
 
-  private paint(): void {
+  paint(): void {
     let total = 0;
-    for (const sec of ['run', 'idle', 'done'] as AgentSec[]) {
+    for (const sec of ['need', 'run', 'idle', 'done'] as AgentSec[]) {
       const box = this.el.querySelector<HTMLElement>(`[data-sec="${sec}"]`)!;
       const n = this.list(sec).childElementCount;
       total += n;
@@ -4818,21 +4978,39 @@ function subCard(body: HTMLElement, id: string, args: unknown, panel: AgentsPane
   c.innerHTML = `<div class="mn-sub-h"><span class="mn-sub-av" aria-hidden="true">${esc(agent.charAt(0).toUpperCase())}</span><span class="mn-sub-t"><b>${esc(
     agent,
   )}</b><small></small></span><span class="mn-sub-chip"><i class="mn-spin"></i><span>${t('Working')}</span></span></div>
+    <div class="mn-sub-need" hidden><span>${t('Its model did not answer. It goes on where it stopped once you pick one.')}</span><button type="button" class="btn sm" data-subpick>${t('Pick a model')}</button></div>
     <div class="mn-sub-m" hidden><span class="mn-sub-bar" title=""><i></i></span><span class="mn-sub-tok"></span></div>
     <details class="mn-sub-acc mn-sub-ins"><summary>${icon('chev', 'i mn-sub-chev')}<span>${t('Instruction')}</span></summary><div class="mn-sub-body"><p class="mn-sub-task">${task ? esc(task) : '—'}</p><div class="mn-sub-rules" hidden><b>${t('Instructions from {mnemo}', { mnemo: A.MNEMO })}</b><p></p></div></div></details>
-    <details class="mn-sub-acc mn-sub-act" open><summary>${icon('chev', 'i mn-sub-chev')}<span>${t('Activity')}</span><em></em></summary><div class="mn-sub-body"><p class="mn-sub-empty">${t('No activity yet')}</p><div class="mn-sub-log mn-tools"></div><div class="mn-sub-pre" hidden></div><button type="button" class="mn-sub-all" data-suball hidden aria-expanded="false">${t('Show all')}</button></div></details>
+    <details class="mn-sub-acc mn-sub-act"><summary>${icon('chev', 'i mn-sub-chev')}<span>${t('Activity')}</span><em></em></summary><div class="mn-sub-body"><p class="mn-sub-empty">${t('No activity yet')}</p><div class="mn-sub-log mn-tools"></div><div class="mn-sub-pre" hidden></div><button type="button" class="mn-sub-all" data-suball hidden aria-expanded="false">${t('Show all')}</button></div></details>
     <details class="mn-sub-acc mn-sub-ans"><summary>${icon('chev', 'i mn-sub-chev')}<span>${t('Answer')}</span><em class="mn-sub-ans-s">${t('Still running')}</em></summary><div class="mn-sub-body"><div class="mn-md"><p class="mn-sub-empty">${t('Still running')}</p></div></div></details>`;
   SUBS.set(c, { agent, model: '', text: '', step: 0, window: 0, tin: 0, tout: 0, context: 0 });
-  // Its activity folds when the owner folds it, also while it runs.
-  c.querySelector('.mn-sub-act')!.addEventListener('toggle', (e) => {
-    if ((e.target as HTMLDetailsElement).dataset.auto !== '1') c.dataset.folded = (e.target as HTMLDetailsElement).open ? '' : '1';
-    (e.target as HTMLDetailsElement).dataset.auto = '';
-  });
   CARD_LINE.set(c, line);
   LINE_CARDS.get(line)!.push(c);
   panel.add(c);
   paintTeam(line);
   return c;
+}
+
+/** A task Memora turned away (too many at once, a name in use): no sub-agent, so no card. */
+const neverRan = (said: string): boolean => /^(\{"error":")?Not started:/.test(said);
+
+function subDrop(c: HTMLElement): void {
+  const line = CARD_LINE.get(c);
+  const left = (line && LINE_CARDS.get(line)?.filter((x) => x !== c)) || [];
+  const panel = PANEL.get(c);
+  c.remove();
+  panel?.paint();
+  if (!line) return;
+  LINE_CARDS.set(line, left);
+  if (left.length) paintTeam(line);
+  else line.remove();
+}
+
+/** How many tools it used, beside Activity (which stays closed). */
+function subTools(c: HTMLElement): void {
+  const k = c.querySelectorAll('.mn-sub-log > .mn-tool').length;
+  const em = c.querySelector('.mn-sub-act em');
+  if (em) em.textContent = k ? tn(k, '{n} tool', '{n} tools') : '';
 }
 
 function subSt(c: HTMLElement): SubState {
@@ -4890,6 +5068,7 @@ function subLogTool(c: HTMLElement, name: string, args: unknown): void {
   d.innerHTML = `<summary><span class="mn-tool-ic">${icon(ic)}</span><span class="mn-tool-t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="mn-tool-s"><i class="mn-spin"></i></span>${icon('chev', 'i mn-tool-chev')}</summary>
     <div class="mn-tool-b"><div class="mn-tool-k">${esc(name)}</div>${shown ? `<pre>${esc(pretty(args, 1200))}</pre>` : ''}</div>`;
   c.querySelector('.mn-sub-log')!.prepend(d);
+  subTools(c);
   subFit(c);
 }
 

@@ -60,9 +60,12 @@ export interface Prefs {
   launcher?: boolean | null;
   /** The language of the owner's screen (`Indonesian`), for what Mnemo writes unasked. */
   ui_lang?: string | null;
-  /** "ask": changes and sub-agents wait for the owner's OK; "auto": Mnemo goes ahead;
-   *  "read": Mnemo only reads and answers, it never changes notes. */
-  permission?: 'ask' | 'auto' | 'read' | null;
+  /** What Mnemo may do without asking, from the most careful to the freest: "read" (never changes
+   *  notes), "ask" (every change waits), "big" (only big changes wait), "free" (notes change,
+   *  sub-agents wait), "auto" (nothing waits). */
+  permission?: PermMode | null;
+  /** The models a sub-agent runs on, in order: "parent" (the chat's own) or `provider/model`. */
+  sub_order?: string[] | null;
   thinking?: ThinkLevel | null;
   /** Models to carry on with when a chat's model fails, in order (`provider/model`, 5 at most). */
   fallback_models?: string[] | null;
@@ -255,6 +258,28 @@ export interface Abilities {
   images?: boolean;
 }
 
+export type PermMode = 'read' | 'ask' | 'big' | 'free' | 'auto';
+
+/** The message a new one answers: its id, whose it is and its words (or the part picked). */
+export interface ReplyTo {
+  to: number;
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+/** A sub-agent no model answered for: it goes on once the owner picks one. */
+export interface Stuck {
+  chat: string;
+  title: string;
+  id?: string;
+  agent: string;
+  task: string;
+  model: string;
+  error: string;
+  reason: string;
+  at: number;
+}
+
 /** Progress of a sub-agent while a `delegate` call runs (`id` is that call's id). */
 export interface SubEvent {
   id: string;
@@ -284,6 +309,8 @@ export interface SubEvent {
   output_tokens?: number;
   context?: number;
   message?: string;
+  /** It failed because no model answered: the owner picks one. */
+  needs?: boolean;
 }
 
 /** A chat's sub-agents as the server keeps them: state and instructions, and the names
@@ -543,7 +570,7 @@ export const deleteSession = (id: string): Promise<{ ok: boolean }> =>
 export const CLIENT = Math.random().toString(36).slice(2, 10);
 
 /** The request a message goes with (time zone, attachments, model, answer). */
-export function chatBody(text: string, model: string | undefined, attach: Attach[], answer?: Answer): Record<string, unknown> {
+export function chatBody(text: string, model: string | undefined, attach: Attach[], answer?: Answer, reply?: ReplyTo | null): Record<string, unknown> {
   // The device's time zone goes along, so Mnemo can tell the owner's local time.
   let tz = '';
   try {
@@ -558,6 +585,7 @@ export function chatBody(text: string, model: string | undefined, attach: Attach
     ...(attach.length ? { attach: attach.map((a) => ({ kind: a.kind, path: a.path, title: a.title })) } : {}),
     ...(tz ? { tz } : {}),
     ...(answer ? { answer } : {}),
+    ...(reply ? { reply_to: reply.to, quote: reply.text } : {}),
     tz_offset: -new Date().getTimezoneOffset(),
   };
 }
@@ -568,6 +596,8 @@ export interface Queued {
   text: string;
   attach: { kind: string; path: string; title?: string }[];
   at: number;
+  /** Being changed on some device: it does not go out meanwhile. */
+  editing?: boolean;
 }
 export interface QueueState {
   items: Queued[];
@@ -578,8 +608,10 @@ const qurl = (id: string, rest = ''): string => `/api/assistant/sessions/${encod
 /** Queue a message: it goes out when the reply running ends (at once when none runs). */
 export const queueAdd = (id: string, body: Record<string, unknown>): Promise<{ id: number; queue: QueueState }> => apiPost(qurl(id), body);
 /** Change a queued message: remove, move, or send it now (the reply running is cut for it). */
-export const queueOp = (id: string, qid: number, op: 'del' | 'up' | 'down' | 'move' | 'send', to = 0): Promise<QueueState> =>
+export const queueOp = (id: string, qid: number, op: 'del' | 'up' | 'down' | 'move' | 'send' | 'hold' | 'free', to = 0): Promise<QueueState> =>
   apiPost(qurl(id, `/${qid}`), { op, to });
+/** Give a queued message another text; its place and what is attached stay. */
+export const queueEdit = (id: string, qid: number, text: string): Promise<QueueState> => apiPost(qurl(id, `/${qid}`), { op: 'edit', text });
 export const queueClear = (id: string): Promise<QueueState> => apiPost(qurl(id, '/clear'), {});
 export const queueResume = (id: string): Promise<QueueState> => apiPost(qurl(id, '/resume'), {});
 
@@ -611,8 +643,9 @@ export function streamChat(
   signal: AbortSignal,
   onEvent: (e: ChatEvent) => void,
   answer?: Answer,
+  reply?: ReplyTo | null,
 ): Promise<void> {
-  const body = chatBody(text, model, attach, answer);
+  const body = chatBody(text, model, attach, answer, reply);
   return streamPost(`/api/assistant/sessions/${encodeURIComponent(id)}/chat`, body, signal, onEvent);
 }
 
@@ -711,7 +744,12 @@ export const listOwnerMemory = (): Promise<{ items: OwnerMemory[]; learn: boolea
 export const addOwnerMemory = (text: string): Promise<{ item: OwnerMemory }> => apiPost('/api/assistant/memory', { text });
 export const editOwnerMemory = (id: string, b: { text?: string }): Promise<{ item: OwnerMemory }> =>
   apiPost(`/api/assistant/memory/${encodeURIComponent(id)}`, b);
-/** Switch a sub-agent's model in one chat ('' goes back to Auto: the default model, then the fallbacks). */
+/** The sub-agents, in any chat, that wait for the owner to pick a model. */
+export const listStuck = (): Promise<{ stuck: Stuck[] }> => apiGet('/api/assistant/stuck');
+/** A failed sub-agent goes on with its task on `model`, or is left as it is (no model). */
+export const settleSub = (sid: string, agent: string, model?: string): Promise<{ stuck: Stuck[] }> =>
+  apiPost(`/api/assistant/sessions/${encodeURIComponent(sid)}/subagent`, { agent, op: model ? 'run' : 'let_be', ...(model ? { model } : {}) });
+/** Switch a sub-agent's model in one chat ('' goes back to the chat's own model). */
 export const setSubModel = (sid: string, agent: string, model: string): Promise<{ ok: boolean; agent: string; model: string }> =>
   apiPost(`/api/assistant/sessions/${encodeURIComponent(sid)}/subagent-model`, { agent, model });
 export const deleteOwnerMemory = (id: string): Promise<{ ok: boolean }> => apiPost(`/api/assistant/memory/${encodeURIComponent(id)}/delete`, {});

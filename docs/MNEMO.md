@@ -74,13 +74,19 @@ earlier.
 - **Scope.** A chat is about your whole vault, or about one note or folder (Ask Mnemo on
   it). The **+** button attaches a picture from your device, notes, a folder or the whole
   vault.
-- **While it works.** A tray on top of the message box says what Mnemo is doing and for
-  how long, with its plan and your queued messages under it; it opens and folds by
-  itself. Send a new message to queue it, **Send now** to cut the reply and answer the
-  new one, or **Stop** (the next queued message then goes out). Thinking for too long?
+- **While it works.** A line on top of the message box says what Mnemo is doing and for
+  how long. **Plan** (3/12) and **Queue** (2) in it each open their own list, a few rows
+  first, then all of it, and close it again; Memora remembers how you left them. Send a new
+  message to queue it, **Send now** to cut the reply and answer the new one, or **Stop**
+  (the next queued message then goes out). A queued message can be edited in its row: it
+  waits until you save, also when its turn comes. Thinking for too long?
   **Answer now** ends the thinking and has it answer from what it has, what it thought so
   far kept; in the console that is Ctrl+\ (Ctrl+Break on Windows). A reply keeps running if
   you close the tab or the server restarts, and the chat follows live on every device.
+- **Reply to a message.** The arrow under a message, Mnemo's or your own, puts it above the
+  message box: your next message answers that one. Select a few words first to answer only
+  those. Press the quote in your message to go back to where it was said. In the console:
+  `/reply`.
 - **Long chats.** Only the latest questions go on the page at first; earlier ones come in
   as you scroll up (or with **Show earlier questions**), jump to them on the timeline, or
   open a search hit there.
@@ -100,8 +106,8 @@ earlier.
   colour, limit, archive and delete lanes; add, edit, move, tick, archive, colour and
   delete cards with linked notes, due dates, tags and checklists; and put boards into
   notes. Four switches in **What Mnemo can use** (Boards: read, cards and lanes, create
-  and manage, in notes) decide which of that it may do, and Ask first, Auto and Read
-  only apply as for notes. Ask "what is overdue across my boards?" and Mnemo lists those
+  and manage, in notes) decide which of that it may do, and the mode you picked (see below)
+  applies as for notes. Ask "what is overdue across my boards?" and Mnemo lists those
   cards (`kanban_due`) with their boards, and can tick them off or move them for you.
 - **@mnemo in a note.** Write `@mnemo: <request>` in a note and Mnemo does it, with the
   note as context.
@@ -125,26 +131,33 @@ earlier.
   minimum, a double-click resets it, and the width is
   remembered on the device.
 
-## Ask first, Auto or Read only
+## What it may do without asking
 
-Pick how freely Mnemo works with the chip in the message box:
+Pick a mode with the chip in the message box, or in Settings, Mnemo, Behaviour. It counts for
+every chat.
 
-- **Ask first:** every change waits for your OK, and so do sub-agents (Mnemo says roughly
-  how many tokens they will use). When something is unclear Mnemo asks a question with
-  options to tap, plus **Other**.
-- **Auto:** changes and sub-agents go ahead without asking, until the task is done.
-- **Read only:** Mnemo looks things up and answers, and never changes a note.
+| Mode | Notes | Sub-agents |
+|---|---|---|
+| **Read only** | Never change | Ask |
+| **Ask first** (the start) | Every change asks | Ask |
+| **Ask for big changes** | New notes and small edits go ahead; deleting, moving, renaming, merging and rewriting ask | Ask |
+| **Never ask** | Change without asking | Ask |
+| **Full auto** | Change without asking | Up to three run without asking |
+
+When Mnemo asks, it does so with options to tap, plus **Other**; for sub-agents it says who
+would run, on which model, and roughly how many tokens they will use. In the console the modes
+are `/read`, `/ask`, `/big`, `/free` and `/auto`.
 
 ## Mnemo's plan
 
 For a longer task (an audit of many notes, a reorganisation, a long edit) Mnemo first
-lists its steps. They show as a checklist in the tray on top of the message box, each one
-not started, in progress or done, updated live on every device; fold it to see only the
-step at work. Mnemo adds, edits, checks and removes single steps as it works.
+lists its steps. They show as a checklist under **Plan** on top of the message box, each one
+not started, in progress or done, updated live on every device; closed, the button still says
+how many are done. Mnemo adds, edits, checks and removes single steps as it works.
 
 The plan belongs to the chat, not to one reply: **Stop** leaves it as it was, and Mnemo
 sees it again on your next message and carries on, changes it or clears it. It closes the
-moment every step is done, and the **×** on it puts away a plan you no longer want (while
+moment every step is done, and **Clear the plan** puts away a plan you no longer want (while
 no reply runs). Without a plan, the checklist follows the reply's sub-agents.
 
 ## Schedules
@@ -181,17 +194,22 @@ also opens the notes, folders and pages it used, and where its tokens went. The 
 
 ## Sub-agents
 
-Mnemo can hand a task to a sub-agent: another model run that works on it alone, several
-at the same time (say one note or folder each), and answers Mnemo. There is nothing to
-set up: Mnemo names each one as it starts it.
+Mnemo can hand a task to a sub-agent: another model run that works on it alone and answers
+Mnemo. Each one costs a conversation of tokens, so Mnemo does the work itself unless you ask
+for sub-agents or a job is far too large for one chat, and starts three at most for a message
+that does not mention them.
 
-- A sub-agent runs on your default model, then your fallbacks, like a chat. Ask for a
+- A sub-agent runs on the chat's own model. **Settings, Mnemo, Jobs, Sub-agents** holds the
+  order: the next model takes over only when the one before does not answer. Ask for a
   specific model in the chat by its full id or its short name; Mnemo uses exactly that
   model or tells you it is not there.
+- When no model in that order answers, the sub-agent stops, fails and spends nothing more, and
+  Mnemo goes on without it. It waits in **Needs you** (and at the top of the Agents panel):
+  pick a model and it goes on from where it stopped, or leave it failed.
 - The reply shows one line ("3 sub-agents · 2 working · 1 done"). **Agents**, at the top
   right of the chat, opens the Agents panel: every sub-agent, newest first, running, idle
-  (it answered and can take another task) or done. Each card shows the sub-agent's id,
-  model, tokens and context, and three sections that are always there: **Instruction**
+  (it answered, and the plan has steps left) or done. Each card shows the sub-agent's id,
+  model, tokens and context, and three sections, closed until you open them: **Instruction**
   (its task and Mnemo's instructions), **Activity** (its steps, live while it works) and
   **Answer**. Switch a sub-agent's model there.
 - Mnemo manages its sub-agents: it can set one up ahead of its task, change its
@@ -202,8 +220,8 @@ set up: Mnemo names each one as it starts it.
 - A sub-agent can also work in the background while Mnemo goes on; the reply does not end
   before every one has answered.
 - A sub-agent can ask Mnemo a question, takes follow-ups, and summarises its own work when
-  its context fills up. It cannot see your chat or ask you anything, and in Ask first mode
-  it does not change notes.
+  its context fills up. It cannot see your chat or ask you anything, so what the mode asks
+  for it leaves to Mnemo.
 
 ## What Mnemo knows about you
 

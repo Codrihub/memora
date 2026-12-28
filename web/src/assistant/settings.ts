@@ -14,6 +14,7 @@ import { createSelect, type Select, type SelectOption } from '../ui/select';
 import { useFormStyles } from '../ui/forms';
 import { CARDS_CSS } from '../ui/cards';
 import * as A from './api';
+import { permMode, permOptions } from './modes';
 import { sendToMnemo } from './launcher';
 import { MODELS_CSS, modelsCard, providersCard, wireModels } from './settings-models';
 import { markHTML, MNEMO_CSS } from './styles';
@@ -30,6 +31,8 @@ const WRITE_TOOLS = new Set([
 
 let defaultSel: Select | null = null;
 let fbSel: Select | null = null;
+let subSel: Select | null = null;
+let permSel: Select | null = null;
 /** The selects of the jobs card (closed before each repaint). */
 let jobSels: Select[] = [];
 /** What Mnemo knows about the owner (loaded once per visit). */
@@ -98,7 +101,7 @@ function panelHTML(s: A.MnemoState): string {
     case 'models':
       return providersCard(s) + modelsCard(s);
     case 'jobs':
-      return fallbackCard(s) + jobsCard(s);
+      return fallbackCard(s) + subsCard(s) + jobsCard();
     case 'behaviour':
       return behaviourCard(s);
     case 'about':
@@ -221,7 +224,7 @@ const ROLES: { role: keyof A.Roles; label: string; hint: string }[] = [
   { role: 'stt', label: t('Listens'), hint: t('Turns what you say into text: the mic button in the chat.') },
 ];
 
-function jobsCard(s: A.MnemoState): string {
+function jobsCard(): string {
   const roles = ROLES.map(
     (r) => `<div class="st-row"><div class="st-l"><b>${r.label}</b><small>${r.hint}</small></div><div class="st-c"><div class="mns-job"><span data-role="${r.role}"></span>${
       r.role === 'tts' ? '<span data-voice></span>' : ''
@@ -229,12 +232,23 @@ function jobsCard(s: A.MnemoState): string {
   ).join('');
   return `<div class="st-card mns-jobs" id="mnsJobs"><div class="st-ch"><h3>${t('Models for each job')}</h3><p>${t('Things the chat model may not do itself. Pick None to leave a job off. Saved at once.')}</p></div>
     ${roles}
-    <div class="st-row sw"><div class="st-l"><b>${t('Ask before sub-agents run')}</b><small>${t('{mnemo} starts sub-agents by itself when a task splits well; there is nothing to set up. They run on your default model, then the fallbacks, unless you name a model in the chat. Follow them, and switch their model, in Agents at the top right of the chat. They use tokens of their own, so in Ask first {mnemo} asks and says roughly how many; in Auto they just run. Saved at once.', { mnemo: A.MNEMO })}</small></div><div class="st-c end">${switchHTML(
+  </div>`;
+}
+
+/** The word for the chat's own model in the owner's order for sub-agents. */
+const PARENT = 'parent';
+const subOrder = (s: A.MnemoState): string[] => (s.prefs.sub_order?.length ? s.prefs.sub_order.slice() : [PARENT]);
+
+/** Which models sub-agents run on, one after the other, and whether they ask first. */
+function subsCard(s: A.MnemoState): string {
+  return `<div class="st-card" id="mnsSubs"><div class="st-ch mns-ch"><div><h3>${t('Sub-agents')}</h3><p>${t(
+    'They run on the first model here; the next takes over only when the one before does not answer. When none is left, the sub-agent stops, spends nothing more and waits in Needs you until you pick a model. Saved at once.',
+  )}</p></div><span id="mnsSubAdd" class="mns-fb-add"></span></div><div class="mns-fb">${orderRows(s, subOrder(s), 'sub')}</div>
+    <div class="st-row sw"><div class="st-l"><b>${t('Ask before sub-agents run')}</b><small>${t('They use tokens of their own, so {mnemo} says who would run and roughly what it costs. Full auto starts up to three without asking.', { mnemo: A.MNEMO })}</small></div><div class="st-c end">${switchHTML(
       'mnsSubAsk',
       s.prefs.confirm_subagents ?? true,
       t('Ask before sub-agents run'),
-    )}</div></div>
-  </div>`;
+    )}</div></div></div>`;
 }
 
 function modelOptions(s: A.MnemoState, keep: string): SelectOption[] {
@@ -287,7 +301,7 @@ function wireJobs(box: HTMLElement, s: A.MnemoState): void {
     vslot.append(vs.el);
   }
 
-  const ask = card.querySelector<HTMLElement>('#mnsSubAsk');
+  const ask = box.querySelector<HTMLElement>('#mnsSubAsk');
   if (ask)
     ask.onclick = () => {
       const on = ask.getAttribute('aria-checked') !== 'true';
@@ -481,15 +495,8 @@ function introCard(s: A.MnemoState): string {
 function behaviourCard(s: A.MnemoState): string {
   const p = s.prefs;
   return `<form class="st-card mns-beh" id="mnsBeh" novalidate autocomplete="off"><div class="st-ch"><h3>${t('How {mnemo} works', { mnemo: A.MNEMO })}</h3><p>${t('Applies to every chat.')}</p></div>
-    <div class="st-row"><div class="st-l"><b>${t('Permission')}</b><small>${t('Ask first: {mnemo} reads freely but asks before it changes notes or runs sub-agents. Auto: changes and sub-agents go ahead without asking. Read only: it reads and answers, and never changes notes. Saved at once.', { mnemo: A.MNEMO })}</small></div>
-      <div class="st-c"><div class="mns-seg" role="radiogroup" aria-label="${t('Permission')}">${(['ask', 'auto', 'read'] as const)
-        .map(
-          (v) =>
-            `<label><input type="radio" name="mnsPerm" value="${v}"${(p.permission === 'auto' || p.permission === 'read' ? p.permission : 'ask') === v ? ' checked' : ''}><span>${
-              v === 'ask' ? t('Ask first') : v === 'auto' ? t('Auto') : t('Read only')
-            }</span></label>`,
-        )
-        .join('')}</div></div></div>
+    <div class="st-row"><div class="st-l"><b>${t('Permission')}</b><small>${t('What {mnemo} may do without asking, from Read only to Full auto. Also beside the message box. Saved at once.', { mnemo: A.MNEMO })}</small></div>
+      <div class="st-c"><span id="mnsPerm"></span></div></div>
     <div class="st-row full"><div class="st-l"><b>${t('Your instructions')}</b><small>${t('Tell {mnemo} how you like things, in your own words: the language to answer in, how to name notes, folders to leave alone…', { mnemo: A.MNEMO })}</small></div>
       <div class="st-c"><textarea class="ui-input mns-instr" name="system_prompt" rows="3" maxlength="4000" placeholder="${t('e.g. Answer briefly, in plain words. Keep meeting notes in Meetings/YYYY.')}">${esc(p.system_prompt || '')}</textarea><div class="mns-save"><button type="submit" class="btn primary sm">${t('Save')}</button></div></div></div>
     <div class="st-row sw"><div class="st-l"><b>${t('Always give sources')}</b><small>${sourcesHelp()}</small></div><div class="st-c end">${switchHTML('mnsSources', false, t('Always give sources'), ' disabled')}</div></div>
@@ -510,18 +517,53 @@ function fallbackCard(s: A.MnemoState): string {
 
 function fallbackRows(s: A.MnemoState): string {
   const list = s.prefs.fallback_models || [];
-  if (!list.length) return `<p class="mns-fb-none">${t('None yet: a failed reply stops with the error.')}</p>`;
+  return list.length ? orderRows(s, list, 'fb') : `<p class="mns-fb-none">${t('None yet: a failed reply stops with the error.')}</p>`;
+}
+
+/** Models in the owner's order, each with its place, earlier, later and remove. */
+function orderRows(s: A.MnemoState, list: string[], kind: 'fb' | 'sub'): string {
   return `<ol class="mns-fb-list">${list
     .map((k, i) => {
       const m = s.models.find((x) => A.modelKey(x) === k);
-      const p = k.split('/')[0];
-      return `<li class="mns-fb-i" data-fb="${i}"><span class="mn-q-n">${i + 1}</span><span class="mns-fb-t"><b>${esc(m?.label || m?.model_id || k.split('/').slice(1).join('/'))}</b><small>${esc(A.providerLabel(s, p))}${
-        m ? '' : ` · ${t('not in your models')}`
-      }</small></span><button type="button" class="mn-ibtn" data-fbm="up" title="${t('Earlier')}" aria-label="${t('Move up')}"${i === 0 ? ' disabled' : ''}>${icon('chev-up')}</button><button type="button" class="mn-ibtn" data-fbm="down" title="${t('Later')}" aria-label="${t('Move down')}"${
-        i === list.length - 1 ? ' disabled' : ''
-      }>${icon('chev-down')}</button><button type="button" class="mn-ibtn" data-fbm="del" title="${t('Remove')}" aria-label="${t('Remove')}">${icon('close')}</button></li>`;
+      const own = k === PARENT;
+      const name = own ? t("The chat's own model") : m?.label || m?.model_id || k.split('/').slice(1).join('/');
+      const sub = own ? t('Whichever model the chat is on') : `${esc(A.providerLabel(s, k.split('/')[0]))}${m ? '' : ` · ${t('not in your models')}`}`;
+      return `<li class="mns-fb-i" data-fb="${i}"><span class="mn-q-n">${i + 1}</span><span class="mns-fb-t"><b>${esc(name)}</b><small>${sub}</small></span><button type="button" class="mn-ibtn" data-fbm="up" title="${t('Earlier')}" aria-label="${t('Move up')}"${
+        i === 0 ? ' disabled' : ''
+      }>${icon('chev-up')}</button><button type="button" class="mn-ibtn" data-fbm="down" title="${t('Later')}" aria-label="${t('Move down')}"${i === list.length - 1 ? ' disabled' : ''}>${icon('chev-down')}</button><button type="button" class="mn-ibtn" data-fbm="del" title="${t('Remove')}" aria-label="${t('Remove')}"${
+        kind === 'sub' && list.length === 1 ? ' disabled' : ''
+      }>${icon('close')}</button></li>`;
     })
     .join('')}</ol>`;
+}
+
+/** Wire the rows of one order and its Add button; `save` gets the new order. */
+function wireOrder(card: HTMLElement, slot: HTMLElement, s: A.MnemoState, list: string[], extra: SelectOption[], label: string, save: (next: string[]) => void): Select | null {
+  card.querySelectorAll<HTMLButtonElement>('[data-fbm]').forEach((b) => {
+    b.onclick = () => {
+      const i = Number(b.closest<HTMLElement>('[data-fb]')?.dataset.fb);
+      const next = list.slice();
+      if (b.dataset.fbm === 'del') next.splice(i, 1);
+      else if (b.dataset.fbm === 'up' && i > 0) [next[i - 1], next[i]] = [next[i], next[i - 1]];
+      else if (b.dataset.fbm === 'down' && i < next.length - 1) [next[i + 1], next[i]] = [next[i], next[i + 1]];
+      save(next);
+    };
+  });
+  const options = [...extra, ...modelOptions(s, '')].filter((o) => !list.includes(o.value));
+  if (list.length >= 5 || !options.length) return null;
+  const sel = createSelect({
+    options,
+    value: '',
+    label,
+    searchable: options.length > 7,
+    minWidth: 260,
+    align: 'end',
+    className: 'mns-fb-btn',
+    render: () => `${icon('plus')}<span>${label}</span>`,
+    onChange: (v) => v && save([...list, v]),
+  });
+  slot.append(sel.el);
+  return sel;
 }
 
 /** Which agent the Tools card is switching tools for. */
@@ -583,60 +625,36 @@ function wire(box: HTMLElement, s: A.MnemoState): void {
   // Fallback models: add, reorder, remove; each change is saved at once.
   const fbCard = box.querySelector<HTMLElement>('#mnsFb');
   if (fbCard) {
-    const list = A.usableModels(s);
-    const fb = (s.prefs.fallback_models || []).slice();
-    const saveFb = (next: string[]): void => {
-      void A.savePrefs({ fallback_models: next.length ? next : null }).catch(fail);
-    };
-    fbCard.querySelectorAll<HTMLButtonElement>('[data-fbm]').forEach((b) => {
-      b.onclick = () => {
-        const i = Number(b.closest<HTMLElement>('[data-fb]')?.dataset.fb);
-        const next = fb.slice();
-        if (b.dataset.fbm === 'del') next.splice(i, 1);
-        else if (b.dataset.fbm === 'up' && i > 0) [next[i - 1], next[i]] = [next[i], next[i - 1]];
-        else if (b.dataset.fbm === 'down' && i < next.length - 1) [next[i + 1], next[i]] = [next[i], next[i + 1]];
-        saveFb(next);
-      };
-    });
-    const left = list.filter((m) => !fb.includes(A.modelKey(m)));
-    const addSlot = fbCard.querySelector<HTMLElement>('#mnsFbAdd')!;
-    if (fb.length < 5 && left.length) {
-      fbSel?.close();
-      fbSel = createSelect({
-        options: left.map((m) => ({
-          value: A.modelKey(m),
-          label: m.label || m.model_id,
-          hint: A.providerLabel(s, m.provider_id),
-          group: m.pinned ? t('Pinned') : A.providerLabel(s, m.provider_id),
-        })),
-        value: '',
-        label: t('Add a fallback model'),
-        searchable: left.length > 7,
-        minWidth: 260,
-        align: 'end',
-        className: 'mns-fb-btn',
-        render: () => `${icon('plus')}<span>${t('Add a fallback model')}</span>`,
-        onChange: (v) => v && saveFb([...fb, v]),
-      });
-      addSlot.append(fbSel.el);
-    }
+    fbSel?.close();
+    fbSel = wireOrder(fbCard, fbCard.querySelector<HTMLElement>('#mnsFbAdd')!, s, s.prefs.fallback_models || [], [], t('Add a fallback model'), (next) => void A.savePrefs({ fallback_models: next.length ? next : null }).catch(fail));
+  }
+  const subs = box.querySelector<HTMLElement>('#mnsSubs');
+  if (subs) {
+    subSel?.close();
+    subSel = wireOrder(
+      subs,
+      subs.querySelector<HTMLElement>('#mnsSubAdd')!,
+      s,
+      subOrder(s),
+      [{ value: PARENT, label: t("The chat's own model"), hint: t('Whichever model the chat is on') }],
+      t('Add a model'),
+      (next) => void A.savePrefs({ sub_order: next.join() === PARENT ? null : next }).catch(fail),
+    );
   }
   if (beh) {
     void wireSourceSwitch(beh.querySelector<HTMLButtonElement>('#mnsSources')!, MNEMO_ID);
     const launcher = beh.querySelector<HTMLElement>('#mnsLauncher')!;
     wireTextSize(beh);
-    beh.querySelectorAll<HTMLInputElement>('[name=mnsPerm]').forEach((r) => {
-      r.onchange = () => {
-        void A.savePrefs({ permission: r.value as 'ask' | 'auto' | 'read' })
-          .then(() =>
-            toast(
-              r.value === 'auto' ? t('Auto: {mnemo} goes ahead without asking', { mnemo: A.MNEMO }) : r.value === 'read' ? t('Read only: {mnemo} reads and answers, never changes notes', { mnemo: A.MNEMO }) : t('Ask first: {mnemo} asks before changes', { mnemo: A.MNEMO }),
-              'ok',
-            ),
-          )
-          .catch(fail);
-      };
+    permSel?.close();
+    permSel = createSelect({
+      options: permOptions(),
+      value: permMode(s.prefs.permission).v,
+      label: t('Permission'),
+      popClass: 'mn-perm-pop',
+      minWidth: 320,
+      onChange: (v) => void A.savePrefs({ permission: permMode(v).v }).then(() => toast(`${permMode(v).label}: ${permMode(v).hint}`, 'ok'), fail),
     });
+    beh.querySelector('#mnsPerm')!.append(permSel.el);
     // Takes effect at once (no Save): off hides it everywhere, on brings it back here too.
     launcher.onclick = async () => {
       const on = launcher.getAttribute('aria-checked') !== 'true';
@@ -711,8 +729,8 @@ const CSS = `
 .mns-fb-add{display:flex;flex:none}
 .ui-sel.mns-fb-btn{height:38px;padding:0 14px;gap:8px;font-weight:600;font-size:12.5px}
 .ui-sel.mns-fb-btn .i{width:16px;height:16px}
-#mnsFb .mns-fb{padding:0 24px 20px}
-@media (max-width:640px){#mnsFb .mns-fb{padding:0 16px 16px}.mns-ch{flex-wrap:wrap}}
+:is(#mnsFb,#mnsSubs) .mns-fb{padding:0 24px 20px}
+@media (max-width:640px){:is(#mnsFb,#mnsSubs) .mns-fb{padding:0 16px 16px}.mns-ch{flex-wrap:wrap}}
 .mns-fb-list{display:flex;flex-direction:column;gap:6px;width:100%;margin:0;padding:0;list-style:none}
 .mns-fb-i{display:flex;align-items:center;gap:8px;min-height:52px;padding:6px 8px 6px 14px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--fg) 2.5%,transparent)}
 .mns-fb-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}

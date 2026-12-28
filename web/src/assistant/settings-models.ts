@@ -98,7 +98,7 @@ function modelRow(m: A.Model, def: string): string {
   return `<li class="ml-r mp-m${m.hidden ? ' off' : ''}" data-p="${attr(m.provider_id)}" data-m="${name}">
     <button type="button" class="mns-star${m.pinned ? ' on' : ''}" data-pin aria-pressed="${m.pinned}" title="${m.pinned ? t('Unpin') : t('Pin')}" aria-label="${m.pinned ? t('Unpin {name}', { name }) : t('Pin {name}', { name })}">${icon('star')}</button>
     <span class="ml-t"><span class="ml-n"><b title="${name}">${esc(m.label || m.model_id)}</b>${isDef ? `<button type="button" class="ml-def" data-def aria-pressed="true">${icon('check')}${t('Default')}</button>` : ''}</span>${more ? `<small>${more}</small>` : ''}</span>
-    <span class="ml-c"><small>${t('Context')}</small><b>${l ? A.fmtTokens(l.context) : '-'}</b>${l ? `<em>${esc(sourceWords(l.context_from))}</em>` : ''}</span>
+    <span class="ml-c"><small>${t('Context')}</small><b>${l ? A.fmtTokens(l.context) : '-'}</b>${l ? `<em title="${attr(sourceWords(l.context_from))}">${esc(sourceWords(l.context_from))}</em>` : ''}</span>
     <span class="ml-c">${reply ? `<small>${t('Reply')}</small><b>${reply}</b>` : ''}</span>
     <span class="ml-acts">
       <button type="button" class="mn-ibtn" data-set title="${t('Limits')}" aria-label="${t('Limits and abilities of {name}', { name })}">${icon('sliders')}</button>
@@ -489,14 +489,12 @@ export const MODELS_CSS = `${ROWS_CSS}
 .mp-prov .mns-logo{width:40px;height:40px;border-radius:12px;font-size:16px}
 .mp-prov .mns-test{grid-column:1/-1;margin:8px 0 2px}
 .mp-m,.ml-h{grid-template-columns:36px minmax(0,1fr) 200px 64px 76px}
-.mp-m{min-height:64px;padding-block:10px;padding-inline:10px 12px}
+.mp-m{min-height:58px;padding-block:8px;padding-inline:10px 12px}
 .mp-m .ml-acts{gap:4px}
-.ml-c{min-width:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ml-c{display:flex;align-items:baseline;gap:8px;min-width:0;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ml-c small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ml-c b{font-size:14px;font-weight:560;color:var(--fg)}
-.ml-c em{display:block;margin-top:2px;font-style:normal;font-size:12.5px;line-height:1.35;white-space:normal;color:var(--muted)}
-/* With a second line under the number, the first lines of all columns still line up. */
-.mp-m:has(.ml-c em) :is(.ml-t,.ml-c){align-self:start;line-height:1.35}
+.ml-c em{min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-size:12.5px;color:var(--muted)}
 .ml-h{display:grid;gap:14px;padding:0 13px 8px 11px;font-size:12.5px;color:var(--muted)}
 /* Narrow: what a model holds goes on a line under its name; a provider's buttons under its own. */
 @container ml (max-width:680px){

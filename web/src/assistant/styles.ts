@@ -158,26 +158,24 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 25%,transparent);border-top-color:var(--accent);animation:mnSpin .7s linear infinite}
 @keyframes mnSpin{to{transform:rotate(360deg)}}
 
-.mn-foot{display:grid;grid-template-columns:auto minmax(0,auto) 1fr;align-items:center;gap:2px 8px;min-width:0;max-width:100%;min-height:28px;font-size:11.5px;color:var(--text-3,var(--muted))}
-.mn-foot-a{display:inline-flex;gap:2px;margin-left:-6px}
-/* A long model name gives way; the numbers and the time stay in the bubble. */
-.mn-foot-m{grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* What the reply took: a line of its own where the chat is narrow, else beside the model. */
-.mn-foot-c{grid-column:1/-1;grid-row:2;justify-self:start;display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0;padding:2px 0;border:0;background:none;color:inherit;font:inherit;font-variant-numeric:tabular-nums;text-align:start;cursor:pointer}
-.mn-foot-c>span{white-space:nowrap}
+/* One line at any width: the actions and what the reply took; the model and the time follow
+   where there is room for them, whole or not at all. */
+.mn-foot{display:flex;align-items:center;gap:8px;min-width:0;margin-inline-start:-6px;height:28px;overflow:hidden;font-size:11.5px;line-height:28px;color:var(--text-3,var(--muted))}
+.mn-foot-a{display:inline-flex;flex:none;gap:2px}
+.mn-foot-c{display:flex;flex-wrap:wrap;align-items:center;flex:0 1 auto;min-width:0;height:100%;padding:0;border:0;background:none;color:inherit;font:inherit;font-variant-numeric:tabular-nums;overflow:hidden;cursor:pointer}
+.mn-foot-c>span{white-space:nowrap;height:100%}
+.mn-foot-c>span+span::before{content:'';display:inline-block;width:3px;height:3px;margin:0 7px;border-radius:50%;background:currentColor;opacity:.6;vertical-align:middle}
+.mn-foot-c .sh{display:none}
+@container (max-width:480px){.mn-foot{gap:6px}.mn-foot .mn-foot-a{gap:0}.mn-foot .mn-foot-a .mn-ibtn{width:32px}.mn-foot-c>span+span::before{margin:0 5px}.mn-foot-c .lo{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.mn-foot-c .sh{display:inline}}
 .mn-foot-c:is(:hover,[aria-expanded=true]){color:var(--fg)}
-.mn-foot-c:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
-@media (pointer:coarse){.mn-foot-c{min-height:32px}}
-@container (min-width:620px){
-  .mn-foot{display:flex}
-  .mn-foot-c{flex:none}
-  .mn-foot-m+.mn-foot-c::before{content:'';width:3px;height:3px;margin-inline-end:2px;border-radius:50%;background:currentColor;opacity:.6}
-}
-/* When it was said: with the pointer on the reply; always there on touch, which has no pointer. */
-.mn-foot time{grid-column:3;grid-row:1;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transition:opacity .15s}
+.mn-foot-c:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px}
+.mn-foot-w{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;flex:1 1 0;min-width:0;height:100%;overflow:hidden}
+.mn-foot-w>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-foot-m::before{content:'';display:inline-block;width:3px;height:3px;margin-inline-end:8px;border-radius:50%;background:currentColor;opacity:.6;vertical-align:middle}
+.mn-foot time{font-variant-numeric:tabular-nums;opacity:0;transition:opacity .15s}
 .mn-turn:hover .mn-foot time,.mn-foot:focus-within time{opacity:1}
 @media (hover:none){.mn-foot time{opacity:1}}
-.mn-foot i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.6;flex:none}
+@media (pointer:coarse){.mn-foot{height:36px;line-height:36px}}
 .mn-ibtn{display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
 .mn-ibtn:hover{background:var(--hover);color:var(--fg)}
 .mn-ibtn .i{width:15px;height:15px;stroke-width:1.9}
@@ -326,38 +324,39 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-col-in{min-height:0;overflow:hidden}
 .mn-comp{isolation:isolate}
 .mn-tray{max-width:780px;margin:0 auto -1px;padding:0 18px;position:relative;z-index:-1}
-.mn-tray-box{border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;padding-bottom:2px;
-  background:color-mix(in srgb,var(--surface-1,var(--panel)) 92%,var(--fg) 2%);box-shadow:0 -10px 24px -18px rgba(15,23,42,.28);
+.mn-tray-box{border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;
+  background:color-mix(in srgb,var(--surface-1,var(--panel)) 97%,var(--fg));box-shadow:0 -10px 24px -18px rgba(15,23,42,.28);
   transform:translateY(8px);transition:transform .36s cubic-bezier(.22,.8,.24,1)}
 .mn-tray.on .mn-tray-box{transform:none}
-.mn-tray-h{position:relative;display:flex;align-items:center;gap:10px;min-height:34px;padding:3px 6px 3px 12px}
-.mn-plan-ttl{flex:none;font-size:12.5px;font-weight:620;color:var(--fg)}
-.mn-tray-h:has(.mn-live:not([hidden])) .mn-plan-ttl{display:none}
-.mn-plan-h{display:inline-flex;align-items:center;gap:8px;flex:none;margin-inline-start:auto;height:28px;padding:0 6px 0 8px;border:0;border-radius:8px;background:none;
-  font:inherit;color:var(--fg);cursor:pointer;transition:background .15s,opacity .2s}
-.mn-plan-h:hover{background:var(--hover)}
-.mn-plan-x{display:none;place-items:center;flex:none;width:28px;height:28px;margin-inline-start:-6px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
-.mn-plan-x .i{width:14px;height:14px}
-.mn-plan-x:hover{background:var(--hover);color:var(--fg)}
-.mn-plan-x:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.mn-tray.has-plan.own:not(.busy) .mn-plan-x{display:grid}
+/* Closed it is one line, right on the message box: what Mnemo is at, then a button per list
+   with its count. Each list opens short (three rows) or whole, on its own. */
+.mn-tray-h{display:flex;align-items:center;gap:4px;height:36px;padding:0 6px 0 12px}
+.mn-tray-t{flex:1;min-width:0;font-size:12.5px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-live:not([hidden])~.mn-tray-t{display:none}
+.mn-tc{display:inline-flex;align-items:center;gap:6px;flex:none;height:28px;padding:0 9px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.mn-tc[hidden]{display:none}
+.mn-tc .i{width:14px;height:14px}
+.mn-tc b{font-weight:620;font-variant-numeric:tabular-nums;color:var(--fg)}
+.mn-tc:hover,.mn-tc[aria-expanded=true]{color:var(--fg);background:var(--hover)}
+.mn-tc.warn,.mn-tc.warn b{color:var(--warn,#d97706)}
+.mn-tc:focus-visible,.mn-tf:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* No reply at work (it was stopped): the plan stays as it was, its step at work paused. */
 .mn-tray:not(.busy) .mn-ps.in_progress .mn-spin{animation:none;border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
-.mn-plan-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.mn-tray:not(.has-plan) :is(.mn-plan-ttl,.mn-plan-h){opacity:0;pointer-events:none}
-/* Without a plan its button takes no room, so the live line is as wide as the tray. */
-.mn-tray:not(.has-plan) .mn-plan-h{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%)}
-.mn-plan-n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.mn-plan-bar{flex:none;width:64px;height:3px;border-radius:3px;background:var(--line);overflow:hidden}
-.mn-plan-bar>i{display:block;width:0;height:100%;background:var(--ok,#10b981);border-radius:3px;transition:width .4s cubic-bezier(.22,.8,.24,1)}
-.mn-plan-chev{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .2s}
-.mn-tray.folded .mn-plan-chev{transform:rotate(-90deg)}
-.mn-plan{display:flex;flex-direction:column;padding:0 14px 10px;max-height:min(30vh,220px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
-.mn-plan::-webkit-scrollbar{display:none}
-.mn-tray.folded .mn-ps:not(.in_progress){display:none}
-/* The queue under the plan, split from it by a hairline. */
-.mn-tray-hc.on~.mn-queue-c .mn-queue{border-top:1px solid var(--line)}
-@media (max-width:640px){.mn-tray{padding:0 10px}.mn-tray-h{padding-inline-start:12px}.mn-plan{padding-inline:12px}}
+.mn-part{border-top:1px solid var(--line);padding:6px 6px 6px 12px}
+.mn-plan{display:flex;flex-direction:column}
+.mn-tray[data-plan=all] .mn-plan,.mn-tray[data-queue=all] .mn-q-list{max-height:min(27vh,260px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.mn-tray:not([data-plan=all]) .mn-ps.far{display:none}
+.mn-tray:not([data-plan=all]) .mn-ps-t>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-tray:not([data-queue=all]) .mn-q-i:nth-child(n+4){display:none}
+.mn-part-f{display:flex;align-items:center;gap:2px;min-height:28px;margin-inline-start:-6px}
+.mn-part-f[hidden],.mn-part-f:not(:has(button)){display:none}
+.mn-tf{height:28px;padding:0 8px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;font-weight:560;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
+.mn-tf:hover{background:var(--hover);color:var(--fg)}
+.mn-tf.acc{color:var(--accent)}
+@media (max-width:640px){.mn-tray{padding:0 10px}}
+.mn-chat.cw-narrow :is(.mn-tc span,.mn-now span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mn-chat.cw-narrow .mn-tc{padding:0 7px}
+@media (pointer:coarse){.mn-tray-h{height:44px}.mn-tc,.mn-tf{height:36px}.mn-part-f{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.mn-col,.mn-col.on,.mn-tray-box{transition:none}}
 /* The row under the header: the model on the left (a plain name with a chevron, its pin before
    it) and Fleeting on the right. */
@@ -405,10 +404,13 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-under .mn-fine{grid-column:1;min-width:0;margin:0;white-space:normal;text-align:center;font-size:11px;line-height:1.45;color:var(--muted);padding-inline-start:96px}
 @media (max-width:760px){.mn-under .mn-fine{text-align:start;padding:0}}
 .mn-under>:not(.mn-fine):not(.mn-grow){grid-row:1}
-.mn-under-r{display:flex;align-items:center;gap:2px;grid-column:2;margin-inline-start:auto;padding:1px 3px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
+.mn-under-r{display:flex;align-items:center;gap:0;grid-column:2;margin-inline-start:auto;height:36px;padding:0 6px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
 .mn-comp .mn-under{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .mn-chat:not(:has(.mn-hello)) .mn-fine{visibility:hidden}
 .mn-under .mn-think-slot,.mn-under .mn-ag-slot{display:inline-flex}
+.mn-under-r>*{flex:none}
+.mn-under .mn-ag-slot .mn-ibtn{width:32px;height:32px;border-radius:50%}
+.mn-under .mn-ag-slot .mn-ibtn>.i{width:17px;height:17px}
 @media (max-width:640px){
   .mn-comp-bar{gap:4px}
   .mn-comp-bar .mn-perm-slot .mn-model-v{display:none}
@@ -498,7 +500,6 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-now:hover{background:var(--hover)}
 .mn-now:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .mn-now>.i{width:13px;height:13px;color:var(--accent)}
-@media (max-width:640px){.mn-now:not([hidden])~.mn-plan-h .mn-plan-bar{display:none}}
 .mn-live[hidden]{display:none}
 .mn-tray-hc:not(.on) .mn-live[hidden]{display:flex}
 .mn-live>.mm-in{width:23px;height:23px;margin-inline-end:2px;color:var(--accent)}
@@ -559,7 +560,7 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-pdot[data-p=openai]{background:#10a37f}.mn-pdot[data-p=anthropic]{background:#d97757}.mn-pdot[data-p=custom]{background:#6366f1}
 .mn-meter{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
 .mn-meter:hover{background:var(--hover)}
-.mn-meter svg{width:20px;height:20px;transform:rotate(-90deg)}
+.mn-meter svg{width:18px;height:18px;transform:rotate(-90deg)}
 .mn-meter circle{fill:none;stroke-width:2.6}
 .mn-meter .t{stroke:var(--line-strong)}
 .mn-meter .v{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--pct,0));transition:stroke-dashoffset .4s var(--ease,ease)}
@@ -935,9 +936,14 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .ui-sel.mn-perm{padding:0 6px 0 8px;gap:5px;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
 .ui-sel.mn-perm>.i{width:14px;height:14px;flex:none}
 .ui-sel.mn-perm .ui-sel-chev{stroke:currentColor;opacity:.7}
-.ui-sel.mn-perm.p-ask{color:var(--accent);border-color:var(--accent-line,color-mix(in srgb,var(--accent) 40%,transparent));background:var(--accent-soft)}
-.ui-sel.mn-perm.p-auto{color:var(--warn,#d97706);border-color:color-mix(in srgb,var(--warn,#d97706) 45%,transparent);background:color-mix(in srgb,var(--warn,#d97706) 9%,transparent)}
+.ui-sel.mn-perm:is(.p-ask,.p-big){color:var(--accent);border-color:var(--accent-line,color-mix(in srgb,var(--accent) 40%,transparent));background:var(--accent-soft)}
+.ui-sel.mn-perm:is(.p-free,.p-auto){color:var(--warn,#d97706);border-color:color-mix(in srgb,var(--warn,#d97706) 45%,transparent);background:color-mix(in srgb,var(--warn,#d97706) 9%,transparent)}
 .ui-sel.mn-perm.p-read{color:var(--text-2,var(--fg));border-color:var(--line-strong);background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.ui-sel-pop.mn-perm-pop{padding:6px;border-radius:14px}
+.ui-sel-pop.mn-perm-pop .ui-sel-o{min-height:52px;padding:7px 12px 7px 8px;gap:12px;border-radius:10px}
+.ui-sel-pop.mn-perm-pop .ui-sel-o+.ui-sel-o{margin-top:2px}
+.ui-sel-pop.mn-perm-pop .tx{gap:2px;line-height:1.35}
+.ui-sel-pop.mn-perm-pop .tx small{white-space:normal}
 .ui-sel.mn-perm:hover{filter:brightness(.98)}
 .mn-perm-ld{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:var(--muted);background:color-mix(in srgb,var(--fg) 6%,transparent)}
 .mn-perm-ld .i{width:15px;height:15px}
@@ -951,32 +957,35 @@ export const MNEMO_CSS = `${TEXT_SIZE_CSS}${ART_CSS}${highlightCSS('.mn-md')}
 .mn-log{scrollbar-width:none}
 .mn-log::-webkit-scrollbar{display:none!important}
 /* The queue above the prompt, and messages that steered a running reply. */
-.mn-queue{display:flex;flex-direction:column;gap:2px;padding:8px 8px 8px}
-.mn-queue-h{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 0 2px 6px;font-size:12px;font-weight:600;color:var(--muted)}
-.mn-queue-h .i{width:13px;height:13px}
-.mn-q-i{display:flex;align-items:center;gap:10px;min-height:32px;padding:1px 2px 1px 6px;border-radius:9px;cursor:grab;transition:background .15s}
-.mn-q-i:hover{background:var(--hover)}
-.mn-q-n{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;font-weight:700;color:var(--accent);background:var(--accent-soft)}
-.mn-q-t{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mn-q-t small{color:var(--muted)}
-.mn-q-a{display:inline-flex;gap:0;flex:none}
-.mn-q-a .mn-ibtn{width:26px;height:26px}
-.mn-q-a [data-qa=up] .i{transform:rotate(-90deg)}.mn-q-a [data-qa=down] .i{transform:rotate(90deg)}
-.mn-q-a [data-qa=steer]{color:var(--accent)}
+.mn-q-list{display:flex;flex-direction:column}
+.mn-q-i{display:flex;align-items:center;gap:10px;min-height:32px;border-radius:8px;cursor:grab}
+.mn-q-n{flex:none;min-width:16px;text-align:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted)}
+.mn-q-t{flex:1;min-width:0;font-size:13px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-q-t small,.mn-q-by{color:var(--muted)}
+.mn-q-by{flex:none;font-size:12px}
+.mn-tray[data-queue=all] .mn-q-i{align-items:flex-start;padding:3px 0}
+.mn-tray[data-queue=all] .mn-q-n{padding-top:5px}
+.mn-tray[data-queue=all] .mn-q-t{padding:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mn-q-a{display:inline-flex;flex:none}
+.mn-q-a .mn-ibtn{width:28px;height:28px}
+.mn-q-a .mn-ibtn .i{width:15px;height:15px}
 .mn-q-a .mn-ibtn:disabled{opacity:.3;cursor:default}
-.mn-q-a [data-qa=send]{color:var(--accent)}
-.mn-queue-ht{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mn-queue-ht .i{width:13px;height:13px;flex:none}
-.mn-queue-ht.warn{color:var(--warn,#d97706)}
-.mn-qh-b{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 8px;border:1px solid var(--line);border-radius:99px;background:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:550;cursor:pointer}
-.mn-qh-b:hover{color:var(--fg);border-color:var(--line-strong)}
-.mn-qh-b .i{width:12px;height:12px}
-.mn-qh-b.acc{color:var(--accent);border-color:var(--accent-line,var(--accent))}
-.mn-q-list{display:flex;flex-direction:column;gap:2px;max-height:106px;overflow-y:auto;overscroll-behavior:contain;}
-.mn-q-list.all{max-height:min(46vh,420px)}
-.mn-q-list.fb{-webkit-mask-image:linear-gradient(#000 calc(100% - 26px),transparent);mask-image:linear-gradient(#000 calc(100% - 26px),transparent)}
-.mn-q-list.ft{-webkit-mask-image:linear-gradient(transparent,#000 22px);mask-image:linear-gradient(transparent,#000 22px)}
-.mn-q-list.ft.fb{-webkit-mask-image:linear-gradient(transparent,#000 22px,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(transparent,#000 22px,#000 calc(100% - 26px),transparent)}
+.mn-tray:not([data-queue=all]) .mn-q-a .far{display:none}
+@media (pointer:coarse){.mn-q-i{min-height:40px}.mn-q-a .mn-ibtn{width:36px;height:36px}.mn-chat.cw-narrow .mn-tray[data-queue=all] .mn-q-a .far{display:none}}
+.mn-q-e{display:flex;align-items:flex-end;gap:8px;margin:4px 0;padding:4px 4px 4px 10px;border:1px solid var(--accent-line,var(--line-strong));border-radius:10px;background:var(--surface-0,var(--bg))}
+.mn-q-e textarea{flex:1;min-width:0;padding:5px 0;border:0;outline:0;resize:none;background:none;color:var(--fg);font:inherit;font-size:13px;line-height:1.45}
+.mn-q-e>span{display:inline-flex;flex:none}
+@media (max-width:760px){.mn-q-e textarea{font-size:16px}}
+/* The message the next one answers, above what is typed. */
+.mn-rp{display:flex;align-items:center;gap:10px;margin:8px 8px 0;padding:6px 6px 6px 12px;border-radius:12px;background:var(--hover);font-size:12.5px;line-height:1.4}
+.mn-rp[hidden]{display:none}
+.mn-rp>.i{flex:none;width:14px;height:14px;transform:scaleX(-1);color:var(--accent)}
+.mn-rp>div{flex:1;min-width:0;display:flex;flex-direction:column}
+.mn-rp b{font-weight:600;color:var(--fg)}
+.mn-rp span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-rp-b .i{transform:scaleX(-1)}
+.mn-ub-re[data-goto]{cursor:pointer}
+.mn-ub-re[data-goto]:hover{color:var(--fg)}
 .mn-notice.cut{align-self:flex-start;padding:3px 10px 3px 8px;border:1px dashed var(--line-strong);border-radius:99px;font-size:12px}
 .mn-notice.fb{color:var(--warn,#d97706)}
 .mn-notice b{font-weight:600;color:var(--fg)}
@@ -1155,6 +1164,14 @@ details.mn-ag-done{display:block}
 .mn-sub:not([data-state=run]):not([data-state=ask]) .mn-sub-bar{display:none}
 .mn-sub:not([data-state=run]):not([data-state=ask]) .mn-sub-tok{margin-left:0;margin-inline-start:0}
 .mn-sub-m[hidden]{display:none}
+.mn-sub-need{display:flex;align-items:center;gap:12px;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.mn-sub-need[hidden]{display:none}
+.mn-sub-need>span{flex:1;min-width:0}
+.mn-sub-need .btn{flex:none}
+.mn-stuck{display:flex;flex-direction:column;gap:12px}
+.mn-stuck p{margin:0;line-height:1.55}
+.mn-stuck-t{color:var(--muted);font-size:13px}
+.mn-stuck label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
 .mn-sub-bar{flex:1;min-width:40px;height:4px;border-radius:99px;overflow:hidden;background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .mn-sub-bar[hidden]{display:none}
 .mn-sub-bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--accent);transition:width .3s var(--ease-out,ease-out)}

@@ -2,6 +2,7 @@
 // far. Opened from the ring in the composer.
 
 import { attr, el, esc, useStyles } from '../dom';
+import { fmtTs } from '../format';
 import { t, tn } from '../i18n';
 import { toast } from '../toast';
 import { icon } from '../ui/icons';
@@ -177,6 +178,8 @@ export interface ReplyCost {
   requests: number;
   held: number;
   room: number;
+  /** When it came in (unix time). */
+  at?: number;
 }
 
 export const noCost = (): ReplyCost => ({ model: '', input: 0, output: 0, requests: 0, held: 0, room: 0 });
@@ -187,10 +190,13 @@ const heldText = (c: ReplyCost): string => (c.room ? t('{used} of {win}', { used
  *  easily taken for one another, so each is named. */
 export function costLineHTML(c: ReplyCost): string {
   const all = c.input + c.output;
-  return [c.held ? `${t('Context')} ${heldText(c)}` : '', all ? `${t('Used')} ${A.fmtTokens(all)}` : '', (all || c.held) && c.requests ? tn(c.requests, '{n} request', '{n} requests') : '']
-    .filter(Boolean)
-    .map((x) => `<span>${esc(x)}</span>`)
-    .join('<i></i>');
+  // Each part whole, and in few letters for a narrow chat.
+  const part = (long: string, short = long): string => `<span><span class="lo">${esc(long)}</span><span class="sh" aria-hidden="true">${esc(short)}</span></span>`;
+  return [
+    c.held ? part(`${t('Context')} ${heldText(c)}`, `${t('Context')} ${A.fmtTokens(c.held)}${c.room ? `/${A.fmtTokens(c.room)}` : ''}`) : '',
+    all ? part(`${t('Used')} ${A.fmtTokens(all)}`) : '',
+    (all || c.held) && c.requests ? part(tn(c.requests, '{n} request', '{n} requests'), t('{n} req', { n: c.requests })) : '',
+  ].join('');
 }
 
 /** The same numbers in full; `subs` is what the reply's sub-agents took. */
@@ -204,7 +210,7 @@ export function replyCostHTML(c: ReplyCost, subs: number): string {
         row(t('Sent'), A.fmtTokens(c.input), 'sub') +
         row(t('Written'), A.fmtTokens(c.output), 'sub')
       : ''
-  }${c.requests ? row(t('Requests'), String(c.requests), all ? 'sub' : '') : ''}${subs ? row(t('Sub-agents, on their own'), A.fmtTokens(subs)) : ''}</div>`;
+  }${c.requests ? row(t('Requests'), String(c.requests), all ? 'sub' : '') : ''}${subs ? row(t('Sub-agents, on their own'), A.fmtTokens(subs)) : ''}${c.model ? row(t('Model'), A.modelLabel(A.mnemoState(), c.model)) : ''}${c.at ? row(t('Time'), fmtTs(c.at)) : ''}</div>`;
 }
 
 /** The window and where its size comes from; a guess offers to set the real one. */
