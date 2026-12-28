@@ -786,7 +786,8 @@ async fn h_model_delete(
 }
 
 /// Preferences: `default_model` (`provider/model`), `system_prompt`, `temperature` (0-2 or
-/// null for the model's own), `max_output_tokens`, `context_tokens`, `max_steps`, `launcher`.
+/// null for the model's own), `max_output_tokens`, `context_tokens`, `compact_pct` (75, 50, 25, or null for
+/// automatic), `max_steps`, `launcher`.
 async fn h_prefs(
     State(st): State<AppState>,
     key: Option<Extension<ApiKeyCaller>>,
@@ -821,6 +822,7 @@ async fn h_prefs(
             "context_tokens" => {
                 v.is_null() || v.as_i64().is_some_and(|x| (2_000..=2_000_000).contains(&x))
             }
+            COMPACT_PCT => v.is_null() || v.as_i64().is_some_and(|x| COMPACT_PCTS.contains(&x)),
             "max_steps" => v.is_null() || v.as_i64().is_some_and(|x| (1..=60).contains(&x)),
             "permission" => {
                 v.is_null()
@@ -4117,7 +4119,34 @@ pub(crate) struct Setup {
     /// What the provider adds to every request by itself.
     added: i64,
     budget: i64,
+    /// Where the owner wants the chat compacted, in percent of the model's window; `None` =
+    /// when it is nearly full.
+    compact_pct: Option<i64>,
 }
+
+impl Setup {
+    /// The history (in this app's own estimate) a compaction starts from. Never so little
+    /// that every message would start one.
+    fn fold_from(&self) -> i64 {
+        let Some(pct) = self.compact_pct else {
+            return self.budget;
+        };
+        let at = self.limits.context * pct / 100 - self.added;
+        fold_point(at, self.ratio, self.fixed.total(), self.budget)
+    }
+}
+
+/// The history that fills a request up to `at` tokens (as the model counts them) beside what
+/// is `fixed`; never more than its room (`budget`), nor less than [`FOLD_MIN`] of it.
+fn fold_point(at: i64, ratio: f64, fixed: i64, budget: i64) -> i64 {
+    ((at as f64 / ratio) as i64 - fixed).clamp(FOLD_MIN.min(budget), budget)
+}
+
+/// The least history (estimated tokens) worth a compaction.
+const FOLD_MIN: i64 = 4_000;
+/// Preference: see [`Setup::compact_pct`].
+const COMPACT_PCT: &str = "compact_pct";
+const COMPACT_PCTS: [i64; 3] = [75, 50, 25];
 
 /// Every tool of a chat (or of a sub-agent) that the owner has not switched off.
 fn chat_tools(st: &AppState, store: &Store, fleeting: bool, chat: Option<&str>) -> Vec<ToolDef> {
@@ -4210,6 +4239,7 @@ fn setup(
         ratio,
         added,
         budget,
+        compact_pct: prefs.get(COMPACT_PCT).and_then(Value::as_i64),
     }
 }
 
@@ -4255,7 +4285,7 @@ fn context_json(store: &Store, id: &str, stp: &Setup, model: &str) -> Value {
     let history = history_within(&messages, i64::MAX).0;
     let parts = stp.fixed.with(&history).owning(own_words(&messages));
     let parts = parts.at(stp.ratio, stp.added);
-    let full = stp.fixed.total() + stp.budget * COMPACT_AT / 100;
+    let full = stp.fixed.total() + stp.fold_from();
     json!({
         "used": parts.total(),
         "parts": parts,
@@ -4263,16 +4293,14 @@ fn context_json(store: &Store, id: &str, stp: &Setup, model: &str) -> Value {
         "window_from": stp.limits.context_from,
         "reserved_output": stp.max_out,
         "compact_at": tokens::real(full, stp.ratio) + stp.added,
-        "can_compact": fold_at(&active(&messages), stp.budget, stp.ratio, true).is_some(),
+        "compact_pct": stp.compact_pct,
+        "can_compact": fold_at(&active(&messages), stp.fold_from(), stp.ratio, true).is_some(),
         "compactions": messages.iter().filter(|m| is_compact(m)).count(),
         "model": model,
         "spent": store.session_usage(id).unwrap_or_default(),
     })
 }
 
-/// Compaction starts when the history passes this share (%) of the tokens it may use: only
-/// once the chat truly fills the model's context (what is left is kept for the reply).
-const COMPACT_AT: i64 = 100;
 const COMPACT_SYSTEM: &str = "You compact a chat between the owner of a notes vault and Mnemo, \
 the agent that looks after it. Write a faithful summary that lets Mnemo carry on without the \
 original messages: what the owner asked for and decided, their preferences, the notes and \
@@ -4368,7 +4396,7 @@ fn compact(
     let before = msgs.iter().rev().find(|m| is_compact(m));
     let summary = before.map(|c| c.content.clone()).unwrap_or_default();
     let active = active(&msgs);
-    let Some(keep) = fold_at(&active, stp.budget, stp.ratio, by_hand) else {
+    let Some(keep) = fold_at(&active, stp.fold_from(), stp.ratio, by_hand) else {
         return Ok(None);
     };
     let older: Vec<_> = active.iter().filter(|m| m.id < keep).collect();
@@ -4642,8 +4670,11 @@ answer what should change; Mnemo asks the owner."
     } else if c.name == roles::GENERATE_IMAGE {
         roles::generate_image(st, store, id, who, &c.arguments)
     } else if allowed {
+        // Everything at once would not fit an answer: without arguments it gets the newest.
+        let newest = json!({"sort": "updated"});
+        let bare = c.name == "list_memory" && c.arguments.as_object().is_none_or(|a| a.is_empty());
         st.mcp
-            .call_tool_by(&c.name, &c.arguments, who)
+            .call_tool_by(&c.name, if bare { &newest } else { &c.arguments }, who)
             .map_err(|e| e.to_string())
     } else {
         Err(format!("{} is not one of {NAME}'s tools", c.name))
@@ -4842,10 +4873,11 @@ fn run_agent(
     // Sub-agents spend tokens of their own: in Auto they just run; otherwise once the owner
     // said yes to them, unless the owner turned that question off.
     let subs_ok = auto || !roles::confirm_first(store) || subs_yes || task.is_some();
-    // Near full: fold the older turns into a summary before this turn (the whole chat stays
+    // Near full, or at the point the owner picked: fold the older turns into a summary before this turn (the whole chat stays
     // in memory, just shorter). If that fails, the oldest turns are left out instead.
-    let full =
-        history_tokens(&store.messages(id).unwrap_or_default()) > stp.budget * COMPACT_AT / 100;
+    let so_far = store.messages(id).unwrap_or_default();
+    let full = history_tokens(&so_far) > stp.fold_from()
+        && fold_at(&active(&so_far), stp.fold_from(), stp.ratio, false).is_some();
     if full && !fold(store, id, &provider, &model, &ep, &stp, tx) {
         return Outcome::Stopped;
     }
@@ -5656,6 +5688,18 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_compact_point_leaves_room_for_the_rest_and_never_folds_every_message() {
+        // Half of a million, less what goes along with every request.
+        assert_eq!(fold_point(500_000, 1.0, 5_000, 860_000), 495_000);
+        assert_eq!(fold_point(500_000, 2.0, 5_000, 860_000), 245_000);
+        // A point below what is always sent still leaves something to talk with.
+        assert_eq!(fold_point(8_000, 1.0, 7_000, 20_000), FOLD_MIN);
+        assert_eq!(fold_point(8_000, 1.0, 7_000, 1_000), 1_000);
+        // Never past the room there is.
+        assert_eq!(fold_point(96_000, 1.0, 5_000, 80_000), 80_000);
+    }
 
     #[test]
     fn compact_now_folds_one_long_question_once_it_is_answered() {

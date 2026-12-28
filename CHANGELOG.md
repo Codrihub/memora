@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Sort any folder, for good.** Notes and folders go by last change, creation, title, file name, folder or size,
+  either way, in Structure, Folders, Notes and the sidebar. The order is kept on the server for the folder and the ones
+  in it, so it is the same on every device, in the console and for every AI. Mnemo and connected agents can sort a
+  folder too (`set_folder_meta`), and Activity shows who sorted what and how. No file is renamed.
+- **Lists in parts, for agents**: `list_memory` and `list_folders` take a sort, a folder, a start and a limit, and say
+  how many there are, so "the ten newest notes" is one short call. Without arguments they answer as before.
+- **Compact at**: the ring in the chat has a choice for when older messages are folded into a summary: Auto, or 75%, 50%
+  or 25% of the model's memory. `/memory 50` does it in the console.
+- Long lists of notes come in pages that say which part is on screen.
+
+### Changed
+
+- `digest` names the notes touched by their path, the latest first.
+
+### Fixed
+
+- **"Note not found" for a note added in the vault folder** (#80) until the page was loaded again. The page now reads
+  the notes again as soon as a change from outside shows up, and once more before it says a note is missing.
+
 ## [3.5.1] - 2026-12-28
 
 Small fixes for what turned up in the first days of 3.5.0. Thank you, @ast0ne1, for trying every part of it

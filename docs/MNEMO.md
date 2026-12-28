@@ -233,7 +233,10 @@ What keeps a chat small:
   about never change during a chat, so the provider's prompt cache keeps working. Switch it off
   under **What Mnemo can use** if a model has trouble with it.
 - **Summaries.** Near the limit, the older messages are folded into a summary by the chat's
-  model. In a very long reply the oldest tool results make room first.
+  model. In a very long reply the oldest tool results make room first. **Compact at** in the
+  ring's panel (`/memory 50` in the console) picks the point for every chat: **Auto** waits until
+  the memory is nearly full; 75%, 50% or 25% of the model's memory folds earlier, which keeps
+  each request smaller. The ring then fills up to that point.
 - **The provider's cache.** Claude requests ask for it; OpenAI and most others use it by
   themselves.
 

@@ -27,7 +27,7 @@ import { renderReply, resolveNote } from './md';
 import { SkillMenu, skillsList } from './skill-menu';
 import { friendlyError, plainError } from './errors';
 import { eventTime, fmtSecs, runStart, turnTook } from './clock';
-import { fillHTML, partsBarHTML, partsHTML, spentHTML, windowHTML } from './context';
+import { compactPick, fillHTML, partsBarHTML, partsHTML, roomOf, spentHTML, windowHTML } from './context';
 import { openModelSettings } from './model-settings';
 import { boardCardHTML, boardPaths, boardsHTML, markNoteBoards, wireBoards } from './boards';
 import { closePreview, mountArt } from './art';
@@ -1459,7 +1459,10 @@ export class ChatView {
   private memoryNow(): { key: string; model: string; used: number; win: number; at: number; line: string } {
     const s = A.mnemoState();
     const c = this.ctx;
-    const win = c?.window || this.contextWindow();
+    const whole = c?.window || this.contextWindow();
+    // Measured against the point the owner picked for compacting, when there is one.
+    const pick = (c ? c.compact_pct : s?.prefs.compact_pct) || 0;
+    const win = c ? roomOf(c) : pick ? Math.round((whole * pick) / 100) : whole;
     const used = c?.used ?? Number(this.meter.dataset.used || 0);
     const key = c?.model || this.model || this.select?.value || (s ? A.fallbackModel(s) : '');
     const share = win ? Math.min(100, (used / win) * 100) : 0;
@@ -1469,7 +1472,7 @@ export class ChatView {
       model: A.modelLabel(s, key),
       used,
       win,
-      at: c?.compact_at || Math.round(win * 0.75),
+      at: c?.compact_at || (pick ? win : Math.round(win * 0.75)),
       line: `<div class="mn-cx-n">${t('{used} of {win} tokens · {pct}%', { used: `<b>${A.fmtTokens(used)}</b>`, win: A.fmtTokens(win), pct })}</div>`,
     };
   }
@@ -1530,7 +1533,13 @@ export class ChatView {
     this.cxPaint = () => {
       const d = details ? this.memoryDetails() : null;
       const html = head + (d ? d.html + d.actions : this.memoryFill() + this.memoryWords(true) + this.memoryActions());
-      if (html !== drawn) pop.innerHTML = drawn = html;
+      if (html === drawn) return;
+      pop.innerHTML = drawn = html;
+      const c = this.ctx;
+      const pick = compactPick(c?.window || this.contextWindow(), c ? c.compact_pct : A.mnemoState()?.prefs.compact_pct, () => void this.freshContext());
+      const acts = pop.querySelector('.mn-cx-a');
+      if (acts) acts.before(pick);
+      else pop.append(pick);
     };
     this.cxPaint();
     document.body.append(pop);
@@ -1546,7 +1555,9 @@ export class ChatView {
       document.removeEventListener('keydown', esc2, true);
     };
     const out = (e: Event): void => {
-      if (!pop.contains(e.target as Node) && !this.meter.contains(e.target as Node)) close();
+      const at = e.target as HTMLElement;
+      // The list of the compact point opens over the panel.
+      if (!pop.contains(at) && !this.meter.contains(at) && !at.closest('.ui-sel-pop,.ui-sel-scrim')) close();
     };
     const esc2 = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
@@ -1569,6 +1580,19 @@ export class ChatView {
       details = true;
       this.cxPaint?.();
     };
+  }
+
+  /** The compact point changed: read the chat's numbers again. */
+  private async freshContext(): Promise<void> {
+    const sid = this.session?.id;
+    if (!sid) {
+      this.paintMeter(Number(this.meter.dataset.used || 0), this.contextWindow());
+      this.cxPaint?.();
+      return;
+    }
+    const r = await A.getSession(sid).catch(() => null);
+    if (r && this.session?.id === sid) this.setContext(r.context);
+    this.cxPaint?.();
   }
 
   /** A button of the memory panel or its details; `done` closes what it was pressed in. */
@@ -2409,7 +2433,9 @@ export class ChatView {
 
   private thinkSel: Select | null = null;
 
-  private paintMeter(used: number, window: number): void {
+  private paintMeter(used: number, whole: number): void {
+    const pick = this.ctx ? 0 : A.mnemoState()?.prefs.compact_pct || 0;
+    const window = this.ctx && this.ctx.window === whole ? roomOf(this.ctx) : pick ? Math.round((whole * pick) / 100) : whole;
     const pct = window ? Math.min(100, (used / window) * 100) : 0;
     this.meter.dataset.used = String(used);
     this.meter.style.setProperty('--pct', pct.toFixed(1));

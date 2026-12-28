@@ -1,9 +1,11 @@
 // Where a chat's tokens go: the memory of the model part by part, and what the chat has cost so
 // far. Opened from the ring in the composer.
 
-import { attr, esc, useStyles } from '../dom';
+import { attr, el, esc, useStyles } from '../dom';
 import { t, tn } from '../i18n';
+import { toast } from '../toast';
 import { icon } from '../ui/icons';
+import { createSelect } from '../ui/select';
 import * as A from './api';
 
 /** The parts of a request, in the order they are sent and drawn, and where each comes from. */
@@ -61,6 +63,11 @@ const CSS = `
 .cx-sec{display:flex;flex-direction:column;gap:9px;padding-top:12px;border-top:1px solid var(--line)}
 .cx-sec h4{margin:0;font-size:12.5px;font-weight:650;display:flex;justify-content:space-between;gap:10px}
 .cx-sec h4 span{font-weight:450;color:var(--muted)}
+.cx-pick{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:13px;color:var(--fg)}
+.ui-sel.cx-sel{height:34px;padding:0 10px;gap:6px;border-radius:9px;font-size:13px;font-weight:550}
+.ui-sel-pop.cx-pop{z-index:131}.cx-pop:not(.sheet) .ui-sel-o{padding-block:7px}body:has(>.cx-pop)>.ui-sel-scrim{z-index:130}
+.cx-sel .i{width:13px;height:13px;color:var(--muted)}
+@media (pointer:coarse){.ui-sel.cx-sel{height:42px;font-size:14px}}
 .cx-limit{all:unset;display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--accent);cursor:pointer}
 .cx-limit:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 .cx-limit .i{width:13px;height:13px}
@@ -70,6 +77,34 @@ const pctText = (n: number, of: number): string => {
   const p = of ? (n / of) * 100 : 0;
   return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`;
 };
+
+/** Where the owner can have a chat compacted, in percent of the model's window. */
+const POINTS = [75, 50, 25];
+
+/** What the chat is measured against: the point the owner picked, else the whole window. */
+export const roomOf = (c: A.ChatContext): number => (c.compact_pct ? Math.min(c.compact_at, c.window) : c.window);
+
+/** "Compact at: Auto": when the older messages are folded, for every chat. */
+export function compactPick(window: number, pct: number | null | undefined, done: () => void): HTMLElement {
+  useStyles('cx-css', CSS);
+  const row = el('div', 'cx-pick', `<span>${t('Compact at')}</span>`);
+  const sel = createSelect({
+    label: t('Compact at'),
+    className: 'cx-sel',
+    popClass: 'cx-pop',
+    align: 'end',
+    minWidth: 220,
+    value: String(pct || 0),
+    options: [
+      { value: '0', label: t('Auto'), hint: t('{mnemo} decides: when the memory is nearly full', { mnemo: A.MNEMO }) },
+      ...POINTS.map((p) => ({ value: String(p), label: `${p}%`, hint: t('Near {n} tokens', { n: A.fmtTokens(Math.round((window * p) / 100)) }) })),
+    ],
+    render: (o) => `<span>${esc(o?.label || t('Auto'))}</span>${icon('chev-down')}`,
+    onChange: (v) => void A.savePrefs({ compact_pct: Number(v) || null }).then(done, (e: Error) => toast(e.message, 'err')),
+  });
+  row.append(sel.el);
+  return row;
+}
 
 /** How full the memory is, as one plain bar, while its parts are not known. */
 export function fillHTML(used: number, window: number, compactAt: number): string {
@@ -84,22 +119,25 @@ const partsOf = (c: A.ChatContext): { label: string; from: string; color: string
 /** What the chat holds now, as one bar in the colours of its parts. */
 export function partsBarHTML(c: A.ChatContext): string {
   const parts = partsOf(c);
-  if (!parts.length) return fillHTML(c.used, c.window, c.compact_at);
+  const room = roomOf(c);
+  if (!parts.length) return fillHTML(c.used, room, c.compact_at);
   useStyles('dv-css', CHART_CSS);
   useStyles('cx-css', CSS);
-  const at = c.window ? Math.min(100, (c.compact_at / c.window) * 100) : 100;
+  const at = room ? Math.min(100, (c.compact_at / room) * 100) : 100;
   return `<div class="cx-bar" role="img" aria-label="${attr(parts.map((p) => `${p.label} ${A.fmtTokens(p.n)}`).join(', '))}">${parts
-    .map((p) => `<i style="--c:${p.color};width:${Math.min(100, (p.n / c.window) * 100).toFixed(2)}%" title="${attr(`${p.label}: ${A.fmtTokens(p.n)}`)}"></i>`)
+    .map((p) => `<i style="--c:${p.color};width:${Math.min(100, (p.n / room) * 100).toFixed(2)}%" title="${attr(`${p.label}: ${A.fmtTokens(p.n)}`)}"></i>`)
     .join('')}<u style="--at:${at.toFixed(1)}%" title="${attr(t('Compacts here'))}"></u></div>`;
 }
 
 /** What each colour of the bar stands for, and how much of the memory it takes. */
 export function partsHTML(c: A.ChatContext): string {
   const parts = partsOf(c);
-  const free = Math.max(0, c.window - c.used - c.reserved_output);
+  const room = roomOf(c);
+  const kept = c.compact_pct ? 0 : c.reserved_output;
+  const free = Math.max(0, room - c.used - kept);
   const row = (color: string, label: string, n: number, from = ''): string =>
-    `<i class="${color ? '' : 'free'}"${color ? ` style="--c:${color}"` : ''}></i><span>${esc(label)}${from ? `<em>${esc(from)}</em>` : ''}</span><b>${A.fmtTokens(n)}</b><small>${pctText(n, c.window)}</small>`;
-  return `<div class="cx-rows">${parts.map((p) => row(p.color, p.label, p.n, p.from)).join('')}${row('', t('Kept free for the reply'), c.reserved_output)}${row('', t('Free'), free)}</div>`;
+    `<i class="${color ? '' : 'free'}"${color ? ` style="--c:${color}"` : ''}></i><span>${esc(label)}${from ? `<em>${esc(from)}</em>` : ''}</span><b>${A.fmtTokens(n)}</b><small>${pctText(n, room)}</small>`;
+  return `<div class="cx-rows">${parts.map((p) => row(p.color, p.label, p.n, p.from)).join('')}${kept ? row('', t('Kept free for the reply'), kept) : ''}${row('', t('Free'), free)}</div>`;
 }
 
 const JOBS: Record<string, () => string> = {

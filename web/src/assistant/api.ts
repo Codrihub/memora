@@ -55,6 +55,8 @@ export interface Prefs {
   max_output_tokens?: number | null;
   context_tokens?: number | null;
   max_steps?: number | null;
+  /** Where chats are compacted, in percent of the model's window; null = when nearly full. */
+  compact_pct?: number | null;
   launcher?: boolean | null;
   /** The language of the owner's screen (`Indonesian`), for what Mnemo writes unasked. */
   ui_lang?: string | null;
@@ -204,6 +206,8 @@ export interface ChatContext {
   reserved_output: number;
   /** Compaction starts once `used` passes this. */
   compact_at: number;
+  /** The owner's own point, in percent of the window; null or absent = when nearly full. */
+  compact_pct?: number | null;
   compactions: number;
   /** Compact now has something to fold; absent from an older server. */
   can_compact?: boolean;

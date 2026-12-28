@@ -357,6 +357,27 @@ fn turn(
             }
             return Ok(true);
         }
+        t if t.starts_with("/memory ") => {
+            let pct = match t["/memory ".len()..].trim().trim_end_matches('%') {
+                "auto" => json!(null),
+                "75" => json!(75),
+                "50" => json!(50),
+                "25" => json!(25),
+                _ => {
+                    ok("Compact at which point? /memory auto, 75, 50 or 25 (percent of the model's memory).");
+                    return Ok(true);
+                }
+            };
+            link.post(
+                "/api/assistant/prefs",
+                json!({ "compact_pct": pct.clone() }),
+            )?;
+            ok(&match pct.as_i64() {
+                Some(p) => format!("Chats are compacted at {p}% of the model's memory."),
+                None => format!("{NAME} compacts a chat when its memory is nearly full."),
+            });
+            return Ok(true);
+        }
         "/compact" | "/memory" => {
             let Some(id) = c.id.clone() else {
                 ok("Nothing to compact yet: this chat has no messages.");
@@ -609,7 +630,7 @@ const CHAT_HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             (
                 "/memory",
-                "how full its memory is for its model, and with what",
+                "how full its memory is; /memory 50 (or 75, 25, auto) sets when it is compacted",
             ),
             ("/compact", "fold the older messages into a summary now"),
             ("/rename", "give it a name: /rename Trip to Lisbon"),
