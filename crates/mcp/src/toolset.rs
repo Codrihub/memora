@@ -82,15 +82,36 @@ pub fn group_of(name: &str, category: &str) -> &'static str {
     }
 }
 
+/// A tool with the names of its arguments, required ones first and marked: enough to call a
+/// plain one without guessing.
+fn signature(e: &Entry) -> String {
+    let required = |name: &str| {
+        e.schema["required"]
+            .as_array()
+            .is_some_and(|r| r.iter().any(|v| v == name))
+    };
+    let names = e.schema["properties"].as_object();
+    let (must, may): (Vec<&String>, Vec<&String>) = names
+        .into_iter()
+        .flat_map(|p| p.keys())
+        .partition(|k| required(k));
+    let args: Vec<String> = must
+        .into_iter()
+        .map(|k| format!("{k}*"))
+        .chain(may.into_iter().cloned())
+        .collect();
+    format!("{}({})", e.name, args.join(", "))
+}
+
 /// One line per group with its tools, for the description of `find_tools`.
 pub fn index(entries: &[Entry]) -> String {
     GROUPS
         .iter()
         .filter_map(|(group, about)| {
-            let names: Vec<&str> = entries
+            let names: Vec<String> = entries
                 .iter()
                 .filter(|e| e.group == *group)
-                .map(|e| e.name)
+                .map(signature)
                 .collect();
             (!names.is_empty()).then(|| format!("- {group} ({about}): {}", names.join(", ")))
         })
@@ -101,9 +122,10 @@ pub fn index(entries: &[Entry]) -> String {
 /// The description of `find_tools` for these entries.
 pub fn find_text(entries: &[Entry]) -> String {
     format!(
-        "More tools, by group. Look up the ones you need here, then run them with {USE}. Ask for tools by name \
-when you can (a whole group is long), for a group to see all of it, or describe the job in a few words. In the \
-answer a * marks a required argument. Look each tool up once: its definition stays valid for the conversation.\n{}",
+        "More tools, by group, each with the only arguments it takes (* marks a required one). Run them with {USE}. \
+Look a tool up here first unless its arguments speak for themselves: by name when you can (a whole group is long), \
+by group to see all of it, or by describing the job in a few words. Look each tool up once: its definition stays \
+valid for the conversation.\n{}",
         index(entries)
     )
 }
@@ -154,6 +176,17 @@ pub fn unwrap(args: &Value) -> Result<(String, Value), String> {
     };
     if !inner.is_object() {
         return Err(format!("{USE}: arguments must be a JSON object."));
+    }
+    // Wrapped twice: the arguments are the call of the same tool once more.
+    let again = inner["name"] == name
+        && inner
+            .as_object()
+            .is_some_and(|o| o.keys().all(|k| k == "name" || k == "arguments"));
+    if again {
+        return match &inner["arguments"] {
+            Value::Null => Ok((name.to_string(), json!({}))),
+            _ => unwrap(&inner),
+        };
     }
     Ok((name.to_string(), inner))
 }
@@ -302,8 +335,10 @@ mod tests {
         let index = index(&entries(&a));
         for (name, group, ..) in &a {
             assert!(GROUPS.iter().any(|(g, _)| g == group), "{name}: {group}");
-            assert!(index.contains(name.as_str()), "{name} is not listed");
+            assert!(index.contains(&format!("{name}(")), "{name} is not listed");
         }
+        // Its arguments with it, the required ones first.
+        assert!(index.contains("get_history(path*, limit)"), "{index}");
         for c in CORE {
             assert!(a.iter().any(|(n, ..)| n == c), "{c} is not in the catalog");
         }

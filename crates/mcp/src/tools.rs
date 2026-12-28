@@ -320,9 +320,9 @@ pub fn extra_specs() -> Vec<ToolSpec> {
         spec(
             "get_logs",
             "ops",
-            "Vault activity log over a time range: today, yesterday, latest (7 days), week, all, or Nd (last N days, e.g. 1d, 30d).",
-            "To audit what happened during a period.",
-            json!({"range":{"type":"string","default":"1d"},"actor":{"type":"string"},"limit":{"type":"integer","default":100,"minimum":1,"maximum":2000}}),
+            "The activity log, newest first or oldest first, a part at a time, with how many entries there are (`total`): what every agent did, or one of them, over a time range.",
+            "To see what an agent did last, or what happened during a period or in a folder.",
+            json!({"actor":{"type":"string","description":"An agent's name, as you know it"},"what":{"type":"string","enum":memora_core::who::LOG_KINDS,"description":"`changes` leaves out what was only read"},"folder":{"type":"string"},"range":{"type":"string","description":"today, yesterday, week, all, or Nd for the last N days. Default: all for one agent, else 1d"},"order":{"type":"string","enum":["desc","asc"],"default":"desc"},"from":{"type":"integer","default":1,"minimum":1},"limit":{"type":"integer","default":100,"minimum":1,"maximum":2000}}),
             &[],
         ),
         spec(
@@ -330,7 +330,7 @@ pub fn extra_specs() -> Vec<ToolSpec> {
             "ops",
             "Search the activity log by keyword.",
             "When you need a specific trace, such as a note or an action.",
-            json!({"q":{"type":"string"},"range":{"type":"string","default":"7d","description":"today, yesterday, latest, week, all, or Nd"},"actor":{"type":"string"},"limit":{"type":"integer","default":100,"minimum":1,"maximum":2000}}),
+            json!({"q":{"type":"string"},"range":{"type":"string","default":"7d","description":"today, yesterday, latest, week, all, or Nd"},"actor":{"type":"string"},"order":{"type":"string","enum":["desc","asc"],"default":"desc"},"from":{"type":"integer","default":1,"minimum":1},"limit":{"type":"integer","default":100,"minimum":1,"maximum":2000}}),
             &["q"],
         ),
         spec(
@@ -338,7 +338,7 @@ pub fn extra_specs() -> Vec<ToolSpec> {
             "ops",
             "Activity summary over the newest logged events: event counts per actor and per type, and the paths of the notes touched, the latest first (at most `limit`; `truncated` says whether more were).",
             "For a daily report or a handover between agents.",
-            json!({"folder":{"type":"string","description":"Folder path; includes its subfolders"},"since":{"type":"number","description":"Only events after this time, in Unix seconds"},"limit":{"type":"integer","default":50,"minimum":0,"description":"Most notes_touched to list"}}),
+            json!({"folder":{"type":"string","description":"Folder path; includes its subfolders"},"since":{"type":"number","description":"Only events after this time, in Unix seconds"},"actor":{"type":"string","description":"Only this agent"},"limit":{"type":"integer","default":50,"minimum":0,"description":"Most notes_touched to list"}}),
             &[],
         ),
         spec(
@@ -401,8 +401,8 @@ pub fn extra_specs() -> Vec<ToolSpec> {
         spec(
             "list_actors",
             "identity",
-            "Every known actor and its alias.",
-            "To inspect the registered identities.",
+            "Every agent seen here, the last active first: its name, alias, when it was last here and what it did.",
+            "To see who works in the vault, and the names to ask get_logs and list_memory about.",
             json!({}),
             &[],
         ),
@@ -444,9 +444,9 @@ pub fn extra_specs() -> Vec<ToolSpec> {
         spec(
             "get_todos",
             "ux",
-            "Extract checklist items ('- [ ] text', '- [x] text') from one note or the whole vault; empty items are skipped.",
+            "Extract checklist items ('- [ ] text', '- [x] text') from one note, a folder or the whole vault; empty items are skipped.",
             "To see outstanding work.",
-            json!({"path":{"type":"string","description":"Note path ('Folder/Note.md', .md optional) or note name; omit for the whole vault"}}),
+            json!({"path":{"type":"string","description":"Note path ('Folder/Note.md', .md optional) or note name, or a folder for every note in it; omit for the whole vault"}}),
             &[],
         ),
         spec(
@@ -683,6 +683,8 @@ pub fn call_extra(
             .cloned()
             .unwrap_or_default()
     };
+    // The agent an `actor` argument names; none = everyone.
+    let who = || opt("actor").map_or(Ok(Vec::new()), |a| store.agents_named(&a));
     let tags_of = |k: &str| {
         args.get(k)
             .and_then(|v| v.as_str())
@@ -873,10 +875,10 @@ pub fn call_extra(
             "get_assignments" => json!(store.get_assignments_impl(opt("agent").as_deref())),
 
             // ---------------- events / ops ----------------
-            "get_events" => json!(store.get_events_impl(
+            "get_events" => json!(store.events_by(
                 args.get("since").and_then(|v| v.as_f64()),
                 opt("folder").as_deref(),
-                opt("actor").as_deref(),
+                &who()?,
                 limit_arg(args, 50)?,
             )),
             "presence" => {
@@ -895,8 +897,15 @@ pub fn call_extra(
                 if !MemoryStore::log_range_ok(&range) {
                     anyhow::bail!("unknown range {range:?}: use {}", MemoryStore::LOG_RANGES);
                 }
+                let who = who()?;
                 let range = if range.trim().is_empty() {
-                    if name == "get_logs" { "1d" } else { "7d" }.to_string()
+                    match name {
+                        "search_logs" => "7d",
+                        // The last thing an agent did may be weeks ago.
+                        _ if !who.is_empty() => "all",
+                        _ => "1d",
+                    }
+                    .to_string()
                 } else {
                     range
                 };
@@ -905,11 +914,21 @@ pub fn call_extra(
                 } else {
                     String::new()
                 };
-                store.get_logs_impl(&range, &q, &s("actor"), limit_arg(args, 100)?)
+                store.activity(&memora_core::who::LogQuery {
+                    range,
+                    q,
+                    who,
+                    what: s("what"),
+                    folder: s("folder"),
+                    oldest: s("order") == "asc",
+                    from: i("from", 1),
+                    limit: limit_arg(args, 100)?,
+                })?
             }
             "digest" => store.digest_impl(
                 opt("folder").as_deref(),
                 args.get("since").and_then(|v| v.as_f64()),
+                &who()?,
                 i("limit", 50),
             ),
             "healthcheck" => store.healthcheck_impl(),
@@ -945,8 +964,8 @@ pub fn call_extra(
             "list_actors" => {
                 let r = store.list_actors_impl();
                 let aliases = r.get("aliases").cloned().unwrap_or(json!({}));
-                // Shape: {me, aliases}.
-                json!({"me": actor, "aliases": aliases})
+                // Shape: {me, aliases, actors}.
+                json!({"me": actor, "aliases": aliases, "actors": store.agents_seen()})
             }
 
             // ---------------- interop ----------------

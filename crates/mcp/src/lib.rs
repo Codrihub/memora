@@ -189,11 +189,16 @@ fn list_query(args: &Value, deep: bool, limit: usize) -> memora_core::listing::L
         order: text("order"),
         from: n("from", 1),
         limit: n("limit", limit),
+        created_by: text("created_by"),
+        updated_by: text("updated_by"),
     }
 }
 
 /// Argument names a tool accepts besides its schema: `(tool, alias, canonical)`.
-const ARG_ALIASES: &[(&str, &str, &str)] = &[("search_memory", "query", "q")];
+const ARG_ALIASES: &[(&str, &str, &str)] = &[
+    ("search_memory", "query", "q"),
+    ("move_memory", "to_folder", "folder"),
+];
 
 /// A notice the server adds to tool results: `(tool name) -> value` (set once at start).
 pub type ResultNote = dyn Fn(&str) -> Option<Value> + Send + Sync;
@@ -202,6 +207,28 @@ static RESULT_NOTE: std::sync::OnceLock<Box<ResultNote>> = std::sync::OnceLock::
 /// Add `storage` (or whatever the server knows the caller should hear) to tool results.
 pub fn set_result_note(f: Box<ResultNote>) {
     let _ = RESULT_NOTE.set(f);
+}
+
+/// Read numbers and yes or no sent as text (`"25"`, `"true"`), as some clients do, the way the
+/// tool's `inputSchema` wants them. What does not read stays, and `check_args` says so.
+pub fn read_args(schema: &Value, args: &mut Value) {
+    let Some(given) = args.as_object_mut() else {
+        return;
+    };
+    for (k, v) in given {
+        let Some(s) = v.as_str().map(str::trim) else {
+            continue;
+        };
+        let read = match schema["properties"][k.as_str()]["type"].as_str() {
+            Some("integer") => s.parse::<i64>().ok().map(|n| json!(n)),
+            Some("number") => s.parse::<f64>().ok().map(|n| json!(n)),
+            Some("boolean") => s.parse::<bool>().ok().map(|b| json!(b)),
+            _ => None,
+        };
+        if let Some(read) = read {
+            *v = read;
+        }
+    }
 }
 
 /// Check a `tools/call` against the tool's `inputSchema`: an object of known argument
@@ -388,13 +415,15 @@ pub fn base_catalog() -> Vec<ToolSpec> {
                 creation, title, file name, folder or size, in the whole vault or one folder. `next` is the `from` of the \
                 next part. Without arguments: every note grouped by its full folder path ('Root' = top level), newest \
                 first, which is long in a big vault.",
-            when: "For the newest or oldest notes, what a folder holds, or browsing without a keyword.",
+            when: "For the newest or oldest notes, the last ones an agent made, what a folder holds, or browsing without a keyword.",
             input_schema: obj(
                 j!({
                     "sort": {"type":"string","enum":memora_core::listing::NOTE_SORTS,"description":"Default: the order kept for the folder, else updated"},
                     "order": {"type":"string","enum":["asc","desc"],"description":"Default: newest or biggest first, names A to Z"},
                     "folder": {"type":"string","description":"Only this folder; 'Root' = the top level alone"},
                     "deep": {"type":"boolean","default":true,"description":"Its sub folders too"},
+                    "created_by": {"type":"string","description":"Only notes this agent made"},
+                    "updated_by": {"type":"string","description":"Only notes this agent changed last"},
                     "from": {"type":"integer","default":1,"minimum":1,"description":"First entry to give"},
                     "limit": {"type":"integer","default":50,"minimum":1,"maximum":memora_core::listing::LIST_MAX}
                 }),
@@ -1681,6 +1710,9 @@ impl McpServer {
                 } else {
                     String::new()
                 };
+                if let Some((schema, _)) = &spec {
+                    read_args(schema, &mut args);
+                }
                 let checked = match &spec {
                     None => Err(unknown_tool(name)),
                     Some((schema, _)) => check_args(name, schema, &args),
@@ -2109,7 +2141,10 @@ impl McpServer {
             }
             "move_memory" => {
                 let from = memora_core::vault::norm_note_path(&s("path"));
-                let folder = s("folder");
+                let folder = match s("folder") {
+                    f if f.trim().is_empty() => s("to_folder"),
+                    f => f,
+                };
                 if folder.trim().is_empty() {
                     anyhow::bail!(
                         "folder is required: the destination folder ('Root' = top level)"

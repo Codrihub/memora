@@ -32,6 +32,10 @@ pub struct ListQuery {
     /// The first entry to give, counted from 1.
     pub from: usize,
     pub limit: usize,
+    /// Only notes this agent made.
+    pub created_by: String,
+    /// Only notes this agent changed last.
+    pub updated_by: String,
 }
 
 struct Row {
@@ -104,11 +108,13 @@ fn date_secs(s: &str) -> Option<i64> {
     Some(Local.from_local_datetime(&naive).earliest()?.timestamp())
 }
 
-/// When each note was first committed, read once and then only what is new.
+/// When each note was first committed and by whom, and who changed it last; read once and then
+/// only what is new.
 #[derive(Default)]
 struct Births {
     head: String,
-    at: HashMap<String, i64>,
+    at: HashMap<String, (i64, String)>,
+    last: HashMap<String, String>,
 }
 
 fn births() -> &'static Mutex<HashMap<PathBuf, Births>> {
@@ -118,29 +124,40 @@ fn births() -> &'static Mutex<HashMap<PathBuf, Births>> {
 
 /// Follow `git log --name-status -z` from the oldest commit on: added notes start their life,
 /// renamed ones keep it, deleted ones end it.
-fn follow(log: &str, at: &mut HashMap<String, i64>) {
-    let mut secs = 0i64;
+fn follow(log: &str, at: &mut HashMap<String, (i64, String)>, last: &mut HashMap<String, String>) {
+    let (mut secs, mut who) = (0i64, String::new());
     let mut parts = log.split('\0').map(|p| p.trim_start_matches('\n'));
     while let Some(p) = parts.next() {
         if let Some(t) = p.strip_prefix('@') {
+            let (t, name) = t.split_once(' ').unwrap_or((t, ""));
             secs = t.trim().parse().unwrap_or(secs);
+            who = name.trim().to_string();
             continue;
         }
         match p.as_bytes().first() {
             Some(b'A') => {
                 if let Some(path) = parts.next() {
-                    at.insert(path.to_string(), secs);
+                    at.insert(path.to_string(), (secs, who.clone()));
+                    last.insert(path.to_string(), who.clone());
+                }
+            }
+            Some(b'M') => {
+                if let Some(path) = parts.next() {
+                    last.insert(path.to_string(), who.clone());
                 }
             }
             Some(b'D') => {
                 if let Some(path) = parts.next() {
                     at.remove(path);
+                    last.remove(path);
                 }
             }
             Some(b'R') => {
                 if let (Some(old), Some(new)) = (parts.next(), parts.next()) {
-                    let born = at.remove(old).unwrap_or(secs);
+                    let born = at.remove(old).unwrap_or_else(|| (secs, who.clone()));
                     at.insert(new.to_string(), born);
+                    last.remove(old);
+                    last.insert(new.to_string(), who.clone());
                 }
             }
             _ => {}
@@ -149,11 +166,11 @@ fn follow(log: &str, at: &mut HashMap<String, i64>) {
 }
 
 impl MemoryStore {
-    /// When the notes in `paths` were first committed (none without a history).
-    fn born(&self, paths: &[&str]) -> HashMap<String, i64> {
+    /// What `read` takes from the lives of the notes; `None` without a history.
+    fn lives<T>(&self, read_out: impl FnOnce(&Births) -> T) -> Option<T> {
         let (ok, head) = self.git(&["rev-parse", "HEAD"]);
         if !ok {
-            return HashMap::new();
+            return None;
         }
         let head = head.trim();
         let mut all = births().lock().unwrap_or_else(|e| e.into_inner());
@@ -165,8 +182,8 @@ impl MemoryStore {
                     "--reverse",
                     "--no-merges",
                     "-M",
-                    "--diff-filter=ADR",
-                    "--format=@%ct",
+                    "--diff-filter=ADMR",
+                    "--format=@%ct %an",
                     "--name-status",
                     "-z",
                     range,
@@ -180,17 +197,41 @@ impl MemoryStore {
                 read(&format!("{}..{head}", b.head))
             } else {
                 b.at.clear();
+                b.last.clear();
                 read(head)
             };
             if ok {
-                follow(&log, &mut b.at);
+                follow(&log, &mut b.at, &mut b.last);
                 b.head = head.to_string();
             }
         }
-        paths
-            .iter()
-            .filter_map(|p| Some((p.to_string(), *b.at.get(*p)?)))
-            .collect()
+        Some(read_out(b))
+    }
+
+    /// When the notes in `paths` were first committed (none without a history).
+    fn born(&self, paths: &[&str]) -> HashMap<String, i64> {
+        self.lives(|b| {
+            paths
+                .iter()
+                .filter_map(|p| Some((p.to_string(), b.at.get(*p)?.0)))
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// Who made each note and who changed it last: from the history, else from the log.
+    fn made_and_changed(&self) -> (HashMap<String, String>, HashMap<String, String>) {
+        self.lives(|b| {
+            let made = b.at.iter().map(|(p, (_, who))| (p.clone(), who.clone()));
+            (made.collect(), b.last.clone())
+        })
+        .unwrap_or_else(|| self.authors_logged())
+    }
+
+    /// Every name the history knows for a note that is still there.
+    pub(crate) fn authors(&self) -> Vec<String> {
+        let (made, changed) = self.made_and_changed();
+        made.into_values().chain(changed.into_values()).collect()
     }
 
     /// When each note was made, in epoch seconds: `created` (or `date`) in its frontmatter,
@@ -257,6 +298,11 @@ impl MemoryStore {
     /// `next` is where the next part starts, and is left out at the end of the list.
     pub fn list_notes(&self, q: &ListQuery) -> MResult<Value> {
         let folder = self.listed_folder(&q.folder)?;
+        let named = |name: &str| match name.trim() {
+            "" => Ok(None),
+            n => self.agents_named(n).map(Some),
+        };
+        let (made_by, changed_by) = (named(&q.created_by)?, named(&q.updated_by)?);
         let kept = if q.sort.trim().is_empty() && !folder.is_empty() {
             self.folder_order(&folder)
         } else {
@@ -265,12 +311,26 @@ impl MemoryStore {
         let (sort, down) = match &kept {
             Some((s, o)) if q.order.trim().is_empty() => note_order(s, o)?,
             Some((s, _)) => note_order(s, &q.order)?,
+            // What an agent made, by when it was made.
+            None if q.sort.trim().is_empty() && made_by.is_some() => {
+                note_order("created", &q.order)?
+            }
             None => note_order(&q.sort, &q.order)?,
         };
         let deep = q.deep && folder != "Root";
+        let (made, changed) = if made_by.is_some() || changed_by.is_some() {
+            self.made_and_changed()
+        } else {
+            Default::default()
+        };
+        let is_by = |by: &Option<Vec<String>>, of: &HashMap<String, String>, rel: &str| {
+            by.as_ref()
+                .is_none_or(|names| of.get(rel).is_some_and(|w| names.contains(w)))
+        };
         let files: Vec<_> = self
             .walk()
             .into_iter()
+            .filter(|(rel, _, _)| is_by(&made_by, &made, rel) && is_by(&changed_by, &changed, rel))
             .filter(|(rel, _, _)| {
                 if deep {
                     in_folder(rel, &folder)
@@ -335,6 +395,11 @@ impl MemoryStore {
             .collect();
         let mut v = answer(&folder, deep, sort, down, (total, from, to));
         v["notes"] = json!(notes);
+        for (k, names) in [("created_by", made_by), ("updated_by", changed_by)] {
+            if let Some(names) = names {
+                v[k] = json!(names);
+            }
+        }
         Ok(v)
     }
 
@@ -705,12 +770,20 @@ mod tests {
     #[test]
     fn a_note_without_a_date_is_as_old_as_its_first_version() {
         let mut at = HashMap::new();
+        let mut last = HashMap::new();
         follow(
-            "@100\0\nA\0Old name.md\0A\0Gone.md\0@200\0\nR087\0Old name.md\0Work/New.md\0D\0Gone.md\0@300\0\nA\0Gone.md\0",
+            "@100 Scout 2\0\nA\0Old name.md\0A\0Gone.md\0@200 admin\0\nR087\0Old name.md\0Work/New.md\0D\0Gone.md\0@300 Claude\0\nA\0Gone.md\0M\0Work/New.md\0",
             &mut at,
+            &mut last,
         );
-        assert_eq!(at.get("Work/New.md"), Some(&100), "a rename keeps its age");
-        assert_eq!(at.get("Gone.md"), Some(&300), "made again");
+        let was = |p: &str| at.get(p).map(|(t, who)| (*t, who.as_str()));
+        assert_eq!(
+            was("Work/New.md"),
+            Some((100, "Scout 2")),
+            "a rename keeps its age"
+        );
+        assert_eq!(last["Work/New.md"], "Claude");
+        assert_eq!(was("Gone.md"), Some((300, "Claude")), "made again");
         assert!(!at.contains_key("Old name.md"));
 
         let (d, s) = vault("born");

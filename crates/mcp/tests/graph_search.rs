@@ -138,6 +138,12 @@ fn query_todos_and_follow_ups() {
         json!([{"path": "Graph/B.md", "done": false, "text": "ship it", "line": 2,
             "url": "/node/Graph/B.md"}])
     );
+    // A folder gives those of every note in it.
+    assert_eq!(ok(&srv, "get_todos", json!({"path": "Graph"})), t);
+    assert_eq!(
+        ok(&srv, "get_todos", json!({"path": "Graph/Sub/"})),
+        json!([])
+    );
     let (e, text) = call(&srv, "get_todos", json!({"path": "Nope.md"}));
     assert!(e && text.contains("not found: Nope.md"), "{text}");
     let (e, _) = call(&srv, "get_todos", json!({"path": "../x.md"}));

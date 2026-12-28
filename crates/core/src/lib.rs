@@ -7,6 +7,7 @@ pub mod near;
 pub mod privacy;
 pub mod search;
 pub mod vault;
+pub mod who;
 pub use search::SearchPage;
 
 use regex::Regex;
@@ -1989,9 +1990,9 @@ mod resource_tests {
              {\"type\":\"node_updated\",\"actor\":\"a\",\"_ts\":2,\"node\":{\"id\":\"y\",\"path\":\"Projects/y.md\"}}\n",
         )
         .unwrap();
-        let dg = s.digest_impl(Some("Projects/Atlas"), None, 50);
+        let dg = s.digest_impl(Some("Projects/Atlas"), None, &[], 50);
         assert_eq!(dg["events"], 1, "{dg}");
-        let dg = s.digest_impl(Some("Projects"), None, 1);
+        let dg = s.digest_impl(Some("Projects"), None, &[], 1);
         assert_eq!(dg["events"], 2, "{dg}");
         assert_eq!(dg["truncated"], true);
         fs::remove_dir_all(&d).ok();

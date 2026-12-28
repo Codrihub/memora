@@ -3492,8 +3492,10 @@ impl MemoryStore {
                         return err("patch op `replace` needs a non-empty `find`".to_string());
                     }
                     if !body.contains(&find) {
+                        // Which one: a patch often carries many.
+                        let short: String = find.chars().take(80).collect();
                         return err(format!(
-                            "patch op `replace`: `find` text not found in {path}"
+                            "patch op `replace`: `find` text not found in {path}: {short:?}"
                         ));
                     }
                     replaced_size_ok(literal_replaced_len(&body, &find, &with), path)?;
@@ -5573,14 +5575,28 @@ impl MemoryStore {
         actor: Option<&str>,
         limit: usize,
     ) -> Vec<Value> {
+        let who: Vec<String> = actor
+            .filter(|a| !a.is_empty())
+            .map(str::to_string)
+            .into_iter()
+            .collect();
+        self.events_by(since, folder, &who, limit)
+    }
+
+    /// [`Self::get_events_impl`] for several names of one agent; none = everyone.
+    pub fn events_by(
+        &self,
+        since: Option<f64>,
+        folder: Option<&str>,
+        who: &[String],
+        limit: usize,
+    ) -> Vec<Value> {
         let mut evs = self.read_events();
         if let Some(s) = since {
             evs.retain(|e| e.get("_ts").and_then(|v| v.as_f64()).unwrap_or(0.0) > s);
         }
-        if let Some(a) = actor {
-            if !a.is_empty() {
-                evs.retain(|e| e.get("actor").and_then(|v| v.as_str()).unwrap_or("") == a);
-            }
+        if !who.is_empty() {
+            evs.retain(|e| who.iter().any(|w| e["actor"] == w.as_str()));
         }
         if let Some(f) = folder {
             if !f.is_empty() {
@@ -5627,8 +5643,15 @@ impl MemoryStore {
     /// 2000): counts per actor and per type, and the paths of up to `limit` touched notes,
     /// the latest first (`truncated` says whether more were touched). `folder` matches that folder and
     /// its subfolders (see [`in_folder`]); `since` is Unix seconds.
-    pub fn digest_impl(&self, folder: Option<&str>, since: Option<f64>, limit: usize) -> Value {
-        let mut evs = self.get_events_impl(since, None, None, usize::MAX);
+    /// `who` names the agents (none = everyone).
+    pub fn digest_impl(
+        &self,
+        folder: Option<&str>,
+        since: Option<f64>,
+        who: &[String],
+        limit: usize,
+    ) -> Value {
+        let mut evs = self.events_by(since, None, who, usize::MAX);
         if let Some(f) = folder.filter(|f| !f.is_empty()) {
             evs.retain(|e| {
                 let node = e.get("node");
@@ -5696,23 +5719,8 @@ impl MemoryStore {
             .is_some_and(|n| n > 0.0 && n <= 3650.0)
     }
 
-    /// Logged events in a `range`: `today`, `yesterday`, `latest` (7 days), `Nd`
-    /// (N days), `all`; anything else = 1 day. The log's own retention limits how
-    /// far back events exist.
-    pub fn get_logs_impl(&self, range: &str, q: &str, actor: &str, limit: usize) -> Value {
-        self.get_logs_between(range, None, q, actor, limit)
-    }
-
-    /// [`Self::get_logs_impl`] with an explicit `[since, until)` window in unix
-    /// seconds (e.g. one calendar day in the viewer's time zone), overriding `range`.
-    pub fn get_logs_between(
-        &self,
-        range: &str,
-        window: Option<(Option<f64>, Option<f64>)>,
-        q: &str,
-        actor: &str,
-        limit: usize,
-    ) -> Value {
+    /// A `range` as it is read, with the times it runs from and to.
+    pub(crate) fn log_window(range: &str) -> (String, Option<f64>, Option<f64>) {
         let now = now_secs();
         let lt = chrono::Local::now();
         let midnight = lt
@@ -5728,9 +5736,7 @@ impl MemoryStore {
         let r = if range.is_empty() { "1d" } else { range }
             .trim()
             .to_lowercase();
-        let (since, until): (Option<f64>, Option<f64>) = if let Some(w) = window {
-            w
-        } else if r == "all" {
+        let (since, until): (Option<f64>, Option<f64>) = if r == "all" {
             (None, None)
         } else if matches!(r.as_str(), "latest" | "recent" | "now") {
             (Some(now - 7.0 * 86400.0), None)
@@ -5752,6 +5758,53 @@ impl MemoryStore {
         } else {
             (Some(now - 86400.0), None)
         };
+        (r, since, until)
+    }
+
+    /// Whether a logged event has every one of `words` (lower case; none = yes).
+    pub(crate) fn log_says(ev: &Value, words: &str) -> bool {
+        if words.is_empty() {
+            return true;
+        }
+        let node = &ev["node"];
+        let hay = [
+            &ev["actor"],
+            &ev["type"],
+            &ev["action"],
+            &ev["label"],
+            &ev["id"],
+            &ev["folder"],
+            &ev["alias"],
+            &node["id"],
+            &node["path"],
+        ]
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+        words.split_whitespace().all(|w| hay.contains(w))
+    }
+
+    /// Logged events in a `range`: `today`, `yesterday`, `latest` (7 days), `Nd`
+    /// (N days), `all`; anything else = 1 day. The log's own retention limits how
+    /// far back events exist.
+    pub fn get_logs_impl(&self, range: &str, q: &str, actor: &str, limit: usize) -> Value {
+        self.get_logs_between(range, None, q, actor, limit)
+    }
+
+    /// [`Self::get_logs_impl`] with an explicit `[since, until)` window in unix
+    /// seconds (e.g. one calendar day in the viewer's time zone), overriding `range`.
+    pub fn get_logs_between(
+        &self,
+        range: &str,
+        window: Option<(Option<f64>, Option<f64>)>,
+        q: &str,
+        actor: &str,
+        limit: usize,
+    ) -> Value {
+        let (r, since, until) = Self::log_window(range);
+        let (since, until) = window.unwrap_or((since, until));
         let ql = q.trim().to_lowercase();
         let cap = limit.clamp(1, 2000);
         let mut out: Vec<Value> = Vec::new();
@@ -5779,29 +5832,8 @@ impl MemoryStore {
                 {
                     continue;
                 }
-                if !ql.is_empty() {
-                    let node = ev.get("node").cloned().unwrap_or(json!({}));
-                    let parts = [
-                        ev.get("actor"),
-                        ev.get("type"),
-                        ev.get("action"),
-                        ev.get("label"),
-                        ev.get("id"),
-                        ev.get("folder"),
-                        ev.get("alias"),
-                        node.get("id"),
-                        node.get("path"),
-                    ];
-                    let hay = parts
-                        .iter()
-                        .flatten()
-                        .map(|v| v.as_str().unwrap_or("").to_string())
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .to_lowercase();
-                    if !ql.split_whitespace().all(|w| hay.contains(w)) {
-                        continue;
-                    }
+                if !Self::log_says(&ev, &ql) {
+                    continue;
                 }
                 out.push(ev);
                 // Keep at most twice the answer in memory: a day of a busy event log
@@ -6050,16 +6082,24 @@ impl MemoryStore {
 
     /// Checklist items (`- [ ] text`, `- [x] text`; empty items skipped) of one note
     /// (`path` resolved like the graph tools) or of the whole vault.
+    /// The to-dos of one note, of every note in a folder, or of the whole vault.
     pub fn get_todos_impl(&self, path: Option<&str>) -> MResult<Vec<Value>> {
-        let only = match path.filter(|p| !p.is_empty()) {
-            Some(p) => Some(self.note_of(p)?.1),
-            None => None,
-        };
+        let (mut only, mut folder) = (None, String::new());
+        if let Some(p) = path.filter(|p| !p.is_empty()) {
+            match self.note_of(p) {
+                Ok((_, rel)) => only = Some(rel),
+                Err(_) if p.trim() == "Root" => {}
+                Err(_) if self.resolve(p.trim()).is_ok_and(|f| f.is_dir()) => {
+                    folder = folder_arg(p)?;
+                }
+                Err(e) => return Err(e),
+            }
+        }
         let files = self.walk();
         let metas = self.scan(&files);
         let mut out = Vec::new();
         for ((rel, _, _), meta) in files.iter().zip(&metas) {
-            if only.as_ref().is_some_and(|o| o != rel) {
+            if only.as_ref().is_some_and(|o| o != rel) || !in_folder(rel, &folder) {
                 continue;
             }
             for (line, done, text) in &meta.todos {
