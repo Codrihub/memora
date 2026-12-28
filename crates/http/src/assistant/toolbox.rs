@@ -131,6 +131,15 @@ pub(crate) fn unreadable(c: &ToolCall) -> Option<String> {
     })
 }
 
+/// The call with numbers and yes or no sent as text read as what the tool takes.
+pub(crate) fn read(tools: &[ToolDef], c: &ToolCall) -> ToolCall {
+    let mut c = c.clone();
+    if let Some(t) = tools.iter().find(|t| t.name == c.name) {
+        memora_mcp::read_args(&t.parameters, &mut c.arguments);
+    }
+    c
+}
+
 /// Check the arguments of a tool the model only knows from its definition, so a slip comes
 /// back with the arguments it takes.
 pub(crate) fn check(tools: &[ToolDef], c: &ToolCall) -> Result<(), String> {
@@ -168,6 +177,19 @@ mod tests {
         assert!(c.via);
         let back = written(c);
         assert_eq!((back.name.as_str(), back.arguments), ("use_tool", raw));
+        // Wrapped twice, as some models do.
+        for inner in [
+            json!({"name": "pin", "arguments": "{\"path\":\"A.md\"}"}),
+            json!({"name": "pin", "arguments": {"path": "A.md"}}),
+        ] {
+            let c = meant(call("use_tool", json!({"name": "pin", "arguments": inner})));
+            assert_eq!(c.arguments, json!({"path": "A.md"}));
+        }
+        let bare = meant(call(
+            "use_tool",
+            json!({"name": "pin", "arguments": {"name": "pin"}}),
+        ));
+        assert_eq!(bare.arguments, json!({}));
         // A direct call passes through both ways.
         let direct = written(meant(call("read_memory", json!({"path": "A.md"}))));
         assert_eq!(direct.name, "read_memory");
@@ -195,6 +217,17 @@ mod tests {
         assert!(find(&all, &json!({"what": "pin"})).unwrap()["tools"][0]["arguments"].is_object());
         let mut c = meant(call("use_tool", json!({"name": "pin", "arguments": "{}"})));
         assert!(check(&all, &c).unwrap_err().contains("path"));
+        let count = [ToolDef {
+            parameters: json!({"type": "object", "properties": {"n": {"type": "integer"}, "deep": {"type": "boolean"}, "q": {"type": "string"}}}),
+            ..tool("count")
+        }];
+        let sent = call("count", json!({"n": "25", "deep": "true", "q": "7"}));
+        assert_eq!(
+            read(&count, &sent).arguments,
+            json!({"n": 25, "deep": true, "q": "7"})
+        );
+        let odd = call("count", json!({"n": "many"}));
+        assert_eq!(read(&count, &odd).arguments, odd.arguments);
         // Only a tool the model never saw in full is checked here.
         c.via = false;
         assert!(check(&all, &c).is_ok());

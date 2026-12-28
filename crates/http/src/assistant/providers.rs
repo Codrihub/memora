@@ -300,6 +300,8 @@ fn fit_level(kind: &str, style: &str, model: &str, level: &str) -> String {
 pub enum Stream<'a> {
     Text(&'a str),
     Think(&'a str),
+    /// The answer came out broken and is asked for again: what it wrote so far is void.
+    Again,
 }
 
 /// Models that refused a thinking or reasoning field: asked without it from then on.
@@ -370,6 +372,10 @@ pub struct Turn {
     pub thinking: String,
     /// The provider's own content blocks (see `Msg::Assistant::raw`).
     pub raw: Option<Value>,
+    /// Broken answers asked for again before this one (see `run_step`): they cost tokens too.
+    pub spoiled: Vec<Turn>,
+    /// Every try came out broken; this turn is empty.
+    pub broken: bool,
 }
 
 /// The base URL a provider kind uses when none is given.
@@ -799,8 +805,131 @@ pub fn list_models(ep: &Endpoint) -> Result<Vec<ListedModel>, String> {
     Ok(out)
 }
 
+/// What a turn that stayed broken is reported as.
+pub const BROKEN: &str =
+    "The model sent an empty or broken answer. Try again, or pick another model.";
+
+/// How often a broken answer is asked for again.
+const BROKEN_TRIES: usize = 2;
+
+/// Whether the reply under way (since the owner's last message) has given something already,
+/// words or notes to open: then a model may end it without another word.
+fn said(history: &[Msg]) -> bool {
+    history
+        .iter()
+        .rev()
+        .take_while(|m| !matches!(m, Msg::User(_) | Msg::UserImages { .. }))
+        .any(|m| {
+            matches!(m, Msg::Assistant { text, calls, .. }
+                if !text.trim().is_empty() || calls.iter().any(|c| c.name == super::SHOW_ITEMS))
+        })
+}
+
+/// One step of a reply: like `run`, and asked again when the model wrote its tool call as text
+/// or nothing at all, which would end the reply without an answer.
+pub fn run_step(
+    ep: &Endpoint,
+    model: &str,
+    system: &str,
+    history: &[Msg],
+    tools: &[ToolDef],
+    opts: &Options,
+    on: &mut dyn FnMut(Stream) -> bool,
+) -> Result<Turn, String> {
+    let quiet_end = said(history);
+    let mut spoiled = Vec::new();
+    loop {
+        let (mut turn, leaked) = run_clean(ep, model, system, history, tools, opts, on)?;
+        let empty = turn.text.trim().is_empty();
+        let bad =
+            turn.calls.is_empty() && (leaked.text || (empty && (leaked.thinking || !quiet_end)));
+        if !bad || (!empty && spoiled.len() >= BROKEN_TRIES) {
+            turn.spoiled = spoiled;
+            return Ok(turn);
+        }
+        spoiled.push(turn);
+        if spoiled.len() > BROKEN_TRIES {
+            return Ok(Turn {
+                spoiled,
+                broken: true,
+                ..Default::default()
+            });
+        }
+        if !on(Stream::Again) {
+            return Err("stopped".into());
+        }
+    }
+}
+
 /// Run one model turn with streaming.
 pub fn run(
+    ep: &Endpoint,
+    model: &str,
+    system: &str,
+    history: &[Msg],
+    tools: &[ToolDef],
+    opts: &Options,
+    on: &mut dyn FnMut(Stream) -> bool,
+) -> Result<Turn, String> {
+    run_clean(ep, model, system, history, tools, opts, on).map(|(turn, _)| turn)
+}
+
+/// Where a turn broke off in a tool call written as text.
+#[derive(Default)]
+struct Leaked {
+    text: bool,
+    thinking: bool,
+}
+
+/// A turn without the tool markup its model may have written as text, and where it did.
+fn run_clean(
+    ep: &Endpoint,
+    model: &str,
+    system: &str,
+    history: &[Msg],
+    tools: &[ToolDef],
+    opts: &Options,
+    on: &mut dyn FnMut(Stream) -> bool,
+) -> Result<(Turn, Leaked), String> {
+    let (mut text, mut think) = (MarkupCut::default(), MarkupCut::default());
+    let mut turn = run_raw(ep, model, system, history, tools, opts, &mut |part| {
+        let (piece, thinking) = match part {
+            Stream::Text(t) => (text.feed(t), false),
+            Stream::Think(t) => (think.feed(t), true),
+            Stream::Again => return on(Stream::Again),
+        };
+        if piece.is_empty() {
+            true
+        } else if thinking {
+            on(Stream::Think(&piece))
+        } else {
+            on(Stream::Text(&piece))
+        }
+    })?;
+    let mut leaked = Leaked::default();
+    for (cut, whole, thinking, broke) in [
+        (&mut think, &mut turn.thinking, true, &mut leaked.thinking),
+        (&mut text, &mut turn.text, false, &mut leaked.text),
+    ] {
+        match cut.finish() {
+            Tail::None => {}
+            Tail::Words(t) => {
+                on(if thinking {
+                    Stream::Think(&t)
+                } else {
+                    Stream::Text(&t)
+                });
+            }
+            Tail::Markup => {
+                *whole = without_markup(whole);
+                *broke = true;
+            }
+        }
+    }
+    Ok((turn, leaked))
+}
+
+fn run_raw(
     ep: &Endpoint,
     model: &str,
     system: &str,
@@ -1089,6 +1218,84 @@ impl ThinkSplit {
         let t = std::mem::take(&mut self.held);
         (!t.is_empty()).then_some((self.inside, t))
     }
+}
+
+/// How open models (DeepSeek above all) mark a tool call in their raw output. The server should
+/// turn it into a real call; when the model breaks the form, it comes through as text.
+const CALL_MARKS: &[&str] = &[
+    "<｜DSML｜",
+    "</｜DSML｜",
+    "<|DSML|",
+    "</|DSML|",
+    "<｜tool▁",
+    "<｜/tool▁",
+];
+
+/// Holds streamed text back from the first tool mark on, until the end says whether it was a
+/// call written as text or someone talking about such a mark.
+#[derive(Default)]
+struct MarkupCut {
+    held: String,
+    /// Inside backticks: a mark there is quoted.
+    code: bool,
+    marked: bool,
+}
+
+enum Tail {
+    None,
+    Words(String),
+    Markup,
+}
+
+impl MarkupCut {
+    /// What may be shown now.
+    fn feed(&mut self, chunk: &str) -> String {
+        self.held.push_str(chunk);
+        if self.marked {
+            return String::new();
+        }
+        let mut upto = self.held.len();
+        for (i, c) in self.held.char_indices() {
+            if c == '`' {
+                self.code = !self.code;
+            }
+            if c != '<' || self.code {
+                continue;
+            }
+            let rest = &self.held[i..];
+            self.marked = CALL_MARKS.iter().any(|m| rest.starts_with(m));
+            if self.marked || CALL_MARKS.iter().any(|m| m.starts_with(rest)) {
+                upto = i;
+                break;
+            }
+        }
+        let held = self.held.split_off(upto);
+        std::mem::replace(&mut self.held, held)
+    }
+
+    /// What was held back: a turn that ends in a mark broke off in a tool call.
+    fn finish(&mut self) -> Tail {
+        let t = std::mem::take(&mut self.held);
+        let end = t.trim_end();
+        let markup = self.marked
+            && end.ends_with('>')
+            && end
+                .rfind('<')
+                .is_some_and(|i| CALL_MARKS.iter().any(|m| end[i..].starts_with(m)));
+        if t.is_empty() {
+            Tail::None
+        } else if markup {
+            Tail::Markup
+        } else {
+            Tail::Words(t)
+        }
+    }
+}
+
+/// `text` up to its first tool mark.
+fn without_markup(text: &str) -> String {
+    let mut cut = MarkupCut::default();
+    cut.feed(text).trim_end().to_string()
 }
 
 /// The part of what was sent that the provider read from its cache, under the name each server
@@ -1928,7 +2135,7 @@ mod tests {
         let seen = std::thread::spawn(move || {
             let mut asked = Vec::new();
             for (code, body) in replies {
-                let (mut c, _) = l.accept().unwrap();
+                let mut c = next_call(&l);
                 let mut r = BufReader::new(c.try_clone().unwrap());
                 let (mut path, mut len) = (String::new(), 0);
                 loop {
@@ -1957,6 +2164,25 @@ mod tests {
             asked
         });
         (base, seen)
+    }
+
+    /// The next request; one that never comes fails the test instead of holding it up.
+    fn next_call(l: &std::net::TcpListener) -> std::net::TcpStream {
+        l.set_nonblocking(true).unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            match l.accept() {
+                Ok((c, _)) => {
+                    c.set_nonblocking(false).unwrap();
+                    return c;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(std::time::Instant::now() < until, "nobody asked");
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
     }
 
     fn refusal(msg: &str) -> (u16, String) {
@@ -2201,6 +2427,87 @@ mod tests {
             "plain message here"
         );
         assert!(condense_error(&"a".repeat(900)).chars().count() <= 401);
+    }
+
+    /// What a cut made of `text`, fed in pieces of `n` characters: shown at once, and the tail.
+    fn cut(text: &str, n: usize) -> (String, Tail) {
+        let (mut c, chars) = (MarkupCut::default(), text.chars().collect::<Vec<_>>());
+        let shown = chars
+            .chunks(n)
+            .map(|p| c.feed(&p.iter().collect::<String>()))
+            .collect();
+        (shown, c.finish())
+    }
+
+    #[test]
+    fn a_tool_call_written_as_text_is_cut_and_a_quoted_one_stays() {
+        let end = "\n</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>";
+        for n in [1, 3, 500] {
+            let (shown, tail) = cut(&format!("Let me look.{end}"), n);
+            assert_eq!(shown, "Let me look.\n");
+            assert!(matches!(tail, Tail::Markup));
+            // Someone writing about it: in backticks at once, bare once the text is whole.
+            let quoted = "The tag `</｜DSML｜ calls>` closes a call, a < b and so on";
+            let (shown, tail) = cut(quoted, n);
+            assert_eq!(shown, quoted);
+            assert!(matches!(tail, Tail::None));
+            let (shown, tail) = cut("You saw </｜DSML｜ calls> in the chat.", n);
+            assert_eq!(shown, "You saw ");
+            assert!(matches!(tail, Tail::Words(t) if t == "</｜DSML｜ calls> in the chat."));
+        }
+        assert_eq!(without_markup(&format!("Hi{end}")), "Hi");
+        assert!(matches!(cut("a <", 1).1, Tail::Words(t) if t == "<"));
+    }
+
+    #[test]
+    fn a_broken_answer_is_asked_for_again() {
+        let thought = |t: &str| {
+            sse(&[
+                json!({"choices": [{"delta": {"reasoning_content": t}}], "usage": {"prompt_tokens": 100, "completion_tokens": 5}}),
+            ])
+        };
+        let broken =
+            || thought("Reduced\">\n</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>");
+        let good = sse(&[json!({"choices": [{"delta": {"content": "Here it is."}}]})]);
+        let step = |replies: Vec<(u16, String)>, history: &[Msg]| {
+            let (base, seen) = server(replies);
+            let mut shown = String::new();
+            let got = run_step(
+                &ep(&base, "chat"),
+                "m",
+                "",
+                history,
+                &tool(),
+                &Options::default(),
+                &mut |p| {
+                    match p {
+                        Stream::Text(t) | Stream::Think(t) => shown.push_str(t),
+                        Stream::Again => shown.push('|'),
+                    }
+                    true
+                },
+            )
+            .unwrap();
+            assert!(!shown.contains("DSML"), "{shown}");
+            (got, shown, seen.join().unwrap().len())
+        };
+        let (turn, shown, asked) = step(vec![broken(), good.clone()], &history());
+        assert_eq!((turn.text.as_str(), asked), ("Here it is.", 2));
+        assert!(shown.ends_with("|Here it is."));
+        assert_eq!(turn.spoiled[0].input_tokens, Some(100), "it still counts");
+        // Broken every time, before a word was said: told so, not an answer without a word.
+        let unsaid = [Msg::User("find my plan".into())];
+        let (turn, _, asked) = step(vec![broken(), thought("Hm"), broken()], &unsaid);
+        assert_eq!((turn.broken, turn.spoiled.len(), asked), (true, 3, 3));
+        // Nothing to add once it has spoken: that is an end, not a fault.
+        let mut spoke = history();
+        spoke.push(Msg::Assistant {
+            text: "Done.".into(),
+            calls: Vec::new(),
+            raw: None,
+        });
+        let (turn, _, asked) = step(vec![thought("Nothing more")], &spoke);
+        assert_eq!((turn.broken, asked), (false, 1));
     }
 
     #[test]

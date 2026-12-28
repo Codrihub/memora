@@ -1236,6 +1236,18 @@ pub(super) fn stream_reply(link: &Link, path: &str, body: Value) -> Result<bool>
                 let _ = writeln!(out, "  {}", style("answering now").dim().italic());
                 (at_line_start, thinking) = (true, false);
             }
+            "again" => {
+                if !at_line_start {
+                    let _ = writeln!(out);
+                }
+                let _ = writeln!(
+                    out,
+                    "  {} {}",
+                    style("↻").yellow(),
+                    style("the model's answer came out broken; asking it again").dim()
+                );
+                (at_line_start, thinking) = (true, false);
+            }
             // Notes, folders and images Mnemo hands over: a list under the reply, not a step.
             "tool_start" if ev["name"] == "show_items" => {}
             "tool_end" if ev["name"] == "show_items" => {
@@ -1431,21 +1443,30 @@ pub(super) fn stream_reply(link: &Link, path: &str, body: Value) -> Result<bool>
                     |ms| ms as f64 / 1000.0,
                 );
                 bits.push(format!("{secs:.1} s"));
-                if i + o > 0 {
-                    bits.push(format!("{i} in · {o} out"));
-                }
                 if let (Some(u), Some(w)) = (
                     ev["context"]["used"].as_i64(),
                     ev["context"]["window"].as_i64(),
                 ) {
+                    // Against the point picked for compacting, when there is one, as in the web app.
+                    let w = match ev["context"]["compact_at"].as_i64() {
+                        Some(at) if ev["context"]["compact_pct"].is_number() => at.min(w),
+                        _ => w,
+                    };
                     if w > 0 {
                         bits.push(format!(
-                            "memory {}/{} ({}%)",
+                            "context {} of {} ({}%)",
                             tokens(u),
                             tokens(w),
                             u * 100 / w
                         ));
                     }
+                }
+                // Added up over the requests, each of which sends the whole chat again.
+                if i + o > 0 {
+                    bits.push(format!("used {}", tokens((i + o) as i64)));
+                }
+                if let Some(n) = ev["requests"].as_u64().filter(|n| *n > 0) {
+                    bits.push(format!("{n} request{}", if n == 1 { "" } else { "s" }));
                 }
                 let _ = writeln!(out, "  {}", style(bits.join(" · ")).dim());
                 at_line_start = true;

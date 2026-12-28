@@ -1117,14 +1117,31 @@ so.{}",
         emit(json!({"phase": "step", "step": step + 1}));
         let mut buf = String::new();
         let turn = loop {
-            let r = providers::run(&ep, &model, &system, &history, &sent, &opts, &mut |part| {
-                if let providers::Stream::Text(t) = part {
-                    buf.push_str(t);
-                    if buf.len() >= 160 {
-                        emit(json!({"phase": "text", "delta": std::mem::take(&mut buf)}));
+            let r =
+                providers::run_step(&ep, &model, &system, &history, &sent, &opts, &mut |part| {
+                    match part {
+                        providers::Stream::Text(t) => {
+                            buf.push_str(t);
+                            if buf.len() >= 160 {
+                                emit(json!({"phase": "text", "delta": std::mem::take(&mut buf)}));
+                            }
+                        }
+                        providers::Stream::Again => buf.clear(),
+                        providers::Stream::Think(_) => {}
                     }
+                    !gone()
+                });
+            let r = r.and_then(|mut t| {
+                for s in std::mem::take(&mut t.spoiled) {
+                    tin += s.input_tokens.unwrap_or(0);
+                    tout += s.output_tokens.unwrap_or(0);
+                    tokens::record(store, id, &key, "sub", &s);
                 }
-                !gone()
+                if t.broken {
+                    Err(providers::BROKEN.into())
+                } else {
+                    Ok(t)
+                }
             });
             match r {
                 Ok(t) => break t,

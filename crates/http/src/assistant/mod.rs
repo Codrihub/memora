@@ -2430,7 +2430,9 @@ fn hopeless(lower: &str) -> bool {
 /// A few words on why a model failed, for the line where another model takes over.
 fn why_failed(e: &str) -> String {
     let m = e.to_ascii_lowercase();
-    let short = if m.contains("quota")
+    let short = if e == providers::BROKEN {
+        "its answer was broken"
+    } else if m.contains("quota")
         || m.contains("package")
         || m.contains("billing")
         || m.contains("credit")
@@ -4301,6 +4303,16 @@ fn context_json(store: &Store, id: &str, stp: &Setup, model: &str) -> Value {
     })
 }
 
+/// What a chat is measured against: the point the owner picked for compacting, else the whole
+/// window (the ring in the web app goes by the same).
+fn room_of(context: &Value) -> i64 {
+    let window = context["window"].as_i64().unwrap_or(0);
+    match (&context["compact_pct"], context["compact_at"].as_i64()) {
+        (Value::Number(_), Some(at)) => at.min(window),
+        _ => window,
+    }
+}
+
 const COMPACT_SYSTEM: &str = "You compact a chat between the owner of a notes vault and Mnemo, \
 the agent that looks after it. Write a faithful summary that lets Mnemo carry on without the \
 original messages: what the owner asked for and decided, their preferences, the notes and \
@@ -4461,7 +4473,7 @@ fn compact(
         &opts,
         &mut |part| match part {
             providers::Stream::Text(t) => on(t),
-            providers::Stream::Think(_) => true,
+            providers::Stream::Think(_) | providers::Stream::Again => true,
         },
     )?;
     tokens::record(store, id, &format!("{provider}/{model}"), "summary", &turn);
@@ -4751,6 +4763,7 @@ fn ask(
     enum Part {
         Text(String),
         Think(String),
+        Again,
         End(Box<Result<providers::Turn, String>>),
     }
     let (to, from) = channel();
@@ -4759,10 +4772,11 @@ fn ask(
     let secs = providers::read_timeout();
     std::thread::spawn(move || {
         let res = providers::with_read_timeout(secs, || {
-            providers::run(&ep, &model, &system, &history, &tools, &opts, &mut |p| {
+            providers::run_step(&ep, &model, &system, &history, &tools, &opts, &mut |p| {
                 to.send(match p {
                     providers::Stream::Text(t) => Part::Text(t.into()),
                     providers::Stream::Think(t) => Part::Think(t.into()),
+                    providers::Stream::Again => Part::Again,
                 })
                 .is_ok()
             })
@@ -4777,6 +4791,10 @@ fn ask(
                 on(providers::Stream::Text(&t))
             }
             Ok(Part::Think(t)) => on(providers::Stream::Think(&t)),
+            Ok(Part::Again) => {
+                wrote = false;
+                on(providers::Stream::Again)
+            }
             Ok(Part::End(res)) => return *res,
             Err(RecvTimeoutError::Timeout) => !gone(),
             Err(RecvTimeoutError::Disconnected) => {
@@ -4810,6 +4828,7 @@ pub(crate) fn exec_listed(
     if let Some(e) = toolbox::unreadable(c) {
         return Err(e);
     }
+    let c = &toolbox::read(tools, c);
     toolbox::check(tools, c)?;
     exec_tool(st, store, id, who, changes, c, sub)
 }
@@ -4882,7 +4901,9 @@ fn run_agent(
         return Outcome::Stopped;
     }
     let who = caller_for(on_behalf);
-    let (mut tin, mut tout) = (0u64, 0u64);
+    let (mut tin, mut tout, mut requests) = (0u64, 0u64, 0u64);
+    // The reply's last stored answer.
+    let mut answer = None;
     // For the limit of a scheduled run, estimated where the provider does not count.
     let mut spent = 0i64;
     let mut key = format!("{provider}/{model}");
@@ -4966,6 +4987,11 @@ fn run_agent(
                     thought.set(true);
                     mulled.borrow_mut().push_str(t);
                     send(tx, json!({"type": "thinking", "delta": t}))
+                }
+                providers::Stream::Again => {
+                    partial.borrow_mut().clear();
+                    mulled.borrow_mut().clear();
+                    send(tx, json!({"type": "again"}))
                 }
             }
         };
@@ -5064,6 +5090,20 @@ fn run_agent(
                 }
             }
         }
+        let res = res.and_then(|mut t| {
+            for s in std::mem::take(&mut t.spoiled) {
+                tin += s.input_tokens.unwrap_or(0);
+                tout += s.output_tokens.unwrap_or(0);
+                spent += (s.input_tokens.unwrap_or(0) + s.output_tokens.unwrap_or(0)) as i64;
+                requests += 1;
+                tokens::record(store, id, &key, "chat", &s);
+            }
+            if t.broken {
+                Err(providers::BROKEN.into())
+            } else {
+                Ok(t)
+            }
+        });
         let turn = match res {
             Ok(t) => t,
             // The same step again, without the thinking.
@@ -5130,6 +5170,7 @@ fn run_agent(
         }
         tin += turn.input_tokens.unwrap_or(0);
         tout += turn.output_tokens.unwrap_or(0);
+        requests += 1;
         spent += turn.input_tokens.map_or_else(
             || tokens::real(stp.fixed.with(&history).total(), stp.ratio) + stp.added,
             |n| n as i64,
@@ -5215,17 +5256,19 @@ fn run_agent(
         if tx.is_closed() {
             return Outcome::Stopped;
         }
-        let _ = store.append(
-            id,
-            &NewMessage {
-                role: "assistant".into(),
-                content: turn.text.clone(),
-                tool_calls: calls_json,
-                meta: Some(meta),
-                ..Default::default()
-            },
-            memora_state::now(),
-        );
+        answer = store
+            .append(
+                id,
+                &NewMessage {
+                    role: "assistant".into(),
+                    content: turn.text.clone(),
+                    tool_calls: calls_json,
+                    meta: Some(meta),
+                    ..Default::default()
+                },
+                memora_state::now(),
+            )
+            .ok();
         // What was streamed so far is in the chat now: a cut keeps nothing of it twice.
         send(tx, json!({"type": "saved"}));
         if turn.calls.is_empty() {
@@ -5395,9 +5438,19 @@ fn run_agent(
     name_chat(store, id, &key, &model, &ep);
     let title = store.session(id).ok().flatten().map(|s| s.title);
     let context = context_json(store, id, &stp, &key);
+    // Kept with the reply: the chat goes on, and its line keeps saying what was held then and
+    // what the reply took, answers asked for again included.
+    if let Some(answer) = answer {
+        let _ = store.note_meta(answer, "took", &json!([tin, tout, requests]));
+        let _ = store.note_meta(
+            answer,
+            "memory",
+            &json!([context["used"], room_of(&context)]),
+        );
+    }
     send(
         tx,
-        json!({"type": "done", "input_tokens": tin, "output_tokens": tout, "title": title, "context": context, "ms": took}),
+        json!({"type": "done", "input_tokens": tin, "output_tokens": tout, "requests": requests, "title": title, "context": context, "ms": took}),
     );
     Outcome::Done
 }
@@ -5699,6 +5752,13 @@ mod tests {
         assert_eq!(fold_point(8_000, 1.0, 7_000, 1_000), 1_000);
         // Never past the room there is.
         assert_eq!(fold_point(96_000, 1.0, 5_000, 80_000), 80_000);
+    }
+
+    #[test]
+    fn a_chat_is_measured_against_the_picked_point_or_the_whole_window() {
+        let auto = json!({"window": 1_000, "compact_at": 900, "compact_pct": null});
+        let half = json!({"window": 1_000, "compact_at": 500, "compact_pct": 50});
+        assert_eq!((room_of(&auto), room_of(&half)), (1_000, 500));
     }
 
     #[test]

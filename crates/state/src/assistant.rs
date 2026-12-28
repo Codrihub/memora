@@ -1140,6 +1140,17 @@ impl Store {
             .map_err(db_err)
     }
 
+    /// Adds one value to what is noted about a stored message.
+    pub fn note_meta(&self, message: i64, key: &str, value: &Value) -> Result<()> {
+        self.c()
+            .execute(
+                "UPDATE messages SET meta=json_set(COALESCE(meta,'{}'), '$.' || ?2, json(?3)) WHERE id=?1",
+                params![message, key, value.to_string()],
+            )
+            .map_err(db_err)?;
+        Ok(())
+    }
+
     pub fn append(&self, session: &str, m: &NewMessage, now: i64) -> Result<i64> {
         let c = self.c();
         // A pending fork (see `fork_at`): an owner or reply message starts the new version;
@@ -1379,6 +1390,31 @@ mod tests {
             .unwrap()
             .ids;
         assert_eq!(ids, vec![a2, a2b, a2c]);
+    }
+
+    #[test]
+    fn a_value_is_added_to_what_a_message_notes() {
+        let s = Store::open_memory().unwrap();
+        s.create_session("c", "Chat", "global", "", 1).unwrap();
+        let m = |role: &str, text: &str, meta: Option<Value>| NewMessage {
+            role: role.into(),
+            content: text.into(),
+            meta,
+            ..Default::default()
+        };
+        let noted = s
+            .append("c", &m("assistant", "a", Some(json!({"model": "x"}))), 2)
+            .unwrap();
+        let bare = s.append("c", &m("assistant", "b", None), 3).unwrap();
+        s.note_meta(noted, "memory", &json!([32_000, 1_000_000]))
+            .unwrap();
+        s.note_meta(bare, "memory", &json!([1, 2])).unwrap();
+        let msgs = s.messages("c").unwrap();
+        assert_eq!(
+            msgs[0].meta,
+            Some(json!({"model": "x", "memory": [32_000, 1_000_000]}))
+        );
+        assert_eq!(msgs[1].meta, Some(json!({"memory": [1, 2]})));
     }
 
     #[test]

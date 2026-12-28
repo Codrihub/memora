@@ -417,7 +417,7 @@ fn partial(events: &[Arc<str>]) -> (String, String) {
                 model = v["model"].as_str().unwrap_or("").to_string();
                 text.clear();
             }
-            "tool_start" | "tool_end" | "compacting" | "saved" => text.clear(),
+            "tool_start" | "tool_end" | "compacting" | "saved" | "again" => text.clear(),
             _ => {}
         }
     }
