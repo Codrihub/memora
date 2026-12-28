@@ -221,13 +221,14 @@ function nodeExists(path: string): boolean {
   return allNotes().some((n) => n.path === path);
 }
 
-/** Open a node in the reader; a path not in the loaded tree shows "not found" and is never sent to the server. */
+/** Open a node in the reader; a path that is not in the tree, also after reading it again, shows "not found" and is never sent to the server. */
 export async function openNote(path: string): Promise<void> {
-  if (!nodeExists(path) && !Object.keys(state.tree).length) {
+  // The tree may be older than the note (made in the vault folder, say): read it again first.
+  if (!nodeExists(path) && !relocating()) {
     try {
       await hooks.loadCore();
     } catch {
-      /* tree stays empty: reported as not found */
+      /* the tree stays as it was: reported as not found */
     }
   }
   await openInPane(path);

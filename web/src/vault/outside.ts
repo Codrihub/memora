@@ -11,6 +11,7 @@ import { toast } from '../toast';
 import { I, folderGlyph, noteIcon } from './icons';
 import { nav } from './nav';
 import { hooks } from '../hooks';
+import { state } from '../state';
 import { baseName, dirOf, folderColor, folderIcon } from './store';
 import { stemTitle } from '../format';
 
@@ -61,10 +62,13 @@ export function loadOutside(): Promise<void> {
       const next = r && Array.isArray(r.items) ? r : { count: 0, items: [] };
       const s = JSON.stringify(next.items.map((i) => [i.kind, i.what, i.path, i.from || '', i.notes]));
       if (s !== sig) {
+        const had = list && new Set(list.items.map((i) => i.kind + i.path));
         sig = s;
         list = next;
         setCount('outside', next.items.length);
         repaint();
+        // The tree this page has was read before the change: without it the new note is "not found".
+        if (had && !state.editing && next.items.some((i) => !had.has(i.kind + i.path))) void hooks.loadCore().then(() => state.page === 'vault' && hooks.refreshPage());
       }
     })
     .catch(() => {})
