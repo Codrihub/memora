@@ -4124,7 +4124,7 @@ ${TR}
   font-size:12.5px;line-height:1.35;color:var(--text-2,var(--muted));white-space:normal}
 .mn-ub-re>svg{flex:none;width:13px;height:13px;transform:scaleX(-1);opacity:.75}
 .mn-ub-re>span{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.mn-br{display:inline-flex;align-items:center;gap:0;margin-right:4px;font-size:11.5px;color:var(--text-3,var(--muted));font-variant-numeric:tabular-nums}
+.mn-br{display:inline-flex;align-items:center;gap:0;margin-right:4px;font-size:11.5px;color:var(--text-2,var(--muted));font-variant-numeric:tabular-nums}
 .mn-br .mn-ibtn{width:24px;height:24px}
 .mn-br .mn-ibtn:disabled{opacity:.35;cursor:default}
 .mn-br-n{min-width:26px;text-align:center}
@@ -4136,12 +4136,14 @@ ${TR}
 .mn-u-edit textarea{width:100%;min-height:72px;resize:vertical;padding:10px 14px;border-radius:16px;font:inherit;font-size:var(--mn-fs,14.5px);line-height:1.55;
   color:var(--fg);background:var(--surface-1,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);outline:none}
 .mn-u-edit-b{display:flex;justify-content:flex-end;gap:6px}
-.mn-u-act{display:flex;align-items:center;justify-content:flex-end;gap:2px;height:28px;margin:-2px -4px 0 0;opacity:0;transform:translateY(-3px);
+/* On a surface of its own, so it reads over any backdrop; its buttons are circles along its edge. */
+.mn-u-act{display:flex;align-items:center;justify-content:flex-end;gap:2px;box-sizing:border-box;min-height:32px;padding:2px;border:1px solid var(--line);border-radius:99px;background:var(--surface-0,var(--bg));opacity:0;transform:translateY(-3px);
   transition:opacity .15s,transform .18s var(--ease-out,ease-out);pointer-events:none}
 .mn-u:hover .mn-u-act,.mn-u:focus-within .mn-u-act,.mn-u.show-act .mn-u-act{opacity:1;transform:none;pointer-events:auto}
-.mn-u-act time{margin-right:4px;font-size:11.5px;color:var(--text-3,var(--muted));font-variant-numeric:tabular-nums;white-space:nowrap}
+.mn-u-act time{margin-inline:10px 4px;font-size:12px;color:var(--text-2,var(--muted));font-variant-numeric:tabular-nums;white-space:nowrap}
 .mn-u-btns{display:inline-flex;gap:2px}
 .mn-u-btns .mn-ibtn,.mn-foot-a .mn-ibtn{width:28px;height:28px;border-radius:8px}
+.mn-u-btns .mn-ibtn{width:26px;height:26px;border-radius:50%;color:var(--text-2,var(--fg))}
 .mn-u-btns .mn-ibtn .i,.mn-foot-a .mn-ibtn .i{width:15px;height:15px}
 @media (max-width:1099px) and (pointer:coarse){.mn-u-btns .mn-ibtn,.mn-foot-a .mn-ibtn{width:36px;height:36px}}
 .mn-err-a{display:flex;gap:6px;margin-left:auto;flex:none}
@@ -4253,7 +4255,7 @@ ${TR}
 .mn-foot-c:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px}
 .mn-foot-w{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;margin-inline-start:-8px;flex:1 1 0;min-width:0;height:100%;overflow:hidden}
 .mn-foot-w::before{content:'';width:0;height:100%}
-.mn-foot-w>*{flex:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-foot-w>*{flex:none;max-width:240px;height:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mn-foot-m::before{content:'';display:inline-block;width:3px;height:3px;margin-inline-end:8px;border-radius:50%;background:currentColor;opacity:.6;vertical-align:middle}
 .mn-foot time{font-variant-numeric:tabular-nums;opacity:0;transition:opacity .15s}
 .mn-turn:hover .mn-foot time,.mn-foot:focus-within time{opacity:1}
@@ -4407,7 +4409,7 @@ ${TR}
 .mn-tray-box{border-bottom:1px solid var(--line)}
 /* Closed it is one line: what Mnemo is at, then a button per list
    with its count. Each list opens short (three rows) or whole, on its own. */
-.mn-tray-h{display:flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px}
+.mn-tray-h{display:flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 14px}
 .mn-tray-t{flex:1;min-width:0;font-size:12.5px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mn-live:not([hidden])~.mn-tray-t{display:none}
 .mn-tc[hidden]{display:none}
@@ -4429,7 +4431,9 @@ ${TR}
 .mn-tf:hover{background:var(--hover);color:var(--fg)}
 .mn-tf.acc{color:var(--accent)}
 .mn-chat.cw-narrow :is(.mn-tc span,.mn-now span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media (pointer:coarse){.mn-tray-h{height:44px}.mn-tray-h :is(.mn-now,.mn-tc){height:32px}.mn-tf{height:36px}.mn-part-f{min-height:36px}}
+/* Its icon alone: a circle. */
+.mn-chat.cw-narrow .mn-tray-h .mn-now{position:relative;justify-content:center;width:26px;padding:0}
+@media (pointer:coarse){.mn-chat.cw-narrow .mn-tray-h .mn-now{width:32px}.mn-tray-h{height:44px}.mn-tray-h :is(.mn-now,.mn-tc){height:32px;padding:0 13px 0 11px}.mn-tf{height:36px}.mn-part-f{min-height:36px}}
 @media (prefers-reduced-motion:reduce){.mn-col,.mn-col.on{transition:none}}
 /* The row under the header: the model on the left (a plain name with a chevron, its pin before
    it) and Fleeting on the right. */
@@ -4462,14 +4466,14 @@ ${TR}
 @media (pointer:coarse){.mn-log{--st:54px}}
 /* Under the box on the right: Agents (when there are any), the context meter and Think, plain
    icons of one size, outside the message box. */
-.mn-under .ui-sel.mn-think{position:relative;width:32px;height:32px;padding:0;justify-content:center;border:0;border-radius:50%;background:none;max-width:none;color:var(--muted)}
+.mn-under .ui-sel.mn-think{position:relative;padding:0;justify-content:center;border:0;border-radius:50%;background:none;max-width:none;color:var(--muted)}
 .mn-under .ui-sel.mn-think:hover{background:var(--hover);color:var(--fg)}
 .mn-under .ui-sel.mn-think .ui-sel-chev{display:none}
 .mn-under .ui-sel.mn-think>.i{width:17px;height:17px;color:inherit}
-.mn-under .mn-meter{width:32px;height:32px;background:none}
+.mn-under .mn-meter{background:none}
 .mn-under .mn-meter:hover{background:var(--hover)}
 .mn-under .ui-sel.mn-think .mn-model-v{display:none}
-.mn-under .ui-sel.mn-think.set::after{content:"";position:absolute;top:5px;inset-inline-end:5px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.mn-under .ui-sel.mn-think.set::after{content:"";position:absolute;top:4px;inset-inline-end:4px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 /* Under the message box: the quiet note centred (it wraps, and goes once the chat has begun),
    the icons on the right. */
 .mn-under{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:34px}
@@ -4477,12 +4481,14 @@ ${TR}
 .mn-under .mn-fine{grid-column:1;min-width:0;margin:0;white-space:normal;text-align:center;font-size:11px;line-height:1.45;color:var(--muted);padding-inline-start:96px}
 @media (max-width:760px){.mn-under .mn-fine{text-align:start;padding:0}}
 .mn-under>:not(.mn-fine):not(.mn-grow){grid-row:1}
-.mn-under-r{display:flex;align-items:center;gap:0;grid-column:2;margin-inline-start:auto;height:36px;padding:0 6px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
+/* Circles in a capsule, as far from its edge on every side, so their curves run along it. */
+.mn-under-r{--c:30px;display:flex;align-items:center;gap:2px;grid-column:2;margin-inline-start:auto;padding:3px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
 .mn-comp .mn-under{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .mn-chat:not(:has(.mn-hello)) .mn-fine{visibility:hidden}
 .mn-under .mn-think-slot,.mn-under .mn-ag-slot{display:inline-flex}
 .mn-under-r>*{flex:none}
-.mn-under .mn-ag-slot .mn-ibtn{width:32px;height:32px;border-radius:50%}
+.mn-under-r :is(.mn-ibtn,.mn-meter,.ui-sel.mn-think){box-sizing:border-box;width:var(--c);min-width:0;height:var(--c);min-height:0;border-radius:50%}
+@media (pointer:coarse){.mn-under-r{--c:36px}}
 .mn-under .mn-ag-slot .mn-ibtn>.i{width:17px;height:17px}
 @media (max-width:640px){
   .mn-comp-bar{gap:4px}
@@ -4567,7 +4573,7 @@ ${TR}
 .mn-live{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;height:28px;margin:0;padding:0 6px;margin-inline-start:-6px;border:0;background:none;
   font:inherit;font-size:calc(var(--mn-fs,14.5px) - 2.5px);color:var(--muted);text-align:start;cursor:pointer;border-radius:8px}
 .mn-live:hover{background:var(--hover)}
-:is(.mn-now,.mn-tc){flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px 0 7px;border:1px solid var(--line-strong);border-radius:8px;background:none;color:var(--fg);
+:is(.mn-now,.mn-tc){flex:none;display:inline-flex;align-items:center;gap:5px;box-sizing:border-box;height:26px;padding:0 11px 0 9px;border:1px solid var(--line-strong);border-radius:99px;background:none;color:var(--fg);
   font:inherit;font-size:12px;font-weight:550;white-space:nowrap;cursor:pointer}
 .mn-now[hidden]{display:none}
 :is(.mn-now,.mn-tc):hover{background:var(--hover)}
@@ -4640,12 +4646,11 @@ ${TR}
 .mn-meter .t{stroke:var(--line-strong)}
 .mn-meter .v{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--pct,0));transition:stroke-dashoffset .4s var(--ease,ease)}
 .mn-meter.hot .v{stroke:var(--warn,#d97706)}
-.mn-send{display:grid;place-items:center;width:34px;height:34px;flex:none;border:0;border-radius:50%;cursor:pointer;color:var(--bg);background:var(--fg);
-  transition:transform .15s var(--ease,ease),opacity .15s}
-.mn-send:hover{transform:scale(1.05)}.mn-send:active{transform:scale(.96)}
+.mn-send{display:grid;place-items:center;width:34px;height:34px;flex:none;border:0;border-radius:50%;cursor:pointer;color:var(--on-primary,#06262b);background:var(--primary);
+  transition:transform .15s var(--ease,ease),background .15s}
+.mn-send:hover{background:var(--primary-hover);transform:scale(1.05)}.mn-send:active{transform:scale(.96)}
 .mn-send .i{width:17px;height:17px;stroke-width:2.3}
 .mn-chat.busy .mn-send:not(.queue) .i{fill:currentColor;stroke-width:0;width:14px;height:14px}
-.mn-send.queue{background:var(--accent);color:var(--on-accent,#fff)}
 /* Under the prompt: the fine print on the left, the chat's model and its memory ring on the
    right (the prompt itself keeps the thinking level and Send). */
 .mn-under{display:flex;align-items:center;justify-content:flex-start;gap:4px;max-width:var(--mn-col);min-height:0;margin:6px auto 0;padding:0 4px 0 10px}
@@ -5008,7 +5013,7 @@ ${TR}
 /* Permission picker in the composer: Ask first (accent), Auto (warm), Read only (neutral). */
 .mn-perm-slot{display:inline-flex;min-width:0}
 .mn-perm-slot[hidden]{display:none}
-.ui-sel.mn-perm{padding:0 6px 0 8px;gap:5px;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+.ui-sel.mn-perm{box-sizing:border-box;height:34px;padding:0 12px 0 10px;gap:6px;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
 .ui-sel.mn-perm>.i{width:14px;height:14px;flex:none}
 .ui-sel.mn-perm .ui-sel-chev{stroke:currentColor;opacity:.7}
 .ui-sel.mn-perm:is(.p-ask,.p-big){color:var(--accent);border-color:var(--accent-line,color-mix(in srgb,var(--accent) 40%,transparent));background:var(--accent-soft)}
@@ -5022,7 +5027,7 @@ ${TR}
 .ui-sel.mn-perm:hover{filter:brightness(.98)}
 .mn-perm-ld{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:var(--muted);background:color-mix(in srgb,var(--fg) 6%,transparent)}
 .mn-perm-ld .i{width:15px;height:15px}
-@media (max-width:640px){.ui-sel.mn-perm .mn-model-v{display:none}.ui-sel.mn-perm{padding:0 5px 0 7px}}
+@media (max-width:640px){.ui-sel.mn-perm :is(.mn-model-v,.ui-sel-chev){display:none}.ui-sel.mn-perm{width:34px;padding:0;justify-content:center}}
 
 /* Mnemo's replies sit on a frosted card, readable over any background. */
 .mn-turn .mn-tb{min-width:0;padding:12px 14px;border-radius:16px;border:1px solid color-mix(in srgb,var(--line) 75%,transparent);
