@@ -44,6 +44,128 @@ fn all_notes(link: &Link) -> Result<Vec<Value>> {
     Ok(all)
 }
 
+/// What a folder can be sorted by, as the server names it and as it is said here.
+const SORTS: [(&str, &str); 6] = [
+    ("updated", "Last updated"),
+    ("created", "Created"),
+    ("title", "Title"),
+    ("name", "File name"),
+    ("folder", "Folder"),
+    ("size", "Size"),
+];
+
+/// "Newest first" and the other way round, for what is sorted.
+fn way(sort: &str, down: bool) -> &'static str {
+    match (sort, down) {
+        ("updated" | "created", true) => "newest first",
+        ("updated" | "created", false) => "oldest first",
+        ("size", true) => "largest first",
+        ("size", false) => "smallest first",
+        (_, true) => "Z to A",
+        (_, false) => "A to Z",
+    }
+}
+
+fn order_words(sort: &str, down: bool) -> String {
+    let name = SORTS.iter().find(|s| s.0 == sort).map_or(sort, |s| s.1);
+    format!("{name}, {}", way(sort, down))
+}
+
+/// The order kept for a folder: its own, or that of the nearest folder above it.
+/// `(sort, down, the folder it comes from)`.
+fn kept_order(meta: &Value, folder: &str) -> Option<(String, bool, String)> {
+    let mut at = folder;
+    loop {
+        let m = &meta[if at.is_empty() { "Root" } else { at }];
+        if let Some(s) = m["sort"].as_str() {
+            return Some((s.into(), m["order"] == "desc", at.into()));
+        }
+        if at.is_empty() {
+            return None;
+        }
+        at = dir_of(at);
+    }
+}
+
+/// Put the sub folders and notes of one place in the order kept for it.
+fn arrange(subs: &mut [String], here: &mut [&Value], all: &[Value], sort: &str, down: bool) {
+    use memora_core::listing::natural_cmp;
+    let n = |v: &Value, k: &str| v[k].as_i64().unwrap_or(0);
+    let turn = |o: std::cmp::Ordering| if down { o.reverse() } else { o };
+    here.sort_by(|a, b| {
+        let by = match sort {
+            "updated" => n(a, "mtime").cmp(&n(b, "mtime")),
+            "created" | "size" => n(a, sort).cmp(&n(b, sort)),
+            "name" => natural_cmp(text(a, "name"), text(b, "name")),
+            _ => natural_cmp(text(a, "title"), text(b, "title")),
+        };
+        turn(by).then_with(|| natural_cmp(text(a, "title"), text(b, "title")))
+    });
+    let holds = |f: &str| all.iter().filter(|n| inside(text(n, "path"), f)).count();
+    let latest = |f: &str, k: &str| {
+        let below = all.iter().filter(|v| inside(text(v, "path"), f));
+        below.map(|v| n(v, k)).max().unwrap_or(0)
+    };
+    subs.sort_by(|a, b| {
+        let by = match sort {
+            "updated" => latest(a, "mtime").cmp(&latest(b, "mtime")),
+            "created" => latest(a, "created").cmp(&latest(b, "created")),
+            "size" => holds(a).cmp(&holds(b)),
+            _ => natural_cmp(a, b),
+        };
+        turn(by).then_with(|| natural_cmp(a, b))
+    });
+}
+
+/// Pick the order of a folder. It is kept on the server, for every device and every AI.
+fn sort_menu(link: &Link, theme: &ColorfulTheme, folder: &str, meta: &Value) -> Result<()> {
+    let now = kept_order(meta, folder);
+    let mut acts: Vec<(&str, String)> = SORTS.iter().map(|(k, n)| (*k, n.to_string())).collect();
+    if now.as_ref().is_some_and(|n| n.2 == folder) {
+        let back = if folder.is_empty() {
+            "Back to the usual order"
+        } else {
+            "Same as the folder above"
+        };
+        acts.push(("reset", back.into()));
+    }
+    acts.push(("back", "Back".into()));
+    let sort = act(theme, "Sort by", &acts)?;
+    let at = or_root(folder);
+    if sort == "back" {
+        return Ok(());
+    }
+    if sort == "reset" {
+        link.post("/api/folder-meta", json!({ "folder": at, "sort": "" }))?;
+        ok("Its own order is gone.");
+        return Ok(());
+    }
+    let first = matches!(sort, "updated" | "created" | "size");
+    let ways = [
+        (
+            if first { "desc" } else { "asc" },
+            way(sort, first).to_string(),
+        ),
+        (
+            if first { "asc" } else { "desc" },
+            way(sort, !first).to_string(),
+        ),
+        ("back", "Back".into()),
+    ];
+    let order = act(theme, "Which way", &ways)?;
+    if order == "back" {
+        return Ok(());
+    }
+    let body = json!({ "folder": at, "sort": sort, "order": order });
+    link.post("/api/folder-meta", body)?;
+    let words = order_words(sort, order == "desc");
+    ok(&format!(
+        "{} is sorted by {words}, everywhere.",
+        place(folder)
+    ));
+    Ok(())
+}
+
 fn inside(path: &str, folder: &str) -> bool {
     folder.is_empty()
         || path
@@ -56,14 +178,19 @@ fn browse(link: &Link, theme: &ColorfulTheme, folder: &str) -> Result<()> {
     let mut at = folder.to_string();
     loop {
         let all = all_notes(link)?;
-        let subs: Vec<String> = pick::folders(link)?
+        let meta = link.get("/api/folder-meta")?;
+        let order = kept_order(&meta, &at);
+        let mut subs: Vec<String> = pick::folders(link)?
             .into_iter()
             .filter(|f| dir_of(f) == at)
             .collect();
-        let here: Vec<&Value> = all
+        let mut here: Vec<&Value> = all
             .iter()
             .filter(|n| dir_of(text(n, "path")) == at)
             .collect();
+        if let Some((sort, down, _)) = &order {
+            arrange(&mut subs, &mut here, &all, sort, *down);
+        }
         let mut items: Vec<String> = subs
             .iter()
             .map(|f| {
@@ -74,13 +201,21 @@ fn browse(link: &Link, theme: &ColorfulTheme, folder: &str) -> Result<()> {
             .collect();
         items.extend(here.iter().map(|n| {
             let what = if n["board"] == true { "board, " } else { "" };
-            let when = ago(n["mtime"].as_i64().unwrap_or(0));
-            format!(
-                "{}  {}",
-                title(text(n, "path")),
-                style(format!("{what}{when}")).dim()
-            )
+            let sort = order.as_ref().map_or("", |o| o.0.as_str());
+            let made = n["created"].as_i64().filter(|_| sort == "created");
+            let when = ago(made.or(n["mtime"].as_i64()).unwrap_or(0));
+            // Sorted by file name it shows the file names, or the order would look random.
+            let called = match sort {
+                "name" => clean(text(n, "name")),
+                "" => title(text(n, "path")),
+                _ => clean(text(n, "title")),
+            };
+            format!("{}  {}", called, style(format!("{what}{when}")).dim())
         }));
+        items.push(match &order {
+            Some((sort, down, _)) => format!("Sort: {}", order_words(sort, *down)),
+            None => "Sort".into(),
+        });
         items.push("Select several".into());
         items.push(if at.is_empty() {
             "Add something here".into()
@@ -95,12 +230,13 @@ fn browse(link: &Link, theme: &ColorfulTheme, folder: &str) -> Result<()> {
         };
         match pick::menu(theme, &prompt, &items, 0)? {
             Some(i) if i < subs.len() => at = subs[i].clone(),
+            Some(i) if i == items.len() - 4 => tell(sort_menu(link, theme, &at, &meta)),
             Some(i) if i == items.len() - 3 => {
-                let names = items[..items.len() - 3].to_vec();
+                let names = items[..items.len() - 4].to_vec();
                 let notes: Vec<String> = here.iter().map(|n| text(n, "path").to_string()).collect();
                 tell(several(link, theme, &names, &subs, &notes));
             }
-            Some(i) if i < items.len() - 3 => {
+            Some(i) if i < items.len() - 4 => {
                 tell(notes::open(link, theme, text(here[i - subs.len()], "path")));
             }
             Some(i) if i == items.len() - 2 => {
@@ -486,6 +622,27 @@ fn one_pin(link: &Link, theme: &ColorfulTheme, rows: &[Value], i: usize) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_place_comes_in_the_order_kept_for_it() {
+        let meta = json!({"Root": {"sort": "title", "order": "desc"},
+            "Work": {"sort": "created", "order": "asc"}});
+        let of = |f: &str| kept_order(&meta, f).map(|(s, d, _)| order_words(&s, d));
+        assert_eq!(of("Work/Deep").as_deref(), Some("Created, oldest first"));
+        assert_eq!(of("Else").as_deref(), Some("Title, Z to A"));
+        assert!(kept_order(&json!({}), "Work").is_none());
+        let all = [
+            json!({"path": "B/x.md", "name": "x", "title": "Week 10", "mtime": 5, "created": 1}),
+            json!({"path": "a.md", "name": "a", "title": "Week 10", "mtime": 1, "created": 9}),
+            json!({"path": "b.md", "name": "b", "title": "Week 2", "mtime": 2, "created": 3}),
+        ];
+        let mut subs = vec!["A".to_string(), "B".into()];
+        let mut here: Vec<&Value> = all[1..].iter().collect();
+        arrange(&mut subs, &mut here, &all, "updated", true);
+        assert_eq!((subs[0].as_str(), text(here[0], "path")), ("B", "b.md"));
+        arrange(&mut subs, &mut here, &all, "title", false);
+        assert_eq!((subs[0].as_str(), text(here[0], "path")), ("A", "b.md"));
+    }
 
     #[test]
     fn inside_means_below_not_beside() {

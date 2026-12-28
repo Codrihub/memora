@@ -275,7 +275,7 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-tile-ico{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;color:var(--fc);
   background:color-mix(in srgb,var(--fc) 12%,transparent)}
 .vx-tile-ico .vx-i{width:19px;height:19px;stroke-width:1.7}
-.vx-tile-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.vx-tile-txt{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
 .vx-tile-txt b{font-size:14px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vx-tile-txt small{font-size:12.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .vx-tile.vx-drop-into{border-color:var(--accent);background:var(--accent-soft)}
@@ -301,8 +301,6 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .ui-sel.vx-select:hover{background:var(--hover);color:var(--fg)}
 .ui-sel.vx-select:focus-visible,.ui-sel.vx-select[aria-expanded=true]{box-shadow:0 0 0 2px var(--line-strong);background:var(--hover);color:var(--fg)}
 .vx-select .vx-i{width:14px;height:14px}
-.vx-dir .vx-i{width:15px;height:15px;transform:rotate(180deg);transition:transform .2s}
-.vx-dir.desc .vx-i{transform:none}
 .vx-thead{display:grid;grid-template-columns:var(--cols);align-items:center;gap:16px;height:38px;padding:0 10px 0 20px;
   border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--fg) 2.5%,transparent);
   font-size:12px;font-weight:500;color:var(--muted)}
@@ -312,8 +310,16 @@ body.vx-pdrag .vx-row:hover:not(.vx-drop-into):not(.vx-drop-near):not(.vx-drop-n
 .vx-thead button:hover{background:var(--hover);color:var(--fg)}
 .vx-thead button.on{color:var(--fg)}
 .vx-thead button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-/* The column labels sort the table, so the Sort menu waits for grid and phones. */
-.vx-lcard:not(.is-cards):has(.vx-thead)>.vx-ltools :is(.vx-select,.vx-dir){display:none}
+.vx-fline{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;margin:-6px 0 8px;padding-inline-start:4px;font-size:13px;color:var(--muted)}
+/* Which part of a long list this is, and the way to the others. */
+.vx-pager{display:flex;align-items:center;gap:4px;min-height:52px;padding:0 10px 0 20px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.vx-pager-n{flex:1;min-width:0}
+.vx-pager-n b{font-weight:600;color:var(--fg)}
+.vx-pager .ui-sel .i{width:13px;height:13px;color:var(--muted)}
+.vx-pager-b{display:flex;gap:2px}
+.vx-pager-b .i{width:17px;height:17px}
+.vx-pager-b [disabled]{opacity:.35;cursor:default}
+.is-cards>.vx-pager{padding:0 2px;border:0;margin-top:8px}
 .vx-th-dir{display:inline-grid}
 .vx-th-dir .vx-i{width:13px;height:13px;transform:rotate(180deg)}
 .vx-th-dir.desc .vx-i{transform:none}
@@ -1002,15 +1008,14 @@ ${SERIF_FACES}
   .vx-pills{flex:1 1 0;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent);padding-right:24px}
   .vx-bmeta{white-space:normal}
   .vx-thead{display:none}
-  .vx-lcard:not(.is-cards):has(.vx-thead)>.vx-ltools :is(.vx-select,.vx-dir){display:inline-flex}
   .vx-note:not(.card){grid-template-columns:minmax(0,1fr) 40px;gap:8px;min-height:64px;padding:10px 6px 10px 16px}
   .vx-note:not(.card)>.vx-note-lead{left:16px;width:36px;height:36px;margin-top:-18px}
   .vx-note:not(.card)>.vx-note-main{padding-left:50px}
   .vx-note:not(.card)>.vx-note-fcol,.vx-note:not(.card)>.vx-note-top{display:none}
   .vx-note-main{gap:3px}
   .vx-note-meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:12.5px;line-height:18px;color:var(--muted);white-space:nowrap;overflow:hidden}
-  .vx-note-meta>time{flex:none}
-  .vx-note-meta>time::before{content:"·";margin-right:6px;color:var(--text-3)}
+  .vx-note-meta>.vx-note-fact{flex:none}
+  .vx-note-meta>.vx-note-fact:not(:empty)::before{content:"·";margin-right:6px;color:var(--text-3)}
   .vx-note-meta .vx-note-mf{font-size:12.5px;color:var(--text-2);gap:6px;min-width:2.5em;flex:0 1 auto}
   .vx-note-meta .vx-by{margin-left:2px}
   .vx-note .vx-row-more{opacity:1;width:40px;height:40px}
@@ -1044,8 +1049,9 @@ ${SERIF_FACES}
   .vx-bacts .btn.primary span{display:none}
   .vx-bacts .btn.primary .vx-i{width:18px;height:18px}
   .vx-ltools{min-height:50px}
-  .vx-ltools .ui-sel.vx-select,.vx-ltools .vx-icon-btn{height:40px}
-  .vx-ltools .vx-icon-btn{width:40px}
+  .vx-pager{padding-left:16px}
+  .vx-pager .ui-sel.vx-select,.vx-pager .vx-icon-btn{height:40px}
+  .vx-pager .vx-icon-btn{width:40px}
   .vx-search{height:44px}
   .vx-search input{font-size:16px}
   .vx-tabs{height:40px}

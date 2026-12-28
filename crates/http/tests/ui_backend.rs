@@ -709,6 +709,48 @@ async fn realtime_socket_is_for_the_owner_browser_only() {
 }
 
 #[tokio::test]
+async fn a_folder_keeps_the_order_the_owner_picks() {
+    let mut e = env("forder");
+    let sid = signed_in(&mut e).await;
+    let o = || Opts {
+        cookie: Some(&sid),
+        same_origin: true,
+        ..Default::default()
+    };
+    for (body, status) in [
+        (
+            json!({"folder": "Plan", "sort": "title", "order": "desc"}),
+            StatusCode::OK,
+        ),
+        (json!({"folder": "Root", "sort": "created"}), StatusCode::OK),
+        (
+            json!({"folder": "Plan", "sort": "mood"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({"folder": "Plan", "color": "#112233"}),
+            StatusCode::OK,
+        ),
+    ] {
+        let r = call(
+            &mut e,
+            Method::POST,
+            "/api/folder-meta",
+            Some(body.clone()),
+            o(),
+        )
+        .await;
+        assert_eq!(r.status, status, "{body}: {}", r.body);
+    }
+    let r = call(&mut e, Method::GET, "/api/folder-meta", None, o()).await;
+    assert_eq!(
+        r.body["Plan"],
+        json!({"sort": "title", "order": "desc", "color": "#112233"})
+    );
+    assert_eq!(r.body["Root"], json!({"sort": "created", "order": "desc"}));
+}
+
+#[tokio::test]
 async fn folder_meta_accepts_only_hex_colors() {
     let mut e = env("fmeta");
     let sid = signed_in(&mut e).await;

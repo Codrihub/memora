@@ -5010,14 +5010,32 @@ fn erase_failed(what: &str, e: MemoryErr) -> MemoryErr {
 // Folder meta, locks, events, actors, logs
 // ---------------------------------------------------------------------------
 
+/// The order of `folder` (`""` = the top level) in the folder metadata: its own, or the nearest
+/// one above it. `(sort, order, the folder it comes from)`.
+fn order_in(meta: &Map<String, Value>, folder: &str) -> Option<(String, String, String)> {
+    let mut at = folder;
+    loop {
+        let key = if at.is_empty() { "Root" } else { at };
+        if let Some(m) = meta.get(key) {
+            if let (Some(s), Some(o)) = (m["sort"].as_str(), m["order"].as_str()) {
+                return Some((s.into(), o.into(), key.into()));
+            }
+        }
+        if at.is_empty() {
+            return None;
+        }
+        at = parent_folder(at);
+    }
+}
+
 impl MemoryStore {
     fn folders_path(&self) -> PathBuf {
         self.root().join(".folders.json")
     }
 
     /// Folder metadata: every folder's without `folder`, else that folder's own (plus
-    /// an inherited color). `Root` has none (`{}`); a missing, hidden or invalid
-    /// folder is an error.
+    /// an inherited color and order). `Root` has only an order, the one of every folder without
+    /// its own; a missing, hidden or invalid folder is an error.
     pub fn get_folder_meta_impl(&self, folder: Option<&str>) -> MResult<Value> {
         let mut meta: Map<String, Value> = fs::read_to_string(self.folders_path())
             .ok()
@@ -5041,6 +5059,14 @@ impl MemoryStore {
                 {
                     o.remove("icon");
                 }
+                let known = o
+                    .get("sort")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| crate::listing::NOTE_SORTS.contains(&s));
+                if !known || !matches!(o["order"].as_str(), Some("asc" | "desc")) {
+                    o.remove("sort");
+                    o.remove("order");
+                }
             }
         }
         let Some(f) = folder.filter(|f| !f.is_empty()) else {
@@ -5050,7 +5076,7 @@ impl MemoryStore {
             return err("folder is blank; give a folder path, or omit it for every folder");
         }
         if is_root_alias(f) {
-            return Ok(json!({}));
+            return Ok(meta.get("Root").cloned().unwrap_or(json!({})));
         }
         let (f, _) = self.folder_dir(f)?;
         let mut own = meta.get(&f).cloned().unwrap_or(json!({}));
@@ -5065,7 +5091,84 @@ impl MemoryStore {
                 p = parent;
             }
         }
+        if own.get("sort").is_none() {
+            if let Some((sort, order, from)) = order_in(&meta, &f) {
+                own["inherited"]["sort"] = json!({"sort": sort, "order": order, "from": from});
+            }
+        }
         Ok(own)
+    }
+
+    /// The order the notes of `folder` are shown in: its own, or that of the nearest folder
+    /// above it which has one. `(sort, order)`.
+    pub fn folder_order(&self, folder: &str) -> Option<(String, String)> {
+        let meta = self.get_folder_meta_impl(None).ok()?;
+        let at = if is_root_alias(folder) { "" } else { folder };
+        order_in(meta.as_object()?, at).map(|(s, o, _)| (s, o))
+    }
+
+    /// Keep the order of a folder's notes and sub folders, for every view and every caller:
+    /// `sort` is one of [`crate::listing::NOTE_SORTS`] (`Some("")` goes back to the order of
+    /// the folder above), `order` is `asc` or `desc`. `Root` is the order of every folder
+    /// without its own. The answer is the order the folder now has.
+    pub fn set_folder_order_impl(
+        &self,
+        folder: &str,
+        sort: Option<&str>,
+        order: Option<&str>,
+    ) -> MResult<Value> {
+        if folder.trim().is_empty() {
+            return err("folder required ('Root' = the order of every folder without its own)");
+        }
+        let name = if is_root_alias(folder) {
+            if self.restricted() {
+                return err("the order of the whole vault is not yours to change; pick a folder");
+            }
+            "Root".to_string()
+        } else {
+            self.folder_dir(folder)?.0
+        };
+        let mut meta: Map<String, Value> = fs::read_to_string(self.folders_path())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        let mut m = meta
+            .get(&name)
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default();
+        if sort.is_some_and(|s| s.trim().is_empty()) {
+            m.remove("sort");
+            m.remove("order");
+        } else {
+            let now = if name == "Root" { "" } else { &name };
+            let now = self.folder_order(now);
+            let sort = match (sort, &now) {
+                (Some(s), _) => s,
+                (None, Some((s, _))) => s,
+                (None, None) => return err("sort is required: this folder has no order yet"),
+            };
+            let (sort, down) = crate::listing::note_order(sort, order.unwrap_or(""))?;
+            m.insert("sort".into(), json!(sort));
+            m.insert("order".into(), json!(if down { "desc" } else { "asc" }));
+        }
+        let said = match (m.get("sort"), m.get("order")) {
+            (Some(s), Some(o)) => {
+                format!("{} {}", s.as_str().unwrap_or(""), o.as_str().unwrap_or(""))
+            }
+            _ => "as the folder above".into(),
+        };
+        if m.is_empty() {
+            meta.remove(&name);
+        } else {
+            meta.insert(name.clone(), Value::Object(m.clone()));
+        }
+        write_private(
+            &self.folders_path(),
+            serde_json::to_string_pretty(&Value::Object(meta)).unwrap(),
+        )
+        .map_err(|e| MemoryErr(e.to_string()))?;
+        self.git_commit(&format!("folder order: {name}, {said}"));
+        Ok(Value::Object(m))
     }
 
     pub fn set_folder_meta_impl(
@@ -5521,8 +5624,8 @@ impl MemoryStore {
     }
 
     /// Activity summary over the newest logged events (the log keeps the newest
-    /// 2000): counts per actor and per type, and up to `limit` touched notes
-    /// (`truncated` says whether more were touched). `folder` matches that folder and
+    /// 2000): counts per actor and per type, and the paths of up to `limit` touched notes,
+    /// the latest first (`truncated` says whether more were touched). `folder` matches that folder and
     /// its subfolders (see [`in_folder`]); `since` is Unix seconds.
     pub fn digest_impl(&self, folder: Option<&str>, since: Option<f64>, limit: usize) -> Value {
         let mut evs = self.get_events_impl(since, None, None, usize::MAX);
@@ -5538,7 +5641,7 @@ impl MemoryStore {
         }
         let mut by_actor: BTreeMap<String, usize> = BTreeMap::new();
         let mut by_type: BTreeMap<String, usize> = BTreeMap::new();
-        let mut touched: BTreeSet<String> = BTreeSet::new();
+        let mut touched: HashMap<String, f64> = HashMap::new();
         for e in &evs {
             let a = e
                 .get("actor")
@@ -5552,18 +5655,22 @@ impl MemoryStore {
                 .unwrap_or("")
                 .to_string();
             *by_type.entry(t).or_insert(0) += 1;
-            if let Some(id) = e
-                .get("node")
-                .and_then(|n| n.get("id"))
-                .and_then(|v| v.as_str())
-            {
-                touched.insert(id.to_string());
+            let node = &e["node"];
+            let note = [&node["path"], &e["path"], &node["id"]]
+                .into_iter()
+                .find_map(Value::as_str);
+            if let Some(p) = note.filter(|_| node.is_object()) {
+                let at = e.get("_ts").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let last = touched.entry(p.to_string()).or_insert(at);
+                *last = last.max(at);
             }
         }
         let truncated = touched.len() > limit;
+        let mut touched: Vec<(String, f64)> = touched.into_iter().collect();
+        touched.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         json!({"folder": folder, "events": evs.len(), "by_actor": by_actor,
                "by_type": by_type,
-               "notes_touched": touched.into_iter().take(limit).collect::<Vec<_>>(),
+               "notes_touched": touched.into_iter().take(limit).map(|(p, _)| p).collect::<Vec<_>>(),
                "truncated": truncated})
     }
 

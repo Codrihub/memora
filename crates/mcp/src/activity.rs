@@ -325,6 +325,14 @@ pub fn traced(
         if !folders.is_empty() {
             v["folders"] = json!(folders);
         }
+        // Who put a folder in which order.
+        if tool == "set_folder_meta" {
+            for k in ["sort", "order"] {
+                if let Some(x) = args[k].as_str() {
+                    v[k] = json!(clip(x, 20));
+                }
+            }
+        }
         v
     };
     if !read_only {

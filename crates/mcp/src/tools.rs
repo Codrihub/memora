@@ -336,7 +336,7 @@ pub fn extra_specs() -> Vec<ToolSpec> {
         spec(
             "digest",
             "ops",
-            "Activity summary over the newest logged events: event counts per actor and per type, and the notes touched (at most `limit`; `truncated` says whether more were).",
+            "Activity summary over the newest logged events: event counts per actor and per type, and the paths of the notes touched, the latest first (at most `limit`; `truncated` says whether more were).",
             "For a daily report or a handover between agents.",
             json!({"folder":{"type":"string","description":"Folder path; includes its subfolders"},"since":{"type":"number","description":"Only events after this time, in Unix seconds"},"limit":{"type":"integer","default":50,"minimum":0,"description":"Most notes_touched to list"}}),
             &[],
@@ -368,15 +368,15 @@ pub fn extra_specs() -> Vec<ToolSpec> {
         spec(
             "set_folder_meta",
             "ops",
-            "Set a folder's color, icon, and description (at most 500 characters). An empty string clears a field. Root has no metadata.",
-            "To control how the folder appears in the UI.",
-            json!({"folder":{"type":"string"},"color":{"type":"string","description":"Hex color such as #22c55e."},"icon":{"type":"string","description":"One emoji, or an icon name: star, book, code, brain, flask, briefcase, archive, inbox, user, users, calendar, bulb, heart, credit-card, wallet, cpu, key, lock, shield, server, database, terminal, cloud, globe, home, settings, tag, mail, chart, dollar, cart, rocket, wrench, image, music, map, school, file."},"desc":{"type":"string"}}),
+            "Set a folder's color, icon, description (at most 500 characters) and the order its notes and sub folders are shown in, kept for everyone. An empty string clears a field. Root takes only an order: that of every folder without its own.",
+            "To sort a folder for good, or change how it looks. Files are never renamed to sort them.",
+            json!({"folder":{"type":"string"},"color":{"type":"string","description":"Hex color such as #22c55e."},"icon":{"type":"string","description":"One emoji, or an icon name: star, book, code, brain, flask, briefcase, archive, inbox, user, users, calendar, bulb, heart, credit-card, wallet, cpu, key, lock, shield, server, database, terminal, cloud, globe, home, settings, tag, mail, chart, dollar, cart, rocket, wrench, image, music, map, school, file."},"desc":{"type":"string"},"sort":{"type":"string","enum":["updated","created","title","name","folder","size",""],"description":"name = the file name; empty = as the folder above"},"order":{"type":"string","enum":["asc","desc"],"description":"asc: A to Z, oldest or smallest first. Default: names A to Z, newest or biggest first"}}),
             &["folder"],
         ),
         spec(
             "get_folder_meta",
             "ops",
-            "Folder metadata (color/icon/description); no argument returns every folder. A missing folder is an error.",
+            "Folder metadata (color, icon, description, order); no argument returns every folder. A missing folder is an error.",
             "To build the folder display in the UI.",
             json!({"folder":{"type":"string"}}),
             &[],
@@ -918,12 +918,15 @@ pub fn call_extra(
             "set_folder_meta" => {
                 // A present but empty field clears it.
                 let field = |k: &str| args.get(k).and_then(|v| v.as_str());
-                let v = store.set_folder_meta_impl(
-                    &s("folder"),
-                    field("color"),
-                    field("icon"),
-                    field("desc"),
-                )?;
+                let looks = [field("color"), field("icon"), field("desc")];
+                let sorts = field("sort").is_some() || field("order").is_some();
+                let mut v = Value::Null;
+                if sorts {
+                    v = store.set_folder_order_impl(&s("folder"), field("sort"), field("order"))?;
+                }
+                if !sorts || looks.iter().any(Option::is_some) {
+                    v = store.set_folder_meta_impl(&s("folder"), looks[0], looks[1], looks[2])?;
+                }
                 memora_core::events::hub()
                     .publish(json!({"type": "folder_meta", "actor": actor, "folder": s("folder")}));
                 v

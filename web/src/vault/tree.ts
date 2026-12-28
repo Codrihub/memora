@@ -49,6 +49,7 @@ import {
   type PinItem,
 } from './store';
 import { coinsHTML } from './coins';
+import { foldersIn, notesIn } from './sort-menu';
 import { inlineEdit, undoToast } from './ui';
 import { onOutsideChange, outsideSection } from './outside';
 
@@ -620,8 +621,8 @@ export class TreeView {
     const kids = el('div', 'vx-kids open');
     kids.setAttribute('role', 'group');
     const top = branchGroup(1);
-    for (const c of root.children) top.appendChild(this.folderBranch(c));
-    if (this.opts.showNotes) for (const n of root.notes) top.appendChild(this.noteRow(n, 1));
+    for (const c of foldersIn(root)) top.appendChild(this.folderBranch(c));
+    if (this.opts.showNotes) for (const n of notesIn(root)) top.appendChild(this.noteRow(n, 1));
     kids.appendChild(top);
     tree.appendChild(kids);
     tree.onkeydown = (e) => this.onKey(e);
@@ -643,8 +644,8 @@ export class TreeView {
 
   private fillKids(kids: HTMLElement, f: FolderNode): void {
     const inner = branchGroup(f.depth + 1);
-    for (const c of f.children) inner.appendChild(this.folderBranch(c));
-    if (this.opts.showNotes) for (const n of f.notes) inner.appendChild(this.noteRow(n, f.depth + 1));
+    for (const c of foldersIn(f)) inner.appendChild(this.folderBranch(c));
+    if (this.opts.showNotes) for (const n of notesIn(f)) inner.appendChild(this.noteRow(n, f.depth + 1));
     if (!inner.childElementCount) {
       // An empty folder still opens, and says so (trees that hide notes say there are no subfolders).
       const what = f.notes.length ? t('No subfolders') : t('Empty folder');

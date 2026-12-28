@@ -172,6 +172,26 @@ pub struct ToolSpec {
     pub input_schema: Value,
 }
 
+/// Whether a list was asked for with any argument (one sent as null counts as left out).
+fn asks(args: &Value) -> bool {
+    args.as_object()
+        .is_some_and(|o| o.values().any(|v| !v.is_null()))
+}
+
+/// The arguments of `list_memory` and `list_folders`.
+fn list_query(args: &Value, deep: bool, limit: usize) -> memora_core::listing::ListQuery {
+    let text = |k: &str| args[k].as_str().unwrap_or("").to_string();
+    let n = |k: &str, d: usize| args[k].as_u64().map_or(d, |v| v as usize);
+    memora_core::listing::ListQuery {
+        folder: text("folder"),
+        deep: args["deep"].as_bool().unwrap_or(deep),
+        sort: text("sort"),
+        order: text("order"),
+        from: n("from", 1),
+        limit: n("limit", limit),
+    }
+}
+
 /// Argument names a tool accepts besides its schema: `(tool, alias, canonical)`.
 const ARG_ALIASES: &[(&str, &str, &str)] = &[("search_memory", "query", "q")];
 
@@ -364,9 +384,22 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "list_memory",
             category: "note",
-            description: "Every note grouped by its folder (the full path, e.g. 'Projects/Atlas'; 'Root' = top level), most recently modified first; `title` where a note's own title says more than its file name.",
-            when: "To see the vault structure or browse without a keyword.",
-            input_schema: obj(j!({}), &[]),
+            description: "Notes in any order, a part at a time, with how many there are (`total`): newest or oldest, by \
+                creation, title, file name, folder or size, in the whole vault or one folder. `next` is the `from` of the \
+                next part. Without arguments: every note grouped by its full folder path ('Root' = top level), newest \
+                first, which is long in a big vault.",
+            when: "For the newest or oldest notes, what a folder holds, or browsing without a keyword.",
+            input_schema: obj(
+                j!({
+                    "sort": {"type":"string","enum":memora_core::listing::NOTE_SORTS,"description":"Default: the order kept for the folder, else updated"},
+                    "order": {"type":"string","enum":["asc","desc"],"description":"Default: newest or biggest first, names A to Z"},
+                    "folder": {"type":"string","description":"Only this folder; 'Root' = the top level alone"},
+                    "deep": {"type":"boolean","default":true,"description":"Its sub folders too"},
+                    "from": {"type":"integer","default":1,"minimum":1,"description":"First entry to give"},
+                    "limit": {"type":"integer","default":50,"minimum":1,"maximum":memora_core::listing::LIST_MAX}
+                }),
+                &[],
+            ),
         },
         ToolSpec {
             name: "read_memory",
@@ -505,11 +538,21 @@ pub fn base_catalog() -> Vec<ToolSpec> {
         ToolSpec {
             name: "list_folders",
             category: "folder",
-            description: "Top-level folders with their note counts (each count includes the \
-                notes in its sub folders) and color. Sub folders are not listed: see list_memory \
-                or folder_stats for them.",
-            when: "Before creating or moving notes, to keep folders consistent.",
-            input_schema: obj(j!({}), &[]),
+            description: "Top-level folders with their note counts (sub folders included) and color. With any argument: \
+                the folders in one folder, or at every level, sorted by name, note count or last change, each with `notes`, \
+                `here` (notes right in it), `folders` and `updated`.",
+            when: "Before creating or moving notes, or to see which folders are biggest or busiest.",
+            input_schema: obj(
+                j!({
+                    "folder": {"type":"string","description":"The folders in this one (default: the top level)"},
+                    "deep": {"type":"boolean","default":false,"description":"Every level below, not only the first"},
+                    "sort": {"type":"string","enum":memora_core::listing::FOLDER_SORTS,"description":"Default name"},
+                    "order": {"type":"string","enum":["asc","desc"],"description":"Default: names A to Z, most or latest first"},
+                    "from": {"type":"integer","default":1,"minimum":1},
+                    "limit": {"type":"integer","default":100,"minimum":1,"maximum":memora_core::listing::LIST_MAX}
+                }),
+                &[],
+            ),
         },
         ToolSpec {
             name: "create_folder",
@@ -1991,6 +2034,7 @@ impl McpServer {
                 source_note(v, store, needs)
             }
             "get_stats" => serde_json::to_value(store.stats())?,
+            "list_memory" if asks(args) => store.list_notes(&list_query(args, true, 50))?,
             "list_memory" => {
                 // Shape: {folder: [{path, name, folder, mtime}, ...]}, keyed by full parent folder;
                 // `Root` is the top level.
@@ -2121,6 +2165,7 @@ impl McpServer {
                 }
             }
             "search_by_tag" => json!(store.search_by_tag_impl(&s("tag"), i("limit", 50))?),
+            "list_folders" if asks(args) => store.list_folders_in(&list_query(args, false, 100))?,
             "list_folders" => {
                 let tree = store.tree();
                 let folders: Vec<Value> = tree

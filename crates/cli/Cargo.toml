@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 memora-gateway = { path = "../gateway" }
+memora-core = { path = "../core" }
 memora-mcp = { path = "../mcp" }
 memora-state = { path = "../state" }
 anyhow.workspace = true

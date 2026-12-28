@@ -1571,7 +1571,8 @@ async fn h_api_delete_folder(
     }
 }
 
-/// `POST /api/folder-meta` `{folder,color?,icon?,desc?}` -> `{ok:true}`
+/// `POST /api/folder-meta` `{folder,color?,icon?,desc?,sort?,order?}` -> `{ok:true}`. A change of
+/// the order goes into the activity log with who made it.
 async fn h_api_folder_meta_set(
     State(st): State<AppState>,
     key: Option<Extension<ApiKeyCaller>>,
@@ -1592,13 +1593,48 @@ async fn h_api_folder_meta_set(
         icon.map(str::to_string),
         desc.map(str::to_string),
     );
+    let text = |k: &str| b.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    let (sort, order) = (text("sort"), text("order"));
+    let sorts = sort.is_some() || order.is_some();
+    let looks = color.is_some() || icon.is_some() || desc.is_some();
     let res = crate::with_store(&st, key.as_deref(), {
         let folder = folder.clone();
-        move |s| s.set_folder_meta_impl(&folder, color.as_deref(), icon.as_deref(), desc.as_deref())
+        let author = web_author_name(&st, key.as_deref());
+        move |s| {
+            let _author = memora_core::vault::CommitAuthor::set(&author);
+            let mut now = None;
+            if sorts {
+                now = Some(s.set_folder_order_impl(&folder, sort.as_deref(), order.as_deref())?);
+            }
+            if looks || !sorts {
+                s.set_folder_meta_impl(
+                    &folder,
+                    color.as_deref(),
+                    icon.as_deref(),
+                    desc.as_deref(),
+                )?;
+            }
+            Ok(now)
+        }
     })
     .await;
     match res {
-        Ok(_) => Json(json!({"ok": true, "folder": folder})).into_response(),
+        Ok(now) => {
+            if let Some(now) = now {
+                let mut v = json!({
+                    "type": "folder_meta",
+                    "actor": actor_name(&st, &headers, &key).unwrap_or_default(),
+                    "actor_kind": if key.is_some() { "agent" } else { "user" },
+                    "folder": folder,
+                    "sort": now.get("sort").cloned().unwrap_or(json!("")),
+                });
+                if let Some(o) = now.get("order") {
+                    v["order"] = o.clone();
+                }
+                memora_core::events::hub().publish(v);
+            }
+            Json(json!({"ok": true, "folder": folder})).into_response()
+        }
         Err(e) => mem_err(e),
     }
 }

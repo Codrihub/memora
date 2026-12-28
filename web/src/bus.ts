@@ -20,6 +20,9 @@ export interface AgentActivity {
   callId?: string;
   /** `agent` (API key) or `user` (browser). */
   kind?: string;
+  /** The order it gave a folder (`set_folder_meta`). */
+  sort?: string;
+  order?: string;
 }
 
 /** Who changed the pins over MCP (`pins_changed` carries no paths). */

@@ -9,12 +9,18 @@ export interface NoteRef {
   title?: string;
   /** A Kanban board note (`kanban-plugin` in its frontmatter). */
   board?: boolean;
+  /** When it was made (epoch seconds) and its size in bytes; absent from an older server. */
+  created?: number;
+  size?: number;
 }
 
 /** Folder name to note list. */
 export type Tree = Record<string, NoteRef[]>;
 
 interface FolderMeta {
+  /** The order kept for the folder (vault/sort-model.ts); `Root` is that of every folder without one. */
+  sort?: string;
+  order?: string;
   color?: string;
   icon?: string;
   desc?: string;

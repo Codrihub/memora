@@ -5,15 +5,15 @@
 // the folder, a note's row opens the note.
 
 import { attr, el, esc, useStyles } from '../dom';
-import { fmtTs, relTs } from '../format';
 import { t, tn } from '../i18n';
-import { noteTitle } from '../state';
 import type { NoteRef } from '../types';
 import { I, folderGlyph, noteIcon } from './icons';
 import { folderMenu, noteMenu } from './menus';
 import { nav } from './nav';
 import { folderAt, folderColor, folderIcon, type FolderNode } from './store';
 import { TICK } from './picks';
+import { factHTML, foldersIn, kept, notesIn, shownName, sortButton } from './sort-menu';
+import type { Order } from './sort-model';
 import { closeFolderIn, inside, openDiff, openFolderIn, restoreOpen, toggleFolderIn } from './structure-model';
 
 const SS_KEY = 'memora.vx.structure.v2';
@@ -51,7 +51,8 @@ const GO =
   '<svg class="vx-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
 const reduced = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const byName = (a: NoteRef, b: NoteRef): number => noteTitle(a.path).localeCompare(noteTitle(b.path), undefined, { numeric: true });
+/** Folders and notes run from A to Z until a folder has an order of its own. */
+const USUAL: Order = { k: 'title', d: 1 };
 
 /** What can be done with a row, for whoever does not right-click. */
 const dotsHTML = (label: string): string => `<button type="button" class="vx-st-dots" data-dots tabindex="-1" aria-haspopup="menu" title="${attr(t('Actions'))}" aria-label="${attr(label)}">${I.more}</button>`;
@@ -78,7 +79,7 @@ function folderItem(f: FolderNode, level: number): HTMLElement {
   return li;
 }
 
-function noteItem(n: NoteRef, level: number): HTMLElement {
+function noteItem(n: NoteRef, level: number, o: Order): HTMLElement {
   const li = el('li', 'vx-st-item is-note');
   li.setAttribute('role', 'treeitem');
   li.setAttribute('aria-level', String(level));
@@ -89,8 +90,8 @@ function noteItem(n: NoteRef, level: number): HTMLElement {
   li.innerHTML = `<div class="vx-st-row" style="--lv:${level - 1}">${TICK}
     <span class="vx-st-tw none" aria-hidden="true"></span>
     <span class="vx-st-ico">${noteIcon(n.path)}</span>
-    <span class="vx-st-nname" dir="auto">${esc(noteTitle(n.path))}</span>
-    ${n.mtime ? `<time class="vx-st-meta" title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>` : '<span class="vx-st-meta"></span>'}
+    <span class="vx-st-nname" dir="auto">${esc(shownName(n, o))}</span>
+    <span class="vx-st-meta">${factHTML(n, o)}</span>
     ${dotsHTML(t('Note actions'))}
   </div>`;
   return li;
@@ -99,10 +100,11 @@ function noteItem(n: NoteRef, level: number): HTMLElement {
 /** Fill a folder's group: subfolders, then its notes (a page at a time). */
 function fill(group: HTMLElement, f: FolderNode, level: number): void {
   group.replaceChildren();
-  for (const c of f.children) group.appendChild(folderItem(c, level));
-  const notes = f.notes.slice().sort(byName);
+  for (const c of foldersIn(f)) group.appendChild(folderItem(c, level));
+  const order = kept(f.path) || USUAL;
+  const notes = notesIn(f, USUAL);
   const limit = shown.get(f.path) ?? NOTE_PAGE;
-  for (const n of notes.slice(0, limit)) group.appendChild(noteItem(n, level));
+  for (const n of notes.slice(0, limit)) group.appendChild(noteItem(n, level, order));
   if (notes.length > limit) {
     const more = el('li', 'vx-st-more');
     more.setAttribute('role', 'none');
@@ -210,6 +212,7 @@ export function structureSection(base: FolderNode, opts: StructureOpts): HTMLEle
   const from = base.path ? `<span class="vx-st-from" title="${attr(base.path)}">${esc(base.path)}</span>` : '';
   head.innerHTML = `<h2 class="vx-label">${t('Structure')}</h2>${from}<span class="vx-grow"></span>
     <button type="button" class="btn sm ghost vx-st-fold" data-fold title="${attr(t('Close all subfolders'))}">${I.foldUp}<span>${t('Close all')}</span></button>`;
+  head.querySelector('[data-fold]')!.before(sortButton(base.path, USUAL));
   card.appendChild(head);
   const tree = el('ul', 'vx-st');
   tree.setAttribute('role', 'tree');

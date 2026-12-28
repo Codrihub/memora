@@ -33,18 +33,21 @@ import {
   ROOT_LABEL,
   type FolderNode,
   type ListFilter,
-  type SortKey,
 } from './store';
 import { emptyState, inlineEdit, openMenu } from './ui';
 import { openNewMenu } from './new-menu';
 import { normQuery, similar } from '../ui/match';
 import { findKey, finder, localFind, markQuery, matchLineHtml, type FindResult, type FoundNote } from '../find';
-import { mountSelect, type SelectOption } from '../ui/select';
+import { mountSelect } from '../ui/select';
+import { icon } from '../ui/icons';
 import { allImages, galleryGrid } from './images';
 import { replaceHistory, syncUrl } from '../router';
 import type { NotesView } from '../nodes-url';
 import { picksBar, startPicks, TICK, wirePicks, type PickKind } from './picks';
 import { structureSection } from './structure';
+import { factHTML, foldersIn, kept, setOrder, shownName, sortButton } from './sort-menu';
+import { byOrder, pageOf, usual, type Order, type SortKey } from './sort-model';
+import { sortName } from './sort-words';
 
 let query = '';
 /** Structure, Folders or Notes: from the whole to the single thing (kept while browsing; in the address as `?view=`). */
@@ -77,11 +80,15 @@ const FILTERS: { k: ListFilter; label: string }[] = [
   { k: 'pinned', label: t('Pinned') },
 ];
 
-const SORTS: { k: SortKey; label: string }[] = [
-  { k: 'mtime', label: t('Last updated') },
-  { k: 'name', label: t('Name') },
-  { k: 'folder', label: t('Folder') },
-];
+/** The page of the list on screen, and the list it is a page of (another list starts on its first). */
+let pageNo = 1;
+let pageKey = '';
+const PER = [50, 100, 200, 500];
+
+/** The order of the Notes tab where no folder keeps one: the last one picked on this device before
+ *  folders kept their own, newest first otherwise. */
+const usualHere = (): Order => ({ k: ({ mtime: 'updated', name: 'title', folder: 'folder' } as const)[prefs.sort] ?? 'updated', d: prefs.dir < 0 ? -1 : 1 });
+const orderHere = (): Order => kept(prefs.folder || '') || usualHere();
 
 /** The list searches sub folders too ("All", a quick filter, a list filter). */
 function deep(folder: string): boolean {
@@ -105,15 +112,7 @@ function visibleNotes(): NoteRef[] {
     return res.hits.map((h) => byPath.get(h.path)).filter((n): n is NoteRef => !!n);
   }
   foundBy = new Map();
-  const d = prefs.dir;
-  const by: Record<SortKey, (a: NoteRef, b: NoteRef) => number> = {
-    mtime: (a, b) => ((a.mtime || 0) - (b.mtime || 0)) * d,
-    name: (a, b) => noteTitle(a.path).localeCompare(noteTitle(b.path), undefined, { numeric: true }) * d,
-    folder: (a, b) =>
-      dirOf(a.path).localeCompare(dirOf(b.path)) * d ||
-      noteTitle(a.path).localeCompare(noteTitle(b.path), undefined, { numeric: true }),
-  };
-  return notes.sort(by[prefs.sort]);
+  return notes.sort(byOrder(orderHere(), noteTitle));
 }
 
 function latest(notes: NoteRef[]): number {
@@ -199,7 +198,13 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   const searchFocused = document.activeElement?.classList.contains('vx-list-q');
   const treeFocused = !!document.activeElement?.closest('.vx-st');
   const all = notesUnder(folder);
-  const subs = f ? f.children : [];
+  const subs = f ? foldersIn(f) : [];
+  const order = orderHere();
+  const listKey = [folder, prefs.filter, normQuery(query), order.k, order.d].join('|');
+  if (listKey !== pageKey) pageNo = 1;
+  pageKey = listKey;
+  const part = pageOf(notes.length, pageNo, prefs.per);
+  pageNo = part.page;
   const isDeep = deep(folder);
 
   host.innerHTML = '';
@@ -349,6 +354,9 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     const fq = normQuery(query);
     const shown = fq ? foldersMatching(subs, fq) : subs;
     if (shown.length) {
+      const line = el('div', 'vx-fline', `<span>${tn(shown.length, '{n} folder', '{n} folders')}</span>`);
+      if (!fq) line.append(sortButton(folder, { k: 'title', d: 1 }));
+      sec.append(line);
       const tiles = el('div', 'vx-tiles');
       for (const c of shown) tiles.appendChild(folderTile(c));
       sec.appendChild(tiles);
@@ -370,24 +378,22 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   }<span>${notes.length}</span>${folder && isDeep ? `<em>${t('including sub folders')}</em>` : ''}${
     searchRes?.final && searchRes.total > searchRes.hits.length ? `<em>${t('best {n} of {total} matches', { n: searchRes.hits.length, total: searchRes.total })}</em>` : ''
   }</h2>
-    <span class="vx-grow"></span>
-    <span data-vx-sel="sort"></span>
-    <button class="vx-icon-btn vx-dir${prefs.dir < 0 ? ' desc' : ''}" aria-label="${attr(
-      prefs.dir < 0 ? t('Sort direction: descending') : t('Sort direction: ascending'),
-    )}" title="${attr(prefs.dir < 0 ? t('Descending, click to reverse') : t('Ascending, click to reverse'))}">${ARROW}</button>`;
+    <span class="vx-grow"></span>`;
+  // Matches come best first, so there is nothing to sort while searching.
+  if (!normQuery(query)) tools.append(sortButton(folder, usualHere()));
   card.appendChild(tools);
 
   if (!cards && notes.length) {
     const ranked = !!normQuery(query);
     const col = (k: SortKey, label: string): string => {
-      const on = !ranked && prefs.sort === k;
+      const on = !ranked && order.k === k;
       return `<button type="button" data-sort="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${attr(t('Sort by {name}', { name: label.toLowerCase() }))}">${label}${
-        on ? `<span class="vx-th-dir${prefs.dir < 0 ? ' desc' : ''}" aria-hidden="true">${ARROW}</span>` : ''
+        on ? `<span class="vx-th-dir${order.d < 0 ? ' desc' : ''}" aria-hidden="true">${ARROW}</span>` : ''
       }</button>`;
     };
     card.insertAdjacentHTML(
       'beforeend',
-      `<div class="vx-thead" role="group" aria-label="${attr(t('Sort by column'))}">${col('name', t('Title'))}${col('folder', t('Folder'))}${col('mtime', t('Updated'))}<span></span></div>`,
+      `<div class="vx-thead" role="group" aria-label="${attr(t('Sort by column'))}">${order.k === 'name' ? col('name', t('File name')) : col('title', t('Title'))}${col('folder', t('Folder'))}${order.k === 'created' || order.k === 'size' ? col(order.k, sortName(order.k)) : col('updated', t('Updated'))}<span></span></div>`,
     );
   }
 
@@ -419,10 +425,10 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
                 `<button class="btn sm primary" data-new>${I.plus}${t('New note')}</button><button class="btn sm" data-new-board>${I.board}${t('New board')}</button>`,
               );
   }
-  const groups = isDeep && prefs.sort === 'folder' && !cards;
+  const groups = isDeep && order.k === 'folder' && !cards;
   const frag = document.createDocumentFragment();
   let lastGroup: string | null = null;
-  for (const n of notes.slice(0, 1500)) {
+  for (const n of notes.slice(Math.max(0, part.from - 1), part.to)) {
     if (groups && dirOf(n.path) !== lastGroup) {
       lastGroup = dirOf(n.path);
       const g = el('div', 'vx-group');
@@ -430,7 +436,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
       g.innerHTML = `<i></i>${esc(lastGroup || ROOT_LABEL)}`;
       frag.appendChild(g);
     }
-    frag.appendChild(noteRow(n, folder));
+    frag.appendChild(noteRow(n, folder, order));
   }
   // Phones keep the short labels: the folder is already the page title, and two long labels do not fit side by side.
   const named = !!folder && !mobile;
@@ -443,6 +449,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   rows.appendChild(frag);
   if (add && cards) rows.insertAdjacentHTML('beforeend', add);
   card.appendChild(rows);
+  if (notes.length > PER[0]) card.appendChild(pager(notes.length, part, () => renderList(host, mobile)));
   if (add && !cards) card.insertAdjacentHTML('beforeend', add);
   sec.appendChild(card);
   if (gallery && showTab === 'nodes') {
@@ -525,12 +532,7 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     b.onclick = () => {
       const k = b.dataset.sort as SortKey;
       if (normQuery(query)) query = '';
-      if (prefs.sort === k) prefs.dir = prefs.dir < 0 ? 1 : -1;
-      else {
-        prefs.sort = k;
-        prefs.dir = k === 'mtime' ? -1 : 1;
-      }
-      savePrefs();
+      setOrder(folder, order.k === k ? { k, d: order.d < 0 ? 1 : -1 } : usual(k));
       renderList(host, mobile);
       host.querySelector<HTMLElement>(`.vx-thead [data-sort=${k}]`)?.focus();
     };
@@ -561,27 +563,6 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
     nq?.focus();
     nq?.setSelectionRange(query.length, query.length);
   }
-  const label = (o: SelectOption | undefined): string => `<span>${esc(o?.label || '')}</span>`;
-  mountSelect(tools.querySelector('[data-vx-sel=sort]'), {
-    label: t('Sort by'),
-    className: 'vx-select',
-    align: 'end',
-    minWidth: 160,
-    value: prefs.sort,
-    options: SORTS.map((x) => ({ value: x.k, label: x.label })),
-    render: label,
-    onChange: (v) => {
-      prefs.sort = v as SortKey;
-      prefs.dir = prefs.sort === 'mtime' ? -1 : 1;
-      savePrefs();
-      renderList(host, mobile);
-    },
-  }).el.title = t('Sort by');
-  tools.querySelector<HTMLElement>('.vx-dir')!.onclick = () => {
-    prefs.dir = prefs.dir < 0 ? 1 : -1;
-    savePrefs();
-    renderList(host, mobile);
-  };
   // N starts a node here (the tree has its own N).
   sc.onkeydown = (e) => {
     const t = e.target as HTMLElement;
@@ -601,6 +582,42 @@ export function renderList(host: HTMLElement, mobile: boolean): void {
   const cur = list.find((r) => r.dataset.path === focusPath) || list.find((r) => r.classList.contains('active')) || list[0];
   if (cur) cur.tabIndex = 0;
   if (hadFocus && !searchFocused && cur && focusPath === cur.dataset.path) cur.focus({ preventScroll: true });
+}
+
+/** "1 to 100 of 341", with the way to the other pages and how many are on one. */
+function pager(total: number, p: { page: number; pages: number; from: number; to: number }, redraw: () => void): HTMLElement {
+  const bar = el('nav', 'vx-pager');
+  bar.setAttribute('aria-label', t('Pages'));
+  const n = (x: number): string => x.toLocaleString();
+  const go = (to: number): void => {
+    pageNo = to;
+    redraw();
+    const sc = listHost?.querySelector<HTMLElement>('.vx-bscroll');
+    const top = sc?.querySelector<HTMLElement>('.vx-lcard:not(.vx-st-card)');
+    if (sc && top) sc.scrollTop += top.getBoundingClientRect().top - sc.getBoundingClientRect().top - 12;
+  };
+  const step = (to: number, ico: string, label: string): string =>
+    `<button type="button" class="vx-icon-btn" data-to="${to}" aria-label="${attr(label)}" title="${attr(label)}"${to < 1 || to > p.pages ? ' disabled' : ''}>${icon(ico)}</button>`;
+  bar.innerHTML = `<span class="vx-pager-n">${t('{from} to {to} of {total}', { from: n(p.from), to: n(p.to), total: `<b>${n(total)}</b>` })}</span><span data-per></span>
+    <span class="vx-pager-b">${step(p.page - 1, 'chev-left', t('Previous'))}${step(p.page + 1, 'chev-right', t('Next'))}</span>`;
+  bar.querySelectorAll<HTMLElement>('[data-to]').forEach((b) => (b.onclick = () => go(Number(b.dataset.to))));
+  mountSelect(bar.querySelector('[data-per]'), {
+    label: t('Notes on one page'),
+    className: 'vx-select',
+    align: 'end',
+    minWidth: 150,
+    value: String(prefs.per),
+    options: PER.map((x) => ({ value: String(x), label: t('{n} a page', { n: x }) })),
+    render: (o) => `<span>${esc(o?.label || '')}</span>${icon('chev-down')}`,
+    onChange: (v) => {
+      // The first note on screen stays on it.
+      const first = p.from;
+      prefs.per = Number(v);
+      savePrefs();
+      go(Math.ceil(first / prefs.per));
+    },
+  });
+  return bar;
 }
 
 /** How many pictures the gallery draws at a time. */
@@ -762,7 +779,7 @@ function folderPath(sub: string, rel: string): string {
 
 type RenameRow = HTMLElement & { _rename?: () => void };
 
-function noteRow(n: NoteRef, folder: string): HTMLElement {
+function noteRow(n: NoteRef, folder: string, order: Order): HTMLElement {
   const row = el('div', 'vx-note');
   row.setAttribute('role', 'option');
   row.tabIndex = -1;
@@ -779,7 +796,9 @@ function noteRow(n: NoteRef, folder: string): HTMLElement {
   row.style.setProperty('--fc', folderColor(sub));
   const lock = lockMark('node', n.path);
   const pin = isPinned('note', n.path) ? `<span class="vx-note-pin" title="${attr(t('Pinned'))}">${I.pin}</span>` : '';
-  const when = `<time title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>`;
+  // The date (or size) the list is sorted by, and the file name when that is what it goes by.
+  const when = factHTML(n, order);
+  const called = shownName(n, order);
   const by = tc
     ? `<span class="vx-by" title="${attr(`${tc.actor} · ${tc.action.replace(/_/g, ' ')} · ${relTs(tc.at / 1000)}`)}">${avatarHTML(tc.actor, 22)}</span>`
     : '';
@@ -788,7 +807,7 @@ function noteRow(n: NoteRef, folder: string): HTMLElement {
   const place = folderPath(sub, rel);
   // While searching: the query marked in the title, and why the note matched.
   const hit = foundBy.get(n.path);
-  const title = hit ? markQuery(noteTitle(n.path), query) : esc(noteTitle(n.path));
+  const title = hit ? markQuery(noteTitle(n.path), query) : esc(called);
   const why = hit ? matchLineHtml(hit) : '';
   if (prefs.view === 'cards') {
     row.classList.add('card');
@@ -797,7 +816,7 @@ function noteRow(n: NoteRef, folder: string): HTMLElement {
       <dl class="vx-props">
         <dt>${t('Folder')}</dt><dd>${folderPath(sub, sub)}</dd>
         <dt>${t('Tags')}</dt><dd class="vx-note-tags"><span class="vx-none">${t('None')}</span></dd>
-        <dt>${t('Updated')}</dt><dd>${when}</dd>
+        <dt>${order.k === 'created' || order.k === 'size' ? esc(sortName(order.k)) : t('Updated')}</dt><dd>${when}</dd>
         ${tc ? `<dt>${t('By')}</dt><dd>${by}<span>${esc(tc.actor)}</span></dd>` : ''}
       </dl>`;
   } else {
@@ -805,7 +824,7 @@ function noteRow(n: NoteRef, folder: string): HTMLElement {
     const leaf = sub ? baseName(sub) : ROOT_LABEL;
     row.innerHTML = `${TICK}${lead}<span class="vx-note-main">
       <span class="vx-note-l1"><span class="vx-note-name">${title}</span>${lock}${pin}</span>${why}
-      <span class="vx-note-meta"><span class="vx-note-mf" title="${attr(sub || ROOT_LABEL)}"><i></i><span>${esc(leaf)}</span></span><time title="${attr(fmtTs(n.mtime))}">${esc(relTs(n.mtime))}</time>${by}</span>
+      <span class="vx-note-meta"><span class="vx-note-mf" title="${attr(sub || ROOT_LABEL)}"><i></i><span>${esc(leaf)}</span></span><span class="vx-note-fact">${when}</span>${by}</span>
     </span><span class="vx-note-fcol">${place}</span>
     <span class="vx-note-top">${by}${when}</span>${more}`;
   }

@@ -2,6 +2,7 @@
 
 pub mod did;
 pub mod events;
+pub mod listing;
 pub mod near;
 pub mod privacy;
 pub mod search;
@@ -82,6 +83,16 @@ pub struct NoteRef {
     /// [`MemoryStore::titled_tree`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub board: bool,
+    /// When it was made, in epoch seconds, and its size; only filled by
+    /// [`MemoryStore::titled_tree`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub created: i64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub size: i64,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -564,36 +575,35 @@ impl MemoryStore {
         self.tree_of(&self.walk(), None)
     }
 
-    /// [`Self::tree`] with each note's display `title` (from the parse cache).
+    /// [`Self::tree`] with each note's display `title` (from the parse cache), when it was made
+    /// and its size.
     pub fn titled_tree(&self) -> BTreeMap<String, Vec<NoteRef>> {
         let files = self.walk();
-        let metas = self.scan(&files);
+        let metas = self.scan_stamped(&files);
         self.tree_of(&files, Some(&metas))
     }
 
     fn tree_of(
         &self,
         files: &[(String, String, PathBuf)],
-        metas: Option<&[Arc<NoteMeta>]>,
+        metas: Option<&[(Arc<NoteMeta>, i64)]>,
     ) -> BTreeMap<String, Vec<NoteRef>> {
         let mut t: BTreeMap<String, Vec<NoteRef>> = BTreeMap::new();
+        let created = metas.map(|m| self.created_of(files, m)).unwrap_or_default();
         for (i, (rel, name, fp)) in files.iter().enumerate() {
-            let mtime = fs::metadata(fp)
-                .and_then(|m| m.modified())
-                .ok()
+            let on_disk = fs::metadata(fp).ok();
+            let mtime = on_disk
+                .as_ref()
+                .and_then(|m| m.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0);
-            let title = match metas.and_then(|m| m.get(i)) {
-                Some(m) => m
-                    .title
+            let meta = metas.and_then(|m| m.get(i)).map(|(m, _)| m);
+            let title = meta.map_or_else(String::new, |m| {
+                m.title
                     .clone()
-                    .unwrap_or_else(|| crate::vault::stem_title(name)),
-                None => String::new(),
-            };
-            let board = metas
-                .and_then(|m| m.get(i))
-                .is_some_and(|m| m.fm.get(crate::vault::kanban::BOARD_KEY).is_some());
+                    .unwrap_or_else(|| crate::vault::stem_title(name))
+            });
             let fld = folder_of(rel);
             t.entry(fld.clone()).or_default().push(NoteRef {
                 path: rel.clone(),
@@ -601,7 +611,9 @@ impl MemoryStore {
                 folder: fld,
                 mtime,
                 title,
-                board,
+                board: meta.is_some_and(|m| m.fm.get(crate::vault::kanban::BOARD_KEY).is_some()),
+                created: created.get(i).copied().unwrap_or(0),
+                size: meta.and(on_disk).map_or(0, |m| m.len() as i64),
             });
         }
         for v in t.values_mut() {

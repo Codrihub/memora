@@ -356,7 +356,12 @@ export const RT = {
       );
       return;
     }
-    if (t === 'folder_meta' || t === 'actor_alias') {
+    if (t === 'folder_meta') {
+      // A colour, or the order somebody put a folder in: the open list follows too.
+      if (!state.editing) void loadCore().then(() => (state.page === 'vault' ? hooks.refreshPage() : hooks.refreshTree()));
+      return;
+    }
+    if (t === 'actor_alias') {
       if (!state.editing) void loadCore().then(() => hooks.refreshTree());
     }
   },
@@ -377,6 +382,8 @@ export const RT = {
     if (typeof d.actor_kind === 'string') ev.kind = d.actor_kind;
     if (typeof d.ok === 'boolean') ev.ok = d.ok;
     if (typeof d.ms === 'number') ev.ms = d.ms;
+    if (typeof d.sort === 'string') ev.sort = d.sort;
+    if (typeof d.order === 'string') ev.order = d.order;
 
     const kind: 'agent' | 'user' =
       d.actor_kind === 'user' || (d.actor_kind == null && actor === myName() && !!actor) ? 'user' : 'agent';

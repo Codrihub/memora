@@ -4,6 +4,7 @@
 
 import { apiGet, apiPost } from '../api';
 import { attr, el, esc, useStyles } from '../dom';
+import { fmtBytes } from '../format';
 import { hooks } from '../hooks';
 import { Modal } from '../modal';
 import { toast } from '../toast';
@@ -13,6 +14,8 @@ import { requestSettingsSection } from '../version';
 import { openOnPage } from '../assistant/page';
 import { t, tn } from '../i18n';
 import { ts } from '../i18n/server';
+
+export { fmtBytes };
 
 export type StoreKind = 'notes' | 'images' | 'chats';
 type Level = 'ok' | 'almost' | 'full';
@@ -47,14 +50,6 @@ function countText(kind: StoreKind, n: number): string {
   if (kind === 'notes') return tn(n, '{n} note', '{n} notes', v);
   if (kind === 'images') return tn(n, '{n} image', '{n} images', v);
   return tn(n, '{n} chat', '{n} chats', v);
-}
-
-export function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1048576) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
-  // One digit after the point as long as it says something, the same on every page.
-  if (n < 1073741824) return `${(n / 1048576).toFixed(n < 104857600 ? 1 : 0)} MB`;
-  return `${(n / 1073741824).toFixed(1)} GB`;
 }
 
 /** Several sizes together, so that adding up the sizes as they are shown gives this number. */

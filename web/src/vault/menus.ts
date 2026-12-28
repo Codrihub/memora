@@ -40,6 +40,7 @@ import {
   unpin,
 } from './store';
 import { folderLookDialog, openMenu, promptName, undoToast, type MenuItem } from './ui';
+import { openSort, SORT_ICON } from './sort-menu';
 import { LOCK_ICON, openPrivacy } from '../ui/privacy';
 
 type Anchor = { x: number; y: number } | HTMLElement;
@@ -349,6 +350,7 @@ export function folderMenu(path: string, at: Anchor, rename?: () => void, extra:
       { label: t('New board here'), icon: I.board, hint: 'B', run: () => nav.newBoard(path) },
       { label: t('New folder here'), icon: I.newFolder, run: () => nav.newFolder(path) },
       { label: root ? t('Ask Mnemo about the vault') : t('Ask Mnemo about this folder'), icon: I.mnemo, run: () => hooks.askMnemo(root ? 'global' : 'folder:' + path) },
+      { label: t('Sort by…'), icon: SORT_ICON, run: () => openSort(at, path, { k: 'title', d: 1 }) },
       { sep: true, label: '' },
       {
         label: t('Rename'),

@@ -129,3 +129,11 @@ export function wikilinks(content?: string | null): string[] {
     ),
   );
 }
+
+export function fmtBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1048576) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+  // One digit after the point as long as it says something, the same on every page.
+  if (n < 1073741824) return `${(n / 1048576).toFixed(n < 104857600 ? 1 : 0)} MB`;
+  return `${(n / 1073741824).toFixed(1)} GB`;
+}

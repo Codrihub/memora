@@ -32,7 +32,7 @@ const GROUPS: &[(&str, &str)] = &[
         "organise",
         "rename, copy, merge, delete and write several notes",
     ),
-    ("folders", "make, move, rename and describe folders"),
+    ("folders", "make, move, rename, sort and describe folders"),
     ("tags", "read and change tags"),
     ("links", "the graph between notes"),
     ("boards", "Kanban boards, cards and lanes"),

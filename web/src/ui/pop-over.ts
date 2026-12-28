@@ -13,8 +13,9 @@ export interface PopOver {
   close: (focus?: boolean) => void;
 }
 
-/** Open `html` under `btn`. Anything in it with `data-x` closes it. */
-export function openPopOver(btn: HTMLElement, cfg: { title: string; label: string; className: string; html: string; onClose: () => void }): PopOver {
+/** Open `html` under `btn`. Anything in it with `data-x` closes it. `anchor` finds the button again
+ *  where the page behind is drawn anew while this is open; `end` lines up their far edges. */
+export function openPopOver(btn: HTMLElement, cfg: { title: string; label: string; className: string; html: string; onClose: () => void; anchor?: () => HTMLElement | null; end?: boolean }): PopOver {
   const sheet = matchMedia('(max-width: 760px)').matches;
   const scrim = document.createElement('div');
   scrim.className = 'ui-sel-scrim' + (sheet ? ' dim' : '');
@@ -26,15 +27,16 @@ export function openPopOver(btn: HTMLElement, cfg: { title: string; label: strin
   let open = true;
   const place = (): void => {
     if (sheet) return;
-    if (!btn.isConnected) return close(false);
-    const r = btn.getBoundingClientRect();
+    const at = cfg.anchor ? cfg.anchor() : btn;
+    if (!at?.isConnected) return close(false);
+    const r = at.getBoundingClientRect();
     pop.style.maxHeight = '';
     const h = pop.offsetHeight;
     const below = innerHeight - r.bottom - 14;
     const top = h <= below ? r.bottom + 6 : r.top - 14 >= h ? r.top - 6 - h : Math.max(8, innerHeight - h - 8);
     pop.style.maxHeight = innerHeight - 16 + 'px';
     pop.style.top = top + 'px';
-    pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left)) + 'px';
+    pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, cfg.end ? r.right - pop.offsetWidth : r.left)) + 'px';
   };
   const key = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape' && !(e.key === 'Enter' && !(e.target as HTMLElement).closest('button'))) return;
@@ -51,11 +53,12 @@ export function openPopOver(btn: HTMLElement, cfg: { title: string; label: strin
     removeEventListener('keydown', key, true);
     removeEventListener('scroll', scrolled, true);
     removeEventListener('resize', place);
-    btn.setAttribute('aria-expanded', 'false');
+    const at = cfg.anchor?.() || btn;
+    at.setAttribute('aria-expanded', 'false');
     pop.classList.remove('in');
     scrim.classList.remove('in');
     setTimeout(() => (pop.remove(), scrim.remove()), sheet ? 200 : 0);
-    if (focus) btn.focus();
+    if (focus) at.focus();
     cfg.onClose();
   }
   scrim.onpointerdown = (e) => {

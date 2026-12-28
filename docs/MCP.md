@@ -379,7 +379,7 @@ carry no `url`; a `url` a tool already returns (an image's) is kept.
 
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
-| `list_memory` | R | none | Every note grouped by its folder, the full parent path (`Projects/Atlas`; `Root` for the top level): `{folder: [{path, name, folder, mtime}]}`. |
+| `list_memory` | R | `sort` (`updated`, `created`, `title`, `name` (the file name), `folder` or `size`), `order` (`asc` or `desc`; default newest or biggest first, names A to Z), `folder` (string; `Root` = the top level alone), `deep` (boolean, default true: sub folders too), `from` (integer, default 1), `limit` (integer, default 50, at most 500) | Notes in the order asked for, a part at a time: `{folder, deep, sort, order, total, from, to, notes: [{path, name, updated, created?, bytes?}], next?}`. `total` counts all of them and `next` is the `from` of the next part. With a `folder` and no `sort`, the order kept for that folder is used (see `set_folder_meta`), otherwise `updated`. When a note was made comes from `created` or `date` in its frontmatter, else its first version in the vault history, else the file. Without any argument: every note grouped by its folder, the full parent path (`Projects/Atlas`; `Root` for the top level): `{folder: [{path, name, folder, mtime}]}`, which is long in a big vault. |
 | `read_memory` | R | `path` (string, required) | Markdown body, frontmatter, tags and backlinks of one note. A `\` in a path is read as `/`; replies echo the normalized path. |
 | `create_memory` | W | `title` (string, required), `folder` (string relative to the vault, default `Memory` when omitted or empty; `Root` for the top level), `content` (string; default is a stub with `created` frontmatter and a heading), `sources` (array of strings, see below) | Creates `<folder>/<title>.md` and returns `{ok, path}`. A trailing `.md` in the title is dropped; `/` and `\` in a title, an absolute folder and a folder that is a note are refused. Spaces are kept; `: * ? " < > | # ^ [ ]` and a leading dot are removed and names are cut at 80 characters; the reply then adds `renamed_from` and a `note`. A note whose name differs only in case from an existing one is refused. |
 | `save_memory` | W | `path` (string, required), `content` (string, required) | Replaces the whole note. |
@@ -443,15 +443,15 @@ picture elsewhere in the vault (`Trips/harbour.png`) or an `https` address.
 
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
-| `list_folders` | R | none | `{count, folders: [{name, count, color}]}`. |
+| `list_folders` | R | `folder` (string, default the top level), `deep` (boolean, default false: every level below), `sort` (`name`, `notes` or `updated`), `order` (`asc` or `desc`), `from` (integer, default 1), `limit` (integer, default 100, at most 500) | Without arguments the top-level folders: `{count, folders: [{name, count, color}]}`. With any: the folders in one folder, sorted, as `{folder, deep, sort, order, total, from, to, folders: [{path, notes, here, folders, updated}], next?}`; `notes` counts sub folders too, `here` only the notes right in it. |
 | `create_folder` | W | `name` (string, required) | Creates a folder. |
 | `rename_folder` | W | `folder` (string, required), `name` (string, required, one segment) | Renames a folder in place. Notes, sub folders, color and icon move along. |
 | `move_folder` | W | `folder` (string, required), `into` (string; empty or `Root` = top level) | Moves a folder with everything in it. |
 | `move_folder_contents` | W | `folder` (string, required), `into` (string; empty = top level) | Moves everything inside a folder into another folder, then removes the empty folder. Name clashes get a `-N` suffix. |
 | `delete_folder` | W | `folder` (string, required), `into` (string), `mode` (`move` or `trash`) | Deletes a folder. By default its notes (at any depth) move to the folder's parent (Root for a top-level folder), keeping the sub folder structure below it; wikilinks to them are rewritten. `into` sends them to another existing folder instead (`Root` = top level). `mode: "trash"` moves every note to `.Trash` instead (`list_trash` / `restore_trash` bring them back) and cannot be combined with `into`. Other files in the folder are deleted. |
 | `folder_stats` | R | `folder` (string, required) | Note count and metadata for one folder. |
-| `get_folder_meta` | R | `folder` (string) | Color, icon and description of one folder, or of every folder. |
-| `set_folder_meta` | W | `folder` (string, required), `color`, `icon`, `desc` (strings) | Sets folder display metadata. A field sent as an empty string is cleared. |
+| `get_folder_meta` | R | `folder` (string) | Color, icon, description and order of one folder, or of every folder. `inherited` has the color and order it takes from a folder above. |
+| `set_folder_meta` | W | `folder` (string, required), `color`, `icon`, `desc` (strings), `sort` (as in `list_memory`), `order` (`asc` or `desc`) | Sets folder display metadata. A field sent as an empty string is cleared. `sort` and `order` keep the order the folder's notes and sub folders are shown in, in the web app, the console and `list_memory`; the folders in it follow unless they have their own, and `Root` is the order of every folder without one. No file is renamed or moved. Activity shows who sorted a folder and how. |
 
 ### Graph (`graph`)
 
@@ -520,7 +520,7 @@ otherwise they answer "version history is off".
 | `presence` | R | `window` (integer seconds, default 300) | Agents active within the window. |
 | `get_logs` | R | `range` (string, default `1d`; also `7d`, `today`, `yesterday`), `actor` (string), `limit` (integer, default 100) | Activity log for a period. |
 | `search_logs` | R | `q` (string, required), `range` (string, default `7d`), `actor` (string), `limit` (integer, default 100) | Keyword search in the activity log. |
-| `digest` | R | `folder` (string), `since` (number) | Event counts per actor and per type. |
+| `digest` | R | `folder` (string), `since` (number), `limit` (integer, default 50) | Event counts per actor and per type, and the paths of the notes touched, the latest first. |
 | `healthcheck` | R | none | Note count, broken links, orphans and git status. |
 | `stale_detection` | R | `days` (integer, default 30) | Notes untouched for more than N days. |
 

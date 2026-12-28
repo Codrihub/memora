@@ -21,15 +21,21 @@ export interface FolderNode {
   notes: NoteRef[];
   /** Notes in this folder and every descendant. */
   total: number;
+  /** The latest change, and the newest note, in this folder and every descendant. */
+  updated: number;
+  created: number;
 }
 
-export type SortKey = 'mtime' | 'name' | 'folder';
 export type ListFilter = 'all' | 'agents' | 'pinned' | 'recent';
 
 interface Prefs {
   folder: string | null;
-  sort: SortKey;
+  /** The order this device used before folders kept their own: still the one of the Notes tab
+   *  where no folder has an order. */
+  sort: 'mtime' | 'name' | 'folder';
   dir: 1 | -1;
+  /** Notes on one page of the list. */
+  per: number;
   filter: ListFilter;
   treeW: number;
   showNotesInTree: boolean;
@@ -59,6 +65,7 @@ export const prefs: Prefs = readLS<Prefs>(LS_PREFS, {
   folder: null,
   sort: 'mtime',
   dir: -1,
+  per: 100,
   filter: 'all',
   treeW: 264,
   showNotesInTree: false,
@@ -121,7 +128,7 @@ export function folderTree(): FolderNode {
   // Identity catches a reloaded payload with the same paths; the signature catches in-place edits.
   if (cachedRoot && cachedTree === state.tree && sig === cachedSig) return cachedRoot;
   byPath.clear();
-  const root: FolderNode = { path: '', name: ROOT_LABEL, depth: 0, children: [], notes: [], total: 0 };
+  const root: FolderNode = { path: '', name: ROOT_LABEL, depth: 0, children: [], notes: [], total: 0, updated: 0, created: 0 };
   byPath.set('', root);
   const ensure = (path: string): FolderNode => {
     const hit = byPath.get(path);
@@ -134,6 +141,8 @@ export function folderTree(): FolderNode {
       children: [],
       notes: [],
       total: 0,
+      updated: 0,
+      created: 0,
     };
     parent.children.push(node);
     byPath.set(path, node);
@@ -146,6 +155,12 @@ export function folderTree(): FolderNode {
   const count = (f: FolderNode): number => {
     f.children.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     f.total = f.notes.length + f.children.reduce((s, c) => s + count(c), 0);
+    f.updated = Math.max(0, ...f.children.map((c) => c.updated));
+    f.created = Math.max(0, ...f.children.map((c) => c.created));
+    for (const n of f.notes) {
+      f.updated = Math.max(f.updated, n.mtime || 0);
+      f.created = Math.max(f.created, n.created || n.mtime || 0);
+    }
     return f.total;
   };
   count(root);

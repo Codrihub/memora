@@ -3,6 +3,8 @@
 import { t, tn } from '../i18n';
 import { attr, esc } from '../dom';
 import { noteName } from '../format';
+import { SORT_KEYS, usual } from '../vault/sort-model';
+import { orderWords } from '../vault/sort-words';
 import type { ActivityItem } from './feed';
 
 export type Kind =
@@ -36,6 +38,7 @@ const KIND_OF: Record<string, Kind> = {
   rename_tag: 'edited',
   merge_tag: 'edited',
   set_folder_meta: 'edited',
+  folder_meta: 'edited',
   restore_memory: 'edited',
   mention_agent: 'edited',
   ask_approval: 'other',
@@ -102,11 +105,14 @@ export function kindOf(it: ActivityItem): Kind {
   return 'other';
 }
 
+const isSorting = (it: ActivityItem): boolean => typeof (it.raw as { sort?: unknown }).sort === 'string' || !!raw(it, 'order');
+
 /** Server, sign-in and bookkeeping lines, plus note events that only echo an AI's own call. */
 export function isSystem(it: ActivityItem): boolean {
   if (it.source === 'auth') return true;
   if (SYSTEM_ACTORS.test(it.actor)) return true;
-  if (SYSTEM_TYPES.has(raw(it, 'type'))) return true;
+  // Bookkeeping, but for an order the owner picked for a folder.
+  if (SYSTEM_TYPES.has(raw(it, 'type'))) return !isSorting(it);
   return !!it.echo;
 }
 
@@ -215,7 +221,14 @@ function done(it: ActivityItem): string {
       if (a === 'bulk_replace') return it.paths.length ? tn(it.paths.length, 'replaced text in {n} note', 'replaced text in {n} notes') : t('replaced text in your notes');
       if (a === 'merge_memory') return p ? t('merged notes into {note}', { note: n }) : t('merged notes');
       if (a === 'rename_tag' || a === 'merge_tag') return lbl ? t('renamed the tag {tag}', { tag: em(lbl) }) : t('renamed a tag');
-      if (a === 'set_folder_meta') return t('changed the details of the folder {folder}', { folder: em(folderName(lbl || p)) });
+      if (a === 'set_folder_meta' || a === 'folder_meta') {
+        const where = lbl || p;
+        const folder = em(/^root$/i.test(where) ? t('All notes') : folderName(where));
+        if (!isSorting(it)) return t('changed the details of the folder {folder}', { folder });
+        const k = SORT_KEYS.find((x) => x === raw(it, 'sort'));
+        if (k) return t('sorted {folder} by {order}', { folder, order: em(orderWords({ k, d: raw(it, 'order') ? (raw(it, 'order') === 'desc' ? -1 : 1) : usual(k).d })) });
+        return raw(it, 'order') ? t('turned the order of {folder} around', { folder }) : t('gave {folder} the usual order again', { folder });
+      }
       if (a === 'restore_memory') return p ? t('brought back an earlier version of {note}', { note: n }) : t('brought back an earlier version of a note');
       if (a === 'mention_agent') return p ? t('left a message in {note}', { note: n }) : t('left a message for another AI');
       return p ? t('edited {note}', { note: n }) : t('changed your notes');

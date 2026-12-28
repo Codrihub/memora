@@ -291,6 +291,20 @@ pub(super) fn sentence(e: &Value) -> String {
         "rename_folder" | "move_folder" | "move_folder_contents" => {
             format!("moved the folder {label}")
         }
+        "set_folder_meta" if e["sort"].as_str().is_some_and(|s| !s.is_empty()) => format!(
+            "sorted the folder {label} by {}{}",
+            match text(e, "sort") {
+                "updated" => "last change",
+                "created" => "creation",
+                "name" => "file name",
+                other => other,
+            },
+            match text(e, "order") {
+                "asc" => " (ascending)",
+                "desc" => " (descending)",
+                _ => "",
+            }
+        ),
         "set_folder_meta" => format!("changed the details of the folder {label}"),
         "soft_delete" | "bulk_delete" if p.len() > 1 => {
             format!("moved {} notes to the Trash", p.len())

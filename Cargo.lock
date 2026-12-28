@@ -1019,6 +1019,7 @@ dependencies = [
  "console",
  "dialoguer",
  "libc",
+ "memora-core",
  "memora-gateway",
  "memora-mcp",
  "memora-state",
