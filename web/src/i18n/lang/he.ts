@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "מתקין Linux",
   "Full guide": "המדריך המלא",
   "Run this on the computer or server where Memora runs:": "הריצו במחשב או בשרת שבו Memora פועלת:",
+  "Reply to a message": "תשובה להודעה",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "בחרו הודעה אחת בצ׳אט וענו דווקא עליה, כדי ש-Mnemo יידע בדיוק למה התכוונתם.",
+  "How far Mnemo may go": "עד כמה Mnemo יכול להרחיק",
+  "Five modes, from only reading to doing everything by itself. You choose.": "חמישה מצבים, מקריאה בלבד ועד לעשות הכול לבד. אתם בוחרים.",
+  "The queue is yours": "התור בידיים שלכם",
+  "Edit messages that wait, or drag them into another order.": "ערכו הודעות שממתינות, או גררו אותן לסדר אחר.",
+  "Sub-agents only when needed": "תת־סוכנים רק כשצריך",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "הם משתמשים במודל של הצ׳אט שלכם, ושואלים אתכם כשהוא לא עונה.",
 };
 export default lines;

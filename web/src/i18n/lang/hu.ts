@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Linux-telepítő",
   "Full guide": "Teljes útmutató",
   "Run this on the computer or server where Memora runs:": "Futtasd azon a gépen vagy kiszolgálón, ahol a Memora fut:",
+  "Reply to a message": "Válasz egy üzenetre",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "Válassz ki egy üzenetet a csevegésben, és arra válaszolj, így Mnemo pontosan tudja, mire gondolsz.",
+  "How far Mnemo may go": "Meddig mehet el Mnemo",
+  "Five modes, from only reading to doing everything by itself. You choose.": "Öt mód, a puszta olvasástól addig, hogy mindent maga végez el. Te döntesz.",
+  "The queue is yours": "A sor a tiéd",
+  "Edit messages that wait, or drag them into another order.": "Szerkeszd a várakozó üzeneteket, vagy húzd őket más sorrendbe.",
+  "Sub-agents only when needed": "Alügynökök csak ha kellenek",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "A csevegésed modelljét használják, és megkérdeznek, ha az nem válaszol.",
 };
 export default lines;

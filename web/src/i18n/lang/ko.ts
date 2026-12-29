@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Linux 설치 프로그램",
   "Full guide": "전체 안내서",
   "Run this on the computer or server where Memora runs:": "Memora가 실행되는 컴퓨터나 서버에서 실행하세요:",
+  "Reply to a message": "메시지에 답장하기",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "채팅에서 메시지 하나를 골라 답장하면 Mnemo가 무엇을 말하는지 정확히 압니다.",
+  "How far Mnemo may go": "Mnemo에게 맡기는 범위",
+  "Five modes, from only reading to doing everything by itself. You choose.": "읽기만 하는 것부터 모두 알아서 하는 것까지 다섯 가지 모드. 선택은 당신의 몫입니다.",
+  "The queue is yours": "대기열을 마음대로",
+  "Edit messages that wait, or drag them into another order.": "기다리는 메시지를 수정하거나 끌어서 순서를 바꾸세요.",
+  "Sub-agents only when needed": "하위 에이전트는 필요할 때만",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "채팅의 모델을 쓰고, 모델이 답하지 않으면 당신에게 묻습니다.",
 };
 export default lines;

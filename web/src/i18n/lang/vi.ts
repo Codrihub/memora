@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Trình cài đặt Linux",
   "Full guide": "Hướng dẫn đầy đủ",
   "Run this on the computer or server where Memora runs:": "Chạy lệnh này trên máy tính hoặc máy chủ đang chạy Memora:",
+  "Reply to a message": "Trả lời một tin nhắn",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "Chọn một tin nhắn trong cuộc trò chuyện và trả lời đúng tin đó, để Mnemo biết chính xác ý bạn.",
+  "How far Mnemo may go": "Mnemo được làm đến đâu",
+  "Five modes, from only reading to doing everything by itself. You choose.": "Năm chế độ, từ chỉ đọc đến tự làm mọi việc. Bạn là người chọn.",
+  "The queue is yours": "Hàng đợi là của bạn",
+  "Edit messages that wait, or drag them into another order.": "Sửa các tin nhắn đang chờ, hoặc kéo chúng sang thứ tự khác.",
+  "Sub-agents only when needed": "Tác tử phụ chỉ khi cần",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "Chúng dùng mô hình của cuộc trò chuyện và hỏi bạn khi mô hình không trả lời.",
 };
 export default lines;

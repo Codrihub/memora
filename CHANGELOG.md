@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.3] - 2026-12-29
+
+A small round for chats with Mnemo: answer one exact message, choose how far it may go, keep the queue in order, and
+sub-agents that run only when the work needs them.
+
 ### Added
 
 - **Five modes for what Mnemo may do without asking**: Read only, Ask first, Ask for big changes (small edits go ahead,
@@ -26,8 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   work that needs them: three at most, unless your message asks for more. One is done as soon as it answered, and idle
   only while the plan has steps left. Their instructions, activity and answer stay closed until you open them.
 - **What Mnemo is at sits in the message box**, one line at its top: what it does, how far the plan is and how many
-  messages wait. Plan, Agents and Queue open there on their own or all at once with the handle on the
-  line, a few rows or all, and stay as you left them; queued messages are dragged into order. While you type a message for the queue, Stop stays beside Send.
+  messages wait. Plan, Agents and Queue open there on their own or all at once with the handle on the line, a
+  few rows or all, and stay as you left them; queued messages are dragged into order. While you type a message for the
+  queue, Stop stays beside Send.
 - The line under a reply stays one line on every screen.
 - Mnemo knows which message you replied to, speaks of its own messages as its own, and no longer ends with a list of
   answers you could send.

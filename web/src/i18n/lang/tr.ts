@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Linux yükleyicisi",
   "Full guide": "Tam kılavuz",
   "Run this on the computer or server where Memora runs:": "Bunu Memora’nın çalıştığı bilgisayarda veya sunucuda çalıştır:",
+  "Reply to a message": "Bir mesaja yanıt ver",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "Sohbetten bir mesaj seç ve ona yanıt ver, böylece Mnemo tam olarak neyi kastettiğini bilir.",
+  "How far Mnemo may go": "Mnemo ne kadar ileri gidebilir",
+  "Five modes, from only reading to doing everything by itself. You choose.": "Yalnızca okumaktan her şeyi kendi başına yapmaya kadar beş mod. Seçim senin.",
+  "The queue is yours": "Sıra senin elinde",
+  "Edit messages that wait, or drag them into another order.": "Bekleyen mesajları düzenle ya da sürükleyerek sıralarını değiştir.",
+  "Sub-agents only when needed": "Alt ajanlar yalnızca gerektiğinde",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "Sohbetinin modelini kullanırlar ve o yanıt vermediğinde sana sorarlar.",
 };
 export default lines;

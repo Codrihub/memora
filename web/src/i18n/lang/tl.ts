@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Installer para sa Linux",
   "Full guide": "Buong gabay",
   "Run this on the computer or server where Memora runs:": "Patakbuhin ito sa computer o server kung saan tumatakbo ang Memora:",
+  "Reply to a message": "Sumagot sa isang mensahe",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "Pumili ng isang mensahe sa chat at iyon ang sagutin, para alam ni Mnemo kung ano mismo ang ibig mong sabihin.",
+  "How far Mnemo may go": "Hanggang saan puwede si Mnemo",
+  "Five modes, from only reading to doing everything by itself. You choose.": "Limang mode, mula pagbabasa lang hanggang paggawa ng lahat nang mag-isa. Ikaw ang pipili.",
+  "The queue is yours": "Hawak mo ang pila",
+  "Edit messages that wait, or drag them into another order.": "I-edit ang mga mensaheng naghihintay, o i-drag sa ibang ayos.",
+  "Sub-agents only when needed": "Sub-agent kapag kailangan lang",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "Ginagamit nila ang model ng chat mo, at nagtatanong sa iyo kapag hindi ito sumasagot.",
 };
 export default lines;

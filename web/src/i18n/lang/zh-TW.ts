@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Linux 安裝程式",
   "Full guide": "完整指南",
   "Run this on the computer or server where Memora runs:": "在執行 Memora 的電腦或伺服器上執行：",
+  "Reply to a message": "回覆某則訊息",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "在聊天中選一則訊息並針對它回覆，讓 Mnemo 清楚知道你指的是什麼。",
+  "How far Mnemo may go": "Mnemo 可以做到什麼程度",
+  "Five modes, from only reading to doing everything by itself. You choose.": "五種模式，從只讀取到全部自行完成。由你決定。",
+  "The queue is yours": "佇列由你安排",
+  "Edit messages that wait, or drag them into another order.": "編輯等待中的訊息，或拖曳成其他順序。",
+  "Sub-agents only when needed": "需要時才用子代理",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "它們使用你聊天的模型，模型沒有回應時會詢問你。",
 };
 export default lines;

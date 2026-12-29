@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Program de instalare Linux",
   "Full guide": "Ghidul complet",
   "Run this on the computer or server where Memora runs:": "Rulează pe computerul sau serverul unde funcționează Memora:",
+  "Reply to a message": "Răspunde la un mesaj",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "Alege un mesaj din chat și răspunde chiar la el, ca Mnemo să știe exact la ce te referi.",
+  "How far Mnemo may go": "Cât de departe poate merge Mnemo",
+  "Five modes, from only reading to doing everything by itself. You choose.": "Cinci moduri, de la doar citit până la a face totul singur. Tu alegi.",
+  "The queue is yours": "Coada este a ta",
+  "Edit messages that wait, or drag them into another order.": "Editează mesajele care așteaptă sau trage-le în altă ordine.",
+  "Sub-agents only when needed": "Subagenți doar când e nevoie",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "Folosesc modelul chatului tău și te întreabă când acesta nu răspunde.",
 };
 export default lines;

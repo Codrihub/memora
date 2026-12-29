@@ -5927,5 +5927,13 @@ const lines: Record<string, string> = {
   "Linux installer": "Linux-asennusohjelma",
   "Full guide": "Koko opas",
   "Run this on the computer or server where Memora runs:": "Suorita tämä tietokoneella tai palvelimella, jossa Memora toimii:",
+  "Reply to a message": "Vastaa viestiin",
+  "Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.": "Valitse keskustelusta yksi viesti ja vastaa juuri siihen, jotta Mnemo tietää tarkasti, mitä tarkoitat.",
+  "How far Mnemo may go": "Kuinka pitkälle Mnemo saa mennä",
+  "Five modes, from only reading to doing everything by itself. You choose.": "Viisi tilaa, pelkästä lukemisesta kaiken tekemiseen itse. Sinä valitset.",
+  "The queue is yours": "Jono on sinun",
+  "Edit messages that wait, or drag them into another order.": "Muokkaa odottavia viestejä tai vedä ne toiseen järjestykseen.",
+  "Sub-agents only when needed": "Aliagentteja vain tarvittaessa",
+  "They use the model of your chat, and stop to ask you when it does not answer.": "Ne käyttävät keskustelusi mallia ja kysyvät sinulta, kun se ei vastaa.",
 };
 export default lines;

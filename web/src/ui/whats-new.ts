@@ -28,6 +28,22 @@ interface Release {
 /** Newest first. */
 const RELEASES: Release[] = [
   {
+    version: '3.5.3',
+    title: t('Small improvements'),
+    lead: t('A few things that make every day a little easier.'),
+    groups: [
+      {
+        kind: 'better',
+        items: [
+          { icon: 'enter', title: t('Reply to a message'), text: t('Pick one message of a chat and answer that one, so Mnemo knows exactly what you mean.') },
+          { icon: 'sliders', title: t('How far Mnemo may go'), text: t('Five modes, from only reading to doing everything by itself. You choose.') },
+          { icon: 'chat', title: t('The queue is yours'), text: t('Edit messages that wait, or drag them into another order.') },
+          { icon: 'agents', title: t('Sub-agents only when needed'), text: t('They use the model of your chat, and stop to ask you when it does not answer.') },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.5.2',
     title: t('Small improvements'),
     lead: t('A few things that make every day a little easier.'),
