@@ -340,3 +340,38 @@ fn purging_a_key_removes_its_relay_requests() {
         assert!(db.write(|tx| memora_state::keys::purge(tx, other)).unwrap());
     }
 }
+
+#[test]
+fn list_orders_filters_limits_and_counts_by_status() {
+    let db = db();
+    db.write(|tx| {
+        relay::insert(tx, &new("r1", "k_a", "k_b", 1000), 100)?;
+        relay::insert(tx, &new("r2", "k_a", "k_b", 1000), 101)?;
+        relay::insert(tx, &new("r3", "k_b", "k_a", 1000), 102)?;
+        relay::insert(tx, &new("r4", "k_a", "k_b", 1000), 300)?;
+        relay::insert(tx, &new("r5", "k_a", "k_b", 1000), 300)?;
+        // r1 becomes answered, r2 becomes cancelled, r3 stays queued.
+        let c = relay::claim_next(tx, "k_b", "tok", 120, 200)?.unwrap();
+        assert_eq!(c.id, "r1");
+        relay::reply(tx, "r1", "k_b", "tok", Status::Answered, "ok", 201)?;
+        relay::cancel(tx, "r2", "k_a", 202)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let ids = |rows: Vec<relay::Request>| rows.into_iter().map(|r| r.id).collect::<Vec<_>>();
+    let all = db.read(|c| relay::list(c, None, 10)).unwrap();
+    assert_eq!(ids(all), ["r5", "r4", "r3", "r2", "r1"]);
+    let top2 = db.read(|c| relay::list(c, None, 2)).unwrap();
+    assert_eq!(ids(top2), ["r5", "r4"]);
+    let queued = db.read(|c| relay::list(c, Some(Status::Queued), 10)).unwrap();
+    assert_eq!(ids(queued), ["r5", "r4", "r3"]);
+    let answered = db.read(|c| relay::list(c, Some(Status::Answered), 10)).unwrap();
+    assert_eq!(ids(answered), ["r1"]);
+
+    let counts = db.read(relay::counts).unwrap();
+    assert_eq!(counts.get(&Status::Queued), Some(&3));
+    assert_eq!(counts.get(&Status::Answered), Some(&1));
+    assert_eq!(counts.get(&Status::Cancelled), Some(&1));
+    assert_eq!(counts.values().sum::<i64>(), 5);
+}

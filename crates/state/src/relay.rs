@@ -4,6 +4,7 @@
 
 use crate::{Error, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -16,7 +17,7 @@ claim_token, claimed_at, lease_expires_at, attempts, expires_at, reply, answered
 created_at, updated_at";
 
 /// Lifecycle of a relay request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Status {
     /// Waiting for the recipient to claim it.
     Queued,
@@ -158,6 +159,60 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<Request>> {
     Ok(conn
         .query_row(&sql, params![id], row)
         .optional()?)
+}
+
+/// List requests newest first (`created_at DESC, rowid DESC`), optionally only one
+/// status, at most `limit` rows.
+pub fn list(conn: &Connection, status: Option<Status>, limit: i64) -> Result<Vec<Request>> {
+    let mut out = Vec::new();
+    match status {
+        Some(s) => {
+            let sql = format!(
+                "SELECT {COLS} FROM relay_request WHERE status = ?1 \
+                 ORDER BY created_at DESC, rowid DESC LIMIT ?2"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            let rows = stmt.query_map(params![s.as_str(), limit], row)?;
+            for r in rows {
+                out.push(r?);
+            }
+        }
+        None => {
+            let sql = format!(
+                "SELECT {COLS} FROM relay_request \
+                 ORDER BY created_at DESC, rowid DESC LIMIT ?1"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            let rows = stmt.query_map(params![limit], row)?;
+            for r in rows {
+                out.push(r?);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Number of requests per status (statuses with no rows are absent).
+pub fn counts(conn: &Connection) -> Result<HashMap<Status, i64>> {
+    let mut stmt = conn.prepare("SELECT status, count(*) FROM relay_request GROUP BY status")?;
+    let rows = stmt.query_map([], |r| {
+        let s: String = r.get(0)?;
+        let n: i64 = r.get(1)?;
+        Ok((s, n))
+    })?;
+    let mut out = HashMap::new();
+    for r in rows {
+        let (s, n) = r?;
+        let st = Status::from_str(&s).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(
+                0,
+                rusqlite::types::Type::Text,
+                Box::new(e),
+            )
+        })?;
+        out.insert(st, n);
+    }
+    Ok(out)
 }
 
 /// Apply lazy expiry at `now`: queued requests past `expires_at` become `expired`;
