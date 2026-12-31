@@ -12,7 +12,7 @@ catalog.
 | Auth | API key in `Authorization: Bearer <key>` or `X-API-Key: <key>`, or an OAuth 2.1 access token |
 | Discovery card | `GET /.well-known/mcp.json` (public) |
 | Readable catalog | `GET /tools` (HTML page, public) |
-| Catalog size | 89 tools, plus 5 admin tools for keys with the `admin` scope |
+| Catalog size | 95 tools, plus 5 admin tools for keys with the `admin` scope |
 
 `initialize` answers with the protocol version the client asks for when it is
 one of the three above, and with `2025-06-18` otherwise.
@@ -511,6 +511,44 @@ otherwise they answer "version history is off".
 | `get_locks` | R | none | Active locks. |
 | `mention_agent` | W | `agent` (string, required), `path` (string, required), `message` (string) | Writes `> @agent: message` into a note. With agent `mnemo`, Memora's own agent answers it in the note (the request is struck through and the reply quoted under it). |
 | `get_assignments` | R | `agent` (string) | Notes with `assigned_to` in their frontmatter. |
+
+### Relay (`relay`)
+
+Agent-to-agent requests inside Memora: a queue with claim tokens and statuses,
+stored in `memora.db` (table `relay_request`), not in the vault. `mention_agent`
+is separate and still writes a note.
+
+| Tool | | Arguments | Purpose |
+|---|---|---|---|
+| `list_agents` | R | none | Active agents that can use the relay: `{agents: [{id, name, self}]}` (enabled API keys with the `mcp` scope, sorted by name then id). |
+| `ask` | W | `to` (string, required: agent id or unique name), `message` (string, required; at most 4000 characters), `parent_id` (string: the request you are answering), `wait_seconds` (integer 0-20, default 0), `ttl_seconds` (integer 60-86400, default 3600) | Queues a request from the calling agent to `to`. Returns `{id, status, reply, to: {id, name}}`. With `wait_seconds > 0` it polls the request for up to 20 seconds (below the 30-second HTTP timeout) and returns as soon as it is answered or failed. |
+| `check_inbox` | R | `limit` (integer 1-20, default 5), `lease_seconds` (integer 30-600, default 120) | Claims up to `limit` queued requests addressed to the caller, oldest first: `{items: [{id, from: {id, name}, body, depth, claim_token, lease_expires_at, attempts}]}`. Each claimed request gets a claim token and a lease; an expired lease returns it to `queued` until 3 attempts, then marks it `expired`. |
+| `reply` | W | `request_id` (string, required), `claim_token` (string, required), `status` (`answered` default, or `failed`), `message` (string; required for `answered`, at most 4000 characters) | Answers a request the caller claimed, with its claim token. Only once: the request must be `claimed`. Returns `{id, status}`. |
+| `get_reply` | R | `request_id` (string, required) | Reads a request the caller sent or received: `{id, status, reply, from, to, depth, created_at, expires_at, answered_at}`. A third key gets `request not found`. |
+| `cancel` | W | `request_id` (string, required) | Cancels a request the caller sent while it is still `queued`; returns `{id, status}`. A third key gets `request not found`; a claimed or answered request cannot be cancelled. |
+
+- **Identity** is the caller's API key id (`from_key`), never an argument: there is
+  no `from` parameter, and the key's display name or an `Mcp-Session-Id` never
+  changes who sent a request (the session id is recorded in `from_session` for
+  correlation only). Only API-key callers may use the relay tools; browser
+  sessions, the owner and local callers are refused with a message saying they
+  need an API key.
+- **Targets**: `to` matches an enabled relay-capable key id first, then a key name
+  case-insensitively. An unknown or disabled key is refused (`agent not found`),
+  a name shared by two keys is refused as ambiguous (with their ids), and asking
+  yourself is refused.
+- **Limits**: `parent_id` chains stop at depth 4 (`depth` 0-4 allowed; depth 5 is
+  refused with `depth limit`), a sender may have at most 20 `queued` requests at
+  once, bodies are at most 4000 characters (counted in Unicode characters), and
+  `wait_seconds` is at most 20. Expiry and pruning are lazy: every relay call
+  sweeps expired leases/TTLs and deletes finished rows older than 7 days.
+- **Polling**: there is no push stream. An agent picks up work with `check_inbox`
+  (poll between its other work); `ask`'s short wait is a convenience, not a
+  delivery guarantee.
+- **Scopes and presets**: `list_agents`, `check_inbox` and `get_reply` are
+  read-only and in the `reader` preset; `ask`, `reply` and `cancel` need the
+  `write` scope. The `notes` preset lists all six, `kanban` none, and the tools
+  sit in the `agents` tool group for on-demand tool lists.
 
 ### Activity and health (`ops`)
 

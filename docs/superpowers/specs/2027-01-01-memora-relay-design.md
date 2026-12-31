@@ -44,14 +44,16 @@ catatan (`mention_agent`) yang tidak punya klaim atau status.
 - `crates/relay` (`memora-relay`, library baru di workspace):
   - Mesin status, validasi argumen, aturan batas (kedalaman, ukuran pesan, TTL,
     lease, percobaan ulang), pembersihan baris lama.
-  - Depends ke `memora-state`; tanpa SQL sendiri.
+  - Depends ke `memora-state` (dan `memora-gateway` untuk `random_token`); tanpa
+    SQL sendiri.
 - `crates/mcp`:
-  - `tools.rs` — 6 `spec(...)` kategori baru `relay` (atau `collab`), grup
-    `agents` di `toolset.rs`; `activity.rs` READ_ONLY memuat `check_inbox`,
-    `get_reply`, `list_agents`.
-  - `lib.rs::exec_tool` — cabang relay memakai `caller.id` / `caller.name`.
-  - `ask`/`reply` mempublikasikan event hub (`relay_request`, `relay_reply`)
-    agar UI browser bisa menampilkannya kemudian.
+  - `src/relay_tools.rs` — 6 `spec(...)` kategori baru `relay`, grup `agents` di
+    `toolset.rs`; `activity.rs` READ_ONLY memuat `check_inbox`, `get_reply`,
+    `list_agents`; `lib.rs` (`catalog`, `all_tool_names`, `answer`,
+    `call_tool_inner`) merutekan nama relay ke `relay_tools::call`.
+  - `Caller.session` diisi `Mcp-Session-Id` di `memora-http::h_mcp`.
+  - `ask`/`reply` mempublikasikan event hub (`relay_request`, `relay_reply`) agar
+    UI browser bisa menampilkannya kemudian — **ditunda, tidak di v1**.
 - `crates/http` (opsional, tidak untuk v1): halaman antrean di UI; `/ws` sudah
   ada untuk browser.
 
@@ -87,9 +89,9 @@ CREATE INDEX relay_outbox ON relay_request(from_key, created_at);
 - Pengirim = `caller.id` (id API key dari `mw_auth`). Agen **tidak boleh** mengisi
   nama pengirim; parameter `from` tidak ada.
 - `list_agents` mengembalikan key aktif yang boleh memakai tool relay:
-  `id`, `name`, `self` (bool), `online` (dari `last_seen` key / alias).
-  Menyebut nama agen lain memang membuka daftar nama key ke agen — tercatat
-  sebagai keputusan yang disengaja untuk localhost/self-host.
+  `id`, `name`, `self` (bool). `online` (dari `last_seen` key / alias) ditunda,
+  tidak di v1. Menyebut nama agen lain memang membuka daftar nama key ke agen —
+  tercatat sebagai keputusan yang disengaja untuk localhost/self-host.
 - Target `ask(to, ...)`: cocokkan `id` key; kalau bukan id, cocokkan nama key dan
   tolak bila ambigu. `to` tidak boleh diri sendiri (atau boleh, tapi tak berguna).
 - `Mcp-Session-Id` pemanggil disimpan di `from_session` untuk korelasi.
@@ -153,15 +155,16 @@ queued ──claim──▶ claimed ──reply(answered)──▶ answered
   hanya bisa diatur pemilik yang login.
 - Halaman UI antrean, ekstensi Chrome, council, task list, akses publik.
 - Enkripsi isi pesan antrean (DB sudah 0600, sama seperti state lain).
+- Event hub `relay_request`/`relay_reply` dan field `online` di `list_agents`
+  (keduanya ditunda; tidak ada di implementasi v1).
 
-## Untuk dikerjakan nanti
+## Status implementasi
 
-- `crates/relay` masuk `Cargo.toml` workspace; `crates/mcp/Cargo.toml` dan
-  `crates/state/Cargo.toml` bila perlu.
-- Tes: klaim atomik dua pemanggil bersamaan (satu menang), lease habis →
+- Selesai: `crates/relay` masuk workspace; migrasi 0010 dan `memora_state::relay`;
+  enam tool MCP + `Caller.session`; preset/scope/grup; dokumentasi
+  `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`.
+- Tes: klaim atomik (klaim berikutnya hanya request berikutnya), lease habis →
   requeue/expired, balasan dengan token salah ditolak, `cancel` setelah klaim
   ditolak, `ask` wait_seconds berpindah ke answered, depth > batas ditolak.
-- Dokumentasi pengguna di `docs/MCP.md` dan `docs/ARCHITECTURE.md` (crate baru,
-  migrasi 0010).
 - Catatan lisensi: AGPL-3.0-or-later; distribusi biner/hosting publik yang
   dimodifikasi mewajibkan sumber tersedia.
