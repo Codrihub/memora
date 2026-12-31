@@ -149,7 +149,7 @@ pub fn insert(tx: &Transaction<'_>, new: &NewRequest<'_>, now: i64) -> Result<Re
             now
         ],
     )?;
-    get(tx, new.id)?.ok_or_else(|| Error::NotFound(format!("request not found: {}", new.id)))
+    get(tx, new.id)?.ok_or_else(|| Error::NotFound("request".into()))
 }
 
 /// Read one request by id.
@@ -196,7 +196,7 @@ pub fn claim_next(
          WHERE id = (
              SELECT id FROM relay_request
              WHERE to_key = ?4 AND status = 'queued' AND expires_at > ?2
-             ORDER BY created_at, id LIMIT 1
+             ORDER BY created_at, rowid LIMIT 1
          )
          RETURNING {COLS}"
     );
@@ -228,7 +228,7 @@ pub fn reply(
     }
     let r = get(tx, id)?
         .filter(|r| r.to_key == to_key)
-        .ok_or_else(|| Error::NotFound("request not found".into()))?;
+        .ok_or_else(|| Error::NotFound("request".into()))?;
     if r.status != Status::Claimed {
         return Err(Error::Conflict(format!(
             "request is {}; only a claimed request can be answered",
@@ -250,7 +250,7 @@ pub fn reply(
             "request changed while replying".into(),
         ));
     }
-    get(tx, id)?.ok_or_else(|| Error::NotFound("request not found".into()))
+    get(tx, id)?.ok_or_else(|| Error::NotFound("request".into()))
 }
 
 /// Cancel a still-queued request, only from its sender.
@@ -262,7 +262,7 @@ pub fn cancel(
 ) -> Result<Request> {
     let r = get(tx, id)?
         .filter(|r| r.from_key == from_key)
-        .ok_or_else(|| Error::NotFound("request not found".into()))?;
+        .ok_or_else(|| Error::NotFound("request".into()))?;
     if r.status != Status::Queued {
         return Err(Error::Conflict(format!(
             "cannot cancel: request is {}",
@@ -279,7 +279,7 @@ pub fn cancel(
             "cannot cancel: request is no longer queued".into(),
         ));
     }
-    get(tx, id)?.ok_or_else(|| Error::NotFound("request not found".into()))
+    get(tx, id)?.ok_or_else(|| Error::NotFound("request".into()))
 }
 
 /// Number of queued requests sent by `from_key`.

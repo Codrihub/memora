@@ -270,8 +270,9 @@ fn sweep_expires_old_queued_and_prune_keeps_open_rows() {
     assert_eq!(r.status, Status::Expired);
 
     db.write(|tx| {
-        relay::insert(tx, &new("r_q", "k_a", "k_b", 1000), 10)?;
+        // Inserted in the same second as r_q; rowid order makes r_ans the oldest.
         relay::insert(tx, &new("r_ans", "k_a", "k_b", 1000), 10)?;
+        relay::insert(tx, &new("r_q", "k_a", "k_b", 1000), 10)?;
         relay::claim_next(tx, "k_b", "tok", 120, 10)?;
         relay::reply(tx, "r_ans", "k_b", "tok", Status::Answered, "ok", 10)?;
         Ok(())
