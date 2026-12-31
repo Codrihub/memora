@@ -37,6 +37,7 @@ pub mod oauth;
 pub mod outbound;
 pub mod outside;
 pub mod pins;
+pub mod relay;
 pub mod privacy;
 pub mod release;
 pub mod restore;
@@ -182,6 +183,7 @@ pub fn required_scope(method: &axum::http::Method, path: &str) -> Option<&'stati
     let admin = [
         "tools",
         "keys",
+        "relay",
         "backups",
         "access",
         "logs/settings",
@@ -586,6 +588,8 @@ pub(crate) fn needs_vault(path: &str) -> bool {
         || rest.starts_with("keys/")
         || rest == "tools"
         || rest.starts_with("tools/")
+        || rest == "relay"
+        || rest.starts_with("relay/")
         || rest == "access"
         || rest.starts_with("access/")
         || rest.starts_with("ui/")
@@ -1766,6 +1770,7 @@ pub fn build_router(st: AppState) -> Router {
         .merge(restore::router())
         .merge(autobackup::router())
         .merge(outside::router())
+        .merge(relay::router())
         .merge(review::router())
         .merge(certificates::router())
         .merge(webhooks::router())
@@ -2384,6 +2389,7 @@ mod tests {
             "/api/config",
             "/api/keys",
             "/api/keys/roll",
+            "/api/relay/requests",
             "/api/access",
             "/api/access/test",
             "/api/oauth/request",
@@ -2417,6 +2423,14 @@ mod tests {
         assert_eq!(required_scope(&Method::GET, "/api/tools"), Some("admin"));
         assert_eq!(required_scope(&Method::POST, "/api/tools"), Some("admin"));
         assert_eq!(required_scope(&Method::GET, "/api/keys"), Some("admin"));
+        assert_eq!(
+            required_scope(&Method::GET, "/api/relay/requests"),
+            Some("admin")
+        );
+        assert_eq!(
+            required_scope(&Method::POST, "/api/relay/requests/r_1/cancel"),
+            Some("admin")
+        );
         assert_eq!(
             required_scope(&Method::POST, "/api/keys/update"),
             Some("admin")

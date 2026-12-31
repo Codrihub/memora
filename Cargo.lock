@@ -1071,6 +1071,7 @@ dependencies = [
  "memora-core",
  "memora-gateway",
  "memora-mcp",
+ "memora-relay",
  "memora-state",
  "rustls",
  "serde",

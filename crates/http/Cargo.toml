@@ -9,6 +9,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 memora-core = { path = "../core" }
 memora-mcp = { path = "../mcp" }
 memora-gateway = { path = "../gateway" }
+memora-relay = { path = "../relay" }
 memora-state = { path = "../state" }
 serde.workspace = true
 serde_json.workspace = true

@@ -1133,6 +1133,19 @@ impl McpServer {
         open_automation(&self.automation, &self.db)
     }
 
+    /// Requests in the relay queue, for the owner's Relay page (browser only; no claim tokens).
+    pub fn relay_owner_requests(&self, status: Option<&str>, limit: i64) -> anyhow::Result<Value> {
+        self.relay.owner_requests(status, limit)
+    }
+
+    /// Cancel a queued relay request from the owner's Relay page.
+    pub fn relay_owner_cancel(
+        &self,
+        request_id: &str,
+    ) -> anyhow::Result<memora_relay::OwnerCancel> {
+        self.relay.owner_cancel(request_id)
+    }
+
     /// [`path_hook`], and approvals that wait for a note or folder wait for it at its new place.
     fn follow_hook(&self) -> memora_core::privacy::PathHook {
         let rules = path_hook(self.db.clone());
