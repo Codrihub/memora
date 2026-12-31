@@ -18,6 +18,7 @@ pub mod merge;
 pub mod outside;
 pub mod pins;
 pub mod privacy;
+pub mod relay_tools;
 pub mod review;
 pub mod signal;
 pub mod tools;
@@ -55,6 +56,7 @@ pub(crate) fn sources_schema() -> Value {
 pub fn catalog() -> Vec<ToolSpec> {
     let mut v = base_catalog();
     v.extend(tools::extra_specs());
+    v.extend(relay_tools::specs());
     v
 }
 
@@ -393,6 +395,7 @@ fn obj(props: Value, required: &[&str]) -> Value {
 pub fn all_tool_names() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = base_catalog().iter().map(|t| t.name).collect();
     v.extend(tools::extra_names());
+    v.extend(relay_tools::specs().iter().map(|t| t.name));
     v.sort_unstable();
     v
 }
@@ -790,6 +793,8 @@ pub struct Caller {
     /// Whether its writes are held to the owner's rule on sources (not a reply put into
     /// someone's own note).
     pub asks_sources: bool,
+    /// The client's `Mcp-Session-Id` on this request, for correlation only.
+    pub session: Option<String>,
 }
 
 impl Caller {
@@ -803,6 +808,7 @@ impl Caller {
             on_behalf: None,
             base_url: None,
             asks_sources: true,
+            session: None,
         }
     }
 
@@ -816,7 +822,15 @@ impl Caller {
             on_behalf: None,
             base_url: None,
             asks_sources: true,
+            session: None,
         }
+    }
+
+    /// Attach the `Mcp-Session-Id` of this request (trimmed; blank means none).
+    pub fn in_session(mut self, session: Option<&str>) -> Self {
+        let s = session.map(str::trim).unwrap_or("");
+        self.session = (!s.is_empty()).then(|| s.to_string());
+        self
     }
 
     /// Set the display name (an API key's name). Blank names are ignored.
@@ -1070,6 +1084,8 @@ pub struct McpServer {
     store: Arc<Mutex<MemoryStore>>,
     aliases: Arc<Mutex<Vec<AliasRecord>>>,
     db: Db,
+    /// Agent-to-agent request queue (`relay_request` in the same state database).
+    relay: memora_relay::Relay,
     /// Approvals, webhooks and schedules, opened on first use.
     automation: Arc<std::sync::OnceLock<Automation>>,
     /// Globally disabled tools (table `tool_disabled`), refreshed by [`McpServer::reload_tools`].
@@ -1087,10 +1103,12 @@ impl McpServer {
     /// MCP server over `store`; tool switches live in `db`. The catalog must already be
     /// synced into `db` ([`sync_catalog`]).
     pub fn new(store: Arc<Mutex<MemoryStore>>, db: Db) -> Self {
+        let relay = memora_relay::Relay::new(db.clone());
         let srv = Self {
             store,
             aliases: Arc::new(Mutex::new(Vec::new())),
             db,
+            relay,
             automation: Arc::default(),
             disabled: RwLock::new(BTreeSet::new()),
             seen: Mutex::new(HashMap::new()),
@@ -1824,6 +1842,10 @@ impl McpServer {
     }
 
     fn call_tool_inner(&self, name: &str, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
+        // Relay tools live in the state database, never in the vault.
+        if memora_relay::is_tool(name) {
+            return self.call_tool_traced(name, args, caller);
+        }
         // What a write tool changes in the vault is Memora's own change, not one made outside.
         if !activity::is_read_only(name) {
             return outside::tracked(&self.db, &self.store, caller.by(), || {
@@ -1845,6 +1867,9 @@ impl McpServer {
     }
 
     fn answer(&self, name: &str, args: &Value, caller: &Caller) -> anyhow::Result<Value> {
+        if memora_relay::is_tool(name) {
+            return relay_tools::call(&self.relay, caller, name, args);
+        }
         if name == "set_my_color" {
             return self.set_my_color(caller, args);
         }

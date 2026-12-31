@@ -1096,6 +1096,7 @@ dependencies = [
  "libc",
  "memora-core",
  "memora-gateway",
+ "memora-relay",
  "memora-state",
  "regex",
  "serde",
@@ -1103,6 +1104,16 @@ dependencies = [
  "sha2",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "memora-relay"
+version = "3.5.3"
+dependencies = [
+ "anyhow",
+ "memora-gateway",
+ "memora-state",
+ "serde_json",
 ]
 
 [[package]]

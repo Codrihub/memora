@@ -780,6 +780,7 @@ async fn h_mcp(
         }
     }
     // Links in tool answers use the address this client reached (MEMORA_BASE_URL first).
+    .in_session(session.as_deref())
     .at_base(Some(&oauth::base_url(&headers)));
     let initialize = req.method == "initialize";
     if req.id.is_none() && req.method.starts_with("notifications/") {

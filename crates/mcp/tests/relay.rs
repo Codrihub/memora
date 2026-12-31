@@ -1,0 +1,343 @@
+//! Relay tools as agents see them: server-derived identity, target resolution, claim/reply
+//! roundtrip, argument limits, depth cap and bounded waiting.
+
+use memora_core::MemoryStore;
+use memora_gateway::{KeyPermissions, ToolGrant};
+use memora_mcp::{Caller, McpServer, RpcRequest};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+const RELAY_TOOLS: [&str; 6] = [
+    "list_agents",
+    "ask",
+    "check_inbox",
+    "reply",
+    "get_reply",
+    "cancel",
+];
+
+fn scratch(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("memora-relay-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("vault/Notes")).unwrap();
+    std::fs::create_dir_all(dir.join("state")).unwrap();
+    std::fs::write(dir.join("vault/Notes/Ideas.md"), "# Ideas\n").unwrap();
+    dir
+}
+
+fn server(dir: &Path) -> McpServer {
+    let store = MemoryStore::new(dir.join("vault").to_string_lossy().to_string());
+    let db = memora_state::Db::open(&dir.join("state")).unwrap();
+    memora_mcp::sync_catalog(&db).unwrap();
+    let srv = McpServer::new(Arc::new(Mutex::new(store)), db);
+    srv.db()
+        .write(|tx| {
+            for (i, (id, name)) in [
+                ("k_a", "full-agent"),
+                ("k_b", "other-agent"),
+                ("k_c", "third-agent"),
+            ]
+            .iter()
+            .enumerate()
+            {
+                memora_state::keys::create(
+                    tx,
+                    &memora_state::keys::NewApiKey {
+                        id: id.to_string(),
+                        name: name.to_string(),
+                        hash: format!("{:064x}", i + 1),
+                        prefix: format!("mem_{i}x"),
+                        scopes: memora_state::keys::Scope::default_set(),
+                        tools: memora_state::keys::ToolGrant::All,
+                    },
+                    1,
+                )?;
+            }
+            memora_state::owner::set_owner(
+                tx,
+                "alice",
+                "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaEE",
+                1,
+            )
+        })
+        .unwrap();
+    srv
+}
+
+fn perms() -> KeyPermissions {
+    KeyPermissions {
+        enabled: true,
+        scopes: ["mcp", "read", "write"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        tools: ToolGrant::All,
+    }
+}
+
+fn agent(id: &str, name: &str) -> Caller {
+    Caller::key(id, perms(), None).named(name)
+}
+
+fn a() -> Caller {
+    agent("k_a", "full-agent")
+}
+
+fn b() -> Caller {
+    agent("k_b", "other-agent")
+}
+
+fn c() -> Caller {
+    agent("k_c", "third-agent")
+}
+
+fn owner() -> Caller {
+    Caller::full("alice")
+}
+
+/// `(is_error, text)` of a tools/call.
+fn call(srv: &McpServer, caller: &Caller, name: &str, args: Value) -> (bool, String) {
+    let req = RpcRequest {
+        jsonrpc: Some("2.0".into()),
+        id: Some(json!(1)),
+        method: "tools/call".into(),
+        params: json!({"name": name, "arguments": args}),
+    };
+    let r = serde_json::to_value(srv.handle_as(&req, caller)).unwrap();
+    assert!(r.get("error").is_none(), "{name}: unexpected RPC error {r}");
+    let text = r["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    (r["result"]["isError"] == true, text)
+}
+
+fn ok(srv: &McpServer, caller: &Caller, name: &str, args: Value) -> Value {
+    let (e, t) = call(srv, caller, name, args);
+    assert!(!e, "{name}: {t}");
+    serde_json::from_str(&t).unwrap_or(Value::String(t))
+}
+
+fn fails(srv: &McpServer, caller: &Caller, name: &str, args: Value) -> String {
+    let (e, t) = call(srv, caller, name, args.clone());
+    assert!(e, "{name} {args} should fail: {t}");
+    t
+}
+
+fn listed_names(srv: &McpServer, caller: &Caller) -> Vec<String> {
+    let req = RpcRequest {
+        jsonrpc: Some("2.0".into()),
+        id: Some(json!(1)),
+        method: "tools/list".into(),
+        params: json!({}),
+    };
+    let r = serde_json::to_value(srv.handle_as(&req, caller)).unwrap();
+    r["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn relay_tools_are_server_identified_and_require_api_key() {
+    let dir = scratch("ident");
+    let srv = server(&dir);
+    let names = listed_names(&srv, &a());
+    for t in RELAY_TOOLS {
+        assert!(names.iter().any(|n| n == t), "tools/list lacks {t}: {names:?}");
+    }
+
+    let t = fails(&srv, &owner(), "list_agents", json!({}));
+    assert!(t.contains("API-key"), "{t}");
+
+    let t = fails(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "hi", "from": "k_b"}),
+    );
+    assert!(t.contains("unknown argument") && t.contains("from"), "{t}");
+
+    ok(&srv, &a(), "ask", json!({"to": "k_b", "message": "hi"}));
+    let inbox = ok(&srv, &b(), "check_inbox", json!({}));
+    assert_eq!(
+        inbox["items"][0]["from"],
+        json!({"id": "k_a", "name": "full-agent"})
+    );
+}
+
+#[test]
+fn relay_roundtrip_via_mcp_tools() {
+    let dir = scratch("roundtrip");
+    let srv = server(&dir);
+    let asked = ok(&srv, &a(), "ask", json!({"to": "k_b", "message": "hello"}));
+    let id = asked["id"].as_str().unwrap().to_string();
+
+    let inbox = ok(&srv, &b(), "check_inbox", json!({}));
+    let item = &inbox["items"][0];
+    assert_eq!(item["id"], id.as_str());
+    let token = item["claim_token"].as_str().unwrap().to_string();
+    let replied = ok(
+        &srv,
+        &b(),
+        "reply",
+        json!({"request_id": &id, "claim_token": &token, "status": "answered", "message": "world"}),
+    );
+    assert_eq!(replied["status"], "answered");
+
+    let got = ok(&srv, &a(), "get_reply", json!({"request_id": &id}));
+    assert_eq!(got["status"], "answered");
+    assert_eq!(got["reply"], "world");
+    // The recipient may read it too.
+    let got_b = ok(&srv, &b(), "get_reply", json!({"request_id": &id}));
+    assert_eq!(got_b["reply"], "world");
+
+    let t = fails(&srv, &c(), "get_reply", json!({"request_id": &id}));
+    assert!(t.contains("not found"), "{t}");
+    let t = fails(&srv, &c(), "cancel", json!({"request_id": &id}));
+    assert!(t.contains("not found"), "{t}");
+
+    let second = ok(&srv, &a(), "ask", json!({"to": "k_b", "message": "later"}));
+    let second_id = second["id"].as_str().unwrap().to_string();
+    let cancelled = ok(&srv, &a(), "cancel", json!({"request_id": &second_id}));
+    assert_eq!(cancelled["status"], "cancelled");
+
+    let t = fails(
+        &srv,
+        &b(),
+        "reply",
+        json!({"request_id": &id, "claim_token": &token, "status": "answered", "message": "again"}),
+    );
+    assert!(t.contains("claimed") || t.contains("answered"), "{t}");
+}
+
+#[test]
+fn relay_mcp_arguments_and_identity_are_enforced() {
+    let dir = scratch("identity");
+    let srv = server(&dir);
+
+    let t = fails(&srv, &a(), "ask", json!({"to": "k_b"}));
+    assert!(t.contains("message"), "{t}");
+
+    let t = fails(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "hi", "wait_seconds": 99}),
+    );
+    assert!(t.contains("wait_seconds"), "{t}");
+
+    // Identity comes from the key, not the display name or a session id.
+    let disguised = Caller::key("k_a", perms(), None)
+        .named("other-agent")
+        .in_session(Some("sess-1"));
+    let asked = ok(
+        &srv,
+        &disguised,
+        "ask",
+        json!({"to": "k_b", "message": "who am i"}),
+    );
+    let id = asked["id"].as_str().unwrap().to_string();
+    let row = srv
+        .db()
+        .read(|conn| memora_state::relay::get(conn, &id))
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.from_key, "k_a");
+    assert_eq!(row.from_session.as_deref(), Some("sess-1"));
+    let got = ok(&srv, &a(), "get_reply", json!({"request_id": &id}));
+    assert_eq!(got["id"], id.as_str());
+
+    // An owner/browser caller is not an agent and cannot cancel.
+    let t = fails(&srv, &owner(), "cancel", json!({"request_id": &id}));
+    assert!(t.contains("API-key"), "{t}");
+}
+
+#[test]
+fn relay_depth_and_wait_through_tools() {
+    let dir = scratch("depth");
+    let srv = Arc::new(server(&dir));
+    let actors = [a(), b(), c()];
+    let r0 = ok(&srv, &actors[0], "ask", json!({"to": "k_b", "message": "level 0"}));
+    let mut prev = r0["id"].as_str().unwrap().to_string();
+    // depth 0..=4 are allowed: walk a->b->c->a->b->c with parent_id.
+    for level in 1..=4usize {
+        let recipient = &actors[level % 3];
+        let inbox = ok(&srv, recipient, "check_inbox", json!({}));
+        let item = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|it| it["id"] == prev.as_str())
+            .unwrap_or_else(|| panic!("level {level}: parent {prev} not claimed"));
+        assert_eq!(item["depth"], level - 1);
+        let token = item["claim_token"].as_str().unwrap();
+        ok(
+            &srv,
+            recipient,
+            "reply",
+            json!({"request_id": &prev, "claim_token": token, "status": "answered", "message": "carry on"}),
+        );
+        let next_to = actors[(level + 1) % 3].id.clone();
+        let asked = ok(
+            &srv,
+            recipient,
+            "ask",
+            json!({"to": next_to, "message": "next", "parent_id": &prev}),
+        );
+        let row = srv
+            .db()
+            .read(|conn| memora_state::relay::get(conn, asked["id"].as_str().unwrap()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.depth, level as i64);
+        assert_eq!(row.root_id.as_deref(), Some(r0["id"].as_str().unwrap()));
+        prev = asked["id"].as_str().unwrap().to_string();
+    }
+    // prev has depth 4 and belongs to actors[(4 % 3 + 1) % 3] = c; one more ask is refused.
+    let inbox = ok(&srv, &c(), "check_inbox", json!({}));
+    assert_eq!(inbox["items"][0]["id"], prev.as_str());
+    let t = fails(
+        &srv,
+        &c(),
+        "ask",
+        json!({"to": "k_a", "message": "one too deep", "parent_id": &prev}),
+    );
+    assert!(t.contains("depth limit"), "{t}");
+
+    // Bounded wait: a reply in time comes back from ask itself.
+    let responder = srv.clone();
+    let handle = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let inbox = ok(&responder, &b(), "check_inbox", json!({}));
+        let item = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|it| it["body"] == "ping")
+            .expect("ping not claimed");
+        ok(
+            &responder,
+            &b(),
+            "reply",
+            json!({
+                "request_id": item["id"],
+                "claim_token": item["claim_token"],
+                "status": "answered",
+                "message": "pong"
+            }),
+        );
+    });
+    let replied = ok(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "ping", "wait_seconds": 5}),
+    );
+    handle.join().unwrap();
+    assert_eq!(replied["status"], "answered");
+    assert_eq!(replied["reply"], "pong");
+}
