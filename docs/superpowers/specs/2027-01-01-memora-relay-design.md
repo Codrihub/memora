@@ -110,7 +110,7 @@ queued ──claim──▶ claimed ──reply(answered)──▶ answered
   WHERE to_key=? AND status='queued' ORDER BY created_at LIMIT 1) RETURNING ...`
   di dalam `Db::write` (`BEGIN IMMEDIATE`).
 - Kedaluwarsa lease dan TTL dicek malas (lazy) di awal setiap operasi relay; prune
-  baris selesai > 7 hari oleh sweeper saat startup / berkala.
+  baris selesai > 7 hari juga malas di setiap operasi relay (tanpa task latar).
 - Balasan: hanya pemegang `claim_token` (dan `to_key` = pemanggil) yang boleh
   `reply`; satu balasan per request; transisi hanya dari `claimed`.
 - `cancel`: hanya `from_key`, hanya saat `queued`.
@@ -120,7 +120,7 @@ queued ──claim──▶ claimed ──reply(answered)──▶ answered
 | Tool | Argumen | Hasil |
 |---|---|---|
 | `list_agents` | — | daftar key aktif yang bisa memakai relay |
-| `ask` | `to`, `message`, `wait_seconds?` (0–20, default 0), `ttl_seconds?` (60–86400, default 3600), `depth?` (diisi server dari parent) | `{id, status, reply?}` |
+| `ask` | `to`, `message`, `wait_seconds?` (0–20, default 0), `ttl_seconds?` (60–86400, default 3600), `parent_id?` (request yang sedang kamu kerjakan; server menurunkan `depth` dan `root_id` darinya) | `{id, status, reply, to}` |
 | `check_inbox` | `limit?` (1–20, default 5), `lease_seconds?` (30–600, default 120) | item terklaim: `{id, from, body, depth, claim_token, lease_expires_at}` |
 | `reply` | `request_id`, `claim_token`, `message?`, `status?` (`answered` default / `failed`) | `{id, status}` |
 | `get_reply` | `request_id` | `{id, status, reply, from, to, timestamps}` |
@@ -131,6 +131,10 @@ queued ──claim──▶ claimed ──reply(answered)──▶ answered
   detik agar di bawah timeout request 30 detik.
 - Di katalog, `ask`/`reply`/`cancel` butuh scope `write`; `check_inbox` /
   `get_reply` / `list_agents` read-only.
+- Preset key: `reader` mendapat `list_agents`, `check_inbox`, `get_reply`;
+  `notes` mendapat keenamnya; `kanban` tidak.
+- Hanya pemanggil API key (agen) yang boleh memakai tool relay; sesi browser
+  pemilik ditolak dengan pesan jelas.
 - Batas: `depth <= 4` (ditolak di atasnya), maks 20 `queued` per `from_key`, pesan
   <= 4000 karakter. Bila `depth` melebihi batas, `ask` gagal dengan pesan jelas.
 
