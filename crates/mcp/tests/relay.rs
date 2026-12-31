@@ -257,6 +257,56 @@ fn relay_mcp_arguments_and_identity_are_enforced() {
 }
 
 #[test]
+fn relay_reply_rejects_wrong_and_stale_claim_tokens() {
+    let dir = scratch("tokens");
+    let srv = server(&dir);
+    let asked = ok(&srv, &a(), "ask", json!({"to": "k_b", "message": "hold"}));
+    let id = asked["id"].as_str().unwrap().to_string();
+    let inbox = ok(&srv, &b(), "check_inbox", json!({}));
+    let token = inbox["items"][0]["claim_token"].as_str().unwrap().to_string();
+
+    // Wrong token while claimed leaves the request claimed and unanswered.
+    let t = fails(
+        &srv,
+        &b(),
+        "reply",
+        json!({"request_id": &id, "claim_token": "c_wrong", "status": "answered", "message": "nope"}),
+    );
+    assert!(t.contains("claim"), "{t}");
+    let got = ok(&srv, &a(), "get_reply", json!({"request_id": &id}));
+    assert_eq!(got["status"], "claimed");
+
+    // Another claim after the lease expires invalidates the old token.
+    let later = memora_state::now() + 121;
+    srv.db()
+        .write(|tx| {
+            memora_state::relay::sweep(tx, later, 3)?;
+            memora_state::relay::claim_next(tx, "k_b", "c_new", 120, later)?;
+            Ok(())
+        })
+        .unwrap();
+    let t = fails(
+        &srv,
+        &b(),
+        "reply",
+        json!({"request_id": &id, "claim_token": &token, "status": "answered", "message": "stale"}),
+    );
+    assert!(t.contains("claim"), "{t}");
+    let got = ok(&srv, &a(), "get_reply", json!({"request_id": &id}));
+    assert_eq!(got["status"], "claimed");
+    assert_eq!(got["reply"], Value::Null);
+
+    ok(
+        &srv,
+        &b(),
+        "reply",
+        json!({"request_id": &id, "claim_token": "c_new", "status": "answered", "message": "fresh"}),
+    );
+    let got = ok(&srv, &a(), "get_reply", json!({"request_id": &id}));
+    assert_eq!(got["reply"], "fresh");
+}
+
+#[test]
 fn relay_depth_and_wait_through_tools() {
     let dir = scratch("depth");
     let srv = Arc::new(server(&dir));

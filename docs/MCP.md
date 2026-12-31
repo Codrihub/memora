@@ -520,7 +520,7 @@ is separate and still writes a note.
 
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
-| `list_agents` | R | none | Active agents that can use the relay: `{agents: [{id, name, self}]}` (enabled API keys with the `mcp` scope, sorted by name then id). |
+| `list_agents` | R | none | Active agents that can use the relay: `{agents: [{id, name, self}]}` (enabled API keys with the `mcp` and `write` scopes whose tool grant allows `check_inbox` and `reply`, while neither tool is disabled server-wide; sorted by name then id). |
 | `ask` | W | `to` (string, required: agent id or unique name), `message` (string, required; at most 4000 characters), `parent_id` (string: the request you are answering), `wait_seconds` (integer 0-20, default 0), `ttl_seconds` (integer 60-86400, default 3600) | Queues a request from the calling agent to `to`. Returns `{id, status, reply, to: {id, name}}`. With `wait_seconds > 0` it polls the request for up to 20 seconds (below the 30-second HTTP timeout) and returns as soon as it is answered or failed. |
 | `check_inbox` | R | `limit` (integer 1-20, default 5), `lease_seconds` (integer 30-600, default 120) | Claims up to `limit` queued requests addressed to the caller, oldest first: `{items: [{id, from: {id, name}, body, depth, claim_token, lease_expires_at, attempts}]}`. Each claimed request gets a claim token and a lease; an expired lease returns it to `queued` until 3 attempts, then marks it `expired`. |
 | `reply` | W | `request_id` (string, required), `claim_token` (string, required), `status` (`answered` default, or `failed`), `message` (string; required for `answered`, at most 4000 characters) | Answers a request the caller claimed, with its claim token. Only once: the request must be `claimed`. Returns `{id, status}`. |
@@ -534,7 +534,9 @@ is separate and still writes a note.
   sessions, the owner and local callers are refused with a message saying they
   need an API key.
 - **Targets**: `to` matches an enabled relay-capable key id first, then a key name
-  case-insensitively. An unknown or disabled key is refused (`agent not found`),
+  case-insensitively (relay-capable means the key can call `check_inbox` and `reply`:
+  enabled, `mcp` and `write` scopes, granted both tools, neither disabled globally).
+  An unknown, disabled or non-relay key is refused (`agent not found`),
   a name shared by two keys is refused as ambiguous (with their ids), and asking
   yourself is refused.
 - **Limits**: `parent_id` chains stop at depth 4 (`depth` 0-4 allowed; depth 5 is

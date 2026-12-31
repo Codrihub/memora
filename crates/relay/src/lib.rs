@@ -107,12 +107,23 @@ fn check_message(field: &str, text: &str, required: bool) -> anyhow::Result<()> 
     Ok(())
 }
 
-/// Enabled API keys that can use the relay.
-fn relay_keys(conn: &memora_state::Connection) -> anyhow::Result<Vec<ApiKey>> {
-    Ok(memora_state::keys::list(conn)
-        .map_err(any_err)?
+/// Enabled API keys that can take part in the relay: MCP and write scopes, allowed
+/// by their tool grant to claim (`check_inbox`) and answer (`reply`), and not blocked
+/// by a global tool switch on either.
+fn relay_keys(conn: &memora_state::Connection) -> memora_state::Result<Vec<ApiKey>> {
+    let disabled = memora_state::tools::disabled(conn)?;
+    if disabled.contains("check_inbox") || disabled.contains("reply") {
+        return Ok(Vec::new());
+    }
+    Ok(memora_state::keys::list(conn)?
         .into_iter()
-        .filter(|k| k.enabled && k.has_scope(Scope::Mcp))
+        .filter(|k| {
+            k.enabled
+                && k.has_scope(Scope::Mcp)
+                && k.has_scope(Scope::Write)
+                && k.tools.allows("check_inbox")
+                && k.tools.allows("reply")
+        })
         .collect())
 }
 
@@ -122,7 +133,7 @@ fn resolve_target(
     to: &str,
     self_id: &str,
 ) -> anyhow::Result<(String, String)> {
-    let keys = relay_keys(conn)?;
+    let keys = relay_keys(conn).map_err(any_err)?;
     if let Some(k) = keys.iter().find(|k| k.id == to) {
         if k.id == self_id {
             anyhow::bail!("cannot ask yourself");
@@ -174,11 +185,7 @@ impl Relay {
 
     /// List active agents that can use the relay.
     pub fn list_agents(&self, me: &Actor) -> anyhow::Result<Value> {
-        let keys = self.db.read(|c| memora_state::keys::list(c)).map_err(any_err)?;
-        let mut agents: Vec<ApiKey> = keys
-            .into_iter()
-            .filter(|k| k.enabled && k.has_scope(Scope::Mcp))
-            .collect();
+        let mut agents = self.db.read(relay_keys).map_err(any_err)?;
         agents.sort_by(|x, y| x.name.cmp(&y.name).then_with(|| x.id.cmp(&y.id)));
         let list: Vec<Value> = agents
             .into_iter()

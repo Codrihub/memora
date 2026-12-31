@@ -1,7 +1,7 @@
 CREATE TABLE relay_request (
   id               TEXT PRIMARY KEY,
-  from_key         TEXT NOT NULL REFERENCES api_key(id),
-  to_key           TEXT NOT NULL REFERENCES api_key(id),
+  from_key         TEXT NOT NULL REFERENCES api_key(id) ON DELETE CASCADE,
+  to_key           TEXT NOT NULL REFERENCES api_key(id) ON DELETE CASCADE,
   from_session     TEXT,
   body             TEXT NOT NULL,
   status           TEXT NOT NULL DEFAULT 'queued'

@@ -129,6 +129,19 @@ fn lease_expiry_requeues_then_expires_after_max_attempts() {
         .unwrap()
         .unwrap();
     assert_eq!(c2.attempts, 2);
+
+    // The stale token from the expired claim cannot answer once another claim holds the row.
+    let err = db
+        .write(|tx| {
+            relay::reply(tx, "r1", "k_b", "c1", Status::Answered, "late", 113)
+        })
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Claimed);
+    assert_eq!(r.claim_token.as_deref(), Some("c2"));
+    assert_eq!(r.reply, None);
+
     assert_eq!(db.write(|tx| relay::sweep(tx, 200, 3)).unwrap(), 1);
     let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
     assert_eq!(r.status, Status::Queued);
@@ -306,4 +319,24 @@ fn sweep_expires_old_queued_and_prune_keeps_open_rows() {
     .unwrap();
     assert_eq!(db.read(|c| relay::queued_by(c, "k_a")).unwrap(), 1);
     assert_eq!(db.read(|c| relay::queued_by(c, "k_b")).unwrap(), 0);
+}
+
+#[test]
+fn purging_a_key_removes_its_relay_requests() {
+    for victim in ["k_a", "k_b"] {
+        let db = db();
+        db.write(|tx| {
+            relay::insert(tx, &new("r1", "k_a", "k_b", 1000), 100)?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(
+            db.write(|tx| memora_state::keys::purge(tx, victim)).unwrap(),
+            "purging {victim} must succeed"
+        );
+        assert!(db.read(|c| relay::get(c, "r1")).unwrap().is_none());
+        // The other endpoint can be purged too: no dangling reference remains.
+        let other = if victim == "k_a" { "k_b" } else { "k_a" };
+        assert!(db.write(|tx| memora_state::keys::purge(tx, other)).unwrap());
+    }
 }

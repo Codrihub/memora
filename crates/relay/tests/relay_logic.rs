@@ -92,6 +92,80 @@ fn list_agents_lists_enabled_relay_capable_keys() {
 }
 
 #[test]
+fn list_agents_and_ask_honor_tool_grants_and_global_switches() {
+    let (db, relay) = setup();
+    // A key restricted to unrelated tools cannot take part in the relay.
+    db.write(|tx| {
+        memora_state::tools::sync_catalog(tx, &["get_stats"])?;
+        add_key(tx, "k_limited", "limited-agent", Scope::default_set(), 6, true);
+        memora_state::keys::update(
+            tx,
+            "k_limited",
+            &KeyPatch {
+                tools: Some(ToolGrant::Only(["get_stats".to_string()].into_iter().collect())),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let v = relay.list_agents(&a()).unwrap();
+    let ids: Vec<&str> = v["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["id"].as_str().unwrap())
+        .collect();
+    assert!(!ids.contains(&"k_limited"), "{ids:?}");
+    let err = relay
+        .ask(&a(), "k_limited", "hi", None, 0, 3600)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("agent not found"), "{err}");
+
+    // Read-only keys (no write scope) cannot reply, so they are not targets either.
+    db.write(|tx| {
+        add_key(
+            tx,
+            "k_ro",
+            "read-only",
+            [Scope::Mcp, Scope::Read].into_iter().collect(),
+            7,
+            true,
+        );
+        Ok(())
+    })
+    .unwrap();
+    let v = relay.list_agents(&a()).unwrap();
+    let ids: Vec<&str> = v["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["id"].as_str().unwrap())
+        .collect();
+    assert!(!ids.contains(&"k_ro"), "{ids:?}");
+    let err = relay
+        .ask(&a(), "k_ro", "hi", None, 0, 3600)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("agent not found"), "{err}");
+
+    // A globally disabled relay tool stops every agent from taking part.
+    db.write(|tx| {
+        memora_state::tools::sync_catalog(tx, &["check_inbox", "reply"])?;
+        memora_state::tools::set_enabled(tx, "check_inbox", false, 1)
+    })
+    .unwrap();
+    assert_eq!(relay.list_agents(&a()).unwrap(), json!({"agents": []}));
+    let err = relay
+        .ask(&a(), "k_b", "hi", None, 0, 3600)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("agent not found"), "{err}");
+}
+
+#[test]
 fn ask_resolves_target_by_id_or_unique_name_and_rejects_bad_targets() {
     let (_db, relay) = setup();
     let v = relay.ask(&a(), "k_b", "hi", None, 0, 3600).unwrap();
