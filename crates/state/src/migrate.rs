@@ -19,6 +19,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_pins.sql"),
     include_str!("../migrations/0008_windows_vault_path.sql"),
     include_str!("../migrations/0009_vault_known.sql"),
+    include_str!("../migrations/0010_relay.sql"),
 ];
 
 /// The schema version this binary writes (`user_version` after all migrations).

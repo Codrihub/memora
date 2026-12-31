@@ -1,0 +1,308 @@
+//! Relay queue storage: atomic oldest-first claims, lease expiry and retry limits,
+//! token-checked replies, sender-only cancellation, TTL sweep and pruning.
+
+use memora_state::relay::{self, NewRequest, Status};
+use memora_state::{Db, Error};
+
+fn db() -> Db {
+    let db = Db::open_temp().unwrap();
+    db.write(|tx| {
+        for (i, (id, name)) in [("k_a", "full-agent"), ("k_b", "other-agent")]
+            .iter()
+            .enumerate()
+        {
+            memora_state::keys::create(
+                tx,
+                &memora_state::keys::NewApiKey {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    hash: format!("{:064x}", i + 1),
+                    prefix: format!("mem_{i}x"),
+                    scopes: memora_state::keys::Scope::default_set(),
+                    tools: memora_state::keys::ToolGrant::All,
+                },
+                1,
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    db
+}
+
+fn new<'a>(id: &'a str, from: &'a str, to: &'a str, expires_at: i64) -> NewRequest<'a> {
+    NewRequest {
+        id,
+        from_key: from,
+        to_key: to,
+        from_session: None,
+        body: "hello",
+        depth: 0,
+        root_id: None,
+        expires_at,
+    }
+}
+
+#[test]
+fn claim_is_oldest_first_and_concurrent_claims_take_each_once() {
+    let db = db();
+    db.write(|tx| {
+        relay::insert(tx, &new("r1", "k_a", "k_b", 1000), 100)?;
+        relay::insert(tx, &new("r2", "k_a", "k_b", 1000), 101)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let d1 = db.clone();
+    let t1 = std::thread::spawn(move || {
+        d1.write(|tx| {
+            relay::sweep(tx, 200, 3)?;
+            relay::claim_next(tx, "k_b", "tok-1", 120, 200)
+        })
+        .unwrap()
+    });
+    let d2 = db.clone();
+    let t2 = std::thread::spawn(move || {
+        d2.write(|tx| {
+            relay::sweep(tx, 200, 3)?;
+            relay::claim_next(tx, "k_b", "tok-2", 120, 200)
+        })
+        .unwrap()
+    });
+    let c1 = t1.join().unwrap().expect("first thread must claim one");
+    let c2 = t2.join().unwrap().expect("second thread must claim one");
+    let mut ids = vec![c1.id.clone(), c2.id.clone()];
+    ids.sort();
+    assert_eq!(ids, vec!["r1".to_string(), "r2".to_string()]);
+    assert_ne!(c1.claim_token, c2.claim_token);
+
+    let third = db
+        .write(|tx| relay::claim_next(tx, "k_b", "tok-3", 120, 200))
+        .unwrap();
+    assert!(third.is_none());
+
+    // Oldest first for a single caller too.
+    db.write(|tx| {
+        relay::insert(tx, &new("r3", "k_a", "k_b", 1000), 300)?;
+        relay::insert(tx, &new("r4", "k_a", "k_b", 1000), 301)?;
+        Ok(())
+    })
+    .unwrap();
+    let first = db
+        .write(|tx| relay::claim_next(tx, "k_b", "tok-4", 120, 302))
+        .unwrap()
+        .unwrap();
+    assert_eq!(first.id, "r3");
+}
+
+#[test]
+fn lease_expiry_requeues_then_expires_after_max_attempts() {
+    let db = db();
+    db.write(|tx| {
+        relay::insert(tx, &new("r1", "k_a", "k_b", 1000), 100)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let claimed = db
+        .write(|tx| relay::claim_next(tx, "k_b", "c1", 10, 100))
+        .unwrap()
+        .unwrap();
+    assert_eq!(claimed.status, Status::Claimed);
+    assert_eq!(claimed.attempts, 1);
+    assert_eq!(claimed.lease_expires_at, Some(110));
+
+    let swept = db
+        .write(|tx| relay::sweep(tx, 111, 3))
+        .unwrap();
+    assert_eq!(swept, 1);
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Queued);
+    assert_eq!(r.attempts, 1);
+    assert_eq!(r.claim_token, None);
+    assert_eq!(r.claimed_at, None);
+    assert_eq!(r.lease_expires_at, None);
+    assert_eq!(r.updated_at, 111);
+
+    let c2 = db
+        .write(|tx| relay::claim_next(tx, "k_b", "c2", 10, 112))
+        .unwrap()
+        .unwrap();
+    assert_eq!(c2.attempts, 2);
+    assert_eq!(db.write(|tx| relay::sweep(tx, 200, 3)).unwrap(), 1);
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Queued);
+    assert_eq!(r.attempts, 2);
+
+    let c3 = db
+        .write(|tx| relay::claim_next(tx, "k_b", "c3", 10, 201))
+        .unwrap()
+        .unwrap();
+    assert_eq!(c3.attempts, 3);
+    assert_eq!(db.write(|tx| relay::sweep(tx, 300, 3)).unwrap(), 1);
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Expired);
+    assert_eq!(r.claim_token, None);
+    assert_eq!(r.attempts, 3);
+    // Expired rows cannot be claimed again.
+    assert!(db
+        .write(|tx| relay::claim_next(tx, "k_b", "c4", 10, 301))
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn reply_requires_matching_token_and_claimed_state() {
+    let db = db();
+    db.write(|tx| {
+        relay::insert(tx, &new("r1", "k_a", "k_b", 1000), 100)?;
+        Ok(())
+    })
+    .unwrap();
+
+    // Still queued: no reply allowed.
+    let err = db
+        .write(|tx| {
+            relay::reply(
+                tx,
+                "r1",
+                "k_b",
+                "whatever",
+                Status::Answered,
+                "hi",
+                100,
+            )
+        })
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
+
+    db.write(|tx| relay::claim_next(tx, "k_b", "tok", 120, 100))
+        .unwrap()
+        .unwrap();
+
+    // Wrong recipient key: hidden as not found.
+    let err = db
+        .write(|tx| {
+            relay::reply(tx, "r1", "k_a", "tok", Status::Answered, "hi", 101)
+        })
+        .unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "got {err:?}");
+
+    // Wrong token: conflict, row untouched.
+    let err = db
+        .write(|tx| {
+            relay::reply(tx, "r1", "k_b", "bad", Status::Answered, "hi", 101)
+        })
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Claimed);
+    assert_eq!(r.reply, None);
+
+    let done = db
+        .write(|tx| {
+            relay::reply(tx, "r1", "k_b", "tok", Status::Answered, "done", 120)
+        })
+        .unwrap();
+    assert_eq!(done.status, Status::Answered);
+    assert_eq!(done.reply.as_deref(), Some("done"));
+    assert_eq!(done.answered_at, Some(120));
+    assert_eq!(done.updated_at, 120);
+
+    // One reply only.
+    let err = db
+        .write(|tx| {
+            relay::reply(tx, "r1", "k_b", "tok", Status::Failed, "again", 121)
+        })
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.reply.as_deref(), Some("done"));
+}
+
+#[test]
+fn cancel_only_queued_and_only_by_sender() {
+    let db = db();
+    db.write(|tx| {
+        relay::insert(tx, &new("r1", "k_a", "k_b", 1000), 100)?;
+        relay::insert(tx, &new("r2", "k_a", "k_b", 1000), 101)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let err = db
+        .write(|tx| relay::cancel(tx, "r1", "k_b", 102))
+        .unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "got {err:?}");
+
+    let cancelled = db
+        .write(|tx| relay::cancel(tx, "r1", "k_a", 102))
+        .unwrap();
+    assert_eq!(cancelled.status, Status::Cancelled);
+    assert_eq!(cancelled.updated_at, 102);
+
+    db.write(|tx| relay::claim_next(tx, "k_b", "tok", 120, 103))
+        .unwrap()
+        .unwrap();
+    let err = db
+        .write(|tx| relay::cancel(tx, "r2", "k_a", 104))
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
+    let r = db.read(|c| relay::get(c, "r2")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Claimed);
+
+    let err = db
+        .write(|tx| relay::cancel(tx, "r_nope", "k_a", 105))
+        .unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "got {err:?}");
+}
+
+#[test]
+fn sweep_expires_old_queued_and_prune_keeps_open_rows() {
+    let db = db();
+    db.write(|tx| {
+        relay::insert(tx, &new("r_exp", "k_a", "k_b", 50), 10)?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(db.write(|tx| relay::sweep(tx, 60, 3)).unwrap(), 1);
+    let r = db.read(|c| relay::get(c, "r_exp")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Expired);
+
+    db.write(|tx| {
+        relay::insert(tx, &new("r_q", "k_a", "k_b", 1000), 10)?;
+        relay::insert(tx, &new("r_ans", "k_a", "k_b", 1000), 10)?;
+        relay::claim_next(tx, "k_b", "tok", 120, 10)?;
+        relay::reply(tx, "r_ans", "k_b", "tok", Status::Answered, "ok", 10)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let pruned = db.write(|tx| relay::prune(tx, 20)).unwrap();
+    assert_eq!(pruned, 1);
+    assert!(db
+        .read(|c| relay::get(c, "r_ans"))
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        db.read(|c| relay::get(c, "r_q")).unwrap().unwrap().status,
+        Status::Queued
+    );
+    assert_eq!(
+        db.read(|c| relay::get(c, "r_exp"))
+            .unwrap()
+            .unwrap()
+            .status,
+        Status::Expired
+    );
+
+    // Only queued rows count toward the sender's open queue.
+    db.write(|tx| {
+        relay::insert(tx, &new("r_claimed", "k_a", "k_b", 1000), 30)?;
+        relay::claim_next(tx, "k_b", "tok2", 120, 30)?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(db.read(|c| relay::queued_by(c, "k_a")).unwrap(), 1);
+    assert_eq!(db.read(|c| relay::queued_by(c, "k_b")).unwrap(), 0);
+}
