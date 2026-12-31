@@ -498,3 +498,95 @@ fn ask_waits_and_returns_reply_when_it_arrives() {
     assert_eq!(unanswered["status"], "queued");
     assert_eq!(unanswered["reply"], Value::Null);
 }
+
+#[test]
+fn owner_requests_resolves_names_counts_and_hides_claim_tokens() {
+    let (db, relay) = setup();
+    let asked = relay.ask(&a(), "other-agent", "ping", None, 0, 3600).unwrap();
+    let id = asked["id"].as_str().unwrap().to_string();
+    let inbox = relay.check_inbox(&b(), 5, 120).unwrap();
+    let token = inbox["items"][0]["claim_token"].as_str().unwrap().to_string();
+    assert_eq!(inbox["items"][0]["id"], id);
+
+    // A queued row past its TTL is swept to `expired` before listing.
+    let now = memora_state::now();
+    db.write(|tx| {
+        memora_state::relay::insert(
+            tx,
+            &memora_state::relay::NewRequest {
+                id: "r_old",
+                from_key: "k_a",
+                to_key: "k_b",
+                from_session: None,
+                body: "old",
+                depth: 0,
+                root_id: None,
+                expires_at: now - 1,
+            },
+            now - 10,
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let listed = relay.owner_requests(None, 100).unwrap();
+    let text = listed.to_string();
+    assert!(!text.contains(&token), "claim token must never be listed");
+    assert!(listed["requests"][0].get("claim_token").is_none());
+    let rows = listed["requests"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    let claimed = rows.iter().find(|r| r["id"] == id.as_str()).unwrap();
+    assert_eq!(claimed["status"], "claimed");
+    assert_eq!(claimed["from"]["name"], "full-agent");
+    assert_eq!(claimed["to"]["name"], "other-agent");
+    assert_eq!(claimed["body"], "ping");
+    assert_eq!(claimed["reply"], Value::Null);
+    assert_eq!(claimed["attempts"], 1);
+    assert_eq!(listed["counts"]["all"], 2);
+    assert_eq!(listed["counts"]["claimed"], 1);
+    assert_eq!(listed["counts"]["expired"], 1);
+    assert_eq!(listed["counts"]["queued"], 0);
+
+    let only_expired = relay.owner_requests(Some("expired"), 100).unwrap();
+    assert_eq!(only_expired["requests"].as_array().unwrap().len(), 1);
+    assert_eq!(only_expired["requests"][0]["id"], "r_old");
+    assert_eq!(only_expired["counts"]["all"], 2);
+    assert!(relay.owner_requests(Some("bogus"), 100).is_err());
+    assert!(relay.owner_requests(None, 0).is_err());
+    assert!(relay.owner_requests(None, 501).is_err());
+}
+
+#[test]
+fn owner_cancel_only_cancels_queued_and_reports_missing_or_conflict() {
+    let (_db, relay) = setup();
+    let asked = relay.ask(&a(), "other-agent", "ping", None, 0, 3600).unwrap();
+    let id = asked["id"].as_str().unwrap();
+    match relay.owner_cancel(id).unwrap() {
+        memora_relay::OwnerCancel::Cancelled(v) => {
+            assert_eq!(v["id"], id);
+            assert_eq!(v["status"], "cancelled");
+            assert_eq!(v["from"]["name"], "full-agent");
+            assert_eq!(v["to"]["name"], "other-agent");
+            assert!(v.get("claim_token").is_none());
+        }
+        other => panic!("expected Cancelled, got {other:?}"),
+    }
+    match relay.owner_cancel(id).unwrap() {
+        memora_relay::OwnerCancel::Conflict(why) => assert!(why.contains("cancelled"), "{why}"),
+        other => panic!("expected Conflict, got {other:?}"),
+    }
+    assert!(matches!(
+        relay.owner_cancel("r_missing").unwrap(),
+        memora_relay::OwnerCancel::NotFound
+    ));
+
+    let asked = relay.ask(&a(), "other-agent", "pong", None, 0, 3600).unwrap();
+    let id = asked["id"].as_str().unwrap();
+    relay.check_inbox(&b(), 5, 120).unwrap();
+    match relay.owner_cancel(id).unwrap() {
+        memora_relay::OwnerCancel::Conflict(why) => assert!(why.contains("claimed"), "{why}"),
+        other => panic!("expected Conflict, got {other:?}"),
+    }
+    let still = relay.owner_requests(Some("claimed"), 10).unwrap();
+    assert_eq!(still["requests"][0]["id"], id);
+}

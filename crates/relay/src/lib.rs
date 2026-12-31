@@ -78,6 +78,17 @@ impl Actor {
     }
 }
 
+/// What an owner's cancel from the web page did.
+#[derive(Debug)]
+pub enum OwnerCancel {
+    /// The request is now `cancelled`, in the same shape as [`Relay::owner_requests`] entries.
+    Cancelled(Value),
+    /// No request has this id.
+    NotFound,
+    /// The request is no longer queued; the message says which status it has.
+    Conflict(String),
+}
+
 /// The relay, backed by the shared state database.
 #[derive(Clone)]
 pub struct Relay {
@@ -175,6 +186,27 @@ fn key_names(
 
 fn name_of(names: &HashMap<String, String>, id: &str) -> String {
     names.get(id).cloned().unwrap_or_else(|| id.to_string())
+}
+
+/// One request as the owner's Relay page sees it (never `claim_token`, never `from_session`).
+fn request_json(req: &Request, names: &HashMap<String, String>) -> Value {
+    json!({
+        "id": req.id,
+        "status": req.status.as_str(),
+        "from": {"id": req.from_key, "name": name_of(names, &req.from_key)},
+        "to": {"id": req.to_key, "name": name_of(names, &req.to_key)},
+        "body": req.body,
+        "reply": reply_text(req),
+        "depth": req.depth,
+        "root_id": req.root_id,
+        "attempts": req.attempts,
+        "created_at": req.created_at,
+        "updated_at": req.updated_at,
+        "expires_at": req.expires_at,
+        "claimed_at": req.claimed_at,
+        "lease_expires_at": req.lease_expires_at,
+        "answered_at": req.answered_at,
+    })
 }
 
 impl Relay {
@@ -419,5 +451,72 @@ impl Relay {
             })
             .map_err(any_err)?;
         Ok(json!({"id": updated.id, "status": updated.status.as_str()}))
+    }
+
+    /// Every request in the queue (optionally one `status`), newest first, with sender and
+    /// recipient names and per-status counts. For the owner's Relay page only.
+    pub fn owner_requests(&self, status: Option<&str>, limit: i64) -> anyhow::Result<Value> {
+        let st = match status.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) => Some(s.parse::<Status>().map_err(|_| {
+                anyhow::anyhow!(
+                    "status must be queued, claimed, answered, failed, expired, or cancelled"
+                )
+            })?),
+            None => None,
+        };
+        if !(1..=500).contains(&limit) {
+            anyhow::bail!("limit must be 1-500");
+        }
+        let now = memora_state::now();
+        let (rows, counts, names) = self
+            .db
+            .write(|tx| {
+                relay::sweep(tx, now, MAX_ATTEMPTS)?;
+                relay::prune(tx, now - PRUNE_AFTER_SECONDS)?;
+                let rows = relay::list(tx, st, limit)?;
+                let counts = relay::counts(tx)?;
+                let names = key_names(tx)?;
+                Ok((rows, counts, names))
+            })
+            .map_err(any_err)?;
+        let requests: Vec<Value> = rows.iter().map(|r| request_json(r, &names)).collect();
+        let count = |s: Status| counts.get(&s).copied().unwrap_or(0);
+        Ok(json!({
+            "requests": requests,
+            "counts": {
+                "all": counts.values().sum::<i64>(),
+                "queued": count(Status::Queued),
+                "claimed": count(Status::Claimed),
+                "answered": count(Status::Answered),
+                "failed": count(Status::Failed),
+                "expired": count(Status::Expired),
+                "cancelled": count(Status::Cancelled),
+            }
+        }))
+    }
+
+    /// Cancel a request as the owner from the web page: only a still-`queued` request can
+    /// be withdrawn, whoever sent it.
+    pub fn owner_cancel(&self, request_id: &str) -> anyhow::Result<OwnerCancel> {
+        let now = memora_state::now();
+        let outcome = self
+            .db
+            .write(|tx| {
+                relay::sweep(tx, now, MAX_ATTEMPTS)?;
+                relay::prune(tx, now - PRUNE_AFTER_SECONDS)?;
+                let Some(row) = relay::get(tx, request_id)? else {
+                    return Ok(OwnerCancel::NotFound);
+                };
+                match relay::cancel(tx, request_id, &row.from_key, now) {
+                    Ok(updated) => {
+                        let names = key_names(tx)?;
+                        Ok(OwnerCancel::Cancelled(request_json(&updated, &names)))
+                    }
+                    Err(memora_state::Error::Conflict(why)) => Ok(OwnerCancel::Conflict(why)),
+                    Err(e) => Err(e),
+                }
+            })
+            .map_err(any_err)?;
+        Ok(outcome)
     }
 }
