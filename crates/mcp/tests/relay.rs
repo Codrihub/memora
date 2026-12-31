@@ -341,3 +341,55 @@ fn relay_depth_and_wait_through_tools() {
     assert_eq!(replied["status"], "answered");
     assert_eq!(replied["reply"], "pong");
 }
+
+#[test]
+fn relay_tools_are_in_presets_groups_and_scopes() {
+    for read in ["list_agents", "check_inbox", "get_reply"] {
+        assert_eq!(memora_mcp::required_scope(read), None, "{read}");
+    }
+    for write in ["ask", "reply", "cancel"] {
+        assert_eq!(memora_mcp::required_scope(write), Some("write"), "{write}");
+    }
+    let presets = memora_mcp::key_presets();
+    let tools = |name: &str| -> Vec<String> {
+        presets
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .tools
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
+    };
+    let reader = tools("reader");
+    for t in ["list_agents", "check_inbox", "get_reply"] {
+        assert!(reader.iter().any(|n| n == t), "reader lacks {t}");
+    }
+    assert!(!reader.iter().any(|n| n == "ask"));
+    let notes = tools("notes");
+    for t in RELAY_TOOLS {
+        assert!(notes.iter().any(|n| n == t), "notes lacks {t}");
+    }
+    let kanban = tools("kanban");
+    for t in RELAY_TOOLS {
+        assert!(!kanban.iter().any(|n| n == t), "kanban has {t}");
+    }
+
+    let reader_key = Caller::key(
+        "k_reader",
+        KeyPermissions {
+            enabled: true,
+            scopes: ["mcp", "read"].iter().map(|s| s.to_string()).collect(),
+            tools: ToolGrant::All,
+        },
+        None,
+    )
+    .named("reader");
+    let dir = scratch("presets");
+    let srv = server(&dir);
+    let names = listed_names(&srv, &reader_key);
+    assert!(names.iter().any(|n| n == "check_inbox"), "{names:?}");
+    assert!(!names.iter().any(|n| n == "ask"), "{names:?}");
+}

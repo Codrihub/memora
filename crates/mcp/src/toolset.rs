@@ -73,7 +73,7 @@ pub fn group_of(name: &str, category: &str) -> &'static str {
         "graph" => "links",
         "version" => "history",
         "ux" => "review",
-        "collab" | "identity" => "agents",
+        "relay" | "collab" | "identity" => "agents",
         "interop" => "files",
         "admin" => "admin",
         "search" | "query" => "find",
