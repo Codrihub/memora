@@ -293,6 +293,46 @@ fn lease_expiry_requeues_then_expires_after_max_attempts() {
 }
 
 #[test]
+fn ttl_outranks_a_running_lease() {
+    let db = db();
+    db.write(|tx| {
+        // TTL at 150; the claim below starts at 100 with a 60 s lease (until 160).
+        relay::insert(tx, &new("r1", "k_a", "k_b", 150), 100)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let claimed = db
+        .write(|tx| relay::claim_next(tx, "k_b", "c1", 60, 100))
+        .unwrap()
+        .unwrap();
+    assert_eq!(claimed.status, Status::Claimed);
+    assert_eq!(claimed.lease_expires_at, Some(160));
+
+    // Lease still alive, but the request is past its TTL: it must not be answerable.
+    let err = db
+        .write(|tx| relay::reply(tx, "r1", "k_b", "c1", Status::Answered, "late", 150))
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Claimed);
+    assert_eq!(r.reply, None);
+
+    // The sweep expires it even though the lease runs until 160.
+    assert_eq!(db.write(|tx| relay::sweep(tx, 150, 3)).unwrap(), 1);
+    let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
+    assert_eq!(r.status, Status::Expired);
+    assert_eq!(r.claim_token, None);
+    assert_eq!(r.lease_expires_at, None);
+
+    // And it cannot be claimed again.
+    assert!(db
+        .write(|tx| relay::claim_next(tx, "k_b", "c2", 60, 151))
+        .unwrap()
+        .is_none());
+}
+
+#[test]
 fn reply_requires_matching_token_and_claimed_state() {
     let db = db();
     db.write(|tx| {

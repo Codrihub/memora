@@ -267,9 +267,18 @@ pub fn counts(conn: &Connection) -> Result<HashMap<Status, i64>> {
 }
 
 /// Apply lazy expiry at `now`: queued requests past `expires_at` become `expired`;
-/// claimed requests whose lease ran out return to `queued` (attempts kept) or become
-/// `expired` once `attempts >= max_attempts`. Returns how many rows changed.
+/// claimed requests past `expires_at` become `expired` even under a lease that is still
+/// running (the TTL bounds the request's whole life, so it outranks the lease); claimed
+/// requests whose lease ran out return to `queued` (attempts kept) or become `expired`
+/// once `attempts >= max_attempts`. Returns how many rows changed.
 pub fn sweep(tx: &Transaction<'_>, now: i64, max_attempts: i64) -> Result<usize> {
+    let ttl = tx.execute(
+        "UPDATE relay_request
+         SET status = 'expired', claim_token = NULL, claimed_at = NULL,
+             lease_expires_at = NULL, updated_at = ?1
+         WHERE status = 'claimed' AND expires_at <= ?1",
+        params![now],
+    )?;
     let queued = tx.execute(
         "UPDATE relay_request SET status = 'expired', updated_at = ?1
          WHERE status = 'queued' AND expires_at <= ?1",
@@ -283,7 +292,7 @@ pub fn sweep(tx: &Transaction<'_>, now: i64, max_attempts: i64) -> Result<usize>
          WHERE status = 'claimed' AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?1",
         params![now, max_attempts],
     )?;
-    Ok(queued + leased)
+    Ok(ttl + queued + leased)
 }
 
 /// Atomically take the oldest eligible queued request for `to_key`. ASK/TASK rows
@@ -380,6 +389,13 @@ pub fn reply(
             r.status.as_str()
         )));
     }
+    if r.expires_at <= now {
+        // The request outlived its TTL: the lease does not extend its life, so a late
+        // answer must not land. sweep() will mark the row expired on the next pass.
+        return Err(Error::Conflict(
+            "request expired (TTL passed); it can no longer be answered".into(),
+        ));
+    }
     let token = r.claim_token.as_deref().unwrap_or("");
     if !crate::constant_time_eq(token.as_bytes(), claim_token.as_bytes()) {
         return Err(Error::Conflict("claim token does not match".into()));
@@ -387,7 +403,7 @@ pub fn reply(
     let changed = tx.execute(
         "UPDATE relay_request
          SET status = ?1, reply = ?2, answered_at = ?3, updated_at = ?3
-         WHERE id = ?4 AND status = 'claimed' AND claim_token = ?5",
+         WHERE id = ?4 AND status = 'claimed' AND claim_token = ?5 AND expires_at > ?3",
         params![status.as_str(), message, now, id, claim_token],
     )?;
     if changed == 0 {
