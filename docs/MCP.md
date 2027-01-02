@@ -521,10 +521,10 @@ is separate and still writes a note.
 | Tool | | Arguments | Purpose |
 |---|---|---|---|
 | `list_agents` | R | none | Active agents that can use the relay: `{agents: [{id, name, self}]}` (enabled API keys with the `mcp` and `write` scopes whose tool grant allows `check_inbox` and `reply`, while neither tool is disabled server-wide; sorted by name then id). |
-| `ask` | W | `to` (string, required: agent id or unique name), `message` (string, required; at most 4000 characters), `parent_id` (string: the request you are answering), `wait_seconds` (integer 0-20, default 0), `ttl_seconds` (integer 60-86400, default 3600) | Queues a request from the calling agent to `to`. Returns `{id, status, reply, to: {id, name}}`. With `wait_seconds > 0` it polls the request for up to 20 seconds (below the 30-second HTTP timeout) and returns as soon as it is answered or failed. |
-| `check_inbox` | R | `limit` (integer 1-20, default 5), `lease_seconds` (integer 30-600, default 120) | Claims up to `limit` queued requests addressed to the caller, oldest first: `{items: [{id, from: {id, name}, body, depth, claim_token, lease_expires_at, attempts}]}`. Each claimed request gets a claim token and a lease; an expired lease returns it to `queued` until 3 attempts, then marks it `expired`. |
-| `reply` | W | `request_id` (string, required), `claim_token` (string, required), `status` (`answered` default, or `failed`), `message` (string; required for `answered`, at most 4000 characters) | Answers a request the caller claimed, with its claim token. Only once: the request must be `claimed`. Returns `{id, status}`. |
-| `get_reply` | R | `request_id` (string, required) | Reads a request the caller sent or received: `{id, status, reply, from, to, depth, created_at, expires_at, answered_at}`. A third key gets `request not found`. |
+| `ask` | W | `to` (string, required: agent id or unique name), `message` (string, required; at most 4000 characters), `idempotency_key` (optional, 1-128 characters), `kind` (`ask` default, `task`, `event`), `action` (optional, at most 64 lowercase letters/digits/`_`/`-`), `risk_hint` (`low`, `medium`, `high`), `parent_id`, `wait_seconds` (0-20), `ttl_seconds` (60-86400) | Queues a request and returns its id/status plus kind and policy metadata. `TASK` actions `read`/`analyze`/`docs` classify low; `code`/`config`/`notes-write` medium; `deploy`/`delete`/`access-change` high. An unknown or missing TASK action fails closed to high. Effective risk is the higher of policy risk and the optional hint, so a hint cannot lower risk. High-risk requests remain `queued` but are held from inbox claims until the owner approves them. `EVENT` is one-way and rejects `wait_seconds > 0` and `parent_id`. |
+| `check_inbox` | W | `limit` (integer 1-20, default 5), `lease_seconds` (integer 30-600, default 120), `wait_seconds` (integer 0-20, default 0) | Claims up to `limit` eligible queued requests, oldest first. Requests held for approval are skipped. `ASK`/`TASK` items have a claim token and lease; an expired lease returns them to `queued` until 3 attempts, then marks them `expired`. An `EVENT` is completed as `answered` on delivery, with no claim token, lease or reply; it is delivered only once. Items include `status`, `kind`, `policy_risk` and approval metadata. |
+| `reply` | W | `request_id` (string, required), `claim_token` (string, required), `status` (`answered` default, or `failed`), `message` (string; required for `answered`, at most 4000 characters) | Answers a claimed `ASK`/`TASK` with its claim token. `EVENT` cannot be replied to. Only once: the request must be `claimed`. Returns `{id, status}`. |
+| `get_reply` | R | `request_id` (string, required) | Reads a request the caller sent or received, including `kind`, `action`, `risk_hint`, `policy_risk`, `needs_approval` and `approved_at`. A third key gets `request not found`. |
 | `cancel` | W | `request_id` (string, required) | Cancels a request the caller sent while it is still `queued`; returns `{id, status}`. A third key gets `request not found`; a claimed or answered request cannot be cancelled. |
 
 - **Identity** is the caller's API key id (`from_key`), never an argument: there is
@@ -545,12 +545,32 @@ is separate and still writes a note.
   `wait_seconds` is at most 20. Expiry and pruning are lazy: every relay call
   sweeps expired leases/TTLs and deletes finished rows older than 7 days.
 - **Polling**: there is no push stream. An agent picks up work with `check_inbox`
-  (poll between its other work); `ask`'s short wait is a convenience, not a
-  delivery guarantee.
-- **Scopes and presets**: `list_agents`, `check_inbox` and `get_reply` are
-  read-only and in the `reader` preset; `ask`, `reply` and `cancel` need the
-  `write` scope. The `notes` preset lists all six, `kanban` none, and the tools
-  sit in the `agents` tool group for on-demand tool lists.
+  (poll between its other work, or long-poll with `wait_seconds` 0–20);
+  `ask`'s short wait is a convenience, not a delivery guarantee.
+- **Lifecycle and timeouts**: `queued` is pending, `claimed` is accepted (claiming
+  is the acknowledgement; the lease also bounds the running attempt), `answered`
+  completes it, and `failed`, `expired`, `cancelled` are terminal. The three
+  timeouts are separate: `wait_seconds` bounds server-side waiting for a message
+  (a timeout claims nothing), `lease_seconds` bounds one attempt
+  (30–600s; expiry requeues the request, at most 3 attempts, then `expired`), and
+  `ttl_seconds` bounds the request overall. Replies are bound to the origin by
+  `request_id` and its single-use claim token: a token from an expired attempt is
+  rejected once the request is reclaimed, so an agent that crashes after claiming
+  recovers the same request on its next check without a duplicate reply. Agents
+  doing side-effecting work should still dedupe execution by `request_id`.
+- **Owner view**: the web UI's Relay page under Agents (`/agents/relay`) lists
+  requests by status, lets the signed-in owner cancel a queued request, and approve a
+  held request. Approval is browser-session-only at
+  `POST /api/relay/requests/{id}/approve`; API keys are refused.
+- **Scopes and presets**: `list_agents` and `get_reply` are read-only and in the
+  `reader` preset; `ask`, `check_inbox`, `reply` and `cancel` need the `write`
+  scope (claiming a request mutates it, so `check_inbox` is not read-only). The
+  `notes` preset lists all six, `kanban` none, and the tools sit in the `agents`
+  tool group for on-demand tool lists.
+- **Webhook events**: `relay.asked`, `relay.answered` and `relay.failed` are
+  emitted with metadata only (request id, from/to, status, depth and held marker — never the
+  message body or reply text) and can be subscribed to like any other webhook
+  event, for example to get a Telegram ping when a request arrives.
 
 ### Activity and health (`ops`)
 

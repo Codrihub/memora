@@ -9,7 +9,7 @@ use memora_core::MemoryStore;
 use memora_http::guard::Guard;
 use memora_http::{build_router, cache, init_tracing, AppState};
 use memora_state::Db;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 fn env_or(k: &str, d: &str) -> String {
@@ -156,6 +156,7 @@ state database with `memora-cli config`; a stored value wins):
   MEMORA_PORT       listen port (default 8400)
   MEMORA_BIND       listen address (default 127.0.0.1)
   MEMORA_ASSETS     web UI asset folder
+  MEMORA_AGENT_PROFILES_DIR  optional directory for generated agent profiles
   MEMORA_ADMIN_USER, MEMORA_ADMIN_PASSWORD[_FILE]  owner created at first start
   MEMORA_API_KEY[_FILE]                            API key installed at start
   MEMORA_BASE_URL, MEMORA_DOMAIN, MEMORA_TRUSTED_PROXIES, MEMORA_ARM_TTL, RUST_LOG
@@ -389,7 +390,9 @@ async fn serve(state: String, db: Db, env: Env) -> anyhow::Result<()> {
     }
 
     let assets = find_assets(&env_or("MEMORA_ASSETS", ""));
-    let app_state = AppState::new(db, store, assets.clone(), Guard::new(&trusted), domains)?;
+    let profiles_dir = PathBuf::from(env_or("MEMORA_AGENT_PROFILES_DIR", ""));
+    let app_state = AppState::new(db, store, assets.clone(), Guard::new(&trusted), domains)?
+        .with_profiles_dir(profiles_dir);
     tracing::info!(
         vault = %vault.as_deref().unwrap_or("(not configured)"), state = %state, port, bind, assets = %assets,
         keys = cache::rd(&app_state.cache.keys).len(),

@@ -40,7 +40,139 @@ fn new<'a>(id: &'a str, from: &'a str, to: &'a str, expires_at: i64) -> NewReque
         depth: 0,
         root_id: None,
         expires_at,
+        idempotency_key: None,
+        kind: "ask",
+        risk_hint: None,
+        policy_risk: None,
+        needs_approval: false,
+        action: None,
     }
+}
+
+#[test]
+fn approval_gates_claims_and_events_complete_without_a_lease() {
+    let db = db();
+    db.write(|tx| {
+        let held = NewRequest {
+            id: "r_held",
+            from_key: "k_a",
+            to_key: "k_b",
+            from_session: None,
+            body: "deploy",
+            depth: 0,
+            root_id: None,
+            expires_at: 1000,
+            idempotency_key: None,
+            kind: "task",
+            risk_hint: None,
+            policy_risk: Some("high"),
+            needs_approval: true,
+            action: Some("deploy"),
+        };
+        relay::insert(tx, &held, 100)?;
+        let event = NewRequest {
+            id: "r_event",
+            from_key: "k_a",
+            to_key: "k_b",
+            from_session: None,
+            body: "changed",
+            depth: 0,
+            root_id: None,
+            expires_at: 1000,
+            idempotency_key: None,
+            kind: "event",
+            risk_hint: None,
+            policy_risk: Some("low"),
+            needs_approval: false,
+            action: None,
+        };
+        relay::insert(tx, &event, 101)?;
+        assert_eq!(
+            relay::claim_next(tx, "k_b", "token-1", 120, 110)?
+                .unwrap()
+                .id,
+            "r_event"
+        );
+        assert!(relay::claim_next(tx, "k_b", "token-2", 120, 110)?.is_none());
+        let event_row = relay::get(tx, "r_event")?.unwrap();
+        assert_eq!(event_row.status, Status::Answered);
+        assert_eq!(event_row.claim_token, None);
+        assert_eq!(event_row.lease_expires_at, None);
+        let approved = relay::approve(tx, "r_held", 120)?;
+        assert_eq!(approved.approved_at, Some(120));
+        assert_eq!(
+            relay::claim_next(tx, "k_b", "token-3", 120, 121)?
+                .unwrap()
+                .id,
+            "r_held"
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn existing_rows_default_to_ask_without_approval() {
+    let db = db();
+    let request = db
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO relay_request (id, from_key, to_key, body, expires_at, created_at, updated_at)
+                 VALUES ('r_old', 'k_a', 'k_b', 'legacy', 1000, 90, 90)",
+                [],
+            )?;
+            relay::get(tx, "r_old")?.ok_or_else(|| memora_state::Error::NotFound("request".into()))
+        })
+        .unwrap();
+    assert_eq!(request.kind, "ask");
+    assert_eq!(request.needs_approval, false);
+    assert_eq!(request.policy_risk, None);
+    assert_eq!(request.approved_at, None);
+}
+
+#[test]
+fn idempotency_keys_are_sender_scoped_and_reusable_after_cancellation() {
+    let db = db();
+    db.write(|tx| {
+        let mut first = new("r1", "k_a", "k_b", 1000);
+        first.idempotency_key = Some("retry");
+        let inserted = relay::insert(tx, &first, 100)?;
+        assert_eq!(inserted.idempotency_key.as_deref(), Some("retry"));
+        assert_eq!(
+            relay::get_by_idempotency_key(tx, "k_a", "retry")?
+                .unwrap()
+                .id,
+            "r1"
+        );
+
+        let mut other_sender = new("r2", "k_b", "k_a", 1000);
+        other_sender.idempotency_key = Some("retry");
+        relay::insert(tx, &other_sender, 101)?;
+
+        let mut duplicate = new("r3", "k_a", "k_b", 1000);
+        duplicate.idempotency_key = Some("retry");
+        assert!(relay::insert(tx, &duplicate, 102).is_err());
+
+        relay::cancel(tx, "r1", "k_a", 103)?;
+        relay::release_terminal_idempotency_key(tx, "k_a", "retry")?;
+        let mut reused = new("r4", "k_a", "k_b", 1000);
+        reused.idempotency_key = Some("retry");
+        relay::insert(tx, &reused, 104)?;
+        assert_eq!(
+            relay::get_by_idempotency_key(tx, "k_a", "retry")?
+                .unwrap()
+                .id,
+            "r4"
+        );
+        assert_eq!(
+            relay::get_by_idempotency_key(tx, "k_b", "retry")?
+                .unwrap()
+                .id,
+            "r2"
+        );
+        Ok(())
+    })
+    .unwrap();
 }
 
 #[test]
@@ -112,9 +244,7 @@ fn lease_expiry_requeues_then_expires_after_max_attempts() {
     assert_eq!(claimed.attempts, 1);
     assert_eq!(claimed.lease_expires_at, Some(110));
 
-    let swept = db
-        .write(|tx| relay::sweep(tx, 111, 3))
-        .unwrap();
+    let swept = db.write(|tx| relay::sweep(tx, 111, 3)).unwrap();
     assert_eq!(swept, 1);
     let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
     assert_eq!(r.status, Status::Queued);
@@ -132,9 +262,7 @@ fn lease_expiry_requeues_then_expires_after_max_attempts() {
 
     // The stale token from the expired claim cannot answer once another claim holds the row.
     let err = db
-        .write(|tx| {
-            relay::reply(tx, "r1", "k_b", "c1", Status::Answered, "late", 113)
-        })
+        .write(|tx| relay::reply(tx, "r1", "k_b", "c1", Status::Answered, "late", 113))
         .unwrap_err();
     assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
     let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
@@ -175,17 +303,7 @@ fn reply_requires_matching_token_and_claimed_state() {
 
     // Still queued: no reply allowed.
     let err = db
-        .write(|tx| {
-            relay::reply(
-                tx,
-                "r1",
-                "k_b",
-                "whatever",
-                Status::Answered,
-                "hi",
-                100,
-            )
-        })
+        .write(|tx| relay::reply(tx, "r1", "k_b", "whatever", Status::Answered, "hi", 100))
         .unwrap_err();
     assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
 
@@ -195,17 +313,13 @@ fn reply_requires_matching_token_and_claimed_state() {
 
     // Wrong recipient key: hidden as not found.
     let err = db
-        .write(|tx| {
-            relay::reply(tx, "r1", "k_a", "tok", Status::Answered, "hi", 101)
-        })
+        .write(|tx| relay::reply(tx, "r1", "k_a", "tok", Status::Answered, "hi", 101))
         .unwrap_err();
     assert!(matches!(err, Error::NotFound(_)), "got {err:?}");
 
     // Wrong token: conflict, row untouched.
     let err = db
-        .write(|tx| {
-            relay::reply(tx, "r1", "k_b", "bad", Status::Answered, "hi", 101)
-        })
+        .write(|tx| relay::reply(tx, "r1", "k_b", "bad", Status::Answered, "hi", 101))
         .unwrap_err();
     assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
     let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
@@ -213,9 +327,7 @@ fn reply_requires_matching_token_and_claimed_state() {
     assert_eq!(r.reply, None);
 
     let done = db
-        .write(|tx| {
-            relay::reply(tx, "r1", "k_b", "tok", Status::Answered, "done", 120)
-        })
+        .write(|tx| relay::reply(tx, "r1", "k_b", "tok", Status::Answered, "done", 120))
         .unwrap();
     assert_eq!(done.status, Status::Answered);
     assert_eq!(done.reply.as_deref(), Some("done"));
@@ -224,9 +336,7 @@ fn reply_requires_matching_token_and_claimed_state() {
 
     // One reply only.
     let err = db
-        .write(|tx| {
-            relay::reply(tx, "r1", "k_b", "tok", Status::Failed, "again", 121)
-        })
+        .write(|tx| relay::reply(tx, "r1", "k_b", "tok", Status::Failed, "again", 121))
         .unwrap_err();
     assert!(matches!(err, Error::Conflict(_)), "got {err:?}");
     let r = db.read(|c| relay::get(c, "r1")).unwrap().unwrap();
@@ -248,9 +358,7 @@ fn cancel_only_queued_and_only_by_sender() {
         .unwrap_err();
     assert!(matches!(err, Error::NotFound(_)), "got {err:?}");
 
-    let cancelled = db
-        .write(|tx| relay::cancel(tx, "r1", "k_a", 102))
-        .unwrap();
+    let cancelled = db.write(|tx| relay::cancel(tx, "r1", "k_a", 102)).unwrap();
     assert_eq!(cancelled.status, Status::Cancelled);
     assert_eq!(cancelled.updated_at, 102);
 
@@ -294,19 +402,13 @@ fn sweep_expires_old_queued_and_prune_keeps_open_rows() {
 
     let pruned = db.write(|tx| relay::prune(tx, 20)).unwrap();
     assert_eq!(pruned, 1);
-    assert!(db
-        .read(|c| relay::get(c, "r_ans"))
-        .unwrap()
-        .is_none());
+    assert!(db.read(|c| relay::get(c, "r_ans")).unwrap().is_none());
     assert_eq!(
         db.read(|c| relay::get(c, "r_q")).unwrap().unwrap().status,
         Status::Queued
     );
     assert_eq!(
-        db.read(|c| relay::get(c, "r_exp"))
-            .unwrap()
-            .unwrap()
-            .status,
+        db.read(|c| relay::get(c, "r_exp")).unwrap().unwrap().status,
         Status::Expired
     );
 
@@ -331,7 +433,8 @@ fn purging_a_key_removes_its_relay_requests() {
         })
         .unwrap();
         assert!(
-            db.write(|tx| memora_state::keys::purge(tx, victim)).unwrap(),
+            db.write(|tx| memora_state::keys::purge(tx, victim))
+                .unwrap(),
             "purging {victim} must succeed"
         );
         assert!(db.read(|c| relay::get(c, "r1")).unwrap().is_none());
@@ -364,9 +467,13 @@ fn list_orders_filters_limits_and_counts_by_status() {
     assert_eq!(ids(all), ["r5", "r4", "r3", "r2", "r1"]);
     let top2 = db.read(|c| relay::list(c, None, 2)).unwrap();
     assert_eq!(ids(top2), ["r5", "r4"]);
-    let queued = db.read(|c| relay::list(c, Some(Status::Queued), 10)).unwrap();
+    let queued = db
+        .read(|c| relay::list(c, Some(Status::Queued), 10))
+        .unwrap();
     assert_eq!(ids(queued), ["r5", "r4", "r3"]);
-    let answered = db.read(|c| relay::list(c, Some(Status::Answered), 10)).unwrap();
+    let answered = db
+        .read(|c| relay::list(c, Some(Status::Answered), 10))
+        .unwrap();
     assert_eq!(ids(answered), ["r1"]);
 
     let counts = db.read(relay::counts).unwrap();

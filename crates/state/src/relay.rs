@@ -14,7 +14,8 @@ pub const MAX_BODY_CHARS: usize = 4000;
 /// Columns of `relay_request` in [`row`] order.
 const COLS: &str = "id, from_key, to_key, from_session, body, status, depth, root_id, \
 claim_token, claimed_at, lease_expires_at, attempts, expires_at, reply, answered_at, \
-created_at, updated_at";
+created_at, updated_at, idempotency_key, kind, risk_hint, policy_risk, needs_approval, \
+approved_at, action";
 
 /// Lifecycle of a relay request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -91,6 +92,13 @@ pub struct Request {
     pub answered_at: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
+    pub idempotency_key: Option<String>,
+    pub kind: String,
+    pub risk_hint: Option<String>,
+    pub policy_risk: Option<String>,
+    pub needs_approval: bool,
+    pub approved_at: Option<i64>,
+    pub action: Option<String>,
 }
 
 /// Input for [`insert`].
@@ -103,6 +111,12 @@ pub struct NewRequest<'a> {
     pub depth: i64,
     pub root_id: Option<&'a str>,
     pub expires_at: i64,
+    pub idempotency_key: Option<&'a str>,
+    pub kind: &'a str,
+    pub risk_hint: Option<&'a str>,
+    pub policy_risk: Option<&'a str>,
+    pub needs_approval: bool,
+    pub action: Option<&'a str>,
 }
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Request> {
@@ -128,6 +142,13 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Request> {
         answered_at: r.get(14)?,
         created_at: r.get(15)?,
         updated_at: r.get(16)?,
+        idempotency_key: r.get(17)?,
+        kind: r.get(18)?,
+        risk_hint: r.get(19)?,
+        policy_risk: r.get(20)?,
+        needs_approval: r.get(21)?,
+        approved_at: r.get(22)?,
+        action: r.get(23)?,
     })
 }
 
@@ -136,8 +157,10 @@ pub fn insert(tx: &Transaction<'_>, new: &NewRequest<'_>, now: i64) -> Result<Re
     tx.execute(
         "INSERT INTO relay_request
            (id, from_key, to_key, from_session, body, status, depth, root_id, expires_at,
-            created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, 'queued', ?6, ?7, ?8, ?9, ?9)",
+            created_at, updated_at, idempotency_key, kind, risk_hint, policy_risk,
+            needs_approval, action)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'queued', ?6, ?7, ?8, ?9, ?9, ?10, ?11, ?12,
+            ?13, ?14, ?15)",
         params![
             new.id,
             new.from_key,
@@ -147,18 +170,50 @@ pub fn insert(tx: &Transaction<'_>, new: &NewRequest<'_>, now: i64) -> Result<Re
             new.depth,
             new.root_id,
             new.expires_at,
-            now
+            now,
+            new.idempotency_key,
+            new.kind,
+            new.risk_hint,
+            new.policy_risk,
+            new.needs_approval,
+            new.action
         ],
     )?;
     get(tx, new.id)?.ok_or_else(|| Error::NotFound("request".into()))
 }
 
+/// Find the request associated with one sender's idempotency key.
+pub fn get_by_idempotency_key(
+    conn: &Connection,
+    from_key: &str,
+    idempotency_key: &str,
+) -> Result<Option<Request>> {
+    let sql =
+        format!("SELECT {COLS} FROM relay_request WHERE from_key = ?1 AND idempotency_key = ?2");
+    Ok(conn
+        .query_row(&sql, params![from_key, idempotency_key], row)
+        .optional()?)
+}
+
+/// Make a terminal expired/cancelled request's key available for a new attempt.
+pub fn release_terminal_idempotency_key(
+    tx: &Transaction<'_>,
+    from_key: &str,
+    idempotency_key: &str,
+) -> Result<()> {
+    tx.execute(
+        "UPDATE relay_request SET idempotency_key = NULL
+         WHERE from_key = ?1 AND idempotency_key = ?2
+           AND status IN ('expired', 'cancelled')",
+        params![from_key, idempotency_key],
+    )?;
+    Ok(())
+}
+
 /// Read one request by id.
 pub fn get(conn: &Connection, id: &str) -> Result<Option<Request>> {
     let sql = format!("SELECT {COLS} FROM relay_request WHERE id = ?1");
-    Ok(conn
-        .query_row(&sql, params![id], row)
-        .optional()?)
+    Ok(conn.query_row(&sql, params![id], row).optional()?)
 }
 
 /// List requests newest first (`created_at DESC, rowid DESC`), optionally only one
@@ -204,11 +259,7 @@ pub fn counts(conn: &Connection) -> Result<HashMap<Status, i64>> {
     for r in rows {
         let (s, n) = r?;
         let st = Status::from_str(&s).map_err(|e| {
-            rusqlite::Error::FromSqlConversionFailure(
-                0,
-                rusqlite::types::Type::Text,
-                Box::new(e),
-            )
+            rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
         })?;
         out.insert(st, n);
     }
@@ -235,8 +286,8 @@ pub fn sweep(tx: &Transaction<'_>, now: i64, max_attempts: i64) -> Result<usize>
     Ok(queued + leased)
 }
 
-/// Atomically claim the oldest queued request for `to_key`, granting a lease of
-/// `lease_seconds` from `now`. Returns `None` when nothing is waiting.
+/// Atomically take the oldest eligible queued request for `to_key`. ASK/TASK rows
+/// receive a lease; EVENT rows complete as answered without a claim token.
 pub fn claim_next(
     tx: &Transaction<'_>,
     to_key: &str,
@@ -246,11 +297,17 @@ pub fn claim_next(
 ) -> Result<Option<Request>> {
     let sql = format!(
         "UPDATE relay_request
-         SET status = 'claimed', claim_token = ?1, claimed_at = ?2,
-             lease_expires_at = ?3, attempts = attempts + 1, updated_at = ?2
+         SET status = CASE WHEN kind = 'event' THEN 'answered' ELSE 'claimed' END,
+             claim_token = CASE WHEN kind = 'event' THEN NULL ELSE ?1 END,
+             claimed_at = CASE WHEN kind = 'event' THEN NULL ELSE ?2 END,
+             lease_expires_at = CASE WHEN kind = 'event' THEN NULL ELSE ?3 END,
+             answered_at = CASE WHEN kind = 'event' THEN ?2 ELSE answered_at END,
+             attempts = attempts + CASE WHEN kind = 'event' THEN 0 ELSE 1 END,
+             updated_at = ?2
          WHERE id = (
              SELECT id FROM relay_request
              WHERE to_key = ?4 AND status = 'queued' AND expires_at > ?2
+               AND (needs_approval = 0 OR approved_at IS NOT NULL)
              ORDER BY created_at, rowid LIMIT 1
          )
          RETURNING {COLS}"
@@ -264,8 +321,36 @@ pub fn claim_next(
         .optional()?)
 }
 
-/// Answer or fail a claimed request. Only the recipient holding the current claim token
-/// may reply, and only once.
+/// Approve a held request. Approval never changes its queue status; it only makes the
+/// already-queued row eligible for the recipient's next inbox claim.
+pub fn approve(tx: &Transaction<'_>, id: &str, now: i64) -> Result<Request> {
+    let request = get(tx, id)?.ok_or_else(|| Error::NotFound("request".into()))?;
+    if !request.needs_approval {
+        return Err(Error::Conflict("request does not require approval".into()));
+    }
+    if request.approved_at.is_some() {
+        return Err(Error::Conflict("request is already approved".into()));
+    }
+    if request.status != Status::Queued {
+        return Err(Error::Conflict(format!(
+            "cannot approve: request is {}",
+            request.status.as_str()
+        )));
+    }
+    let changed = tx.execute(
+        "UPDATE relay_request SET approved_at = ?1, updated_at = ?1
+         WHERE id = ?2 AND status = 'queued' AND needs_approval = 1
+           AND approved_at IS NULL",
+        params![now, id],
+    )?;
+    if changed == 0 {
+        return Err(Error::Conflict("request changed while approving".into()));
+    }
+    get(tx, id)?.ok_or_else(|| Error::NotFound("request".into()))
+}
+
+/// Answer or fail a claimed ASK/TASK request. Only the recipient holding the current
+/// claim token may reply, and only once.
 pub fn reply(
     tx: &Transaction<'_>,
     id: &str,
@@ -284,6 +369,11 @@ pub fn reply(
     let r = get(tx, id)?
         .filter(|r| r.to_key == to_key)
         .ok_or_else(|| Error::NotFound("request".into()))?;
+    if r.kind == "event" {
+        return Err(Error::Conflict(
+            "EVENT requests cannot be replied to".into(),
+        ));
+    }
     if r.status != Status::Claimed {
         return Err(Error::Conflict(format!(
             "request is {}; only a claimed request can be answered",
@@ -301,20 +391,13 @@ pub fn reply(
         params![status.as_str(), message, now, id, claim_token],
     )?;
     if changed == 0 {
-        return Err(Error::Conflict(
-            "request changed while replying".into(),
-        ));
+        return Err(Error::Conflict("request changed while replying".into()));
     }
     get(tx, id)?.ok_or_else(|| Error::NotFound("request".into()))
 }
 
 /// Cancel a still-queued request, only from its sender.
-pub fn cancel(
-    tx: &Transaction<'_>,
-    id: &str,
-    from_key: &str,
-    now: i64,
-) -> Result<Request> {
+pub fn cancel(tx: &Transaction<'_>, id: &str, from_key: &str, now: i64) -> Result<Request> {
     let r = get(tx, id)?
         .filter(|r| r.from_key == from_key)
         .ok_or_else(|| Error::NotFound("request".into()))?;

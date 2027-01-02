@@ -44,6 +44,20 @@ impl Notes {
     }
 }
 
+/// Safe metadata for a relay lifecycle event (never contains message body or reply text).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelaySignal {
+    pub event: &'static str,
+    pub request_id: String,
+    pub from_id: String,
+    pub from_name: String,
+    pub to_id: String,
+    pub to_name: String,
+    pub status: String,
+    pub depth: i64,
+    pub held: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Signal {
     Notes(Notes),
@@ -53,6 +67,8 @@ pub enum Signal {
         by: By,
         why: String,
     },
+    /// A relay request was queued or finished (`relay.asked`, `relay.answered`, `relay.failed`).
+    Relay(RelaySignal),
 }
 
 type Listener = dyn Fn(Signal) + Send + Sync;
@@ -67,6 +83,10 @@ pub(crate) fn send(s: Signal) {
     if let Some(f) = LISTENER.get() {
         f(s);
     }
+}
+
+pub(crate) fn relay(r: RelaySignal) {
+    send(Signal::Relay(r));
 }
 
 /// One write's changes, without the notes `private` says yes to. A note that went and one that came with the same size and time are

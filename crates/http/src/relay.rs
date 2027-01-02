@@ -1,11 +1,13 @@
 //! The owner's view of the relay queue (`relay_request`, stored in `memora.db`).
 //! Browser session only: API keys, whatever they may do, are refused; agents talk to
-//! the relay over MCP, the browser only watches and may withdraw a queued request.
+//! the relay over MCP, the browser can withdraw queued requests and approve held ones.
 //!
 //! * `GET /api/relay/requests?status=&limit=` -> `{requests:[..], counts:{all, queued,
 //!   claimed, answered, failed, expired, cancelled}}`
 //! * `POST /api/relay/requests/{id}/cancel` -> `{ok:true, request:{..}}`; `404` when
 //!   missing, `409` when the request is no longer queued
+//! * `POST /api/relay/requests/{id}/approve` -> `{ok:true, request:{..}}`; `404` when
+//!   missing, `409` when it does not need approval or is no longer awaiting it
 
 use std::collections::HashMap;
 
@@ -16,7 +18,7 @@ use axum::{
     routing::{get, post},
     Extension, Router,
 };
-use memora_relay::OwnerCancel;
+use memora_relay::{OwnerApprove, OwnerCancel};
 use serde_json::json;
 
 use crate::api::{act, bad};
@@ -31,6 +33,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/relay/requests", get(h_list))
         .route("/api/relay/requests/{id}/cancel", post(h_cancel))
+        .route("/api/relay/requests/{id}/approve", post(h_approve))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
@@ -81,15 +84,50 @@ async fn h_cancel(
     match crate::blocking(move || st2.mcp.relay_owner_cancel(&rid)).await {
         Ok(OwnerCancel::Cancelled(request)) => {
             let owner = cache::session_of(&st, &headers).map(|s| s.user);
-            act(&st, &headers, "relay_request_cancelled", owner.as_deref(), &id);
+            act(
+                &st,
+                &headers,
+                "relay_request_cancelled",
+                owner.as_deref(),
+                &id,
+            );
             Json(json!({"ok": true, "request": request})).into_response()
         }
         Ok(OwnerCancel::NotFound) => not_found(),
-        Ok(OwnerCancel::Conflict(why)) => (
-            StatusCode::CONFLICT,
-            Json(json!({"error": why})),
-        )
-            .into_response(),
+        Ok(OwnerCancel::Conflict(why)) => {
+            (StatusCode::CONFLICT, Json(json!({"error": why}))).into_response()
+        }
+        Err(e) => failed(e),
+    }
+}
+
+async fn h_approve(
+    State(st): State<AppState>,
+    key: Option<Extension<ApiKeyCaller>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if let Err(r) = owner_acts(&key, &headers) {
+        return r;
+    }
+    let st2 = st.clone();
+    let rid = id.clone();
+    match crate::blocking(move || st2.mcp.relay_owner_approve(&rid)).await {
+        Ok(OwnerApprove::Approved(request)) => {
+            let owner = cache::session_of(&st, &headers).map(|s| s.user);
+            act(
+                &st,
+                &headers,
+                "relay_request_approved",
+                owner.as_deref(),
+                &id,
+            );
+            Json(json!({"ok": true, "request": request})).into_response()
+        }
+        Ok(OwnerApprove::NotFound) => not_found(),
+        Ok(OwnerApprove::Conflict(why)) => {
+            (StatusCode::CONFLICT, Json(json!({"error": why}))).into_response()
+        }
         Err(e) => failed(e),
     }
 }

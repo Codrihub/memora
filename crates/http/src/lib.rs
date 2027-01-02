@@ -19,6 +19,7 @@ use memora_state::arm::ArmStatus;
 use memora_state::Db;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::broadcast;
 use tower_http::compression::Predicate as _;
@@ -37,8 +38,9 @@ pub mod oauth;
 pub mod outbound;
 pub mod outside;
 pub mod pins;
-pub mod relay;
 pub mod privacy;
+mod profiles;
+pub mod relay;
 pub mod release;
 pub mod restore;
 pub mod review;
@@ -67,6 +69,8 @@ pub struct AppState {
     pub last_seen: Arc<Mutex<memora_state::session::LastSeenBuffer>>,
     /// Directory holding the web UI assets.
     pub assets: String,
+    /// Optional directory for generated agent connection profiles.
+    pub profiles_dir: PathBuf,
     /// The configured vault folder; `None` until one is chosen.
     pub vault: Arc<RwLock<Option<String>>>,
     /// Rate limits, failure cooldowns and bounded argon2.
@@ -97,10 +101,17 @@ impl AppState {
             usage: Arc::default(),
             last_seen: Arc::default(),
             assets,
+            profiles_dir: PathBuf::new(),
             vault: Arc::new(RwLock::new(vault)),
             guard: Arc::new(guard),
             domains: Arc::new(domains),
         })
+    }
+
+    /// Enable generated agent connection profiles in `profiles_dir`.
+    pub fn with_profiles_dir(mut self, profiles_dir: PathBuf) -> Self {
+        self.profiles_dir = profiles_dir;
+        self
     }
 
     /// The current vault folder, or `None` when no vault is configured yet.
@@ -791,11 +802,23 @@ async fn h_mcp(
         return StatusCode::ACCEPTED.into_response();
     }
     let mcp = st.mcp.clone();
-    let (req, caller, resp) = vault_work(move || {
+    let non_vault_wait = req.method == "tools/call"
+        && memora_mcp::called(&req.params).is_ok_and(|(name, args)| {
+            name == "check_inbox"
+                || (name == "ask"
+                    && args["wait_seconds"]
+                        .as_u64()
+                        .is_some_and(|seconds| seconds > 0))
+        });
+    let run = move || {
         let resp = mcp.handle_as(&req, &caller);
         (req, caller, resp)
-    })
-    .await;
+    };
+    let (req, caller, resp) = if non_vault_wait {
+        blocking(run).await
+    } else {
+        vault_work(run).await
+    };
     if initialize && resp.error.is_none() {
         let sid = st.mcp.new_session_id(&caller);
         let mut out = Json(serde_json::to_value(resp).unwrap()).into_response();
@@ -1714,6 +1737,7 @@ pub fn build_router(st: AppState) -> Router {
         .route("/tags", get(h_app_route))
         .route("/activity", get(h_app_route))
         .route("/agents", get(h_app_route))
+        .route("/agents/{*rest}", get(h_app_route))
         .route("/webhooks", get(h_app_route))
         .route("/webhooks/{*rest}", get(h_app_route))
         .route("/access", get(h_app_route))

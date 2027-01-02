@@ -34,7 +34,8 @@ impl Drop for Env {
 fn env(tag: &str) -> Env {
     let db = Db::open_temp().unwrap();
     memora_mcp::sync_catalog(&db).unwrap();
-    let vault = std::env::temp_dir().join(format!("memora-http-relay-{tag}-{}", std::process::id()));
+    let vault =
+        std::env::temp_dir().join(format!("memora-http-relay-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&vault);
     std::fs::create_dir_all(vault.join("Plan")).unwrap();
     std::fs::write(vault.join("Plan/Index.md"), "# Index\n").unwrap();
@@ -187,8 +188,7 @@ fn insert_request(
     created_at: i64,
     expires_at: i64,
 ) {
-    e.st
-        .db
+    e.st.db
         .write(|tx| {
             memora_state::relay::insert(
                 tx,
@@ -201,6 +201,12 @@ fn insert_request(
                     depth: 0,
                     root_id: Some(id),
                     expires_at,
+                    idempotency_key: None,
+                    kind: "ask",
+                    risk_hint: None,
+                    policy_risk: None,
+                    needs_approval: false,
+                    action: None,
                 },
                 created_at,
             )?;
@@ -234,11 +240,34 @@ async fn owner_lists_and_cancels_relay_requests_but_never_keys() {
 
     let now = memora_state::now();
     // Oldest queued first: r_open is claimed, r_claim stays queued, r_stale is expired.
-    insert_request(&e, "r_open", &alpha_id, &beta_id, "first question", now - 30, now + 3600);
-    insert_request(&e, "r_claim", &alpha_id, &beta_id, "second question", now - 20, now + 3600);
-    insert_request(&e, "r_stale", &alpha_id, &beta_id, "too late", now - 10, now - 1);
-    e.st
-        .db
+    insert_request(
+        &e,
+        "r_open",
+        &alpha_id,
+        &beta_id,
+        "first question",
+        now - 30,
+        now + 3600,
+    );
+    insert_request(
+        &e,
+        "r_claim",
+        &alpha_id,
+        &beta_id,
+        "second question",
+        now - 20,
+        now + 3600,
+    );
+    insert_request(
+        &e,
+        "r_stale",
+        &alpha_id,
+        &beta_id,
+        "too late",
+        now - 10,
+        now - 1,
+    );
+    e.st.db
         .write(|tx| {
             memora_state::relay::sweep(tx, now, 3)?;
             memora_state::relay::claim_next(tx, &beta_id, "tok-1", 120, now)?;
@@ -295,14 +324,26 @@ async fn owner_lists_and_cancels_relay_requests_but_never_keys() {
     }
 
     // Owner cancel: queued only, once; claimed and missing are refused.
-    let r = own(&mut e, &sid, "/api/relay/requests/r_claim/cancel", json!({})).await;
+    let r = own(
+        &mut e,
+        &sid,
+        "/api/relay/requests/r_claim/cancel",
+        json!({}),
+    )
+    .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(r.body["ok"], true);
     assert_eq!(r.body["request"]["id"], "r_claim");
     assert_eq!(r.body["request"]["status"], "cancelled");
     assert_eq!(r.body["request"]["from"]["name"], "Alpha");
     assert!(r.body["request"].get("claim_token").is_none());
-    let again = own(&mut e, &sid, "/api/relay/requests/r_claim/cancel", json!({})).await;
+    let again = own(
+        &mut e,
+        &sid,
+        "/api/relay/requests/r_claim/cancel",
+        json!({}),
+    )
+    .await;
     assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.body);
     let claimed = own(&mut e, &sid, "/api/relay/requests/r_open/cancel", json!({})).await;
     assert_eq!(claimed.status, StatusCode::CONFLICT, "{}", claimed.body);
@@ -338,7 +379,12 @@ async fn owner_lists_and_cancels_relay_requests_but_never_keys() {
         Opts::default(),
     )
     .await;
-    assert_eq!(no_csrf_get.status, StatusCode::UNAUTHORIZED, "{}", no_csrf_get.body);
+    assert_eq!(
+        no_csrf_get.status,
+        StatusCode::UNAUTHORIZED,
+        "{}",
+        no_csrf_get.body
+    );
 
     // API keys, even the most powerful one, are refused on both routes.
     let root = own(
@@ -375,4 +421,129 @@ async fn owner_lists_and_cancels_relay_requests_but_never_keys() {
     )
     .await;
     assert_eq!(key_post.status, StatusCode::FORBIDDEN, "{}", key_post.body);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn owner_approves_held_relay_request_and_api_keys_are_refused() {
+    let mut e = env("relay_approve");
+    let sid = owner(&mut e).await;
+    let alpha = own(
+        &mut e,
+        &sid,
+        "/api/keys",
+        json!({"name": "Alpha", "scopes": ["mcp", "read", "write"]}),
+    )
+    .await;
+    let alpha_id = alpha.body["id"].as_str().unwrap().to_string();
+    let beta = own(
+        &mut e,
+        &sid,
+        "/api/keys",
+        json!({"name": "Beta", "scopes": ["mcp", "read", "write"]}),
+    )
+    .await;
+    let beta_id = beta.body["id"].as_str().unwrap().to_string();
+    let now = memora_state::now();
+    e.st.db
+        .write(|tx| {
+            memora_state::relay::insert(
+                tx,
+                &memora_state::relay::NewRequest {
+                    id: "r_held",
+                    from_key: &alpha_id,
+                    to_key: &beta_id,
+                    from_session: None,
+                    body: "deploy",
+                    depth: 0,
+                    root_id: None,
+                    expires_at: now + 3600,
+                    idempotency_key: None,
+                    kind: "task",
+                    risk_hint: Some("high"),
+                    policy_risk: Some("high"),
+                    needs_approval: true,
+                    action: Some("deploy"),
+                },
+                now,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let approve = own(
+        &mut e,
+        &sid,
+        "/api/relay/requests/r_held/approve",
+        json!({}),
+    )
+    .await;
+    assert_eq!(approve.status, StatusCode::OK, "{}", approve.body);
+    assert_eq!(approve.body["ok"], true);
+    assert_eq!(approve.body["request"]["approved_at"].is_number(), true);
+    assert_eq!(approve.body["request"]["kind"], "task");
+    assert_eq!(approve.body["request"]["needs_approval"], true);
+    let second = own(
+        &mut e,
+        &sid,
+        "/api/relay/requests/r_held/approve",
+        json!({}),
+    )
+    .await;
+    assert_eq!(second.status, StatusCode::CONFLICT, "{}", second.body);
+    let missing = own(
+        &mut e,
+        &sid,
+        "/api/relay/requests/r_missing/approve",
+        json!({}),
+    )
+    .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND, "{}", missing.body);
+
+    let claimed =
+        e.st.db
+            .write(|tx| memora_state::relay::claim_next(tx, &beta_id, "tok", 120, now + 1))
+            .unwrap()
+            .unwrap();
+    assert_eq!(claimed.id, "r_held");
+
+    let root = own(
+        &mut e,
+        &sid,
+        "/api/keys",
+        json!({"name": "Root", "scopes": ["mcp", "read", "write", "admin"]}),
+    )
+    .await;
+    let key = root.body["key"].as_str().unwrap().to_string();
+    let denied = call(
+        &mut e,
+        Method::POST,
+        "/api/relay/requests/r_held/approve",
+        Some(json!({})),
+        Opts {
+            key: Some(&key),
+            same_origin: true,
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN, "{}", denied.body);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn webhook_catalogue_exposes_relay_events() {
+    let mut e = env("relay_webhooks");
+    let sid = owner(&mut e).await;
+    let listed = see(&mut e, &sid, "/api/webhooks").await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+    let cats = listed.body["categories"].as_array().unwrap();
+    let agents = cats.iter().find(|c| c["id"] == "agents").unwrap();
+    let ids: Vec<&str> = agents["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ev| ev["id"].as_str().unwrap())
+        .collect();
+    for expected in ["relay.asked", "relay.answered", "relay.failed"] {
+        assert!(ids.contains(&expected), "missing {expected} in {ids:?}");
+    }
 }

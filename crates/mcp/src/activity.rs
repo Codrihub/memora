@@ -57,7 +57,6 @@ const READ_ONLY: &[&str] = &[
     "get_folder_meta",
     "list_actors",
     "list_agents",
-    "check_inbox",
     "get_reply",
     "get_todos",
     "list_images",

@@ -87,7 +87,7 @@ pub fn key_presets() -> Vec<KeyPreset> {
                 "get_logs", "search_logs", "get_events", "presence", "get_folder_meta",
                 "folder_stats", "kanban_list_boards", "kanban_get_board", "kanban_due",
                 "list_outside", "get_locks",
-                "list_agents", "check_inbox", "get_reply",
+                "list_agents", "get_reply",
             ]),
             scopes: &["mcp", "read"],
         },
@@ -1106,6 +1106,19 @@ impl McpServer {
     /// synced into `db` ([`sync_catalog`]).
     pub fn new(store: Arc<Mutex<MemoryStore>>, db: Db) -> Self {
         let relay = memora_relay::Relay::new(db.clone());
+        memora_relay::listen(Box::new(|ev| {
+            signal::relay(signal::RelaySignal {
+                event: ev.event,
+                request_id: ev.request_id,
+                from_id: ev.from_id,
+                from_name: ev.from_name,
+                to_id: ev.to_id,
+                to_name: ev.to_name,
+                status: ev.status,
+                depth: ev.depth,
+                held: ev.held,
+            });
+        }));
         let srv = Self {
             store,
             aliases: Arc::new(Mutex::new(Vec::new())),
@@ -1144,6 +1157,14 @@ impl McpServer {
         request_id: &str,
     ) -> anyhow::Result<memora_relay::OwnerCancel> {
         self.relay.owner_cancel(request_id)
+    }
+
+    /// Approve a held relay request from the owner's browser.
+    pub fn relay_owner_approve(
+        &self,
+        request_id: &str,
+    ) -> anyhow::Result<memora_relay::OwnerApprove> {
+        self.relay.owner_approve(request_id)
     }
 
     /// [`path_hook`], and approvals that wait for a note or folder wait for it at its new place.

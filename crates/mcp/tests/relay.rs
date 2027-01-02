@@ -147,7 +147,10 @@ fn relay_tools_are_server_identified_and_require_api_key() {
     let srv = server(&dir);
     let names = listed_names(&srv, &a());
     for t in RELAY_TOOLS {
-        assert!(names.iter().any(|n| n == t), "tools/list lacks {t}: {names:?}");
+        assert!(
+            names.iter().any(|n| n == t),
+            "tools/list lacks {t}: {names:?}"
+        );
     }
 
     let t = fails(&srv, &owner(), "list_agents", json!({}));
@@ -215,6 +218,128 @@ fn relay_roundtrip_via_mcp_tools() {
 }
 
 #[test]
+fn ask_idempotency_key_is_optional_and_sender_scoped() {
+    let dir = scratch("idempotency");
+    let srv = server(&dir);
+    let first = ok(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "original", "idempotency_key": " retry-1 "}),
+    );
+    let first_id = first["id"].as_str().unwrap().to_string();
+
+    let retry = ok(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_c", "message": "changed", "idempotency_key": "retry-1"}),
+    );
+    assert_eq!(retry["id"], first_id);
+    assert_eq!(retry["to"]["id"], "k_b");
+    let row = srv
+        .db()
+        .read(|conn| memora_state::relay::get(conn, &first_id))
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.body, "original");
+    assert_eq!(row.idempotency_key.as_deref(), Some("retry-1"));
+
+    let from_b = ok(
+        &srv,
+        &b(),
+        "ask",
+        json!({"to": "k_a", "message": "from b", "idempotency_key": "retry-1"}),
+    );
+    assert_ne!(from_b["id"], first_id);
+
+    let unkeyed_1 = ok(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "unkeyed"}),
+    );
+    let unkeyed_2 = ok(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "unkeyed"}),
+    );
+    assert_ne!(unkeyed_1["id"], unkeyed_2["id"]);
+
+    fails(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "blank key", "idempotency_key": ""}),
+    );
+    fails(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_b", "message": "long key", "idempotency_key": "x".repeat(129)}),
+    );
+}
+
+#[test]
+fn ask_risk_fields_validate_and_check_inbox_exposes_policy_metadata() {
+    let dir = scratch("risk");
+    let srv = server(&dir);
+    let held = ok(
+        &srv,
+        &a(),
+        "ask",
+        json!({
+            "to": "k_b",
+            "message": "unknown task",
+            "kind": "task",
+            "action": "custom"
+        }),
+    );
+    assert_eq!(held["policy_risk"], "high");
+    assert_eq!(held["needs_approval"], true);
+    assert_eq!(
+        ok(&srv, &b(), "check_inbox", json!({}))["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    let got = ok(&srv, &a(), "get_reply", json!({"request_id": held["id"]}));
+    assert_eq!(got["kind"], "task");
+    assert_eq!(got["needs_approval"], true);
+
+    for (field, value) in [
+        ("kind", json!("other")),
+        ("risk_hint", json!("critical")),
+        ("action", json!("Deploy")),
+        ("action", json!("x".repeat(65))),
+    ] {
+        let mut args = json!({"to": "k_b", "message": "invalid"});
+        args[field] = value;
+        let t = fails(&srv, &a(), "ask", args);
+        assert!(!t.is_empty());
+    }
+
+    let event = ok(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_c", "message": "one-way update", "kind": "event"}),
+    );
+    assert_eq!(event["kind"], "event");
+    let inbox = ok(&srv, &c(), "check_inbox", json!({}));
+    assert_eq!(inbox["items"][0]["id"], event["id"]);
+    assert_eq!(inbox["items"][0]["claim_token"], Value::Null);
+    assert_eq!(inbox["items"][0]["kind"], "event");
+    assert_eq!(inbox["items"][0]["status"], "answered");
+    assert_eq!(
+        ok(&srv, &a(), "get_reply", json!({"request_id": event["id"]}))["status"],
+        "answered"
+    );
+}
+
+#[test]
 fn relay_mcp_arguments_and_identity_are_enforced() {
     let dir = scratch("identity");
     let srv = server(&dir);
@@ -228,6 +353,8 @@ fn relay_mcp_arguments_and_identity_are_enforced() {
         "ask",
         json!({"to": "k_b", "message": "hi", "wait_seconds": 99}),
     );
+    assert!(t.contains("wait_seconds"), "{t}");
+    let t = fails(&srv, &b(), "check_inbox", json!({"wait_seconds": 21}));
     assert!(t.contains("wait_seconds"), "{t}");
 
     // Identity comes from the key, not the display name or a session id.
@@ -263,7 +390,10 @@ fn relay_reply_rejects_wrong_and_stale_claim_tokens() {
     let asked = ok(&srv, &a(), "ask", json!({"to": "k_b", "message": "hold"}));
     let id = asked["id"].as_str().unwrap().to_string();
     let inbox = ok(&srv, &b(), "check_inbox", json!({}));
-    let token = inbox["items"][0]["claim_token"].as_str().unwrap().to_string();
+    let token = inbox["items"][0]["claim_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
 
     // Wrong token while claimed leaves the request claimed and unanswered.
     let t = fails(
@@ -311,7 +441,12 @@ fn relay_depth_and_wait_through_tools() {
     let dir = scratch("depth");
     let srv = Arc::new(server(&dir));
     let actors = [a(), b(), c()];
-    let r0 = ok(&srv, &actors[0], "ask", json!({"to": "k_b", "message": "level 0"}));
+    let r0 = ok(
+        &srv,
+        &actors[0],
+        "ask",
+        json!({"to": "k_b", "message": "level 0"}),
+    );
     let mut prev = r0["id"].as_str().unwrap().to_string();
     // depth 0..=4 are allowed: walk a->b->c->a->b->c with parent_id.
     for level in 1..=4usize {
@@ -393,11 +528,33 @@ fn relay_depth_and_wait_through_tools() {
 }
 
 #[test]
+fn check_inbox_long_poll_claims_a_request_after_it_arrives() {
+    let dir = scratch("inbox-wait");
+    let srv = Arc::new(server(&dir));
+    let sender = srv.clone();
+    let handle = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        ok(
+            &sender,
+            &a(),
+            "ask",
+            json!({"to": "k_b", "message": "wake up"}),
+        )
+    });
+
+    let inbox = ok(&srv, &b(), "check_inbox", json!({"wait_seconds": 2}));
+    handle.join().unwrap();
+    assert_eq!(inbox["items"].as_array().unwrap().len(), 1);
+    assert_eq!(inbox["items"][0]["body"], "wake up");
+    assert_eq!(inbox["items"][0]["attempts"], 1);
+}
+
+#[test]
 fn relay_tools_are_in_presets_groups_and_scopes() {
-    for read in ["list_agents", "check_inbox", "get_reply"] {
+    for read in ["list_agents", "get_reply"] {
         assert_eq!(memora_mcp::required_scope(read), None, "{read}");
     }
-    for write in ["ask", "reply", "cancel"] {
+    for write in ["ask", "check_inbox", "reply", "cancel"] {
         assert_eq!(memora_mcp::required_scope(write), Some("write"), "{write}");
     }
     let presets = memora_mcp::key_presets();
@@ -414,10 +571,11 @@ fn relay_tools_are_in_presets_groups_and_scopes() {
             .collect()
     };
     let reader = tools("reader");
-    for t in ["list_agents", "check_inbox", "get_reply"] {
+    for t in ["list_agents", "get_reply"] {
         assert!(reader.iter().any(|n| n == t), "reader lacks {t}");
     }
     assert!(!reader.iter().any(|n| n == "ask"));
+    assert!(!reader.iter().any(|n| n == "check_inbox"));
     let notes = tools("notes");
     for t in RELAY_TOOLS {
         assert!(notes.iter().any(|n| n == t), "notes lacks {t}");
@@ -440,6 +598,6 @@ fn relay_tools_are_in_presets_groups_and_scopes() {
     let dir = scratch("presets");
     let srv = server(&dir);
     let names = listed_names(&srv, &reader_key);
-    assert!(names.iter().any(|n| n == "check_inbox"), "{names:?}");
+    assert!(!names.iter().any(|n| n == "check_inbox"), "{names:?}");
     assert!(!names.iter().any(|n| n == "ask"), "{names:?}");
 }

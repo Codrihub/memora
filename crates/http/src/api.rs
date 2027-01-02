@@ -1828,6 +1828,20 @@ fn agent_choices(b: &Value) -> Result<AgentChoices, String> {
     Ok((agents, others))
 }
 
+fn profile_warning(key_id: &str, operation: &str, result: std::io::Result<()>) {
+    if let Err(error) = result {
+        tracing::warn!(key_id, operation, %error, "could not update agent profile");
+    }
+}
+
+fn request_mcp_url(headers: &HeaderMap) -> String {
+    crate::profiles::mcp_url(
+        headers
+            .get(header::HOST)
+            .and_then(|value| value.to_str().ok()),
+    )
+}
+
 /// `POST /api/keys` `{name}` -> `{ok:true,id,key}` (the key is shown ONCE).
 async fn h_api_key_create(
     State(st): State<AppState>,
@@ -1912,6 +1926,19 @@ async fn h_api_key_create(
         Err(e) => return db_err(e, "key not found"),
     };
     cache::reload(&st, Domain::Keys);
+    if !st.profiles_dir.as_os_str().is_empty() {
+        profile_warning(
+            &id,
+            "create",
+            crate::profiles::write_profile(
+                &st.profiles_dir,
+                &id,
+                &name,
+                &raw,
+                &request_mcp_url(&headers),
+            ),
+        );
+    }
     Json(json!({
         "ok": true, "id": id, "key": raw, "name": name,
         "prefix": k.prefix, "persisted": true, "color": k.color,
@@ -2066,6 +2093,27 @@ async fn h_api_key_roll(
         return db_err(e, "key not found");
     }
     cache::reload(&st, Domain::Keys);
+    if !st.profiles_dir.as_os_str().is_empty() {
+        match st.db.read(|c| memora_state::keys::get(c, &id)) {
+            Ok(Some(key_row)) => profile_warning(
+                &id,
+                "roll",
+                crate::profiles::rotate_profile(
+                    &st.profiles_dir,
+                    &id,
+                    &key_row.name,
+                    &raw,
+                    &request_mcp_url(&headers),
+                ),
+            ),
+            Ok(None) => {
+                tracing::warn!(key_id = %id, "rolled API key was not found for its agent profile")
+            }
+            Err(error) => {
+                tracing::warn!(key_id = %id, %error, "could not load rolled API key for its agent profile")
+            }
+        }
+    }
     Json(json!({
         "ok": true, "id": id, "key": raw, "prefix": prefix, "persisted": true,
     }))
@@ -2101,8 +2149,9 @@ async fn h_api_key_update(
         return bad("send either ask_first or scopes, not both");
     }
     let perms_changed = tools.is_some() || scopes.is_some() || ask_first.is_some();
+    let requested_name = body_str(&b, "name");
     let patch = memora_state::keys::KeyPatch {
-        name: body_str(&b, "name"),
+        name: requested_name.clone(),
         enabled: b.get("enabled").and_then(|x| x.as_bool()),
         scopes: scopes.as_deref().map(cache::scopes_from_names),
         tools: tools.as_ref().map(cache::grant_to_db),
@@ -2134,6 +2183,15 @@ async fn h_api_key_update(
         Err(e) => return db_err(e, "key not found"),
     };
     cache::reload(&st, Domain::Keys);
+    if !st.profiles_dir.as_os_str().is_empty() {
+        if let Some(name) = requested_name {
+            profile_warning(
+                &id,
+                "rename",
+                crate::profiles::rename_profile(&st.profiles_dir, &id, &name),
+            );
+        }
+    }
     Json(json!({
         "ok": true, "id": id, "name": out.name, "enabled": out.enabled, "color": out.color,
         "tools": cache::grant_from_db(&out.tools).to_value(),
@@ -2207,6 +2265,13 @@ async fn h_api_key_delete(
         return db_err(e, "key not found");
     }
     cache::reload(&st, Domain::Keys);
+    if !st.profiles_dir.as_os_str().is_empty() {
+        profile_warning(
+            &id,
+            "delete",
+            crate::profiles::remove_profile(&st.profiles_dir, &id),
+        );
+    }
     Json(json!({"ok": true, "id": id, "persisted": true})).into_response()
 }
 
@@ -2232,6 +2297,40 @@ async fn h_api_key_restore(
         return db_err(e, "no deleted key with that id");
     }
     cache::reload(&st, Domain::Keys);
+    if !st.profiles_dir.as_os_str().is_empty() {
+        match st.db.read(|c| memora_state::keys::get(c, &id)) {
+            Ok(Some(key_row)) => match st.db.read(|c| memora_state::keys::get_secret(c, &id)) {
+                Ok(Some(sealed)) => match crate::secrets::open(st.db.state_dir(), &sealed) {
+                    Some(raw) => profile_warning(
+                        &id,
+                        "restore",
+                        crate::profiles::write_profile(
+                            &st.profiles_dir,
+                            &id,
+                            &key_row.name,
+                            &raw,
+                            &request_mcp_url(&headers),
+                        ),
+                    ),
+                    None => {
+                        tracing::warn!(key_id = %id, "could not open restored API key secret for its agent profile")
+                    }
+                },
+                Ok(None) => {
+                    tracing::warn!(key_id = %id, "restored API key has no stored secret for its agent profile")
+                }
+                Err(error) => {
+                    tracing::warn!(key_id = %id, %error, "could not load restored API key secret for its agent profile")
+                }
+            },
+            Ok(None) => {
+                tracing::warn!(key_id = %id, "restored API key was not found for its agent profile")
+            }
+            Err(error) => {
+                tracing::warn!(key_id = %id, %error, "could not load restored API key for its agent profile")
+            }
+        }
+    }
     Json(json!({"ok": true, "id": id, "persisted": true})).into_response()
 }
 
@@ -2258,6 +2357,13 @@ async fn h_api_key_purge(
         return db_err(e, "no deleted key with that id");
     }
     cache::reload(&st, Domain::Keys);
+    if !st.profiles_dir.as_os_str().is_empty() {
+        profile_warning(
+            &id,
+            "purge",
+            crate::profiles::remove_profile(&st.profiles_dir, &id),
+        );
+    }
     Json(json!({"ok": true, "id": id, "persisted": true})).into_response()
 }
 

@@ -5,9 +5,7 @@
 //! always the caller's API key — there is no sender argument.
 
 use crate::{Caller, ToolSpec};
-use memora_relay::{
-    Actor, Relay, DEFAULT_LEASE_SECONDS, DEFAULT_TTL_SECONDS,
-};
+use memora_relay::{Actor, Relay, DEFAULT_LEASE_SECONDS, DEFAULT_TTL_SECONDS};
 use serde_json::{json, Value};
 
 fn spec(
@@ -27,6 +25,14 @@ fn spec(
     }
 }
 
+fn optional_text_arg<'a>(args: &'a Value, key: &str) -> anyhow::Result<Option<&'a str>> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.as_str())),
+        Some(_) => anyhow::bail!("{key} must be a string"),
+    }
+}
+
 pub fn specs() -> Vec<ToolSpec> {
     let request_id = || json!({"type":"string","description":"Request id (r_...)"});
     vec![
@@ -41,11 +47,15 @@ pub fn specs() -> Vec<ToolSpec> {
         spec(
             "ask",
             "relay",
-            "Queue a request from you to another agent; with `wait_seconds`, wait up to 20 seconds for its reply. `to` is an agent id or unique name, `parent_id` is the request you are answering, and `ttl_seconds` (60-86400) is how long the request stays open.",
+            "Queue an ASK (default), TASK, or one-way EVENT. TASK requires a recognized action for automatic classification; unknown actions are held for owner approval. With `wait_seconds`, wait up to 20 seconds for a reply (not supported for EVENT).",
             "To ask another agent something or hand it a task.",
             json!({
                 "to": {"type":"string","description":"Agent id or unique name (see list_agents)"},
                 "message": {"type":"string","description":"What you are asking (at most 4000 characters)"},
+                "idempotency_key": {"type":"string","minLength":1,"maxLength":128,"description":"Optional retry key scoped to your API key; whitespace is trimmed"},
+                "kind": {"type":"string","enum":["ask","task","event"],"default":"ask"},
+                "action": {"type":"string","maxLength":64,"pattern":"^[a-z0-9_-]+$","description":"Structured action: read/analyze/docs, code/config/notes-write, deploy/delete/access-change"},
+                "risk_hint": {"type":"string","enum":["low","medium","high"],"description":"Optional risk floor; cannot lower the policy risk"},
                 "parent_id": {"type":"string","description":"Request id you are answering, to continue its chain"},
                 "wait_seconds": {"type":"integer","default":0,"minimum":0,"maximum":20,"description":"Seconds to wait for a reply (0 = return at once)"},
                 "ttl_seconds": {"type":"integer","default":3600,"minimum":60,"maximum":86400}
@@ -55,11 +65,18 @@ pub fn specs() -> Vec<ToolSpec> {
         spec(
             "check_inbox",
             "relay",
-            "Claim up to `limit` queued requests addressed to you, oldest first, each with a claim token and a lease (`lease_seconds`). Claimed requests expire back to the queue after the lease unless you reply.",
+            "Claim up to `limit` eligible queued requests addressed to you, oldest first. Requests held for owner approval are omitted; EVENT items are delivered once without a claim token.",
             "To pick up requests other agents sent you.",
             json!({
                 "limit": {"type":"integer","default":5,"minimum":1,"maximum":20},
-                "lease_seconds": {"type":"integer","default":120,"minimum":30,"maximum":600}
+                "lease_seconds": {"type":"integer","default":120,"minimum":30,"maximum":600},
+                "wait_seconds": {
+                    "type":"integer",
+                    "default":0,
+                    "minimum":0,
+                    "maximum":20,
+                    "description":"Seconds to wait for a request when the inbox is empty (0 = return at once)"
+                }
             }),
             &[],
         ),
@@ -104,10 +121,14 @@ pub fn call(relay: &Relay, caller: &Caller, name: &str, args: &Value) -> anyhow:
     let text = |k: &str| args[k].as_str().unwrap_or("");
     match name {
         "list_agents" => relay.list_agents(&me),
-        "ask" => relay.ask(
+        "ask" => relay.ask_with_options(
             &me,
             text("to"),
             text("message"),
+            optional_text_arg(args, "idempotency_key")?,
+            optional_text_arg(args, "kind")?.unwrap_or("ask"),
+            optional_text_arg(args, "action")?,
+            optional_text_arg(args, "risk_hint")?,
             Some(text("parent_id")).filter(|s| !s.trim().is_empty()),
             args["wait_seconds"].as_u64().unwrap_or(0),
             args["ttl_seconds"].as_i64().unwrap_or(DEFAULT_TTL_SECONDS),
@@ -115,7 +136,10 @@ pub fn call(relay: &Relay, caller: &Caller, name: &str, args: &Value) -> anyhow:
         "check_inbox" => relay.check_inbox(
             &me,
             args["limit"].as_u64().unwrap_or(5) as usize,
-            args["lease_seconds"].as_i64().unwrap_or(DEFAULT_LEASE_SECONDS),
+            args["lease_seconds"]
+                .as_i64()
+                .unwrap_or(DEFAULT_LEASE_SECONDS),
+            args["wait_seconds"].as_u64().unwrap_or(0),
         ),
         "reply" => relay.reply(
             &me,
