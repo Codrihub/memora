@@ -4,6 +4,8 @@
 # --- Runtime data: never commit a vault or gateway state ---
 /data/
 /state/
+/state_8401/
+/memora_8401.exe
 /vault/
 *.sqlite
 *.sqlite3
@@ -46,3 +48,6 @@ web/dist/
 
 # web test bundle
 web/.test-build/
+
+# Editor-local config (may contain local API keys)
+/.vscode/
