@@ -141,6 +141,26 @@ fn listed_names(srv: &McpServer, caller: &Caller) -> Vec<String> {
         .collect()
 }
 
+/// What an agent reads when a tool call is refused: refusals arrive either as an RPC error or
+/// as `isError` in the result, and both read the same to the agent.
+fn refusal(srv: &McpServer, caller: &Caller, name: &str, args: Value) -> String {
+    let req = RpcRequest {
+        jsonrpc: Some("2.0".into()),
+        id: Some(json!(1)),
+        method: "tools/call".into(),
+        params: json!({"name": name, "arguments": args}),
+    };
+    let r = serde_json::to_value(srv.handle_as(&req, caller)).unwrap();
+    if let Some(e) = r.get("error") {
+        return e["message"].as_str().unwrap_or_default().to_string();
+    }
+    assert_eq!(r["result"]["isError"], true, "{name} was not refused: {r}");
+    r["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
+}
+
 #[test]
 fn relay_tools_are_server_identified_and_require_api_key() {
     let dir = scratch("ident");
@@ -600,4 +620,80 @@ fn relay_tools_are_in_presets_groups_and_scopes() {
     let names = listed_names(&srv, &reader_key);
     assert!(!names.iter().any(|n| n == "check_inbox"), "{names:?}");
     assert!(!names.iter().any(|n| n == "ask"), "{names:?}");
+}
+
+/// An ask-first key holds no `write` scope. Relay needs `write` both to be a target
+/// (`relay_keys` filters on it) and to call `check_inbox`/`reply`, so such a key can neither be
+/// sent a request nor take one and leave it half-answered: every path is refused before a claim
+/// token exists, while its read tools keep working. (In the reviewed snapshot `check_inbox` was
+/// still a read tool, which is exactly how an ask-first key could claim but never answer.)
+#[test]
+fn ask_first_key_is_refused_inbox_and_reply_and_is_not_a_relay_target() {
+    let dir = scratch("ask-first");
+    let srv = server(&dir);
+    srv.db()
+        .write(|tx| {
+            memora_state::keys::create(
+                tx,
+                &memora_state::keys::NewApiKey {
+                    id: "k_d".to_string(),
+                    name: "ask-first-agent".to_string(),
+                    hash: format!("{:064x}", 4),
+                    prefix: "mem_4x".to_string(),
+                    scopes: [
+                        memora_state::keys::Scope::Mcp,
+                        memora_state::keys::Scope::Read,
+                    ]
+                    .into(),
+                    tools: memora_state::keys::ToolGrant::All,
+                },
+                1,
+            )?;
+            memora_state::settings::set_ask_first(tx, "k_d", true)?;
+            Ok(())
+        })
+        .unwrap();
+    let d = Caller::key(
+        "k_d",
+        KeyPermissions {
+            enabled: true,
+            scopes: ["mcp", "read"].iter().map(|s| s.to_string()).collect(),
+            tools: ToolGrant::All,
+        },
+        None,
+    )
+    .named("ask-first-agent");
+
+    // Not a relay target: a key without `write` scope cannot be sent a request at all,
+    // so nothing ever waits on it half-answered.
+    let t = refusal(
+        &srv,
+        &a(),
+        "ask",
+        json!({"to": "k_d", "message": "please handle"}),
+    );
+    assert!(t.contains("agent not found"), "{t}");
+
+    // And it cannot take or answer a request itself: refused before any claim token exists.
+    let t = refusal(&srv, &d, "check_inbox", json!({}));
+    assert!(t.contains("asks before it changes anything"), "{t}");
+    let t = refusal(
+        &srv,
+        &d,
+        "reply",
+        json!({
+            "request_id": "r_never",
+            "claim_token": "never-issued",
+            "status": "answered",
+            "message": "x"
+        }),
+    );
+    assert!(t.contains("asks before it changes anything"), "{t}");
+
+    // The tools it does have still answer.
+    ok(&srv, &d, "list_agents", json!({}));
+
+    // Relay between ordinary keys is unaffected.
+    let asked = ok(&srv, &a(), "ask", json!({"to": "k_b", "message": "hi"}));
+    assert_eq!(asked["status"], "queued");
 }
