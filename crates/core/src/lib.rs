@@ -13,7 +13,7 @@ pub use search::SearchPage;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -211,6 +211,10 @@ pub struct MemoryStore {
     /// Parsed facts per note ([`NoteMeta`]), validated by (mtime, size) and pruned to the
     /// current walk; also the search index. Shared by [`MemoryStore::snapshot`] copies.
     link_cache: Arc<std::sync::Mutex<HashMap<PathBuf, LinkCacheEntry>>>,
+    /// Directory listing cache: folder -> (mtime, len, entries). Valid only when the
+    /// folder's mtime is older than `RACY_WINDOW` seconds, because a change that lands
+    /// in the same timestamp tick as the listing would otherwise look unchanged.
+    dir_cache: Arc<std::sync::Mutex<HashMap<PathBuf, DirListing>>>,
     /// Paths the current caller may see (`None` = the owner, everything). Set only for
     /// the length of one locked call by [`privacy::lock_as`].
     pub(crate) view: Option<std::sync::Arc<dyn privacy::PathView>>,
@@ -224,12 +228,20 @@ struct LinkCacheEntry {
     meta: Arc<NoteMeta>,
 }
 
+/// Cached listing of one folder: `(mtime, len, entries)`, entries as `(name, is_dir)` in
+/// `read_dir` order (which is the walk order `WalkDir` produces).
+type DirListing = (Option<std::time::SystemTime>, u64, Vec<(String, bool)>);
+
+/// A folder whose mtime is this fresh is listed again on every walk (racy-clean rule).
+const RACY_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
+
 impl MemoryStore {
     pub fn new<P: AsRef<Path>>(root: P) -> Self {
         let root = root.as_ref().to_path_buf();
         Self {
             root,
             link_cache: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            dir_cache: Arc::new(std::sync::Mutex::new(HashMap::new())),
             view: None,
             hook: None,
         }
@@ -258,37 +270,73 @@ impl MemoryStore {
 
     /// Walk every note, hidden or not (index maintenance only; never shown to a caller),
     /// in filesystem walk order, which first-found tie-breaks (`get_hubs`) rely on.
+    /// Folders unchanged for longer than the racy window come from `dir_cache`, so an
+    /// idle folder is not listed again; recent changes are always re-read. Dot entries
+    /// are skipped and symlinks are not followed or listed, like `WalkDir` did here.
     fn walk_all(&self) -> Vec<(String, String, PathBuf)> {
         let mut out = Vec::new();
-        for entry in WalkDir::new(&self.root)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| {
-                if e.depth() == 0 {
-                    return true;
-                }
-                let n = e.file_name().to_string_lossy();
-                !n.starts_with('.')
-            })
-            .filter_map(Result::ok)
-        {
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            let fname = entry.file_name().to_string_lossy().to_string();
-            if !fname.ends_with(".md") {
-                continue;
-            }
-            let full = entry.path().to_path_buf();
-            let rel = full
-                .strip_prefix(&self.root)
-                .unwrap_or(&full)
-                .to_string_lossy()
-                .replace('\\', "/");
-            let name = fname.trim_end_matches(".md").to_string();
-            out.push((rel, name, full));
+        let mut visited = HashSet::new();
+        let mut cache = self.dir_cache.lock().unwrap_or_else(|e| e.into_inner());
+        self.walk_dir(&self.root, &mut out, &mut cache, &mut visited);
+        if cache.len() > visited.len() * 2 + 64 {
+            cache.retain(|p, _| visited.contains(p));
         }
         out
+    }
+
+    fn walk_dir(
+        &self,
+        dir: &Path,
+        out: &mut Vec<(String, String, PathBuf)>,
+        cache: &mut HashMap<PathBuf, DirListing>,
+        visited: &mut HashSet<PathBuf>,
+    ) {
+        visited.insert(dir.to_path_buf());
+        let (mtime, len) = match fs::metadata(dir) {
+            Ok(m) => (m.modified().ok(), m.len()),
+            Err(_) => return,
+        };
+        let now = std::time::SystemTime::now();
+        let fresh = mtime.is_some_and(|t| now.duration_since(t).is_ok_and(|age| age > RACY_WINDOW));
+        let cached = fresh && matches!(cache.get(dir), Some((t, l, _)) if *t == mtime && *l == len);
+        if !cached {
+            let mut entries = Vec::new();
+            if let Ok(rd) = fs::read_dir(dir) {
+                for e in rd.flatten() {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    if name.starts_with('.') {
+                        continue;
+                    }
+                    // `file_type` does not follow symlinks: a symlink is neither a folder
+                    // nor a note, the same as WalkDir's `follow_links(false)` walk.
+                    let Ok(ft) = e.file_type() else { continue };
+                    if ft.is_dir() {
+                        entries.push((name, true));
+                    } else if ft.is_file() && name.ends_with(".md") {
+                        entries.push((name, false));
+                    }
+                }
+            }
+            cache.insert(dir.to_path_buf(), (mtime, len, entries));
+        }
+        let entries = cache
+            .get(dir)
+            .map(|(_, _, e)| e.clone())
+            .unwrap_or_default();
+        for (name, is_dir) in entries {
+            let full = dir.join(&name);
+            if is_dir {
+                self.walk_dir(&full, out, cache, visited);
+            } else {
+                let rel = full
+                    .strip_prefix(&self.root)
+                    .unwrap_or(&full)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let stem = name.trim_end_matches(".md").to_string();
+                out.push((rel, stem, full));
+            }
+        }
     }
 
     /// Every folder the current caller may see, empty ones included, as sorted
