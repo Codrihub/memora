@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Folder listing cache:** a walk reuses a folder's listing (`read_dir` names and kinds) when the folder's mtime and size are unchanged and older than a 2 second racy window, so an idle vault does one `stat` per folder instead of a `read_dir` per folder on every call; folders that changed — and any folder changed within the last 2 seconds, which the window covers — are listed again, so a change never goes unseen.
+
 ## [3.5.3] - 2026-12-29
 
 A small round for chats with Mnemo: answer one exact message, choose how far it may go, keep the queue in order, and

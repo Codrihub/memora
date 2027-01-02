@@ -34,7 +34,10 @@ through the UI and one made through an agent take the same code path.
 
 - `walk()` enumerates `.md` files under the vault root, skipping dot
   directories. Walk order is stable, so tools that depend on first-hit order
-  behave deterministically.
+  behave deterministically. A folder's listing is cached until the folder's
+  mtime or size changes, and a folder whose mtime is within the last 2 seconds
+  is always listed again (the racy-clean window), so a cached listing never
+  hides a change.
 - Parsing: wikilinks, inline tags, frontmatter tags, and frontmatter fields.
 - The note index: parsed facts per note (links, tags, frontmatter, text,
   checklist items) kept in memory and checked against each file's mtime and
