@@ -77,6 +77,7 @@ import { hushToasts, initToasts, notify, toast } from './toast';
 import { toastPrefs } from './storage';
 import { wireApprovals } from './control/review';
 import { renderApprovals } from './views/approvals';
+import { renderRelay } from './views/relay';
 import { renderSchedules } from './views/schedules';
 import { renderWebhooks } from './views/webhooks';
 import { renderMnemoLog } from './views/mnemo-log';
@@ -301,6 +302,7 @@ async function boot(): Promise<void> {
   registerView('chats', renderAllChats);
   registerView('mnemolog', renderMnemoLog);
   registerView('approvals', renderApprovals);
+  registerView('relay', renderRelay);
   registerView('webhooks', renderWebhooks);
   registerView('trash', renderTrash);
   registerView('boards', renderBoards);

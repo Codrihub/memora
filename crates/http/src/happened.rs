@@ -125,6 +125,24 @@ pub(crate) const EVENTS: &[Event] = &[
         "tool switched on or off",
         "tools switched on or off",
     ),
+    e(
+        "agents",
+        "relay.asked",
+        "relay request sent",
+        "relay requests sent",
+    ),
+    e(
+        "agents",
+        "relay.answered",
+        "relay request answered",
+        "relay requests answered",
+    ),
+    e(
+        "agents",
+        "relay.failed",
+        "relay request failed",
+        "relay requests failed",
+    ),
     e("access", "signin.ok", "sign-in", "sign-ins"),
     e(
         "access",
@@ -375,6 +393,9 @@ pub(crate) fn listen() -> Option<mpsc::Receiver<News>> {
                 tell(i);
             }
         }
+        signal::Signal::Relay(r) => {
+            tell(relay_item(r));
+        }
     }));
     did::listen(Box::new(|d| put(News::Did(d))));
     memora_state::activity::listen(Box::new(|event, actor, detail| {
@@ -388,6 +409,36 @@ pub(crate) fn listen() -> Option<mpsc::Receiver<News>> {
         }
     }));
     Some(rx)
+}
+
+fn relay_item(r: signal::RelaySignal) -> Item {
+    let (by, summary) = if r.event == "relay.asked" {
+        (
+            By::Agent {
+                id: r.from_id,
+                name: r.from_name.clone(),
+            },
+            format!(
+                "{} -> {} ({}, depth {})",
+                r.from_name, r.to_name, r.request_id, r.depth
+            ) + if r.held { " (held for approval)" } else { "" },
+        )
+    } else {
+        (
+            By::Agent {
+                id: r.to_id,
+                name: r.to_name.clone(),
+            },
+            format!(
+                "{} -> {} ({}, {})",
+                r.to_name, r.from_name, r.request_id, r.status
+            ),
+        )
+    };
+    Item::new(r.event)
+        .by(by)
+        .named(&summary)
+        .page("/agents/relay")
 }
 
 /// The event an entry of the activity log is, and the page it is about.
@@ -871,5 +922,57 @@ mod tests {
         assert_eq!(compare(&new, &new), []);
         assert_eq!(compare(&of("## A\n\n- [ ] x\n"), &of("## A\n")).len(), 1);
         assert!(cards("# Just a note\n\n- [ ] x\n").is_none());
+    }
+
+    #[test]
+    fn relay_events_are_in_catalogue_and_never_carry_message_body() {
+        for id in ["relay.asked", "relay.answered", "relay.failed"] {
+            let ev = event(id).expect(id);
+            assert_eq!(ev.category, "agents");
+        }
+        let asked = relay_item(signal::RelaySignal {
+            event: "relay.asked",
+            request_id: "r_test1".into(),
+            from_id: "k_a".into(),
+            from_name: "Alpha".into(),
+            to_id: "k_b".into(),
+            to_name: "Beta".into(),
+            status: "queued".into(),
+            depth: 0,
+            held: true,
+        });
+        assert_eq!(asked.event, "relay.asked");
+        assert_eq!(asked.page.as_deref(), Some("/agents/relay"));
+        assert!(asked.name.as_deref().unwrap().contains("held for approval"));
+        assert_eq!(asked.reason, None);
+        assert_eq!(
+            asked.by,
+            By::Agent {
+                id: "k_a".into(),
+                name: "Alpha".into(),
+            }
+        );
+
+        let answered = relay_item(signal::RelaySignal {
+            event: "relay.answered",
+            request_id: "r_test1".into(),
+            from_id: "k_a".into(),
+            from_name: "Alpha".into(),
+            to_id: "k_b".into(),
+            to_name: "Beta".into(),
+            status: "answered".into(),
+            depth: 0,
+            held: false,
+        });
+        assert_eq!(answered.event, "relay.answered");
+        assert_eq!(answered.page.as_deref(), Some("/agents/relay"));
+        assert_eq!(answered.reason, None);
+        assert_eq!(
+            answered.by,
+            By::Agent {
+                id: "k_b".into(),
+                name: "Beta".into(),
+            }
+        );
     }
 }

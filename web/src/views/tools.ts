@@ -33,6 +33,7 @@ const CATEGORIES: Record<string, { label: string; desc: string }> = {
   kanban_cards: { label: t('Boards: cards and lanes'), desc: t('Add, edit, move, tick off, archive and delete cards and lanes, with links, dates, tags, checklists and colours.') },
   kanban_boards: { label: t('Boards: create and manage'), desc: t('Create boards or turn notes into boards; rename, move, copy, delete and colour them.') },
   kanban_embed: { label: t('Boards in notes'), desc: t('Embed a board in a note, or take it out.') },
+  relay: { label: t('Relay'), desc: t('Agent-to-agent requests: list agents, ask, check the inbox, reply and cancel.') },
 };
 const CAT_ORDER = Object.keys(CATEGORIES);
 

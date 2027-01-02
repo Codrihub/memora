@@ -1,0 +1,11 @@
+[package]
+name = "memora-relay"
+version.workspace = true
+edition.workspace = true
+description = "Local agent-to-agent relay policy for Memora: queue limits, target resolution, bounded waiting."
+
+[dependencies]
+memora-state = { path = "../state" }
+memora-gateway = { path = "../gateway" }
+anyhow.workspace = true
+serde_json.workspace = true

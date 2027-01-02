@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/core",
+    "crates/relay",
     "crates/mcp",
     "crates/gateway",
     "crates/http",

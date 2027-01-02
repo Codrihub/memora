@@ -71,6 +71,12 @@ Rust repositories validate first to return readable errors. The DDL is in
 | `tool` | Mirror of the MCP tool catalog, synced at server start. Tools missing from the catalog are marked `retired`. |
 | `tool_disabled` | Globally disabled tools (foreign key to `tool`). |
 
+### Agent relay
+
+| Table | Content |
+|---|---|
+| `relay_request` | Agent-to-agent request queue (MCP tools `ask`, `check_inbox`, `reply`, `get_reply`, `cancel`): `id` (`r_...`), `from_key` and `to_key` (foreign keys to `api_key`), `from_session` (the caller's `Mcp-Session-Id` for correlation), `body` (at most 4000 characters), `status` (`queued`, `claimed`, `answered`, `failed`, `expired`, `cancelled`), `depth` and `root_id` for `parent_id` chains, `claim_token`, `claimed_at`, `lease_expires_at`, `attempts`, `expires_at`, `reply`, `answered_at`, `created_at`, `updated_at`. Indexed by `relay_inbox` (`to_key, status, created_at`) and `relay_outbox` (`from_key, created_at`). Expired leases/TTLs are swept and finished rows older than 7 days are pruned lazily by the next relay operation. No revision triggers. |
+
 ### OAuth
 
 | Table | Content |
@@ -100,8 +106,8 @@ Revision triggers (one per insert, update, and delete) map tables to domains:
 `owner` to `auth`; `api_key`, `api_key_scope`, `api_key_tool` to `keys`;
 `tool_disabled` to `tools`; `access_policy`, `access_rule` to `access`;
 `settings`, `server_config` to `settings`; `arm_state` to `arm`. Sessions,
-usage, events, activity, OAuth, privacy rules, pins, known notes, and UI layouts have no revision
-and are read from the database when needed.
+usage, events, activity, OAuth, privacy rules, pins, known notes, UI layouts, and
+relay requests have no revision and are read from the database when needed.
 
 ## Concurrency and change detection
 
@@ -141,6 +147,7 @@ the same pruning:
 | `session` | Until idle longer than `session_ttl` or older than `session_max_age` |
 | Trashed `api_key` rows | 90 days after `deleted_at` (scopes, tools, usage, and events cascade) |
 | `control_request` | 1 day after `done_at`; unanswered requests expire after 1 hour |
+| `relay_request` | Finished rows (`answered`, `failed`, `expired`, `cancelled`) 7 days after their last update, pruned lazily by the next relay call; open rows stay |
 
 ## Migrations
 
@@ -164,6 +171,7 @@ restore the backup taken before upgrading.
 | 7 | `0007_pins.sql` | `pin` |
 | 8 | `0008_windows_vault_path.sql` | `settings.vault_path` accepts Windows absolute paths (table rebuilt) |
 | 9 | `0009_vault_known.sql` | `vault_known`, `vault_known_base` |
+| 10 | `0010_relay.sql` | `relay_request` and its `relay_inbox` / `relay_outbox` indexes |
 
 ### JSON state import
 

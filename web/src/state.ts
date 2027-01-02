@@ -19,6 +19,7 @@ export type Page =
   | 'chats'
   | 'mnemolog'
   | 'approvals'
+  | 'relay'
   | 'webhooks'
   | 'assistant'
   | 'trash'

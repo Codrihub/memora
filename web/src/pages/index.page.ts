@@ -231,6 +231,7 @@ ${CRITICAL_CSS}
       <section id="view-mnemolog" class="view hidden" data-page="mnemolog" aria-label="Activity"></section>
       <section id="view-schedules" class="view hidden" data-page="schedules" aria-label="Schedules"></section>
       <section id="view-approvals" class="view hidden" data-page="approvals" aria-label="Approvals"></section>
+      <section id="view-relay" class="view hidden" data-page="relay" aria-label="Relay"></section>
       <section id="view-webhooks" class="view hidden" data-page="webhooks" aria-label="Webhooks"></section>
       <section id="view-trash" class="view hidden" data-page="trash" aria-label="Trash"></section>
       <section id="view-boards" class="view hidden" data-page="boards" aria-label="Boards"></section>

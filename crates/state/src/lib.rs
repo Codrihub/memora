@@ -24,6 +24,7 @@ pub mod oauth;
 pub mod owner;
 pub mod pins;
 pub mod privacy;
+pub mod relay;
 pub mod restore;
 pub mod retention;
 pub mod secrets;

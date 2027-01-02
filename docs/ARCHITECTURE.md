@@ -7,22 +7,23 @@ to code under `crates/`.
 
 ## Crate layout
 
-Memora is a Cargo workspace with six crates. The web UI is a TypeScript app in
+Memora is a Cargo workspace with seven crates. The web UI is a TypeScript app in
 `web/src`, built with Vite into `crates/http/assets`.
 
 | Crate | Binary | Owns |
 |---|---|---|
 | `memora-core` | (library) | The vault: walking notes, parsing wikilinks and frontmatter, the in-memory note index, search, the graph, git versioning, per-caller path visibility, and the `*_impl` methods that every interface calls. Also the realtime event hub. |
 | `memora-gateway` | (library) | Auth primitives: argon2id password hashing, API key generation and hashing, OAuth token and PKCE helpers, setup codes, the access stack evaluator, host and lock allow lists, scopes and per-key tool permissions, and reading the provisioning environment. No state of its own. |
-| `memora-state` | (library) | The state database `memora.db` (SQLite, WAL): opening, migrations, change detection, and one typed repository per table group (owner, settings, `server_config`, keys, tools, usage, sessions, arm window, access rules, activity, control requests, OAuth, privacy rules, UI layouts, retention), plus the one-time import of JSON state files. No SQL lives outside this crate. |
+| `memora-state` | (library) | The state database `memora.db` (SQLite, WAL): opening, migrations, change detection, and one typed repository per table group (owner, settings, `server_config`, keys, tools, usage, sessions, arm window, access rules, activity, control requests, OAuth, privacy rules, UI layouts, relay requests, retention), plus the one-time import of JSON state files. No SQL lives outside this crate. |
+| `memora-relay` | (library) | The agent-to-agent request queue policy: target resolution from API keys, limits (depth, queued count, body length, TTL, lease, wait), claim/reply/cancel rules and lazy expiry/pruning. No SQL of its own; it calls the `memora_state::relay` repository. |
 | `memora-mcp` | (library) | The MCP server: the tool catalog, JSON-RPC 2.0 handling, the discovery card, client detection, `ai_activity` events, and the privacy view applied to agent callers. |
 | `memora-http` | `memora` | The axum server: routing, middleware, the REST API, OAuth 2.1 endpoints, the privacy API, the WebSocket and intake bus, sealed key copies, and serving the UI assets. |
 | `memora-cli` | `memora-cli` | The operator console (slash commands such as `/guide`, `/web`, `/keys`, `/tools`, `/sessions`, `/config`, `/backup`, `/db`, `/update`, and for notes `/find`, `/note`, `/folders`, `/tags`, `/pins`, `/links`, `/boards`, `/due`, `/history`, `/privacy`, `/image`, `/trash`) and one-shot commands (`setup`, `reset-password`, `status`, `disarm`, `unlock`, `list`, `clear-cooldowns`, `vault`, `db ...`, `update`, `version`). It opens `memora.db` directly; run as root, it does database work as the state directory's owner. |
 
 Dependencies point one way: `http` depends on `core`, `mcp`, `gateway`, and
-`state`; `mcp` depends on `core`, `gateway`, and `state`; `cli` depends on
-`gateway`, `mcp`, and `state`. `core`, `gateway`, and `state` depend on no
-other Memora crate.
+`state`; `mcp` depends on `core`, `gateway`, `relay`, and `state`; `relay`
+depends on `gateway` and `state`; `cli` depends on `gateway`, `mcp`, and
+`state`. `core`, `gateway`, and `state` depend on no other Memora crate.
 
 ## What each crate owns
 
@@ -89,11 +90,29 @@ through the UI and one made through an agent take the same code path.
   pruned hourly.
 - See [DATABASE.md](DATABASE.md) for the schema and operations.
 
+### memora-relay
+
+- `Relay` wraps a `Db` and exposes the six relay operations (`list_agents`, `ask`,
+  `check_inbox`, `reply`, `get_reply`, `cancel`) as JSON values. All SQL lives in
+  `memora_state::relay`; every operation runs its sweeps and writes inside one
+  `Db::write` transaction.
+- The sender is always the `Actor` built from the MCP caller's API key id and
+  display name (`from_session` records the request's `Mcp-Session-Id`). `to`
+  resolves an enabled relay-capable key by id, then by unique
+  case-insensitive name.
+- Limits: `MAX_DEPTH` 4, `MAX_QUEUED` 20 per sender, 4000-character bodies,
+  `wait_seconds` up to 20, TTL 60-86400 s, lease 30-600 s, at most 3 claim
+  attempts before a request expires, and finished rows pruned lazily after 7
+  days.
+
 ### memora-mcp
 
 - `catalog()` returns the full tool list. Each tool carries a name, a category,
   a description, a "when to use" note, and a JSON input schema. See
   [MCP.md](MCP.md).
+- The six relay tools live in `relay_tools.rs`; they reject browser/owner callers
+  (no API key) and call `memora-relay` with the server-derived identity instead of
+  touching the vault.
 - `handle()` dispatches JSON-RPC methods: `initialize`,
   `notifications/initialized`, `tools/list`, `tools/call`, `resources/list`,
   and `resources/read`. Unknown methods return JSON-RPC error `-32601`.

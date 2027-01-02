@@ -675,7 +675,7 @@ export function plural(n: number, word: string, many?: string): string {
   return `${n} ${n === 1 ? word : many || word + 's'}`;
 }
 
-type SystemPage = 'settings' | 'keys' | 'tools' | 'access' | 'logs' | 'schedules' | 'approvals' | 'needs' | 'outside' | 'webhooks';
+type SystemPage = 'settings' | 'keys' | 'tools' | 'access' | 'logs' | 'schedules' | 'approvals' | 'relay' | 'needs' | 'outside' | 'webhooks';
 
 const SYS_CSS = `
 .sys-head{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin:4px 0 24px;min-width:0}

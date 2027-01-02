@@ -56,6 +56,8 @@ const READ_ONLY: &[&str] = &[
     "stale_detection",
     "get_folder_meta",
     "list_actors",
+    "list_agents",
+    "get_reply",
     "get_todos",
     "list_images",
     "follow_ups",
