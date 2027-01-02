@@ -13,7 +13,7 @@ export interface NavGroup {
 /** Every page, grouped as people think of them (the More sheet and the account menu). */
 export const NAV_GROUPS: NavGroup[] = [
   { id: 'workspace', label: t('Workspace'), pages: ['home', 'vault', 'boards', 'tags', 'brain', 'needs', 'outside'] },
-  { id: 'agents', label: t('Agents'), pages: ['assistant', 'schedules', 'logs', 'keys', 'approvals'] },
+  { id: 'agents', label: t('Agents'), pages: ['assistant', 'schedules', 'logs', 'keys', 'approvals', 'relay'] },
   { id: 'system', label: t('System'), pages: ['webhooks', 'tools', 'access', 'settings', 'trash'] },
 ];
 
@@ -29,7 +29,7 @@ export type PanelId = 'library' | 'mnemo' | 'agents' | 'webhooks';
 export const PANELS: Record<PanelId, { label: string; pages: Page[] }> = {
   library: { label: t('Library'), pages: ['vault', 'boards', 'tags', 'trash'] },
   mnemo: { label: t('Chats'), pages: [] },
-  agents: { label: t('Agents'), pages: ['keys', 'approvals', 'logs', 'access', 'tools'] },
+  agents: { label: t('Agents'), pages: ['keys', 'approvals', 'relay', 'logs', 'access', 'tools'] },
   webhooks: { label: t('Webhooks'), pages: ['webhooks'] },
 };
 

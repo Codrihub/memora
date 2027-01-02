@@ -58,6 +58,7 @@ export const PAGE_META: Record<Page, PageMeta> = {
   mnemolog: { label: t('{mnemo} activity', { mnemo: 'Mnemo' }), title: t('{mnemo} activity', { mnemo: 'Mnemo' }), hint: t('Everything it did, and who it was for'), icon: 'activity', group: 'system', path: '/mnemo/activity' },
   schedules: { label: t('Schedules'), title: t('Schedules'), hint: t('Mnemo on a schedule'), icon: 'routine', group: 'system', path: '/mnemo/schedules' },
   approvals: { label: t('Approvals'), title: t('Approvals'), hint: t('Changes that wait for your approval'), icon: 'review', group: 'system', path: '/agents/approvals' },
+  relay: { label: t('Relay'), title: t('Relay'), hint: t('Requests agents sent each other'), icon: 'agents', group: 'system', path: '/agents/relay' },
 };
 
 export const PAGES = Object.keys(PAGE_META) as Page[];
@@ -297,6 +298,8 @@ export function parseLocation(loc: Location = location): Route {
     approval = review === 'changes' ? Number(change[1] || 0) : 0;
     return { page: 'approvals' };
   }
+  // The owner's view of the relay queue, under Agents.
+  if (path === '/agents/relay') return { page: 'relay' };
   // They lived under Agents and Settings for a while.
   const wh = /^(?:\/agents|\/settings)?\/webhooks(?:\/(new|wh_[A-Za-z0-9_-]{1,80}(?:\/edit)?))?$/.exec(path);
   if (wh) {
