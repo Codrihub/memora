@@ -51,3 +51,6 @@ web/.test-build/
 
 # Editor-local config (may contain local API keys)
 /.vscode/
+
+# Design notes stay local (asked for by upstream review)
+/docs/superpowers/
