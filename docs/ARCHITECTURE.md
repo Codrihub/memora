@@ -43,6 +43,7 @@ through the UI and one made through an agent take the same code path.
 - `search()` (`search.rs`, `near.rs`) ranks names, cards, lanes, headings, folders,
   tags and text, with `tag:`, `#tag` and `in:folder` filters. It forgives slips,
   missing accents and other forms of a word by plain matching, without a model.
+  Measured times at 10k and 50k notes are in [SCALE.md](SCALE.md).
 - The graph: nodes are notes, links are resolved wikilinks.
 - Kanban boards (`vault::kanban`): notes in the Obsidian Kanban format parsed
   into lanes and cards that keep their raw lines, so a board renders back byte
