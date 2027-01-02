@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Docs
+
+- **Scale numbers:** `docs/SCALE.md` records measured search times (10k notes: ~30–126 ms per query; 50k notes: ~0.16–0.67 s), the memory model, and an FTS5 sidecar index that was benchmarked and rejected. The benchmark is `crates/core/tests/bench_search.rs` (`BENCH_NOTES=… cargo test -p memora-core --release --test bench_search -- --ignored --nocapture`).
+
 ## [3.5.3] - 2026-12-29
 
 A small round for chats with Mnemo: answer one exact message, choose how far it may go, keep the queue in order, and
